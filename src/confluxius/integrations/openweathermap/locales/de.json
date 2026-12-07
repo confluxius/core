@@ -1,0 +1,23 @@
+{
+  "name": "OpenWeatherMap",
+  "description": "Wettervorhersage für 5 Tage über das Internet.",
+  "openweathermap.point.temperature": "Temperatur (Vorhersage)",
+  "openweathermap.point.humidity": "Luftfeuchte (Vorhersage)",
+  "openweathermap.point.clouds": "Bewölkung (Vorhersage)",
+  "openweathermap.point.wind_speed": "Windgeschwindigkeit (Vorhersage)",
+  "openweathermap.point.precipitation_probability": "Regenwahrscheinlichkeit (Vorhersage)",
+  "settings.location_id.label": "Orts-ID",
+  "settings.location_id.help": "Die numerische Stadt-ID von openweathermap.org (die Zahl am Ende der Adresse der Stadtseite). Leer lassen: dann werden Breiten- und Längengrad verwendet, und sind diese auch leer, der Standort der Anlage.",
+  "settings.latitude.label": "Breitengrad",
+  "settings.latitude.help": "Leer lassen: der Standort der Anlage wird verwendet. Breiten- und Längengrad müssen zusammen angegeben werden.",
+  "settings.longitude.label": "Längengrad",
+  "settings.longitude.help": "Leer lassen: der Standort der Anlage wird verwendet. Breiten- und Längengrad müssen zusammen angegeben werden.",
+  "settings.appid.label": "API-Schlüssel",
+  "settings.appid.help": "Der Schlüssel Ihres OpenWeatherMap-Kontos (der kostenlose Tarif genügt). Der Assistent legt ihn in der Geheimnisdatei ab.",
+  "settings.interval_hours.label": "Abrufintervall (Stunden)",
+  "settings.interval_hours.help": "Wie oft die Vorhersage geholt wird. Sie ändert sich langsam; einige Male am Tag genügen.",
+  "settings.horizon_hours.label": "Vorhersagehorizont (Stunden)",
+  "settings.horizon_hours.help": "Wie weit voraus Werte gespeichert werden (höchstens 120).",
+  "preset.openweathermap": "OpenWeatherMap (api.openweathermap.org)",
+  "form.main.title": "Wettervorhersage"
+}

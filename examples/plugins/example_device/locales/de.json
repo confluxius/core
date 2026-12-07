@@ -1,0 +1,10 @@
+{
+  "name": "Beispielgerät",
+  "description": "Ein Geräteplugin, das seine Gerätebeschreibung aus einem Profil bezieht und über den Scheduler liest.",
+  "settings.serial.label": "Seriennummer",
+  "settings.serial.help": "Die auf dem Gerät aufgedruckte Seriennummer.",
+  "settings.interval_seconds.label": "Intervall",
+  "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Geräts.",
+  "entity.ac_power": "AC-Leistung",
+  "entity.charge_limit": "Ladegrenze"
+}

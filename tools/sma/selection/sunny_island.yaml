@@ -1,0 +1,62 @@
+# Sunny Island 4.4M / 6.0H / 8.0H: which values of the register list of this family become entities.
+# Build: python tools/sma/build_profile.py tools/sma/selection/sunny_island.yaml
+key: sunny_island
+model: "Sunny Island 4.4M / 6.0H / 8.0H"
+list: "SunnyIsland.html"
+device_types: "933[2-4]|947[4-6]"
+points:
+  - status
+  - ac_power
+  - ac_power_l1
+  - ac_voltage_l1
+  - ac_current_l1
+  - ac_frequency
+  - energy_total
+  - ac_power_l2
+  - ac_power_l3
+  - ac_voltage_l2
+  - ac_voltage_l3
+  - ac_current_l2
+  - ac_current_l3
+  - grid_import_power
+  - grid_export_power
+  - grid_import_energy
+  - grid_export_energy
+  - battery_soc
+  - battery_voltage
+  - battery_current
+  - battery_temperature
+  - battery_charge_power
+  - battery_discharge_power
+  - battery_charge_energy
+  - battery_discharge_energy
+plausible:
+  ac_power: {min: -150000, max: 150000}
+  ac_power_l1: {min: -150000, max: 150000}
+  ac_voltage_l1: {min: 0, max: 350}
+  ac_current_l1: {min: -700, max: 700}
+  ac_frequency: {min: 40, max: 70}
+  energy_total: {min: 0}
+  ac_power_l2: {min: -150000, max: 150000}
+  ac_power_l3: {min: -150000, max: 150000}
+  ac_voltage_l2: {min: 0, max: 350}
+  ac_voltage_l3: {min: 0, max: 350}
+  ac_current_l2: {min: -700, max: 700}
+  ac_current_l3: {min: -700, max: 700}
+  grid_import_power: {min: 0, max: 1000000}
+  grid_export_power: {min: 0, max: 1000000}
+  grid_import_energy: {min: 0}
+  grid_export_energy: {min: 0}
+  battery_soc: {min: 0, max: 100}
+  battery_voltage: {min: 0, max: 80}
+  battery_current: {min: -3000, max: 3000}
+  battery_temperature: {min: -40, max: 120}
+  battery_charge_power: {min: 0, max: 150000}
+  battery_discharge_power: {min: 0, max: 150000}
+  battery_charge_energy: {min: 0}
+  battery_discharge_energy: {min: 0}
+roles:
+  battery_charge_power: battery_charge
+  battery_charge_energy: battery_charge
+  battery_discharge_power: battery_discharge
+  battery_discharge_energy: battery_discharge

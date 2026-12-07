@@ -1,0 +1,237 @@
+manufacturer: Kostal
+model: PIKO CI
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: little
+identify:
+  model:
+    point: model_id
+    pattern: (?!PLENTICORE).*
+  firmware:
+    point: firmware_id
+  serial:
+    point: serial
+points:
+  model_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  serial:
+    helper: true
+    stages:
+      decode:
+        type: string
+  firmware_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  firmware:
+    entity:
+      name: entity.firmware
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  product_name:
+    entity:
+      name: entity.product_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  status:
+    entity:
+      name: entity.status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      map:
+        values:
+          1: init
+          6: feed_in
+          10: standby
+          15: shutdown
+  pv_power:
+    entity:
+      name: entity.pv_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -130000
+        max: 130000
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -130000
+        max: 130000
+  home_from_grid:
+    helper: true
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -130000
+        max: 400000
+  home_from_pv_helper:
+    helper: true
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -130000
+        max: 400000
+  house_consumption:
+    entity:
+      name: entity.house_consumption
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -1000
+        max: 400000
+      formula:
+        expr: home_from_grid + home_from_pv_helper
+  meter_power:
+    entity:
+      name: entity.meter_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -400000
+        max: 400000
+  energy_total:
+    entity:
+      name: entity.energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: pv_production
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  energy_today:
+    entity:
+      name: entity.energy_today
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 5000
+  energy_year:
+    entity:
+      name: entity.energy_year
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 1000000
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0
+    setup:
+      defaults:
+        port: 1502
+        address: 71
+      hints:
+      - setup.inverter_modbus
+      - setup.grid_values
+    points:
+      model_id:
+        address: 551
+        table: holding
+        length: 8
+      serial:
+        address: 559
+        table: holding
+        length: 16
+      firmware_id:
+        address: 38
+        table: holding
+        length: 8
+      firmware:
+        address: 38
+        table: holding
+        length: 8
+      product_name:
+        address: 768
+        table: holding
+        length: 32
+      status:
+        address: 56
+        table: holding
+      pv_power:
+        address: 100
+        table: holding
+      ac_power:
+        address: 172
+        table: holding
+      home_from_grid:
+        address: 108
+        table: holding
+      home_from_pv_helper:
+        address: 116
+        table: holding
+      house_consumption:
+        address: 108
+        table: holding
+      meter_power:
+        address: 252
+        table: holding
+      energy_total:
+        address: 320
+        table: holding
+      energy_today:
+        address: 322
+        table: holding
+      energy_year:
+        address: 324
+        table: holding

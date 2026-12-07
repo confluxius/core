@@ -1,0 +1,23 @@
+{
+  "name": "InfluxDB export",
+  "description": "Send the history of selected values to an InfluxDB 1 or 2.",
+  "form.target.title": "InfluxDB",
+  "form.advanced.title": "Advanced",
+  "settings.version.label": "InfluxDB version",
+  "settings.version.option.1": "1: database with user and password",
+  "settings.version.option.2": "2: organization and bucket with token",
+  "settings.database.label": "Database",
+  "settings.database.help": "The database has to exist; confluxius does not create it.",
+  "settings.retention_policy.label": "Retention policy",
+  "settings.retention_policy.help": "Empty: the default policy of the database.",
+  "settings.username.label": "User name",
+  "settings.username.help": "Empty if the InfluxDB asks for no login. The user needs the right to write.",
+  "settings.password.label": "Password",
+  "settings.password.help": "The password of the user name. Empty if the InfluxDB asks for no login.",
+  "settings.org.label": "Organization",
+  "settings.org.help": "The name of the organization the bucket belongs to.",
+  "settings.bucket.label": "Bucket",
+  "settings.bucket.help": "The bucket has to exist; confluxius does not create it.",
+  "settings.token.label": "API token",
+  "settings.token.help": "A token with the right to write to this bucket."
+}

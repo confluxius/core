@@ -1,0 +1,28 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.idea/
+/config/
+/data/
+/src/confluxius/web/ui_dist/
+ui/node_modules/
+/measure-work/
+measurement-*.json
+.env
+graphify-out/
+
+# test coverage and SonarQube scanner
+.coverage
+coverage.xml
+.scannerwork/
+.sonar/
+.superpowers/
+/dist/
+/build/
+tools/growatt/work/
+/data-backups/
+
+# manufacturer documents: copyrighted, never committed
+herstellerdoku/

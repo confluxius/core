@@ -1,0 +1,10 @@
+{
+  "type": "SHPLG-S",
+  "mac": "AABBCCDDEEFF",
+  "auth": true,
+  "fw": "20220809-124506/v1.12-g99f7e0b",
+  "discoverable": false,
+  "longid": 1,
+  "num_outputs": 1,
+  "num_meters": 1
+}

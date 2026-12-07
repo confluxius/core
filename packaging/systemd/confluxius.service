@@ -1,0 +1,25 @@
+[Unit]
+Description=Confluxius energy management platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=confluxius
+Group=confluxius
+SupplementaryGroups=dialout
+ExecStart=/opt/confluxius/venv/bin/python -m confluxius
+ConfigurationDirectory=confluxius
+ConfigurationDirectoryMode=0750
+StateDirectory=confluxius
+StateDirectoryMode=0750
+# Must be larger than watchdog.stall_seconds in confluxius.yaml (default 30).
+WatchdogSec=60
+# Larger than lifecycle.stop_timeout_seconds in confluxius.yaml (default 20).
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

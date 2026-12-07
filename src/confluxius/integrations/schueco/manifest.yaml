@@ -1,0 +1,7 @@
+id: schueco
+version: 0.1.0
+kind: protocol
+entry: plugin:SchuecoAdapter
+api: ">=0.29,<0.30"
+platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
+provides_adapters: [schueco]

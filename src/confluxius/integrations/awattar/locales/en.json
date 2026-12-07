@@ -1,0 +1,19 @@
+{
+  "name": "aWATTar",
+  "description": "Exchange electricity prices (EPEX Spot) of the next hours over the internet.",
+  "awattar.point.price_now": "Electricity price now",
+  "awattar.point.price_next": "Electricity price next hour",
+  "awattar.point.price_min": "Lowest electricity price",
+  "awattar.point.price_max": "Highest electricity price",
+  "settings.surcharge_ct.label": "Surcharge, net (ct/kWh)",
+  "settings.surcharge_ct.help": "Grid fees, levies and your supplier's margin in cent per kilowatt hour, without VAT. Negative values are allowed. Divide gross amounts by 1.19 (19 %) or 1.20 (20 %) first; the tax is added through the field \"VAT\".",
+  "settings.vat_percent.label": "VAT (%)",
+  "settings.vat_percent.help": "Applied to the exchange price plus the surcharge. Germany 19, Austria 20; with 0 you see net prices.",
+  "settings.interval_hours.label": "Fetch interval (hours)",
+  "settings.interval_hours.help": "How often the prices are fetched. The prices of the next day appear around 2 pm; confluxius then asks more often in addition.",
+  "settings.horizon_hours.label": "Period (hours)",
+  "settings.horizon_hours.help": "How far ahead prices are fetched (at most 48). There are no prices beyond the end of the next day.",
+  "preset.de": "Germany (api.awattar.de)",
+  "preset.at": "Austria (api.awattar.at)",
+  "form.main.title": "Electricity prices"
+}

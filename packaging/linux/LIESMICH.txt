@@ -1,0 +1,34 @@
+confluxius für Linux (zum Beispiel Raspberry Pi)
+
+Voraussetzungen: Python 3.11 oder neuer (Raspberry Pi OS auf Basis von Debian 12 oder 13),
+Internetzugang während der Installation.
+
+Installieren oder aktualisieren:
+  sudo ./install.sh
+
+Das Skript richtet Programm, Dienst und Verzeichnisse ein, fragt bei der ersten Installation
+nach Benutzername und Passwort (mindestens 12 Zeichen) und startet confluxius. Am Ende nennt
+es die Adresse der Oberfläche; wer die Frage überspringt, erfährt den Weg zum Einmalcode. Konfiguration
+(/etc/confluxius), Daten (/var/lib/confluxius) und Sicherungen (/var/backups/confluxius)
+bleiben bei einem erneuten Aufruf unverändert.
+
+Sicherung: confluxius sichert täglich in eine verschlüsselte Datei unter
+/var/backups/confluxius, die sich mit dem Passwort des ersten Bedieners öffnet. Sie laden sie
+auf der Seite „Sicherung“ herunter.
+
+Wiederherstellen: Wählen Sie in der Ersteinrichtung eines frisch installierten Geräts „Aus einer
+Sicherung wiederherstellen“ (bei der Frage von install.sh nach dem Benutzernamen dafür - eingeben). Das geht nur vom Gerät selbst aus; ein Gerät ohne Bildschirm
+erreichen Sie von Ihrem Rechner mit  ssh -L 8470:127.0.0.1:8470 <benutzer>@<gerät>
+unter http://127.0.0.1:8470/. confluxius startet dafür selbst neu.
+
+Oberfläche im Heimnetz: https://<Adresse des Geräts>:8470/. Der Browser warnt einmal vor dem
+Zertifikat, das confluxius selbst erzeugt (confluxius tls zeigt den Fingerabdruck). Die
+Ersteinrichtung geht auch vom PC aus, wenn Sie unter web: in /etc/confluxius/confluxius.yaml
+setup_from_network: true eintragen und neu starten; dann sorgen Sie für die Sicherheit Ihres
+Netzes selbst.
+
+Entfernen:
+  sudo ./uninstall.sh            (behält Konfiguration, Daten und Sicherungen)
+  sudo ./uninstall.sh --purge    (entfernt auch diese)
+
+Ausführliche Anleitung: INSTALLATION.md (liegt in diesem Archiv)

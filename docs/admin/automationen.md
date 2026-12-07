@@ -1,0 +1,90 @@
+# Automationen
+
+Eine Automation schaltet Geräte, wenn ein **Auslöser** eintritt und eine **Bedingung** erfüllt ist. Die Regeln stehen in der Konfiguration oder werden in der Oberfläche (Editor, siehe unten) oder über die API angelegt.
+
+Als Aktion gibt es nur **Geräte schalten**. Eine Regel kann einen Ausgang nur schalten, wenn er für die Steuerung freigegeben ist und der Hauptschalter der Steuerung an ist; es gibt keine eigene Freigabe für Automationen. Wer einen freigegebenen Ausgang nicht automatisieren will, legt keine Regel dafür an.
+
+## Aufbau einer Regel
+
+Der Abschnitt `automations` ist eine Liste. Beispiel:
+
+```yaml
+automations:
+  - id: rollladen_abends
+    name: Rollladen abends schließen
+    min_interval_seconds: 300
+    trigger:
+      - sun: {event: sunset, offset_minutes: 15}
+      - time: {at: "21:30", days: [mo, di, mi, do, fr]}
+    condition:
+      all:
+        - value: {entity: aussen_helligkeit, below: 400}
+        - not: {sun: {is: day}}
+    action:
+      - output: {device: "shelly:aabbccddeeff", output: roller_0, do: position, value: 0}
+      - output: {device: "shelly:112233445566", output: relay_0, do: "off"}
+  - id: akku_leer
+    name: Ladegerät einschalten
+    trigger:
+      - value: {entity: batterie_soc, below: 20, for_minutes: 5}
+    action:
+      - output: {device: "shelly:112233445566", output: relay_0, do: "on"}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `id` | Kennung: Kleinbuchstaben, Ziffern und `_`, höchstens 64 Zeichen, einmalig |
+| `name` | Anzeigename, höchstens 80 Zeichen |
+| `enabled` | `true` (Vorgabe) oder `false`; in der Oberfläche und per API schaltbar |
+| `min_interval_seconds` | Mindestabstand zwischen zwei Ausführungen, 10 bis 86400, Vorgabe 60; er läuft ab dem Beginn der letzten Ausführung |
+| `trigger` | 1 bis 10 Auslöser; jeder von ihnen löst die Regel aus |
+| `condition` | Optional; ohne Bedingung läuft die Regel bei jedem Auslöser |
+| `action` | 1 bis 10 Aktionen, der Reihe nach |
+
+Höchstens 100 Regeln.
+
+## Auslöser
+
+* `sun: {event: sunrise | sunset, offset_minutes: -180..180}` – Sonnenauf- oder -untergang des Standorts, mit Versatz. Ohne Standort (Stammdaten) löst er nie aus.
+* `time: {at: "HH:MM", days: [mo, di, mi, do, fr, sa, so]}` – feste Uhrzeit in der Ortszeit (die Zeitzone steht in den Stammdaten, `location.timezone`; ohne sie rechnet die Plattform in UTC und warnt im Protokoll); `days` ist optional (sonst täglich). Gibt es die Uhrzeit an einem Tag nicht (Umstellung auf Sommerzeit), entfällt der Tag; gibt es sie zweimal, zählt die erste. Springt die Uhr vorwärts (zum Beispiel nach dem Stellen durch NTP), entfallen die Zeiten, die um mehr als zwei Minuten verpasst wurden; sie werden nicht nachgeholt.
+* `value: {entity: <Entitäts-ID>, above | below | equals: <Zahl oder Text>, for_minutes: 0..1440}` – ein Wert. Er löst **beim Übergang** von „nicht erfüllt“ nach „erfüllt“ aus, nicht dauernd, solange er erfüllt ist. Mit `for_minutes` muss er so lange erfüllt bleiben. Der erste Wert nach dem Start löst nie aus, und ein Wert, der zwischendurch fehlte (Gerät offline), zählt nicht als Übergang.
+
+## Bedingungen
+
+`all` (alle), `any` (eine), `not` (nicht) und die Blätter `value` (wie oben, ohne `for_minutes`), `time_between: {from: "HH:MM", to: "HH:MM"}` (über Mitternacht möglich; gleiche Zeiten heißen „ganztägig“) und `sun: {is: day | night}`. Tiefe höchstens 5. Fehlt ein Wert, ist die Bedingung „unbekannt“ und die Regel läuft nicht (`value_unavailable`); `any` mit einem erfüllten Zweig und `all` mit einem nicht erfüllten Zweig sind trotzdem entschieden.
+
+## Aktionen
+
+`output: {device: <Geräte-UID>, output: <Ausgang>, do: on | off | pulse | up | down | stop | position | level, value: 0..100}`. `device` und `output` stehen wie in der Ausgangs-Liste (`GET /api/v1/outputs`). `value` nur bei `position` (Rollladen) und `level` (Helligkeit eines Lichts). Alle Aktionen laufen der Reihe nach, auch wenn eine abgelehnt wird; das Ergebnis der Regel ist `ok`, `partial` (einige abgelehnt) oder `failed` (alle abgelehnt).
+
+## Schutz
+
+* Alle Schutzebenen des Befehlskerns gelten: Hauptschalter, Freigabe des Ausgangs, Sollwertgrenzen, Mindestabstände je Gerät, Doppelbefehlsabwehr.
+* Ein Ausgang mit **„Vor dem Schalten nachfragen“** wird von Automationen nicht geschaltet: der Befehl wird mit `confirmation_required` abgelehnt und steht im Befehlsprotokoll. Wer ihn automatisieren will, nimmt das Häkchen heraus. Ein **Stopp** ist davon ausgenommen.
+* Ist die Steuerung aus, passiert nichts und es wird nichts nachgeholt (`control_off`).
+* Zeigt eine Regel auf ein entferntes Gerät oder eine entfernte Entität, ist sie **unvollständig** und löst nicht aus, bis sie ausgebessert ist; die Plattform startet trotzdem.
+* Gegen Schleifen (zwei Regeln schalten einander) wirken der Mindestabstand je Regel und die Doppelbefehlsabwehr.
+
+## Wo die Regeln stehen
+
+Wie die Geräte: entweder in `confluxius.yaml` (dann nur dort änderbar; Oberfläche und API verweigern Änderungen mit `section_owned_by_yaml`) oder in einer Konfigurationsversion (über die API). Eine neue Version ersetzt die Regeln ohne Neustart; Fristen (`for_minutes`) beginnen dabei neu.
+
+## Editor in der Oberfläche
+
+Die Seite „Automationen“ hat für Bediener „Neue Regel“ und „Bearbeiten“. Der Editor deckt Regeln ab, die aus Auslösern, einer **flachen** Liste von Bedingungen (alle müssen gelten, je Bedingung „Nicht“ möglich) und Aktionen bestehen. Regeln mit `any`, verschachtelten Gruppen oder anderen Besonderheiten bleiben in der Datei oder der API; der Editor zeigt sie nur an und ändert sie nie. Beim Speichern prüft der Server wie bei der API. Die Kennung einer neuen Regel wird aus dem Namen gebildet (Umlaute als ae/oe/ue, Leerzeichen und Sonderzeichen als `_`).
+
+## API
+
+* `GET /api/v1/automations` – Regeln mit Status (`revision`, `from_yaml`, `items[{rule, status}]`).
+* `GET /api/v1/automations/{id}` – eine Regel.
+* `PUT /api/v1/automations/{id}` mit `{"base_revision": n, "rule": {…}}` – anlegen oder ersetzen; Kennung im Pfad und in der Regel müssen gleich sein.
+* `DELETE /api/v1/automations/{id}` mit `{"base_revision": n}`.
+* `PATCH /api/v1/automations/{id}` mit `{"base_revision": n, "enabled": true|false}`.
+
+Lesen darf jeder angemeldete Benutzer, ändern nur ein Bediener. Eine veraltete `base_revision` ergibt 409 `stale_revision`. Eine ungültige Regel ergibt 422 `invalid_parameter` mit dem Feld, das nicht stimmt; gespeichert wird dann nichts.
+
+## Fehlersuche
+
+* Die Seite „Automationen“ zeigt je Regel das letzte Ergebnis und den Grund (`disabled`, `control_off`, `incomplete`, `too_soon`, `running`, `condition_false`, `value_unavailable`).
+* Die Befehle einer Regel stehen im Befehlsprotokoll (Protokoll → Befehle) mit der Herkunft `automation` und dem Schlüssel `auto:<Kennung>:<Nr der Auslösung seit dem Start>:<Nr der Aktion>` (jede Auslösung hat ihren eigenen, damit die Doppelbefehlsabwehr einen späteren Befehl nicht für einen Wiederholer hält).
+* Der Status steht nur im Speicher: nach einem Neustart beginnen Zähler und „zuletzt ausgelöst“ von vorn.

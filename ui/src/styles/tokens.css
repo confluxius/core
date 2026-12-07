@@ -1,0 +1,68 @@
+/* Every colour is a token. The bare :root block defines the light palette; the two dark blocks
+   only redefine tokens (automatic follows the browser, an explicit choice wins both ways). */
+:root {
+  --font-ui: "Instrument Sans", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, monospace;
+  --bg: #e9ecef;
+  --surface: #f6f7f8;
+  --surface-2: #ffffff;
+  --line: #cfd5db;
+  --fg: #1b2229;
+  --fg-dim: #566370;
+  --accent: #b45a0c;
+  --accent-fg: #ffffff;
+  --accent-soft: #f4e3d3;
+  --ok: #2f7d4f;
+  --warn: #a8700a;
+  --bad: #b3372d;
+  --rail: #e1e6ea;
+  --rail-fg: #1b2229;
+  --rail-dim: #566370;
+  --rail-hi: rgba(0, 0, 0, 0.07);
+  --focus: #1f6fb5;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1418;
+    --surface: #161d23;
+    --surface-2: #1c252c;
+    --line: #2b3640;
+    --fg: #e4e9ed;
+    --fg-dim: #8f9ca7;
+    --accent: #e08a3c;
+    --accent-fg: #16100a;
+    --accent-soft: #3a2a1b;
+    --ok: #5fbf86;
+    --warn: #e0b04a;
+    --bad: #ef7d73;
+    --rail: #0b0f12;
+    --rail-fg: #cfd8df;
+    --rail-dim: #70808c;
+    --rail-hi: rgba(255, 255, 255, 0.09);
+    --focus: #6db3f2;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1418;
+  --surface: #161d23;
+  --surface-2: #1c252c;
+  --line: #2b3640;
+  --fg: #e4e9ed;
+  --fg-dim: #8f9ca7;
+  --accent: #e08a3c;
+  --accent-fg: #16100a;
+  --accent-soft: #3a2a1b;
+  --ok: #5fbf86;
+  --warn: #e0b04a;
+  --bad: #ef7d73;
+  --rail: #0b0f12;
+  --rail-fg: #cfd8df;
+  --rail-dim: #70808c;
+  --rail-hi: rgba(255, 255, 255, 0.09);
+  --focus: #6db3f2;
+  color-scheme: dark;
+}

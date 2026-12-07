@@ -1,0 +1,613 @@
+export interface UiStart {
+  language: "de" | "en";
+  setup_pending: boolean;
+  setup_local: boolean;
+  version: string;
+  /** The platform runs as a service and starts again after a stop. */
+  restart_available: boolean;
+  /** Only while the setup is pending and the page is opened on the device itself. */
+  restore?: { confirmed: boolean; failed: string | null; applied?: boolean };
+}
+
+/** What a checked backup holds. */
+export interface RestoreInfo {
+  created: string;
+  version: string;
+  databases: string[];
+  missing: string[];
+  configuration: boolean;
+  secrets: boolean;
+  operators: string[];
+}
+
+export interface RestoreStatus {
+  state: "idle" | "uploading" | "uploaded" | "checking" | "checked" | "confirmed";
+  problem: string | null;
+  info: RestoreInfo | null;
+  restart_available?: boolean;
+}
+
+export type Role = "viewer" | "operator";
+
+export interface LoginReply {
+  token: string;
+  role: Role;
+  expires_at: string;
+}
+
+/** A user as `GET /api/v1/auth/users` lists it. */
+export interface UserItem {
+  name: string;
+  role: Role;
+  disabled: boolean;
+  created_at: string;
+}
+
+/** An access token as `GET /api/v1/auth/tokens` lists it. */
+export interface TokenItem {
+  id: number;
+  user: string | null;
+  role: Role;
+  label: string;
+  created_at: string;
+  expires_at: string | null;
+  last_used_at: string | null;
+}
+
+/** What `GET /api/v1/auth/me` says about the caller. */
+export interface Me {
+  name: string | null;
+  role: Role;
+  token_id: string | null;
+}
+
+export type OutputKind = "switch" | "light" | "roller" | "value";
+export type Attached = "light" | "socket" | "door" | "cover" | "other";
+export type OutputAction = "state" | "level" | "position" | "up" | "down" | "stop" | "pulse";
+
+export interface OutputSettings {
+  allowed: boolean;
+  attached: Attached | null;
+  confirm: boolean;
+  name: string;
+}
+
+export interface OutputValue {
+  entity_id: string;
+  point: string;
+  entity_type: string;
+  action: OutputAction | null;
+  writable: boolean;
+}
+
+export interface OutputItem {
+  device_uid: string | null;
+  device_key: string;
+  instance: string;
+  key: string;
+  kind: OutputKind | null;
+  editable: boolean;
+  attached_choices: Attached[];
+  settings: OutputSettings;
+  withdrawn: boolean;
+  blocked: "control_off" | "output_not_released" | "device_unavailable" | null;
+  values: OutputValue[];
+}
+
+export interface OutputsReply {
+  control_active: boolean;
+  items: OutputItem[];
+}
+
+export interface ControlDoc {
+  active: boolean;
+  source: "yaml" | "version" | "default";
+  editable: boolean;
+  revision: number | null;
+  unsaved_off: boolean;
+}
+
+export type CommandStateName =
+  | "requested"
+  | "validated"
+  | "queued"
+  | "sent"
+  | "pending_confirmation"
+  | "confirmed"
+  | "unconfirmed"
+  | "failed"
+  | "rejected"
+  | "unknown";
+
+export interface CommandSubmission {
+  id: number;
+  state: CommandStateName;
+  duplicate_of: number | null;
+  reason: string | null;
+  retry_after: number | null;
+}
+
+export interface CommandRecord {
+  id: number;
+  key: string | null;
+  entity_id: string;
+  setpoint: string;
+  origin: "user" | "automation" | "optimization";
+  actor: string | null;
+  state: CommandStateName;
+  reason: string | null;
+  readback: string | null;
+  duplicates: number;
+  created_at: string;
+}
+
+export interface CommandStep {
+  at: string;
+  state: CommandStateName;
+  reason: string | null;
+}
+
+export interface Location {
+  latitude: number | null;
+  longitude: number | null;
+  elevation: number;
+  timezone: string | null;
+}
+
+export interface Section<T> {
+  value: T;
+  source: "yaml" | "version" | "default";
+  editable: boolean;
+}
+
+export interface MasterDoc {
+  revision: number | null;
+  restart_required: boolean;
+  sections: {
+    name: Section<string>;
+    language: Section<"de" | "en">;
+    location: Section<Location>;
+  };
+}
+
+export interface MasterValues {
+  name: string;
+  language: "de" | "en";
+  location: Location;
+}
+
+export interface Issue {
+  path: (string | number)[];
+  code: string;
+  params: Record<string, unknown>;
+  message: string;
+  hint: string;
+}
+
+export interface Health {
+  status: "ok" | "degraded" | "diagnose" | "starting";
+  mode: string | null;
+  version: string;
+  config_version?: { restart_required: boolean } | null;
+}
+
+/** What `GET /api/v1/system` reads; a value that cannot be read is null, never 0. */
+export interface SystemReading {
+  cpu_percent: number | null;
+  memory_total: number | null;
+  memory_used: number | null;
+  /** 0 total: the system has no swap. */
+  swap_total: number | null;
+  swap_used: number | null;
+  cpu_freq_mhz: number | null;
+  /** Bytes in use of the database, and its limit (0: none); null: there is nothing to measure. */
+  database_used: number | null;
+  database_limit: number | null;
+  disk_total: number | null;
+  disk_used: number | null;
+  /** Sunrise and sunset of today at the place of the plant, as local time with offset
+   * ("2026-12-06T08:03+01:00"); null without a place and in polar day or night. */
+  sunrise: string | null;
+  sunset: string | null;
+}
+
+/** What `GET /api/v1/system/update` reads: the running version and whether a newer release is out. */
+export interface UpdateStatus {
+  current: string;
+  /** null: not checked yet or the check failed. */
+  latest: string | null;
+  newer: boolean;
+  checked_at: string | null;
+  url: string | null;
+  enabled: boolean;
+}
+
+export interface SetupField {
+  name: string;
+  kind: string;
+  required: boolean;
+  default: unknown;
+  minimum: number | null;
+  maximum: number | null;
+  choices: string[];
+  /** The text of an entry of a list, by the entry as text; without one the entry itself shows. */
+  choice_labels?: Record<string, string>;
+  label: string;
+  help: string;
+  secret: boolean;
+  visible_when: Record<string, unknown> | null;
+  fields?: SetupField[];
+  item?: SetupField;
+}
+
+export interface SetupStep {
+  key: string;
+  title: string;
+  fields: SetupField[];
+}
+
+export interface SetupProfile {
+  key: string;
+  manufacturer: string;
+  model: string;
+  /** The name, hint and group the plugin gives the profile for the profile step (empty: none). */
+  title?: string;
+  hint?: string;
+  group?: string;
+  /** verified_document, field_tested or unverified: an unverified profile is checked at the device. */
+  verification?: string;
+  variants: { name: string; defaults: Record<string, unknown> }[];
+}
+
+export interface SetupPreset {
+  key: string;
+  label: string;
+  host: string;
+  port: number | null;
+  tls: boolean;
+}
+
+/** A way of reaching a device over the network (attachment kind tcp): the adapter of the resource,
+ * whether it is a serial bus behind a network adapter, its name and its usual port. */
+export interface TcpModeInfo {
+  key: string;
+  adapter: string;
+  serial_bus: boolean;
+  label: string;
+  default_port: number | null;
+}
+
+/** A tcp resource of the configuration, as far as the wizard compares it. */
+export interface TcpResourceInfo {
+  id: string;
+  host: string;
+  port: number;
+  adapter: string;
+  serial_bus: boolean;
+}
+
+export interface SetupAttachment {
+  kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp")[];
+  tcp_modes?: TcpModeInfo[];
+  adapter: string;
+  defaults: Record<string, unknown>;
+  shared: boolean;
+  default_port: number | null;
+  tls: "off" | "optional" | "required";
+  auth: boolean;
+  presets: SetupPreset[];
+}
+
+/** How the plugin is set up: the connection it needs and the steps of the wizard, in order. */
+export interface SetupDeclaration {
+  attachment: SetupAttachment;
+  steps: string[];
+}
+
+export interface SetupPlugin {
+  id: string;
+  name: string;
+  kind?: "device" | "service";
+  description?: string;
+  setup?: SetupDeclaration;
+  form: SetupStep[];
+  suggested_roles: Record<string, string>;
+  profiles?: SetupProfile[];
+}
+
+export interface SerialPortInfo {
+  device: string;
+  path: string;
+  vendor_id: string | null;
+  product_id: string | null;
+  serial: string | null;
+  description: string;
+  busy: string | null;
+  /** Adapter of the resource that holds the port (a shared Schüco bus names "schueco"). */
+  busy_adapter?: string | null;
+}
+
+export interface ListenResult {
+  device: string;
+  found: Record<string, unknown> | null;
+  tried: unknown[];
+}
+
+export interface TestEntity {
+  point: string;
+  value: string | null;
+  quality: string | null;
+  unit?: string | null;
+  role_default: string | null;
+  role_suggested: string | null;
+}
+
+/** One measurement of the check of an unverified profile at the device. */
+export interface ProfileCheckPoint {
+  point: string;
+  raw: string | null;
+  value: string | null;
+  unit: string | null;
+  /** plausible, out_of_range, invalid_value, not_read or error. */
+  verdict: string;
+  /** Whether the value can be compared with the display: plausible and not zero. */
+  comparable: boolean;
+}
+
+/** What the connection test says about an unverified profile (the block `profile_check`). */
+export interface ProfileCheckBlock {
+  required: boolean;
+  profile: string;
+  variant: string;
+  content_hash: string;
+  /** no_answer or address_rejected: why nothing can be compared. */
+  problem: string | null;
+  points: ProfileCheckPoint[];
+}
+
+/** The confirmation record of an integration entry (`profile_check`). */
+export interface ProfileCheckEntry {
+  profile: string;
+  variant: string;
+  content_hash: string;
+  model: string;
+  firmware: string;
+  confirmed_at: string;
+  compared: string[];
+}
+
+export interface TestResult {
+  ok: boolean;
+  /** Why a network test failed: auth_required, auth_failed, timeout, unreachable or not_a_device. */
+  problem?: string | null;
+  state: string;
+  exit_code?: number;
+  device?: Record<string, unknown>;
+  identity?: Record<string, unknown> | null;
+  entities: TestEntity[];
+  items: unknown[];
+  profile_check?: ProfileCheckBlock;
+}
+
+export interface ResourceDraft {
+  kind: string;
+  device: string;
+  baudrate?: number;
+  bytesize?: number;
+  parity?: string;
+  stopbits?: number;
+  adapter?: string;
+}
+
+export type LogLevel = "DEBUG" | "INFO" | "WARNING" | "ERROR";
+
+export interface LogEntry {
+  seq: number;
+  time: string;
+  level: LogLevel;
+  logger: string;
+  message: string;
+  exception?: string;
+}
+
+export interface LogPage {
+  items: LogEntry[];
+  last_seq: number;
+}
+
+/** What a target gets of one device: all values, none, or these points. */
+export type Choice = "all" | "none" | string[];
+
+export interface ExportSelection {
+  new_devices: boolean;
+  devices?: Record<string, Choice>;
+}
+
+export type Tone = "ok" | "warn" | "bad" | "idle";
+
+/** What the platform tells about a target that sends from the history. */
+export interface Delivery {
+  /** null: it does not run, which is not "ok". */
+  state: string | null;
+  cause: string;
+  last_success: string | null;
+  backlog_age_seconds: number | null;
+  gap: [string, string] | null;
+  peer: string;
+  never_recorded: { uid: string; name: string }[];
+  never_recorded_total: number;
+}
+
+export interface ExportTarget {
+  id: string;
+  plugin: string;
+  /** Empty: the page shows the id. */
+  title: string;
+  /** false: it stands in the configuration file. */
+  editable: boolean;
+  /** null: the platform filters nothing. */
+  selection: ExportSelection | null;
+  file_filter: boolean;
+  state: string | null;
+  counters: Record<string, number>;
+  connection: { peer: string; connected: boolean } | null;
+  /** null: it does not send from the history. */
+  delivery: Delivery | null;
+}
+
+export interface ExportsReply {
+  revision: number | null;
+  items: ExportTarget[];
+}
+
+export interface BrokerTestReply {
+  ok: boolean;
+  /** Of a broker unreachable, auth_required, auth_failed, refused or not_a_broker; of a server
+   * unreachable, auth_required, auth_failed, not_allowed, unknown_target, not_recognized or
+   * invalid_settings. */
+  problem: string | null;
+  /** With invalid_settings: what is wrong at which setting; nothing was sent. */
+  issues?: Issue[];
+}
+
+export interface TargetChange {
+  new_devices?: boolean;
+  devices?: Record<string, Choice>;
+}
+
+/** What can be chosen for a computed value (`GET /setup/catalog`). */
+export interface CatalogReply {
+  measurement_classes: { key: string; units: string[] | null; counter: boolean }[];
+  units: string[];
+}
+
+/** One finding of `POST /setup/check`; message and hint are in the platform language. */
+export interface Finding {
+  severity: "error" | "hint";
+  code: string;
+  index: number | null;
+  field: string | null;
+  input: number | null;
+  params: Record<string, unknown>;
+  message: string;
+  hint: string;
+}
+
+export interface Preview {
+  value: string | null;
+  incomplete: boolean;
+  reason: { code: string; names: string[]; message: string } | null;
+}
+
+export interface CheckReply {
+  revision: number | null;
+  uids: Record<string, string>;
+  findings: Finding[];
+  previews: Record<string, Preview>;
+}
+
+/** A rule of the automations as stored; `trigger` and `action` are read only for their summary. */
+export interface AutomationRule {
+  id: string;
+  name: string;
+  enabled?: boolean;
+  min_interval_seconds?: number;
+  trigger: Record<string, Record<string, unknown>>[];
+  condition?: unknown;
+  action: Record<string, Record<string, unknown>>[];
+}
+
+export interface AutomationStatus {
+  id: string;
+  enabled: boolean;
+  last_fired: string | null;
+  result: "ok" | "partial" | "failed" | "skipped" | null;
+  reason: string | null;
+  fired: number;
+  incomplete: string[];
+}
+
+export interface AutomationItem {
+  rule: AutomationRule;
+  status: AutomationStatus | null;
+}
+
+export interface AutomationsDoc {
+  revision: number | null;
+  from_yaml: boolean;
+  items: AutomationItem[];
+}
+
+export type BackupState =
+  | "off"
+  | "target_unusable"
+  | "key_unreadable"
+  | "waiting_for_password"
+  | "failed"
+  | "ok";
+
+export interface BackupSettingsValues {
+  enabled: boolean;
+  time: string;
+  keep: number;
+  target: string;
+}
+
+export interface BackupFile {
+  name: string;
+  size: number;
+  created: string;
+}
+
+/** `GET /backups`. `folder` is null and `settings.target` empty for a viewer. */
+export interface BackupDoc {
+  state: BackupState;
+  running: boolean;
+  enabled: boolean;
+  last_success: string | null;
+  last_error: string | null;
+  next_run: string | null;
+  same_device: boolean;
+  owner: { name: string; since: string } | null;
+  folder: string | null;
+  items: BackupFile[];
+  settings: BackupSettingsValues;
+  settings_editable: boolean;
+  revision: number | null;
+  restart_required: boolean;
+}
+
+/** The capture for a missing device (`/setup/submission`). */
+export type SubmissionConnection = "serial_listen" | "modbus_tcp" | "modbus_rtu" | "http" | "other";
+export type ReadingKind = "counter" | "power" | "other";
+
+/** A value read off the device; kind "" follows from the unit. */
+export interface ReadingRow {
+  name: string;
+  value: string;
+  unit: string;
+  kind: ReadingKind | "";
+}
+
+export interface SubmissionCapture {
+  draft: string;
+  snapshots: number;
+  state: "checked" | "unchecked";
+  replaced: string[];
+}
+
+export interface RegisterSpan {
+  table: "holding" | "input";
+  start: number;
+  count: number;
+}
+
+export interface SubmissionPreview {
+  filename: string;
+  text: string;
+  view: string;
+  state: "checked" | "unchecked";
+  replaced: string[];
+  has_readings: boolean;
+  captures: { label: string; dropped: boolean; blocks: RegisterSpan[] }[];
+}

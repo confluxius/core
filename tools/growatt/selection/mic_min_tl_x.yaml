@@ -1,0 +1,78 @@
+# The core set of the Growatt MIC/MIN TL-X (single phase, no battery): which registers of the
+# input table (3000 to 3106) become which entities. The table itself is the manufacturer's and
+# stays out of the repository; this file only names, scales and limits what we read of it.
+# Build: python tools/growatt/build_profile.py tools/growatt/selection/mic_min_tl_x.yaml
+key: mic_min_tl_x
+manufacturer: Growatt
+model: MIC/MIN TL-X
+variant:
+  name: modbus
+  # the core set lies in 3000 to 3106: one request of 107 registers instead of one per gap
+  options: {max_gap: 100}
+  setup:
+    min_pause_seconds: 0.85
+    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    hints: [setup.address, setup.night, setup.dongle]
+helpers:
+  - {name: status_raw, register: 3000, table: input, type: u16}
+  - {name: dtc, register: 43, table: holding, type: u16}
+  - {name: firmware_text, register: 9, table: holding, type: string, length: 3}
+  - {name: serial_text, register: 23, table: holding, type: string, length: 5}
+identify:
+  model: {point: dtc, pattern: "520[01]"}
+  firmware: {point: firmware_text, pattern: "(\\d+)\\.(\\d+)"}
+  serial: {point: serial_text}
+points:
+  # the low byte of the register is the state, the high byte a mode: the state is cut out by a
+  # formula (x - 256 * round((x - 127.5) / 256) never meets a tie)
+  - {register: 3000, doc_name: Inverter, name: inverter_status, entity: {class: other, type: text},
+     formula: "status_raw - 256 * round((status_raw - 127.5) / 256, 0)",
+     map: {0: standby, 1: on_grid, 2: off_grid, 3: fault, 4: flash}}
+  - {register: 3001, doc_name: Ppv, name: pv_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 20000}}
+  - {register: 3003, doc_name: Vpv1, name: pv1_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 1000}}
+  - {register: 3004, doc_name: Ipv1, name: pv1_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 40}}
+  - {register: 3005, doc_name: Ppv1, name: pv1_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 12000}}
+  - {register: 3007, doc_name: Vpv2, name: pv2_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 1000}}
+  - {register: 3008, doc_name: Ipv2, name: pv2_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 40}}
+  - {register: 3009, doc_name: Ppv2, name: pv2_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 12000}}
+  - {register: 3011, doc_name: Vpv3, name: pv3_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 1000}}
+  - {register: 3012, doc_name: Ipv3, name: pv3_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 40}}
+  - {register: 3013, doc_name: Ppv3, name: pv3_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 12000}}
+  - {register: 3023, doc_name: Pac, name: ac_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: pv_production}, plausible: {min: 0, max: 12000}}
+  - {register: 3025, doc_name: Fac, name: ac_frequency, scale: 0.01,
+     entity: {class: frequency, unit: Hz}, plausible: {min: 40, max: 70}}
+  - {register: 3026, doc_name: Vac1, name: ac_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 300}}
+  - {register: 3027, doc_name: Iac1, name: ac_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 60}}
+  - {register: 3049, doc_name: Eac, name: energy_today, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_resetting}, plausible: {min: 0, max: 500}}
+  - {register: 3051, doc_name: Eac, name: energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 3083, doc_name: Epv_today, name: pv_energy_today, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_resetting}, plausible: {min: 0, max: 500}}
+  - {register: 3053, doc_name: Epv_total, name: pv_energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 3093, doc_name: Temp1, name: inverter_temperature, type: s16, scale: 0.1,
+     entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
+  - {register: 3095, doc_name: Temp3, name: boost_temperature, type: s16, scale: 0.1,
+     entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
+  - {register: 3105, doc_name: Fault, name: fault_code, entity: {class: other}}
+  - {register: 3106, doc_name: Warn, name: warning_code, entity: {class: other}}
+test_cases:
+  - {variant: modbus, point: ac_power, raw: {ac_power: [0, 32140]}, expected: "3214"}
+  - {variant: modbus, point: energy_total, raw: {energy_total: [1, 0]}, expected: "6553.6"}
+  - {variant: modbus, point: ac_frequency, raw: {ac_frequency: [5002]}, expected: "50.02"}
+  - {variant: modbus, point: inverter_status, raw: {inverter_status: [257], status_raw: [257]}, expected: "on_grid"}
+  - {variant: modbus, point: inverter_temperature, raw: {inverter_temperature: [65526]}, expected: "-1"}

@@ -1,0 +1,182 @@
+# Weboberfläche
+
+Die Weboberfläche läuft im Browser und spricht mit der Status-API der Plattform. Sie ist Teil von confluxius und wird vom selben Prozess ausgeliefert, ein zweiter Dienst ist nicht nötig. Sie enthält Anmeldung, Ersteinrichtung, die Übersicht als Startseite, Stammdaten, die Geräteliste mit Live-Werten, den Assistenten zum Einrichten von Geräten (`docs/admin/geraet-einrichten.md`), den Editor für berechnete Werte, die Exporte, die Steuerung von Geräten (Hauptschalter, Freigaben, Bedienelemente), die Liste der Automationen, das Protokoll samt Befehlsprotokoll, Hell/Dunkel und Deutsch/Englisch.
+
+## Aufrufen
+
+Die Oberfläche liegt unter derselben Adresse wie die API, in der Vorgabe `http://127.0.0.1:8470/`. Für den Zugriff aus dem Hausnetz (dann unter `https://<Adresse>:8470/`, mit einem von confluxius erzeugten Zertifikat, vor dem der Browser einmal warnt) muss die Plattform auf einer Netzadresse lauschen und es muss ein Benutzer existieren (siehe „Zugriff vom Arbeitsplatz“ in `betrieb-aus-quellen.md`). Die Oberfläche braucht keine Verbindung ins Internet: Schriften und Skripte kommen vom eigenen Server.
+
+**Rolle „viewer“ (nur lesend):** Wer so angemeldet ist, sieht alle Seiten, kann aber nichts ändern. Die Stammdaten und die Exportziele erscheinen gesperrt mit dem Hinweis auf den lesenden Zugriff; „Neu“, „Bearbeiten“, „Entfernen“, „Daten senden an“, „Speichern“ und das Schalten fehlen. Die Seiten zum Hinzufügen und zum Bearbeiten berechneter Geräte leiten auf die Liste um. Der Server lehnt Änderungen dieser Rolle unabhängig davon ab.
+
+## Ersteinrichtung
+
+Haben Sie unter Linux den ersten Benutzer schon bei der Installation angelegt, melden Sie sich direkt an; die folgenden Schritte entfallen. Die Stammdaten pflegen Sie dann nach der Anmeldung.
+
+1. Beim ersten Start ohne Benutzer legt confluxius die Datei `setup-code.txt` im Datenverzeichnis an. Sie enthält einen Einmalcode.
+2. Öffnen Sie die Oberfläche **auf dem Rechner selbst** (`http://127.0.0.1:8470/`). Aus dem Netz verweigert die Plattform die Ersteinrichtung, außer Sie haben unter `web:` in `confluxius.yaml` `host: 0.0.0.0` und `setup_from_network: true` eingetragen (und neu gestartet): Dann geht die Einrichtung auch von einem PC im Heimnetz, unter `https://<Adresse des Geräts>:8470/`, ebenfalls mit dem Einmalcode. Der Browser warnt dabei einmal vor dem Zertifikat, das confluxius selbst erzeugt; Einzelheiten und Folgen stehen in `betrieb-aus-quellen.md` unter „Netzbindung“.
+3. Wählen Sie „Neu einrichten“ oder „Aus einer Sicherung wiederherstellen“ (siehe unten).
+4. Schritt 1: Code aus der Datei, Benutzername und eigenes Passwort (mindestens 12 Zeichen).
+5. Schritt 2: Stammdaten (siehe unten). Schritt 3 schließt die Einrichtung ab. Name, Sprache und Standort gelten sofort; ein Neustart ist dafür nicht nötig.
+
+### Aus einer Sicherung wiederherstellen
+
+1. Geben Sie den Einmalcode, die Sicherungsdatei (`.cfxbackup`, bis 4 GB) und das Passwort an, das beim Erstellen der Datei galt.
+2. Die Datei wird hochgeladen und vollständig geprüft; bei großen Sicherungen auf kleinen Geräten dauert das einige Minuten. Bei falschem Passwort fragt die Seite nur das Passwort noch einmal.
+3. Die Zusammenfassung zeigt Zeitpunkt, Programmversion, Bediener und enthaltene Teile. Hauptschalter und Ausgangsfreigaben kommen auf dem Stand der Sicherung zurück: Läuft das alte Gerät noch, können beide dieselben Geräte schalten.
+4. „Jetzt wiederherstellen“: Als Dienst startet confluxius selbst neu, sonst (Windows) beenden Sie confluxius und starten es neu. Danach melden Sie sich mit einem Benutzer aus der Sicherung an. Die Konfiguration der Sicherung gilt mit, auch Adresse und Port der Oberfläche.
+
+Scheitert das Einspielen, läuft die Plattform wie zuvor, und die Ersteinrichtung nennt den Grund. Während der Prüfung braucht das Datenverzeichnis Platz für die Datei und das Doppelte ihres Inhalts, dazu 256 MB, die für die laufende Plattform frei bleiben.
+
+## Anmelden
+
+Name und Passwort, dazu „Angemeldet bleiben“. Ohne Haken gilt die Anmeldung nur, bis der Browser-Tab schließt, mit Haken bleibt sie bis zum Ablauf des Tokens (`auth.session_hours`) im Browser. Läuft das Token ab, kehrt die Oberfläche zur Anmeldung zurück und sagt, warum.
+
+Die Sprache der Oberfläche ist die der Plattform (`language`, Deutsch oder Englisch). Sie wird unter „Stammdaten“ eingestellt; sie gilt nach dem Speichern sofort, in der Oberfläche wie im Server, ohne Neustart. Ohne gespeicherte Wahl gilt die Sprache des Geräts (Deutsch, wenn das Gerät auf Deutsch eingestellt ist, sonst Englisch). Die Sprache steht nur in der Datenbank, nie in `confluxius.yaml`: Ein Eintrag `language` in der Datei wird ignoriert (die Plattform schreibt eine Warnung ins Protokoll), und das Feld ist nie gesperrt.
+
+## Stammdaten
+
+Unter „Stammdaten“ stellen Sie Name der Anlage (Pflichtfeld), Sprache der Plattform, Zeitzone und Standort (Breite, Länge, Höhe) ein. Breite und Länge gehören zusammen. Dezimalkomma ist erlaubt.
+
+**Ort suchen.** Über den Feldern für Breite und Länge steht ein Suchfeld. Geben Sie einen Ortsnamen ein (bei Namen, die es mehrfach gibt, hilft die Postleitzahl) und drücken Sie „Koordinaten suchen“ (oder die Eingabetaste). Aus der Trefferliste übernehmen Sie einen Ort per Klick; Breite und Länge sind dann eingetragen, auf vier Nachkommastellen gerundet (etwa 10 m), und lassen sich wie gewohnt von Hand ändern. Die Eingabe von Hand bleibt immer möglich, auch ohne Internetzugang.
+
+- **Was gesendet wird:** Nur der Suchtext und die Sprache gehen an den Suchdienst Nominatim von OpenStreetMap (`nominatim.openstreetmap.org`), dazu die Programmkennung `confluxius/<Version> (support@confluxius.com)`. Der Dienst sieht außerdem die Internetadresse Ihres Anschlusses. Der Server protokolliert den Suchtext nicht.
+- **Wann:** Nur auf Ihren Klick, nie beim Tippen und nie beim Öffnen der Seite. Die Suche steht nur zur Verfügung, wenn Sie als Bediener angemeldet sind und der Standort nicht aus der YAML-Datei stammt.
+- **Rücksicht auf den Dienst:** höchstens eine Anfrage pro Sekunde (sonst „Bitte warten Sie einen Moment“); gleiche Suchen werden 24 Stunden im Speicher gehalten. Ist der Dienst nicht erreichbar, sagt die Seite es und verweist auf die Handeingabe.
+- **Quelle:** © OpenStreetMap-Mitwirkende (ODbL).
+
+- Jede Speicherung legt eine neue **Konfigurationsversion** an und aktiviert sie. Name, Sprache und Standort **gelten sofort**: Abfragen nach Sonnenstand und Uhrzeit, Nachtregeln, Automationen, Statistik und Sicherungsplan folgen dem neuen Standort; Plugins, die den Standort der Anlage nutzen (etwa OpenWeatherMap ohne eigene Koordinaten), werden dafür kurz neu gestartet. Bereits gespeicherte Statistiken bleiben, wie sie sind; eine schon eingeplante Sicherung oder Aufräumaktion kann einmalig noch zur alten Uhrzeit laufen. Werte aus der YAML-Datei wirken erst nach einem Neustart.
+- **Wartet eine Änderung auf einen Neustart**, steht auf jeder Seite oben eine Leiste: als Dienst mit dem Knopf „confluxius neu starten“, sonst mit dem Hinweis, wie Sie selbst neu starten.
+- Steht ein Abschnitt in der YAML-Datei, gehört er der YAML-Datei. Die Oberfläche zeigt ihn dann schreibgeschützt mit dem Hinweis auf die Quelle.
+- Haben zwei Browser dieselbe Version geöffnet und speichert einer, bekommt der andere beim Speichern die Meldung „Konfiguration wurde inzwischen geändert“. Die Eingaben bleiben stehen; „Neu laden“ holt den aktuellen Stand.
+
+## Übersicht
+
+Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Oben stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
+
+- **Prozessorlast**, **Taktrate**, **Arbeitsspeicher**, **Auslagerungsspeicher** („nicht eingerichtet“, wenn das System keinen hat), **Speicherplatz** des Datenverzeichnisses und **Datenbank** (Größe, bei gesetzter Grenze „von“ der Grenze). Wo es einen Anteil gibt, zeigt ein Balken ihn.
+- **Sonnenaufgang** und **Sonnenuntergang** von heute als Uhrzeit („08:03 Uhr“) am Standort der Anlage, in der Ortszeit des Standorts und nicht der des Browsers. Ohne Standort in den Stammdaten oder in Polartag und Polarnacht steht dort „nicht verfügbar“.
+
+Was sich nicht lesen lässt, zeigt „nicht verfügbar“, reißt die Verbindung zur Plattform ab, „Keine Verbindung“; alte Werte bleiben nie stehen. Darunter listet die Übersicht die Geräte, die Exporte und die Automationen mit ihrem Zustand.
+
+## Geräte
+
+Die Liste gruppiert nach Art (Stromzähler, Wechselrichter, Shelly …). Jede Zeile zeigt Name und Typ, den Anschluss (Instanz und Plugin), den Hauptwert (die erste Leistungsgröße in W oder kW) und den Zustand als Text mit Punkt. Werte laufen live über den Ereignisstrom; bricht die Verbindung ab, zeigt die Seite einen Hinweis und liest nach dem Wiederverbinden alles neu. „Probleme“ filtert auf Geräte, deren Instanz nicht läuft. Neue Geräte legt der Assistent „+ Gerät einrichten“ an, ohne Neustart (`docs/admin/geraet-einrichten.md`); Jedes im Assistenten angelegte Gerät hat „Bearbeiten“ (Adresse, Rollen) und „Entfernen“ (die Daten bleiben), beides ohne Neustart (`docs/admin/geraet-aendern-entfernen.md`); Geräte aus der YAML-Datei zeigen „Gesperrt“. Entfernte Geräte stehen nicht mehr in der Liste. Wartet eine Änderung auf einen Neustart, sagt das die Leiste oben (siehe „Stammdaten“).
+
+Der Anschluss zeigt Instanz und Plugin, weil die API Port oder Adresse nicht herausgibt.
+
+**Werte und Kennungen:** Jedes Gerät mit Werten hat darunter eine aufklappbare Liste: Name, aktueller Wert („–“, wenn es gerade keinen gültigen gibt), Kennung und „Kopieren“. Die Kennung ist der Name eines Werts nach außen; beim MQTT-Export lautet das Thema `Basisthema/Kennung`. Sie wird beim ersten Anlegen eines Werts vergeben und ändert sich nicht, wenn Sie das Gerät umbenennen. Home Assistant bildet seine Themen anders; dort tragen die Werte ihre Namen. Lässt der Browser das Kopieren nicht zu, sagt die Seite das; ein Klick auf die Kennung markiert sie dann zum Kopieren von Hand.
+
+Der Assistent „+ Gerät einrichten“ baut sich aus den Angaben der Plugins auf: Er bietet nur Gerätearten an, deren Plugin sich beschreibt, und fragt nur, was das Plugin braucht (serieller Anschluss, Netzwerkadresse mit Zugang, eigene Felder). Netzwerkgeräte nehmen nur Adressen im Heimnetz an (`geraet-einrichten-netzwerk.md`).
+
+## Steuerung
+
+Mit der Steuerung schalten Sie Geräte aus der Geräteliste. Sie ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben. Bedienen darf nur die Rolle `operator`; ein `viewer` sieht die Werte wie bisher und den Hauptschalter, kann aber nichts schalten. Die Rolle liest die Oberfläche nach jedem Neuladen neu; solange sie unbekannt ist, gilt sie als nicht berechtigt.
+
+**Hauptschalter.** Unter „Stammdaten“ steht die Gruppe „Steuerung“ mit „Aus“ und „Ein“. Die Änderung wirkt sofort, ohne Neustart, auch auf wartende Befehle. Steht `control` in der YAML-Datei, ist der Schalter nur lesbar und sagt, wo man ihn ändert. Kann „Aus“ nicht gespeichert werden, bleibt die Steuerung trotzdem aus, und die Seite sagt, dass ein Neustart sie wieder einschalten kann. Die Stammdaten teilen sich die Konfigurationsversion mit dem Schalter: Haben Sie dort etwas eingetippt und schalten dann, bleibt die Eingabe stehen, und das Speichern der Stammdaten geht danach durch.
+
+**Freigeben („Schalten“ im Dialog „Bearbeiten“).** Je Ausgang eines Geräts gibt es vier Felder: Name (leer: der Name des Werts), „Angeschlossen“ (Licht, Steckdose/Verbraucher, Tor/Tür, Rollladen/Jalousie, Sonstiges), „Schalten erlauben“ und „Vor dem Schalten nachfragen“. Erlauben geht erst, wenn „Angeschlossen“ gewählt ist. Wählen Sie „Tor/Tür“, setzt die Seite die Rückfrage von selbst. Eine zurückgenommene Freigabe (der Ausgang fehlte bei einer Erkennung, oder sie stammt aus der Zeit vor 1b) wird als solche gezeigt; Speichern gibt sie wieder frei. Ein Ausgang, den das Gerät seit dem Start nicht gemeldet hat, lässt sich nur sperren. „Schalten“ wird beim Speichern zuerst als eigene Änderung gesendet, der Rest des Dialogs folgt danach; schlägt der Rest fehl, sagt der Dialog, dass „Schalten“ gespeichert ist. Geräte aus der YAML-Datei haben keinen Dialog: Ihre Zeile bekommt den Knopf „Schalten“, der die Freigaben nur zeigt und nennt, wo man sie in der Datei ändert. Ausgänge der Art `value` (kein mitgeliefertes Plugin hat sie) erscheinen weder dort noch als Bedienelement.
+
+**Bedienelemente in der Geräteliste.** Unter jeder Zeile steht je freigegebenem Ausgang ein Kasten mit Name, Zustand und Bedienelementen:
+
+| Ausgang | Bedienelemente |
+| --- | --- |
+| Schalter, Verbraucher | „Ein“ bei Aus, „Aus“ bei Ein; ohne gültigen Zustand beide |
+| Schalter mit Tor/Tür | „Auslösen“, daneben „Relais: Ein/Aus“; bei eingeschaltetem Relais zusätzlich „Aus“ |
+| Licht | Ein/Aus wie ein Schalter und ein Schieber für die Helligkeit (1 bis 100) |
+| Licht mit Tor/Tür | nur „Aus“ und die Helligkeit, nie „Ein“ (die Plattform lehnt es ab) |
+| Rollladen | „Auf“, „Stopp“, „Ab“, bei kalibriertem Rollladen ein Schieber für die Position (0 bis 100) |
+
+Schieber senden beim Loslassen, nicht beim Ziehen. Ist das Gerät nicht erreichbar oder sind seine Werte nicht aktuell, sind alle Elemente außer „Stopp“ gesperrt, und der Grund steht dabei. Ist die Steuerung aus, steht dort „Steuerung ist ausgeschaltet“.
+
+**Rückfrage.** Ist „Vor dem Schalten nachfragen“ gesetzt, erscheint unter dem Ausgang eine Frage („Garagentor: Auslösen?“). „Abbrechen“ hat den Fokus, Enter und Escape brechen also ab; erst „Auslösen“ sendet. Bricht man bei einem Schieber ab, springt er auf den gemeldeten Wert zurück. **„Stopp“ fragt nie** und ist auch gesperrt nutzbar.
+
+**Befehlsstand.** Die Seite sendet jeden Befehl genau einmal und fragt dann jede Sekunde nach, bis er zu Ende ist. Darunter steht, was der Stand ist, nie mehr als bekannt: „wird ausgeführt“, bei Knöpfen am Ende „vom Gerät angenommen“ (das heißt nur: das Gerät hat die Anfrage angenommen, nicht, dass der Rollladen fährt), „keine Bestätigung – bitte am Gerät prüfen“, oder der Grund einer Ablehnung in Worten (bei `too_soon` mit der Wartezeit: „Erst in 5 s wieder möglich“). Geht die Antwort auf das Senden verloren, steht dort „unklar, ob gesendet – siehe Befehlsprotokoll“; die Elemente des Ausgangs (außer „Stopp“) bleiben gesperrt, bis Sie „Verstanden“ drücken, damit ein zweiter Tipp keinen zweiten Impuls auslöst. Ein Neuladen der Seite hebt diese Sperre auf.
+
+**Ein Stopp ist kein Not-Halt.** Er ist ein Befehl wie die anderen, den das Gerät erst annehmen muss. Auch „Aus“ am Hauptschalter hält einen schon fahrenden Rollladen nicht an.
+
+**Befehlsprotokoll.** Im Protokoll gibt es den zweiten Reiter „Befehle“ (Adresse `/protokoll?tab=befehle`) für beide Rollen: die letzten 100 Befehle, neueste zuerst, mit Zeit, Gerät, Ausgang, Aktion, Ergebnis, Grund und Herkunft (Bedienung, Automation, Optimierung). „Schritte anzeigen“ klappt die Übergänge eines Befehls auf. Die Liste frischt sich alle 5 Sekunden auf, solange der Reiter offen ist.
+
+## Automationen
+
+Der Menüpunkt „Automationen“ (unter „Exporte“, Adresse `/automationen`) listet die Regeln, die Geräte schalten (Aufbau und Schutz: `docs/admin/automationen.md`). Je Regel stehen dort der Name, der Auslöser in Worten, das letzte Auslösen (Ortszeit), das Ergebnis (ausgeführt, teilweise ausgeführt, fehlgeschlagen, übersprungen) mit dem Grund, und für einen Bediener ein Schalter Ein/Aus. Der Schalter ist gesperrt, wenn die Regeln in `confluxius.yaml` stehen; ein Hinweis sagt das. Eine **unvollständige** Regel (sie zeigt auf ein Gerät oder einen Wert, den es nicht mehr gibt) trägt eine Warnung. Die Liste frischt sich alle 5 Sekunden auf, solange die Seite offen ist; schlägt das Lesen fehl, bleibt der letzte Stand stehen und ein Hinweis sagt es. Wer die Rolle Bediener hat, legt Regeln mit **„Neue Regel“** an und ändert sie mit **„Bearbeiten“** in der Zeile (nicht bei Regeln aus der Datei). Die Seite ist wie bei Home Assistant in drei Abschnitte geteilt: **Sobald** (Auslöser: Uhrzeit mit Wochentagen, Sonne mit Versatz, Wert mit Frist), **Und wenn** (Bedingungen, alle müssen gelten; je Bedingung ein Schalter „Nicht“) und **Dann** (Aktionen, der Reihe nach, mit Pfeilen umsortierbar). Jede Karte lässt sich mit „Bearbeiten“ aufklappen. Werte und Ausgänge wählt man aus Listen. Ein Ausgang, den Automationen nicht schalten würden (nicht freigegeben, oder „Vor dem Schalten nachfragen“ bei allem außer Stopp), trägt eine Warnung; die Regel lässt sich trotzdem speichern und wird dort zur Laufzeit abgelehnt. Die Kennung der Regel bildet die Seite aus dem Namen; sie bleibt danach gleich. Mit „Mehr“ lässt sich der Mindestabstand einstellen (Vorgabe 60 Sekunden). Beim Speichern prüft der Server; ein Fehler steht am betroffenen Abschnitt, ein veralteter Stand wird gemeldet (die Eingaben bleiben stehen). „Abbrechen“ und „Regel löschen“ fragen zuvor nach. Eine Regel mit Aufbau, den der Editor nicht kennt (zum Beispiel verschachtelte Bedingungen aus der Konfiguration), zeigt die Seite schreibgeschützt als Text; Ein/Aus und Löschen sind weiter möglich.
+
+## Exporte
+
+Unter „Exporte“ legen Sie fest, wohin confluxius Werte sendet und was jedes Ziel bekommt. Es gibt zwei Arten: **MQTT-Export** (ein Thema je Wert) und **Home Assistant** über MQTT. Die Liste zeigt je Ziel die Art, den Zustand, ob der Broker verbunden ist und wie viele Geräte es bekommt.
+
+**Anlegen** („+ Ziel hinzufügen“) geht in drei Schritten:
+
+1. **Art** wählen.
+2. **Verbindung:** Name des Ziels, Adresse und Port des Brokers, Benutzername und Passwort (beides freiwillig, ein Passwort aber nur zusammen mit einem Benutzernamen) und das Basisthema. Unter „Erweitert“ stehen die übrigen Einstellungen des Plugins. „Verbindung testen“ meldet sich beim Broker an und trennt wieder; dabei wird nichts veröffentlicht. Der Test kann einige Sekunden dauern. Weiter geht es nach einem gelungenen Test; schlägt er fehl, zum Beispiel weil der Broker gerade aus ist, gibt es „Trotzdem weiter“.
+3. **Was senden:** der Schalter „Neue Geräte automatisch senden“ und je Gerät die Wahl. Erst „Speichern“ legt das Ziel an. Bis dahin wird nichts gesendet und nichts gespeichert.
+
+Das Passwort steht nur in der Geheimnisdatei `secrets.yaml`. Jedes Ziel bekommt eine eigene Verbindung, auch zum selben Broker. Zwei Ziele am selben Broker brauchen verschiedene Basisthemen, sonst meldet die Oberfläche das Basisthema als vergeben.
+
+**Auswahl:** Je Gerät wählen Sie „Alle Werte“, „Ausgewählte Werte“ oder „Nichts“. „Alle Werte“ schließt Werte ein, die das Gerät später dazubekommt, „Ausgewählte Werte“ nicht. Der Schalter bestimmt, wie ein Gerät ohne eigene Wahl anfängt, also auch jedes später eingerichtete. Legen Sie ihn auf der Seite eines bestehenden Ziels um, bleiben die vorhandenen Geräte, wie sie sind; er gilt dann nur für neue. Gesendet wird nie mehr, als die Seite anzeigt. Änderungen wirken sofort, ohne Neustart.
+
+Dieselbe Wahl gibt es beim Gerät unter **„Daten senden an“**: im Dialog „Bearbeiten“, bei Geräten, die sich dort nicht ändern lassen (zum Beispiel aus der YAML-Datei), über den Knopf „Daten senden an“, und im Editor für berechnete Werte (dort nach dem ersten Speichern). Beim Speichern gehen die Änderungen am Gerät und an der Auswahl zusammen in eine Konfigurationsversion.
+
+**Abwählen:** Der MQTT-Export leert das Thema eines abgewählten Werts, damit beim Broker kein alter Wert liegen bleibt. Ist der Broker gerade weg und startet confluxius vor seiner Rückkehr neu, kann der Wert dort stehen bleiben. In Home Assistant wird ein abgewählter Wert „nicht verfügbar“ und bleibt angelegt.
+
+**Ziel entfernen** nimmt Ziel, Verbindung und Passwort weg. Beim Broker oder in Home Assistant bleibt, was dort gespeichert ist; geleert wird dabei nichts.
+
+**Grenzen:**
+
+- Die Oberfläche nimmt nur Broker im eigenen Netz an. Läuft der Broker auf demselben Rechner wie confluxius, tragen Sie dessen Adresse im Heimnetz ein; `localhost` wird nicht angenommen.
+- Einen Broker mit TLS oder außerhalb des eigenen Netzes richten Sie in der YAML-Datei ein.
+- Name, Verbindung und Einstellungen eines Ziels lassen sich in der Oberfläche nicht nachträglich ändern. Dafür legen Sie das Ziel neu an; **die Auswahl geht dabei verloren**.
+- Ziele aus der YAML-Datei sind nur zu sehen. Haben sie dort eigene Listen (`include`, `exclude`), weist die Seite darauf hin, dass die Datei zusätzlich filtert.
+
+Anlegen, Ändern und Entfernen darf nur die Rolle `operator`.
+
+## Konto
+
+Der Menüpunkt „Konto“ (System) hat bis zu drei Abschnitte.
+
+**Mein Passwort** sehen alle Angemeldeten. Sie geben das aktuelle und zweimal das neue Passwort ein; es braucht mindestens 12 Zeichen und muss sich vom aktuellen unterscheiden. Nach der Änderung bleiben Sie in diesem Browser angemeldet, auf allen anderen Geräten melden Sie sich neu an. Ist das aktuelle Passwort falsch, steht die Meldung am Feld, und Sie bleiben angemeldet.
+
+**Benutzer** sehen nur Bediener. Dort legen Sie Benutzer an (Name, Passwort, Rolle „Betrachter“ oder „Bediener“), ändern die Rolle, setzen ein neues Passwort, sperren und entsperren oder löschen einen Benutzer. Sperren und Löschen fragen vorher nach. Jede dieser Änderungen meldet den betroffenen Benutzer überall ab. Es bleibt immer mindestens ein aktiver Bediener; Ihren eigenen Eintrag können Sie hier weder sperren noch löschen noch herabstufen.
+
+**Zugänge für andere Programme** sehen ebenfalls nur Bediener. Ein Zugang ist ein langer Schlüssel für ein Skript oder ein Programm, das auf die Schnittstelle zugreift, ohne dass Sie ein Passwort hinterlegen müssen. Sie vergeben eine Beschriftung und eine Rolle (für reines Auslesen genügt „Betrachter“). Der Schlüssel erscheint **nur einmal** direkt nach dem Anlegen; kopieren Sie ihn dann. Später ist nur noch sichtbar, wann der Zugang angelegt und zuletzt benutzt wurde. „Widerrufen“ sperrt einen Zugang sofort. Die Anmeldungen der Browser stehen hier nicht.
+
+Haben Sie Ihren Zugang verloren, legt `confluxius auth setup --name <Name>` auf dem Gerät selbst einen neuen Bediener an (siehe „Anmeldung und Benutzer“ in `betrieb-aus-quellen.md`).
+
+## Sicherung
+
+Der Menüpunkt „Sicherung“ (System) zeigt oben den **Zustand**: die letzte und die nächste Sicherung, oder warum nicht gesichert wird, dazu, mit wessen Passwort sich die Dateien öffnen. **Ohne dieses Passwort sind sie nicht lesbar.** Nach einem Update oder einer Neueinrichtung beginnt die Sicherung, sobald sich der erste Bediener einmal anmeldet. „Jetzt sichern“ legt sofort eine Datei an.
+
+Unter **Vorhandene Sicherungen** stehen die Dateien mit Zeit und Größe; Bediener laden sie mit „Herunterladen“ auf den eigenen Rechner. Das lohnt sich vor allem, wenn die Seite meldet, dass der Ordner auf demselben Datenträger wie die Daten liegt.
+
+Unter **Einstellungen** wählen Bediener, ob täglich gesichert wird, die Uhrzeit, wie viele Tage aufgehoben werden und bei Bedarf einen anderen Ordner (er muss vorhanden sein). Gespeicherte Änderungen wirken nach einem Neustart. Steht der Abschnitt `storage` in `confluxius.yaml`, werden die Werte nur angezeigt. Betrachter sehen Zustand und Liste, ändern und laden nichts.
+
+Wiederhergestellt wird in der Ersteinrichtung eines Geräts ohne Benutzer (siehe oben) oder auf der Kommandozeile (Schritt für Schritt: [Sicherung und Wiederherstellung](sicherung.md)).
+
+## Protokoll
+
+Der Menüpunkt „Protokoll“ (System) zeigt das Log der Plattform aus dem Ringpuffer (`GET /api/v1/logs`, Größe `logging.ring_buffer_size`) und verfolgt es live: Die Ansicht fragt jede Sekunde nach neuen Einträgen, solange der Browser-Tab sichtbar ist. Die neuesten Einträge stehen unten; steht man am Ende, läuft die Liste mit, scrollt man nach oben, hält sie an und der Knopf „N neue Einträge, nach unten“ springt zurück. „Pause“ hält die Abfrage an, „Fortsetzen“ holt sofort nach. Die Stufe (Debug, Info, Warnung, Fehler; Vorgabe Info) filtert in der API; die Plattform zeichnet nur ab `logging.level` auf (Vorgabe INFO), „Debug“ zeigt also nur dann etwas, wenn dort DEBUG eingestellt ist (ein Satz über dem Protokoll sagt das auch). Die Suche läuft im Browser über Meldung und Logger (einfache Teilzeichenkette ohne Unterscheidung von Groß- und Kleinschreibung). Einträge mit einer Ausnahme zeigen „Stapel anzeigen“. Die Ansicht behält höchstens die letzten 2000 Einträge; die Meldungen sind englisch. Startet die Plattform neu, lädt die Ansicht neu, weil die Zählung wieder bei 1 beginnt. Aus dem Bearbeiten-Dialog eines Geräts führt „Protokoll zu diesem Gerät“ mit dem Instanznamen als Suche hierher.
+
+Der Reiter „Befehle“ zeigt das Protokoll der Befehle an Geräte (siehe „Steuerung“); die Meldungen oben beschreiben das Log der Plattform.
+
+## Hell, Dunkel, Sprache
+
+Unter „Dieser Browser“ in den Stammdaten wählen Sie Automatisch (folgt dem Betriebssystem), Hell oder Dunkel sowie die Sprache der Oberfläche (wie der Browser, wie die Plattform, Deutsch oder Englisch). Beides gilt sofort und merkt sich nur dieser Browser; ein Speichern ist nicht nötig. Die Gruppe steht deshalb getrennt oberhalb des Formulars, dessen „Speichern“ nur die Stammdaten der Anlage betrifft. Ohne Browserspeicher gilt die Voreinstellung.
+
+## Bauen aus den Quellen
+
+Die Quellen enthalten die Oberfläche unter `ui/` (Vue 3, Vite). Der Build landet in `src/confluxius/web/ui_dist/` und gehört nicht ins Git; das Wheel enthält ihn. Ohne Build zeigt confluxius unter `/` eine Seite „Oberfläche nicht gebaut“, die API läuft trotzdem.
+
+```
+cd ui
+npm ci
+npm run build        # nach src/confluxius/web/ui_dist/
+npm test             # Einheitstests
+npm run check        # keine Verweise nach außen im Build
+```
+
+Für die Entwicklung: `npm run dev` startet Vite auf Port 5173 und leitet `/api` an `127.0.0.1:8470` weiter.
+
+## Sicherheit
+
+Die Oberfläche kommt mit strengen Kopfzeilen (`Content-Security-Policy`: nur eigene Quellen, kein Inline-Skript). Das Token liegt im Browser und wird als `Authorization: Bearer` gesendet, nicht als Cookie. Den Ereignisstrom liest die Oberfläche deshalb mit `fetch` statt `EventSource`.
+
+Mit dem Bedienen wiegt es schwerer, dass die Oberfläche im Heimnetz keine Bremse gegen wiederholte Anmeldeversuche hat (die Verbindung ist zwar verschlüsselt): Wer ein Konto errät, kann schalten. Schalten Sie die Steuerung nur in einem Netz ein, dem Sie vertrauen. Eine zurückgespielte Sicherung bringt Hauptschalter und Freigaben ihres Stands mit; prüfen Sie sie danach.

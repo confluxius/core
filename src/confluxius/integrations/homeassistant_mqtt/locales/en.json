@@ -1,0 +1,19 @@
+{
+  "name": "Home Assistant (MQTT)",
+  "description": "Send selected values to Home Assistant over MQTT, with automatic discovery.",
+  "form.target.title": "Target",
+  "form.advanced.title": "Advanced",
+  "settings.base_topic.label": "Base topic",
+  "settings.retain.label": "Keep at the broker (retain)",
+  "settings.retain.help": "The broker keeps the last message of every topic, so that a new receiver gets it at once.",
+  "settings.qos.label": "Delivery level (QoS)",
+  "settings.qos.option.0": "0: without confirmation",
+  "settings.qos.option.1": "1: the broker confirms every message",
+  "settings.base_topic.help": "The values lie under this topic, the state of the connection under <base topic>/status. It cannot be changed after adding.",
+  "settings.discovery_prefix.label": "Discovery prefix",
+  "settings.discovery_prefix.help": "As set in Home Assistant, normally homeassistant.",
+  "settings.birth_topic.label": "Home Assistant birth message",
+  "settings.birth_topic.help": "When Home Assistant says online there, confluxius sends all descriptions again.",
+  "settings.node_id.label": "Node id",
+  "settings.node_id.help": "Empty: confluxius_<id of the target>. Changing it creates new entities in Home Assistant."
+}

@@ -1,0 +1,107 @@
+# The core set of the Growatt SPF (off-grid inverter with battery, SPF 3000 to 6000): which registers
+# of the input table of the off-grid document (0 to 78) become which entities. The table itself is
+# the manufacturer's and stays out of the repository; this file only names, scales and limits what
+# we read of it. A device of this family resets when a register from 30000 is read: nothing here
+# comes near it.
+# Build: python tools/growatt/build_profile.py tools/growatt/selection/spf.yaml --table tools/growatt/work/spf_input.json
+key: spf
+source: "the Growatt off-grid protocol (SPF, V0.11)"
+manufacturer: Growatt
+model: SPF/SPE Off-Grid
+variant:
+  name: modbus
+  # the document allows at most 45 registers per read and a read must lie within one multiple of 45
+  # (1 to 45 is fine, 40 to 60 is not): the points are read as 0 to 43 and 48 to 78
+  options: {max_gap: 100}
+  no_read_together: [[warning_code, pv1_energy_today]]
+  setup:
+    min_pause_seconds: 0.85
+    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    hints: [setup.address, setup.night, setup.dongle]
+helpers:
+  - {name: dtc, register: 43, table: holding, type: u16}
+  - {name: firmware_text, register: 9, table: holding, type: string, length: 3}
+  - {name: serial_text, register: 23, table: holding, type: string, length: 5}
+identify:
+  # SPF 3 to 6K ES PLUS 3400 to 3403, SPF 5000 ES 20105, SPE 8 to 12K ES 64541; the table of the
+  # document is that of the SPF 5000: that the SPE reads the same registers is the community's word
+  model: {point: dtc, pattern: "340[0-3]|20105|64541"}
+  firmware: {point: firmware_text, pattern: '(\d+)\.(\d+)'}
+  serial: {point: serial_text}
+points:
+  # the system state; 1 is "no use" in the table
+  - {register: 0, doc_name: System, name: inverter_status, entity: {class: other, type: text},
+     map: {0: standby, 2: discharge, 3: fault, 4: flash, 5: pv_charge, 6: ac_charge,
+           7: combined_charge, 8: combined_charge_bypass, 9: pv_charge_bypass,
+           10: ac_charge_bypass, 11: bypass, 12: pv_charge_discharge}}
+  - {register: 1, doc_name: Vpv1, name: pv1_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 600}}
+  - {register: 2, doc_name: Vpv2, name: pv2_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 600}}
+  - {register: 3, doc_name: Ppv1, name: pv1_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 15000}}
+  - {register: 5, doc_name: Ppv2, name: pv2_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 15000}}
+  # the sum of the strings carries the role: the balance takes one entity per role and device
+  - {register: 3, doc_name: Ppv1, name: pv_power, pair: true, scale: 0.1,
+     formula: "pv1_power + pv2_power",
+     entity: {class: power, unit: W, role: pv_production}, plausible: {min: 0, max: 30000}}
+  - {register: 9, doc_name: OP_Watt, name: output_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 15000}}
+  - {register: 13, doc_name: ACChr_Watt, name: ac_charge_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 15000}}
+  - {register: 17, doc_name: Bat, name: battery_voltage, scale: 0.01,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 100}}
+  - {register: 18, doc_name: BatterySOC, name: battery_soc,
+     entity: {class: battery_level, unit: "%"}, plausible: {min: 0, max: 100}}
+  - {register: 20, doc_name: Grid, name: grid_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 300}}
+  - {register: 21, doc_name: Line, name: grid_frequency, scale: 0.01,
+     entity: {class: frequency, unit: Hz}, plausible: {min: 0, max: 70}}
+  - {register: 22, doc_name: OutputVolt, name: output_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 300}}
+  - {register: 23, doc_name: OutputFreq, name: output_frequency, scale: 0.01,
+     entity: {class: frequency, unit: Hz}, plausible: {min: 0, max: 70}}
+  - {register: 25, doc_name: InvTemp, name: inverter_temperature, type: s16, scale: 0.1,
+     entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
+  - {register: 26, doc_name: DcDc, name: dcdc_temperature, type: s16, scale: 0.1,
+     entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
+  - {register: 27, doc_name: LoadPercent, name: load_percent, scale: 0.1,
+     entity: {class: other, unit: "%"}, plausible: {min: 0, max: 130}}
+  - {register: 34, doc_name: OP_Curr, name: output_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 100}}
+  - {register: 36, doc_name: AC_InWatt, name: grid_input_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 20000}}
+  - {register: 42, doc_name: fault, name: fault_code, entity: {class: other}}
+  - {register: 43, doc_name: warning, name: warning_code, entity: {class: other}}
+  - {register: 48, doc_name: Epv1_today, name: pv1_energy_today, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_resetting}, plausible: {min: 0, max: 200}}
+  - {register: 50, doc_name: Epv1_total, name: pv1_energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 52, doc_name: Epv2_today, name: pv2_energy_today, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_resetting}, plausible: {min: 0, max: 200}}
+  - {register: 54, doc_name: Epv2_total, name: pv2_energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 50, doc_name: Epv1_total, name: pv_energy_total, pair: true, scale: 0.1,
+     formula: "pv1_energy_total + pv2_energy_total",
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: pv_production},
+     plausible: {min: 0}}
+  - {register: 58, doc_name: Eac_chrTotal, name: ac_charge_energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 62, doc_name: Ebat_dischrTotal, name: battery_discharge_energy_total, pair: true,
+     scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: battery_discharge},
+     plausible: {min: 0}}
+  - {register: 73, doc_name: Bat_DisChrWatt, name: battery_discharge_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: battery_discharge}, plausible: {min: 0, max: 15000}}
+  # signed: positive is discharging, negative charging (the catalog's signed battery role counts
+  # the other way round, so this value has no role)
+  - {register: 77, doc_name: Bat_Watt, name: battery_net_power, type: s32, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: -15000, max: 15000}}
+test_cases:
+  - {variant: modbus, point: output_power, raw: {output_power: [0, 15000]}, expected: "1500"}
+  - {variant: modbus, point: battery_soc, raw: {battery_soc: [88]}, expected: "88"}
+  - {variant: modbus, point: battery_voltage, raw: {battery_voltage: [5120]}, expected: "51.2"}
+  - {variant: modbus, point: battery_net_power, raw: {battery_net_power: [65535, 63736]}, expected: "-180"}
+  - {variant: modbus, point: inverter_status, raw: {inverter_status: [5]}, expected: "pv_charge"}
+  - {variant: modbus, point: inverter_temperature, raw: {inverter_temperature: [65526]}, expected: "-1"}

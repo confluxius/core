@@ -1,0 +1,11 @@
+{
+  "name": "Tasmota",
+  "description": "Schalter und Sensoren mit Tasmota-Firmware über das Netzwerk (HTTP).",
+  "settings.interval_seconds.label": "Leseintervall (Sekunden)",
+  "settings.interval_seconds.help": "Wie oft das Gerät gelesen wird.",
+  "form.main.title": "Abfrage",
+  "tasmota.point.relay": "Relais {channel}",
+  "tasmota.point.temperature": "Temperatur {sensor}",
+  "tasmota.point.humidity": "Luftfeuchte {sensor}",
+  "tasmota.point.pressure": "Luftdruck {sensor}"
+}

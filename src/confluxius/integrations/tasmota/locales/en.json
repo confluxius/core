@@ -1,0 +1,11 @@
+{
+  "name": "Tasmota",
+  "description": "Switches and sensors with Tasmota firmware over the network (HTTP).",
+  "settings.interval_seconds.label": "Read interval (seconds)",
+  "settings.interval_seconds.help": "How often the device is read.",
+  "form.main.title": "Polling",
+  "tasmota.point.relay": "Relay {channel}",
+  "tasmota.point.temperature": "Temperature {sensor}",
+  "tasmota.point.humidity": "Humidity {sensor}",
+  "tasmota.point.pressure": "Pressure {sensor}"
+}

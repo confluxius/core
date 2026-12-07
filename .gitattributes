@@ -1,0 +1,6 @@
+tests/fixtures/meter/* -text
+*.sh text eol=lf
+*.bat text eol=crlf
+packaging/windows/*.txt text eol=crlf
+packaging/linux/confluxius-update text eol=lf
+packaging/linux/constraints.txt text eol=lf

@@ -1,0 +1,23 @@
+{
+  "name": "InfluxDB-Export",
+  "description": "Verlauf der gewählten Werte an eine InfluxDB 1 oder 2 senden.",
+  "form.target.title": "InfluxDB",
+  "form.advanced.title": "Erweitert",
+  "settings.version.label": "InfluxDB-Version",
+  "settings.version.option.1": "1: Datenbank mit Benutzer und Passwort",
+  "settings.version.option.2": "2: Organisation und Bucket mit Token",
+  "settings.database.label": "Datenbank",
+  "settings.database.help": "Die Datenbank muss es schon geben; confluxius legt sie nicht an.",
+  "settings.retention_policy.label": "Aufbewahrungsregel",
+  "settings.retention_policy.help": "Leer: die Standardregel der Datenbank.",
+  "settings.username.label": "Benutzername",
+  "settings.username.help": "Leer, wenn die InfluxDB keine Anmeldung verlangt. Der Benutzer braucht das Recht zu schreiben.",
+  "settings.password.label": "Passwort",
+  "settings.password.help": "Das Passwort zum Benutzernamen. Leer, wenn die InfluxDB keine Anmeldung verlangt.",
+  "settings.org.label": "Organisation",
+  "settings.org.help": "Der Name der Organisation, zu der der Bucket gehört.",
+  "settings.bucket.label": "Bucket",
+  "settings.bucket.help": "Den Bucket muss es schon geben; confluxius legt ihn nicht an.",
+  "settings.token.label": "API-Token",
+  "settings.token.help": "Ein Token mit dem Recht, in diesen Bucket zu schreiben."
+}

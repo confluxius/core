@@ -1,0 +1,56 @@
+# Sunny Tripower Storage X 30 / 50: which values of the register list of this family become entities.
+# Build: python tools/sma/build_profile.py tools/sma/selection/tripower_storage_x.yaml
+key: tripower_storage_x
+model: "Sunny Tripower Storage X 30 / 50"
+list: "SunnyTripowerX.html"
+device_types: "1903[5-9]"
+points:
+  - status
+  - ac_power
+  - ac_power_l1
+  - ac_voltage_l1
+  - ac_current_l1
+  - ac_frequency
+  - energy_total
+  - ac_power_l2
+  - ac_power_l3
+  - ac_voltage_l2
+  - ac_voltage_l3
+  - ac_current_l2
+  - ac_current_l3
+  - inverter_temperature
+  - battery_soc
+  - battery_voltage
+  - battery_current
+  - battery_temperature
+  - battery_charge_power
+  - battery_discharge_power
+  - battery_charge_energy
+  - battery_discharge_energy
+plausible:
+  ac_power: {min: -75000, max: 75000}
+  ac_power_l1: {min: -75000, max: 75000}
+  ac_voltage_l1: {min: 0, max: 350}
+  ac_current_l1: {min: -150, max: 150}
+  ac_frequency: {min: 40, max: 70}
+  energy_total: {min: 0}
+  ac_power_l2: {min: -75000, max: 75000}
+  ac_power_l3: {min: -75000, max: 75000}
+  ac_voltage_l2: {min: 0, max: 350}
+  ac_voltage_l3: {min: 0, max: 350}
+  ac_current_l2: {min: -150, max: 150}
+  ac_current_l3: {min: -150, max: 150}
+  inverter_temperature: {min: -40, max: 120}
+  battery_soc: {min: 0, max: 100}
+  battery_voltage: {min: 0, max: 1100}
+  battery_current: {min: -250, max: 250}
+  battery_temperature: {min: -40, max: 120}
+  battery_charge_power: {min: 0, max: 75000}
+  battery_discharge_power: {min: 0, max: 75000}
+  battery_charge_energy: {min: 0}
+  battery_discharge_energy: {min: 0}
+roles:
+  battery_charge_power: battery_charge
+  battery_charge_energy: battery_charge
+  battery_discharge_power: battery_discharge
+  battery_discharge_energy: battery_discharge

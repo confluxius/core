@@ -1,0 +1,4 @@
+{
+  "name": "Schüco (RS485)",
+  "description": "ASCII protocol of Schüco inverters over RS485: frames with a check byte, commands per device, fields of the answer."
+}

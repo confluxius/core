@@ -1,0 +1,20 @@
+{
+  "name": "Fronius",
+  "description": "Fronius-Anlagen über die Solar API im Netzwerk (HTTP). Noch an keinem Gerät geprüft.",
+  "settings.interval_seconds.label": "Ausleseintervall (Sekunden)",
+  "settings.interval_seconds.help": "Wie oft die Anlage abgefragt wird. Mindestens 10 Sekunden.",
+  "form.main.title": "Abfrage",
+  "fronius.point.pv_power": "PV-Leistung",
+  "fronius.point.grid_power": "Netzleistung",
+  "fronius.point.house_power": "Hausverbrauch",
+  "fronius.point.battery_power": "Akkuleistung",
+  "fronius.point.energy_total": "Ertrag gesamt",
+  "fronius.point.energy_day": "Ertrag heute",
+  "fronius.point.energy_year": "Ertrag dieses Jahr",
+  "fronius.point.self_consumption": "Eigenverbrauchsanteil",
+  "fronius.point.autonomy": "Autarkiegrad",
+  "fronius.point.inverter_model": "Wechselrichter {n} Modell",
+  "fronius.point.inverter_serial": "Wechselrichter {n} Seriennummer",
+  "fronius.point.inverter_status": "Wechselrichter {n} Status",
+  "fronius.point.inverter_soc": "Wechselrichter {n} Ladezustand"
+}

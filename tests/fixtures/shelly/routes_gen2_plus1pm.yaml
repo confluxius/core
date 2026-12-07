@@ -1,0 +1,3 @@
+/shelly: gen2_plus1pm_shelly.json
+/rpc/Shelly.GetConfig: gen2_plus1pm_config.json
+/rpc/Shelly.GetStatus: gen2_plus1pm_status.json

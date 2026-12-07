@@ -1,0 +1,4 @@
+{
+  "name": "Schüco (RS485)",
+  "description": "ASCII-Protokoll der Schüco-Wechselrichter über RS485: Rahmen mit Prüfsumme, Befehle je Gerät, Felder der Antwort."
+}

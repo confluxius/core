@@ -1,0 +1,19 @@
+# The versions install.sh installs, so that every installation of one release runs the same
+# libraries. The Linux jobs of the CI test with them. To move on, check that each version has a
+# wheel on PyPI (x86_64, aarch64) and on piwheels.org (armv6l, armv7l) and replace.
+anyio==4.16.0
+cffi==2.1.1
+click==8.5.1
+cryptography==51.0.1
+h11==0.16.0
+idna==3.21
+packaging==26.4
+# newer releases have no wheel for 32-bit Raspberry Pi OS; it would be compiled on the device
+psutil==6.0.0
+pycparser==3.12
+pyserial==3.5
+pyyaml==6.0.4
+starlette==1.10.0
+typing_extensions==4.16.0
+tzdata==2026.6
+uvicorn==0.54.0

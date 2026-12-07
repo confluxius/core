@@ -1,0 +1,117 @@
+{
+  "device": {
+    "type": "SHPLG-S",
+    "mac": "AABBCCDDEEFF",
+    "hostname": "shelly-test",
+    "num_outputs": 1,
+    "num_meters": 1
+  },
+  "wifi_ap": {
+    "enabled": false,
+    "ssid": "TestWLAN",
+    "key": ""
+  },
+  "wifi_sta": {
+    "enabled": true,
+    "ssid": "TestWLAN",
+    "ipv4_method": "static",
+    "ip": "192.0.2.5",
+    "gw": "192.0.2.3",
+    "mask": "192.0.2.4",
+    "dns": null
+  },
+  "wifi_sta1": {
+    "enabled": false,
+    "ssid": null,
+    "ipv4_method": "dhcp",
+    "ip": null,
+    "gw": null,
+    "mask": null,
+    "dns": null
+  },
+  "ap_roaming": {
+    "enabled": false,
+    "threshold": -70
+  },
+  "mqtt": {
+    "enable": false,
+    "server": "server.example.invalid",
+    "user": "",
+    "id": "shelly-test",
+    "reconnect_timeout_max": 60.0,
+    "reconnect_timeout_min": 2.0,
+    "clean_session": true,
+    "keep_alive": 60,
+    "max_qos": 0,
+    "retain": false,
+    "update_period": 30
+  },
+  "coiot": {
+    "enabled": true,
+    "update_period": 15,
+    "peer": ""
+  },
+  "sntp": {
+    "server": "server.example.invalid",
+    "enabled": true
+  },
+  "login": {
+    "enabled": true,
+    "unprotected": false,
+    "username": "user"
+  },
+  "pin_code": "",
+  "name": "Test device",
+  "fw": "20220809-124506/v1.12-g99f7e0b",
+  "discoverable": false,
+  "build_info": {
+    "build_id": "20220809-124506/v1.12-g99f7e0b",
+    "build_timestamp": "2022-08-09T12:45:06Z",
+    "build_version": "1.0"
+  },
+  "cloud": {
+    "enabled": true,
+    "connected": true
+  },
+  "timezone": "Europe/Berlin",
+  "lat": 0.0,
+  "lng": 0.0,
+  "tzautodetect": true,
+  "tz_utc_offset": 3600,
+  "tz_dst": false,
+  "tz_dst_auto": true,
+  "time": "21:23",
+  "unixtime": 1795119796,
+  "led_status_disable": false,
+  "debug_enable": false,
+  "allow_cross_origin": false,
+  "actions": {
+    "active": false,
+    "names": [
+      "btn_on_url",
+      "out_on_url",
+      "out_off_url"
+    ]
+  },
+  "hwinfo": {
+    "hw_revision": "dev-prototype",
+    "batch_id": 0
+  },
+  "max_power": 1800,
+  "led_power_disable": false,
+  "relays": [
+    {
+      "name": null,
+      "appliance_type": "General",
+      "ison": false,
+      "has_timer": false,
+      "default_state": "off",
+      "auto_on": 0.0,
+      "auto_off": 0.0,
+      "schedule": false,
+      "schedule_rules": [],
+      "max_power": 1800
+    }
+  ],
+  "eco_mode_enabled": true
+}

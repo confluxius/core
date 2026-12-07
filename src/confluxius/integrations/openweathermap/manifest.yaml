@@ -1,0 +1,7 @@
+id: openweathermap
+version: 0.1.0
+kind: service
+entry: plugin:OpenWeatherMap
+api: ">=0.29,<0.30"
+adapters: [http]
+platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]

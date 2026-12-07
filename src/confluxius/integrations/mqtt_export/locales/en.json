@@ -1,0 +1,16 @@
+{
+  "name": "MQTT export",
+  "description": "Send selected values to a broker over MQTT.",
+  "form.target.title": "Target",
+  "form.advanced.title": "Advanced",
+  "settings.base_topic.label": "Base topic",
+  "settings.retain.label": "Keep at the broker (retain)",
+  "settings.retain.help": "The broker keeps the last message of every topic, so that a new receiver gets it at once.",
+  "settings.qos.label": "Delivery level (QoS)",
+  "settings.qos.option.0": "0: without confirmation",
+  "settings.qos.option.1": "1: the broker confirms every message",
+  "settings.base_topic.help": "Every value lies under <base topic>/<id>, the state of the connection under <base topic>/status. It cannot be changed after adding.",
+  "settings.payload.label": "Content of the message",
+  "settings.payload.option.value": "value: the value only",
+  "settings.payload.option.json": "json: the value with unit, time and quality"
+}

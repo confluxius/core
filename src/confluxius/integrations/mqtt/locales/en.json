@@ -1,0 +1,4 @@
+{
+  "name": "MQTT",
+  "description": "MQTT 3.1.1 client for brokers: publish and subscribe with QoS 0 and 1."
+}

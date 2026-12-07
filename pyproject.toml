@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "confluxius"
+dynamic = ["version"]
+description = "Energie-Management-Plattform"
+requires-python = ">=3.11"
+license = "LGPL-3.0-or-later"
+license-files = ["LICENSE", "COPYING"]
+authors = [{ name = "Stefan Toengi" }]
+dependencies = ["PyYAML>=6.0", "packaging>=23", "starlette>=1.10,<2", "uvicorn>=0.54,<0.55", "h11>=0.16", "pyserial>=3.5,<4", "tzdata>=2024.1", "psutil>=5.9", "cryptography>=43"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.6",  # optional: `pytest -n auto` runs the tests in parallel
+    "ruff==0.17.6",
+    "httpx>=0.28",
+    "pytest-cov>=7",  # coverage.xml for SonarQube
+    "pysonar>=1.11",  # SonarQube scanner (sonar-project.properties)
+]
+
+[project.scripts]
+confluxius = "confluxius.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "confluxius.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["*.tests", "*.tests.*"]  # the tests of a plugin sit next to it and are not shipped
+
+[tool.setuptools.package-data]
+confluxius = [
+    "i18n/locales/*.json",
+    "integrations/*/manifest.yaml",
+    "integrations/*/locales/*.json",
+    "integrations/*/profiles/*.yaml",
+    "web/ui_dist/*",
+    "web/ui_dist/assets/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "src/confluxius/integrations"]  # the tests of a bundled plugin sit in its folder `tests`
+# the last entry: central tests import the helpers of the awattar plugin tests (from test_awattar import ...)
+pythonpath = ["src", ".", "src/confluxius/integrations/awattar/tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.format]
+exclude = ["*.md"]  # Ruff 0.17 formats code blocks in Markdown; the plans are working notes

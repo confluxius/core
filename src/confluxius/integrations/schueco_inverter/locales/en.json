@@ -1,0 +1,20 @@
+{
+  "name": "Schüco inverter",
+  "description": "Schüco inverters over RS485.",
+  "settings.interval_seconds.label": "Interval",
+  "settings.interval_seconds.help": "Seconds between two readings of the inverter.",
+  "entity.status_code": "Status code",
+  "entity.status": "Status",
+  "entity.dc_voltage": "DC voltage",
+  "entity.dc_current": "DC current",
+  "entity.dc_power": "DC power",
+  "entity.ac_voltage": "AC voltage",
+  "entity.ac_current": "AC current",
+  "entity.ac_power": "AC power",
+  "entity.temperature": "Temperature",
+  "entity.energy_today": "Energy today",
+  "setup.address": "Set the address on the device (1 to 99); every device on the bus needs its own.",
+  "setup.termination": "The bus needs a termination at its last device.",
+  "setup.serial_bus": "Set serial_bus: true on the tcp resource of the network adapter.",
+  "setup.night": "The inverter is without power at night: set availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} on the instance and a location in the configuration."
+}

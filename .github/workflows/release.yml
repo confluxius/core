@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: [test]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: The tag matches the program version
+        run: |
+          version=$(python -c "import re, pathlib; print(re.search(r'^__version__\s*=\s*\"([^\"]+)\"', pathlib.Path('src/confluxius/__init__.py').read_text(encoding='utf-8'), re.M).group(1))")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match confluxius.__version__ $version" >&2
+            exit 1
+          fi
+      - run: npm --prefix ui ci
+      - run: python -m pip install build
+      - run: python tools/build_release.py
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          dist/confluxius-*-linux.tar.gz
+          dist/confluxius-*-windows.zip
+          dist/SHA256SUMS
+          --generate-notes

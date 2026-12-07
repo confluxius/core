@@ -1,0 +1,251 @@
+import type { AutomationRule } from "../api/types";
+
+/**
+ * The form of a rule as the editor shows it, and the way there and back. A rule the editor
+ * cannot show without losing something gives `null`: it is then never opened for editing.
+ */
+
+export type Compare = "above" | "below" | "equals";
+
+export type FormTrigger =
+  | { kind: "time"; at: string; days: string[] }
+  | { kind: "sun"; event: "sunrise" | "sunset"; offset: number }
+  | { kind: "value"; entity: string; op: Compare; limit: string; forMinutes: number };
+
+export type FormCond =
+  | { kind: "value"; entity: string; op: Compare; limit: string; negate: boolean }
+  | { kind: "between"; from: string; to: string; negate: boolean }
+  | { kind: "sun_is"; is: "day" | "night"; negate: boolean };
+
+export interface FormAction {
+  device: string;
+  output: string;
+  do: string;
+  value: number | null;
+}
+
+export interface RuleForm {
+  name: string;
+  enabled: boolean;
+  minInterval: number;
+  triggers: FormTrigger[];
+  conditions: FormCond[];
+  actions: FormAction[];
+}
+
+type Obj = Record<string, unknown>;
+
+export function emptyForm(): RuleForm {
+  return { name: "", enabled: true, minInterval: 60, triggers: [], conditions: [], actions: [] };
+}
+
+const isObj = (value: unknown): value is Obj =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Whether the object has exactly the given keys, the optional ones may be missing. */
+function keys(value: Obj, required: string[], optional: string[] = []): boolean {
+  const names = Object.keys(value);
+  return (
+    required.every((k) => names.includes(k)) &&
+    names.every((k) => required.includes(k) || optional.includes(k))
+  );
+}
+
+/** Whether a text is a number as a person writes it (decimal comma, spaces, 5.0 included). */
+function looksNumeric(text: string): boolean {
+  return text.trim() !== "" && Number.isFinite(Number(text.trim().replace(",", ".")));
+}
+
+/** The comparison of a value: one of above, below, equals; null when it is anything else. */
+function compareOf(body: Obj, extra: string[]): { op: Compare; limit: string } | null {
+  const ops = (["above", "below", "equals"] as const).filter((op) => op in body);
+  if (ops.length !== 1 || !keys(body, ["entity", ops[0]], extra)) return null;
+  const op = ops[0];
+  const limit = body[op];
+  // a whole number the browser cannot hold exactly would be written back changed
+  if (typeof limit === "number" && Number.isInteger(limit) && !Number.isSafeInteger(limit)) return null;
+  if (op === "equals") {
+    if (typeof limit === "number") return { op, limit: String(limit) };
+    // a text that looks like a number would come back as a number: not the same rule
+    return typeof limit === "string" && !looksNumeric(limit) ? { op, limit } : null;
+  }
+  return typeof limit === "number" ? { op, limit: String(limit) } : null;
+}
+
+/** Whether a limit can be used: a number above and below, anything but nothing for equals. */
+export function limitValid(op: Compare, limit: string): boolean {
+  if (limit.trim() === "") return false;
+  return op === "equals" || Number.isFinite(Number(limit));
+}
+
+function limitOf(op: Compare, limit: string): number | string {
+  if (op === "equals" && !looksNumeric(limit)) return limit;
+  return Number(limit.trim().replace(",", "."));
+}
+
+function triggerOf(node: unknown): FormTrigger | null {
+  if (!isObj(node) || Object.keys(node).length !== 1) return null;
+  const [kind, body] = Object.entries(node)[0];
+  if (!isObj(body)) return null;
+  if (kind === "time") {
+    if (!keys(body, ["at"], ["days"]) || typeof body.at !== "string") return null;
+    const days = body.days ?? [];
+    if (!Array.isArray(days) || !days.every((d) => typeof d === "string")) return null;
+    return { kind: "time", at: body.at, days: days as string[] };
+  }
+  if (kind === "sun") {
+    if (!keys(body, ["event"], ["offset_minutes"])) return null;
+    if (body.event !== "sunrise" && body.event !== "sunset") return null;
+    const offset = body.offset_minutes ?? 0;
+    return typeof offset === "number" ? { kind: "sun", event: body.event, offset } : null;
+  }
+  if (kind === "value") {
+    const found = compareOf(body, ["for_minutes"]);
+    const minutes = body.for_minutes ?? 0;
+    if (!found || typeof minutes !== "number") return null;
+    return { kind: "value", entity: String(body.entity), ...found, forMinutes: minutes };
+  }
+  return null;
+}
+
+function leafOf(node: unknown, negate: boolean): FormCond | null {
+  if (!isObj(node) || Object.keys(node).length !== 1) return null;
+  const [kind, body] = Object.entries(node)[0];
+  if (!isObj(body)) return null;
+  if (kind === "value") {
+    const found = compareOf(body, []);
+    return found ? { kind: "value", entity: String(body.entity), ...found, negate } : null;
+  }
+  if (kind === "time_between") {
+    if (!keys(body, ["from", "to"]) || typeof body.from !== "string" || typeof body.to !== "string") {
+      return null;
+    }
+    return { kind: "between", from: body.from, to: body.to, negate };
+  }
+  if (kind === "sun") {
+    if (!keys(body, ["is"]) || (body.is !== "day" && body.is !== "night")) return null;
+    return { kind: "sun_is", is: body.is, negate };
+  }
+  return null;
+}
+
+function conditionOf(node: unknown): FormCond | null {
+  if (isObj(node) && keys(node, ["not"])) return leafOf(node.not, true);
+  return leafOf(node, false);
+}
+
+function conditionsOf(node: unknown): FormCond[] | null {
+  if (node === undefined || node === null) return [];
+  if (isObj(node) && keys(node, ["all"])) {
+    if (!Array.isArray(node.all)) return null;
+    const items = node.all.map(conditionOf);
+    return items.every((i): i is FormCond => i !== null) ? items : null;
+  }
+  const one = conditionOf(node);
+  return one ? [one] : null;
+}
+
+function actionOf(node: unknown): FormAction | null {
+  if (!isObj(node) || !keys(node, ["output"]) || !isObj(node.output)) return null;
+  const body = node.output;
+  if (!keys(body, ["device", "output", "do"], ["value"])) return null;
+  if (typeof body.device !== "string" || typeof body.output !== "string" || typeof body.do !== "string") {
+    return null;
+  }
+  if (body.value !== undefined && typeof body.value !== "number") return null;
+  return { device: body.device, output: body.output, do: body.do, value: (body.value as number) ?? null };
+}
+
+/** The form of a rule, or null when the editor cannot show it without losing something. */
+export function fromRule(rule: AutomationRule): RuleForm | null {
+  const raw = rule as unknown as Obj;
+  if (!keys(raw, ["id", "name", "trigger", "action"], ["enabled", "min_interval_seconds", "condition"])) {
+    return null;
+  }
+  if (!Array.isArray(rule.trigger) || !Array.isArray(rule.action)) return null;
+  const triggers = rule.trigger.map(triggerOf);
+  const actions = rule.action.map(actionOf);
+  const conditions = conditionsOf(rule.condition);
+  if (
+    !triggers.every((x): x is FormTrigger => x !== null) ||
+    !actions.every((x): x is FormAction => x !== null) ||
+    conditions === null
+  ) {
+    return null;
+  }
+  return {
+    name: rule.name,
+    enabled: rule.enabled !== false,
+    minInterval: rule.min_interval_seconds ?? 60,
+    triggers,
+    conditions,
+    actions,
+  };
+}
+
+export function triggerBody(trigger: FormTrigger): Record<string, Obj> {
+  if (trigger.kind === "time") {
+    return { time: trigger.days.length > 0 ? { at: trigger.at, days: trigger.days } : { at: trigger.at } };
+  }
+  if (trigger.kind === "sun") return { sun: { event: trigger.event, offset_minutes: trigger.offset } };
+  const body: Obj = { entity: trigger.entity, [trigger.op]: limitOf(trigger.op, trigger.limit) };
+  if (trigger.forMinutes > 0) body.for_minutes = trigger.forMinutes;
+  return { value: body };
+}
+
+function leaf(cond: FormCond): Obj {
+  let node: Obj;
+  if (cond.kind === "value") {
+    node = { value: { entity: cond.entity, [cond.op]: limitOf(cond.op, cond.limit) } };
+  } else if (cond.kind === "between") {
+    node = { time_between: { from: cond.from, to: cond.to } };
+  } else {
+    node = { sun: { is: cond.is } };
+  }
+  return cond.negate ? { not: node } : node;
+}
+
+/** The rule of a form; the condition key is left out when there is no condition. */
+export function toRule(form: RuleForm, id: string): AutomationRule {
+  const rule: AutomationRule = {
+    id,
+    name: form.name,
+    enabled: form.enabled,
+    min_interval_seconds: form.minInterval,
+    trigger: form.triggers.map(triggerBody),
+    action: form.actions.map((a) => ({
+      output: {
+        device: a.device,
+        output: a.output,
+        do: a.do,
+        ...(a.value === null ? {} : { value: a.value }),
+      },
+    })),
+  };
+  if (form.conditions.length === 1) rule.condition = leaf(form.conditions[0]);
+  else if (form.conditions.length > 1) rule.condition = { all: form.conditions.map(leaf) };
+  return rule;
+}
+
+const MAX_ID = 64;
+const RESERVED = "neu";
+
+/** An id for a new rule from its name: lower case, digits and `_`, one that is not taken. */
+export function ruleId(name: string, taken: string[]): string {
+  const plain = name
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const stem = (plain || "regel").slice(0, MAX_ID - 8).replace(/_+$/, "") || "regel";
+  // "neu" is the address of the new-rule page: a rule of that id could never be opened
+  const blocked = [...taken, RESERVED];
+  if (!blocked.includes(stem)) return stem;
+  for (let n = 2; ; n++) {
+    const candidate = `${stem}_${n}`;
+    if (!blocked.includes(candidate)) return candidate;
+  }
+}

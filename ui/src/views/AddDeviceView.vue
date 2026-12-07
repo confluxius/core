@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import BusySpinner from "../components/BusySpinner.vue";
+import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import StepAddress from "../components/wizard/StepAddress.vue";
+import StepProfile from "../components/wizard/StepProfile.vue";
+import StepProfileCheck from "../components/wizard/StepProfileCheck.vue";
+import StepConnection from "../components/wizard/StepConnection.vue";
+import StepForm from "../components/wizard/StepForm.vue";
+import StepKind from "../components/wizard/StepKind.vue";
+import StepListen from "../components/wizard/StepListen.vue";
+import StepName from "../components/wizard/StepName.vue";
+import StepSummary from "../components/wizard/StepSummary.vue";
+import StepTest from "../components/wizard/StepTest.vue";
+import WizardFrame from "../components/WizardFrame.vue";
+import { useWizard, type CreateOutcome } from "../stores/wizard";
+import { t, translateError, translateIssue } from "../text";
+
+const wizard = useWizard();
+const router = useRouter();
+const failure = ref<string[] | null>(null);
+
+onMounted(async () => {
+  wizard.reset();
+  await Promise.all([wizard.loadPlugins(), wizard.loadPorts()]);
+});
+
+const key = computed(() => wizard.steps[wizard.step] ?? "kind");
+
+/** What the person sees in the step bar: the plugin's own title for its form steps. */
+const labels = computed(() =>
+  wizard.steps.map((s) => (s.startsWith("form:") ? (wizard.formStep(s)?.title ?? s) : t(`wizard.step.${s}`))),
+);
+
+function requiredMissing(): boolean {
+  const declared = wizard.formStep(key.value);
+  if (!declared) return false;
+  return declared.fields.some((f) => {
+    if (!f.required || f.default !== null && f.default !== undefined) return false;
+    const value = wizard.settings[f.name];
+    return value === undefined || value === null || value === "";
+  });
+}
+
+const canNext = computed(() => {
+  if (key.value.startsWith("form:")) return !requiredMissing();
+  switch (key.value) {
+    case "connection":
+      if (wizard.attachmentKind === "") return false;
+      if (wizard.attachmentKind === "tcp") return wizard.tcpReady && wizard.tcpConflict === "";
+      if (wizard.attachmentKind === "network") {
+        if (wizard.attachment?.presets.length) return wizard.preset !== "";
+        return wizard.host.trim() !== "" && wizard.portNumber !== null;
+      }
+      return Boolean(wizard.resource?.device);
+    case "detect":
+      return wizard.listenResult?.found != null;
+    case "address":
+      return wizard.address !== null && String(wizard.address).trim() !== "";
+    case "test":
+      if (wizard.checkImpossible) return false;
+      return wizard.existingResource !== "" || wizard.testResult?.ok === true;
+    case "profile":
+      return wizard.profile !== "";
+    case "check":
+      return wizard.profileCheckRecord !== null;
+    case "name":
+      return wizard.name.trim() !== "";
+    default:
+      return true;
+  }
+});
+
+/** Leaving the connection step of a tcp device: is a resource at this host and port there already?
+ * Another way of using it is a conflict; the person stays and changes the entry. */
+async function goNext(): Promise<void> {
+  if (key.value === "connection" && wizard.attachmentKind === "tcp") {
+    await wizard.matchTcpResource();
+    if (wizard.tcpConflict !== "" || wizard.error) return;
+  }
+  wizard.next();
+}
+
+function cancel(): void {
+  wizard.reset();
+  void router.push({ name: "devices" });
+}
+
+function reasons(outcome: Exclude<CreateOutcome, { ok: true }>): string[] {
+  switch (outcome.kind) {
+    case "stale":
+      return [t("wizard.create.stale")];
+    case "invalid":
+      return outcome.issues.map((i) => translateIssue(i).message);
+    case "failed":
+      if (outcome.code === "resource_unavailable") return [t("wizard.create.port_failed")];
+      if (outcome.code?.startsWith("device_profile_")) return [t(`wizard.create.${outcome.code}`)];
+      return [t("wizard.create.start_failed")];
+    default:
+      return [translateError({ code: outcome.error.code, params: outcome.error.params, message: outcome.error.message })];
+  }
+}
+
+async function create(): Promise<void> {
+  failure.value = null;
+  const outcome = await wizard.create();
+  if (outcome.ok) {
+    await router.push({ name: "devices", query: { added: outcome.id, state: outcome.state } });
+    wizard.reset();
+    return;
+  }
+  failure.value = reasons(outcome);
+}
+</script>
+
+<template>
+  <div class="add-device">
+    <h1>{{ t("wizard.title") }}</h1>
+    <p class="lead">{{ t("wizard.lead") }}</p>
+    <WizardFrame
+      :steps="wizard.steps"
+      :labels="labels"
+      :current="wizard.step"
+      :busy="wizard.busy"
+      :can-next="canNext"
+      @back="failure = null; wizard.back()"
+      @next="goNext"
+      @cancel="cancel"
+    >
+      <p v-if="wizard.error && key !== 'summary'" class="note bad" role="alert" data-test="wizard-error">
+        {{ translateError({ code: wizard.error.code, params: wizard.error.params, message: wizard.error.message }) }}
+      </p>
+      <StepKind v-if="key === 'kind'" />
+      <StepProfile v-else-if="key === 'profile'" />
+      <StepConnection v-else-if="key === 'connection'" />
+      <StepListen v-else-if="key === 'detect'" :key="wizard.resource?.device" />
+      <StepForm v-else-if="key.startsWith('form:')" :step="key" />
+      <StepAddress v-else-if="key === 'address'" />
+      <StepTest v-else-if="key === 'test'" />
+      <StepProfileCheck v-else-if="key === 'check'" />
+      <StepName v-else-if="key === 'name'" />
+      <template v-else-if="key === 'summary'">
+        <StepSummary />
+        <div v-if="failure" class="note bad" role="alert" data-test="create-error">
+          <p v-for="line in failure" :key="line">{{ line }}</p>
+        </div>
+      </template>
+      <template #final>
+        <button v-if="key === 'summary'" class="btn primary" type="button" :disabled="wizard.busy" data-test="create" @click="create">
+          <BusySpinner v-if="wizard.busy" small />
+          {{ t("wizard.create.button") }}
+        </button>
+      </template>
+    </WizardFrame>
+  </div>
+</template>

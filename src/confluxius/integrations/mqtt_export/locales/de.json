@@ -1,0 +1,16 @@
+{
+  "name": "MQTT-Export",
+  "description": "Gewählte Werte über MQTT an einen Broker senden.",
+  "form.target.title": "Ziel",
+  "form.advanced.title": "Erweitert",
+  "settings.base_topic.label": "Basisthema",
+  "settings.retain.label": "Beim Broker speichern (retain)",
+  "settings.retain.help": "Der Broker behält die letzte Nachricht jedes Themas, sodass ein neuer Empfänger sie sofort bekommt.",
+  "settings.qos.label": "Zustellstufe (QoS)",
+  "settings.qos.option.0": "0: ohne Bestätigung",
+  "settings.qos.option.1": "1: Der Broker bestätigt jede Nachricht",
+  "settings.base_topic.help": "Jeder Wert steht unter <Basisthema>/<Kennung>, der Zustand der Verbindung unter <Basisthema>/status. Nach dem Anlegen lässt es sich nicht mehr ändern.",
+  "settings.payload.label": "Inhalt der Nachricht",
+  "settings.payload.option.value": "value: nur der Wert",
+  "settings.payload.option.json": "json: Wert mit Einheit, Zeitpunkt und Qualität"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Schüco-Wechselrichter",
+  "description": "Schüco-Wechselrichter über RS485.",
+  "settings.interval_seconds.label": "Takt",
+  "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Wechselrichters.",
+  "entity.status_code": "Statuscode",
+  "entity.status": "Status",
+  "entity.dc_voltage": "DC-Spannung",
+  "entity.dc_current": "DC-Strom",
+  "entity.dc_power": "DC-Leistung",
+  "entity.ac_voltage": "AC-Spannung",
+  "entity.ac_current": "AC-Strom",
+  "entity.ac_power": "AC-Leistung",
+  "entity.temperature": "Temperatur",
+  "entity.energy_today": "Tagesertrag",
+  "setup.address": "Adresse am Gerät einstellen (1 bis 99); jedes Gerät am Bus braucht eine eigene.",
+  "setup.termination": "Der Bus braucht einen Abschluss am letzten Gerät.",
+  "setup.serial_bus": "An der tcp-Ressource des Netzwerkadapters serial_bus: true setzen.",
+  "setup.night": "Der Wechselrichter ist nachts stromlos: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen."
+}

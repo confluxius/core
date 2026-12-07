@@ -1,0 +1,63 @@
+# tests/contract/test_bundled_plugins_contract.py
+from confluxius.plugins.contract import check_plugin
+from confluxius.plugins.discovery import BUILTIN_ROOT
+
+
+def test_bundled_modbus_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "modbus")
+    assert [f for f in findings if f.severity == "error"] == []
+
+
+def test_bundled_http_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "http")
+    assert [f for f in findings if f.severity == "error"] == []
+
+
+def test_bundled_mqtt_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "mqtt")
+    assert [f for f in findings if f.severity == "error"] == []
+
+
+def test_bundled_schueco_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "schueco")
+    assert [f for f in findings if f.severity == "error"] == []
+
+
+def test_bundled_schueco_inverter_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "schueco_inverter")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_meter_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "meter")
+    assert [f for f in findings if f.severity == "error"] == []
+
+
+def test_bundled_tasmota_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "tasmota")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_growatt_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "growatt")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_eastron_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "eastron")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_sma_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "sma")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_kostal_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "kostal")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_fronius_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "fronius")
+    assert [f for f in findings if f.severity != "info"] == []

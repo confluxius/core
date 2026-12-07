@@ -1,0 +1,21 @@
+confluxius für Windows (64 Bit)
+
+Starten:
+  1. Entpacken Sie den gesamten Ordner an einen festen Ort, zum Beispiel C:\confluxius.
+  2. Doppelklicken Sie auf start.bat. Der Browser öffnet die Oberfläche (http://127.0.0.1:8470/).
+  3. Die Ersteinrichtung verlangt einen Einmalcode. Sie finden ihn in data\setup-code.txt.
+
+Beenden: Strg+C im schwarzen Fenster oder das Fenster schließen.
+Konfiguration liegt im Ordner config, die Daten liegen im Ordner data, die Sicherungen im
+Ordner data-backups. Alle drei bleiben beim Aktualisieren erhalten: Entpacken Sie die neue
+Fassung in einen neuen Ordner und kopieren Sie config, data und data-backups hinein.
+
+Sicherung: confluxius sichert täglich in eine verschlüsselte Datei, die sich mit dem Passwort
+des ersten Bedieners öffnet. Sie liegt neben den Daten und geht beim Löschen dieses Ordners
+mit verloren: Laden Sie gelegentlich eine Sicherung auf der Seite „Sicherung“ herunter.
+
+Wiederherstellen: Wählen Sie in der Ersteinrichtung „Aus einer Sicherung wiederherstellen“.
+Nach der Bestätigung beenden Sie confluxius und starten es mit start.bat neu; dabei wird die
+Sicherung eingespielt.
+
+Ausführliche Anleitung (auch Autostart): INSTALLATION.md (liegt in diesem Archiv)

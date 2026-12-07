@@ -1,0 +1,5 @@
+{
+  "name": "Example protocol",
+  "description": "Provides the loopback adapter; it has no transport operations yet.",
+  "settings.timeout_seconds.label": "Timeout (seconds)"
+}

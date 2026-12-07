@@ -1,0 +1,112 @@
+{
+  "ble": {
+    "enable": true,
+    "rpc": {
+      "enable": true
+    },
+    "observer": {
+      "enable": false
+    }
+  },
+  "cloud": {
+    "enable": false,
+    "server": "server.example.invalid"
+  },
+  "input:0": {
+    "id": 0,
+    "name": null,
+    "type": "button",
+    "enable": true,
+    "invert": false,
+    "factory_reset": true
+  },
+  "mqtt": {
+    "enable": false,
+    "server": null,
+    "client_id": "shelly-test",
+    "user": null,
+    "ssl_ca": null,
+    "topic_prefix": "shelly-test",
+    "rpc_ntf": true,
+    "status_ntf": false,
+    "use_client_cert": false,
+    "enable_rpc": true,
+    "enable_control": true
+  },
+  "sys": {
+    "device": {
+      "name": "Test device",
+      "mac": "AABBCCDDEEFF",
+      "fw_id": "20240625-122719/1.3.3-gbdfd9b3",
+      "discoverable": true,
+      "eco_mode": false,
+      "addon_type": null
+    },
+    "location": {
+      "tz": "Europe/Berlin",
+      "lat": 0.0,
+      "lon": 0.0
+    },
+    "debug": {
+      "level": 2,
+      "file_level": null,
+      "mqtt": {
+        "enable": false
+      },
+      "websocket": {
+        "enable": false
+      },
+      "udp": {
+        "addr": null
+      }
+    },
+    "ui_data": {},
+    "rpc_udp": {
+      "dst_addr": null,
+      "listen_port": null
+    },
+    "sntp": {
+      "server": "server.example.invalid"
+    },
+    "cfg_rev": 8
+  },
+  "wifi": {
+    "ap": {
+      "ssid": "TestWLAN",
+      "is_open": true,
+      "enable": true,
+      "range_extender": {
+        "enable": false
+      }
+    },
+    "sta": {
+      "ssid": "TestWLAN",
+      "is_open": false,
+      "enable": true,
+      "ipv4mode": "dhcp",
+      "ip": null,
+      "netmask": null,
+      "gw": null,
+      "nameserver": null
+    },
+    "sta1": {
+      "ssid": null,
+      "is_open": true,
+      "enable": false,
+      "ipv4mode": "dhcp",
+      "ip": null,
+      "netmask": null,
+      "gw": null,
+      "nameserver": null
+    },
+    "roam": {
+      "rssi_thr": -80,
+      "interval": 60
+    }
+  },
+  "ws": {
+    "enable": false,
+    "server": null,
+    "ssl_ca": "ca.pem"
+  }
+}

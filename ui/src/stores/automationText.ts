@@ -1,0 +1,106 @@
+import type { AutomationRule, OutputItem } from "../api/types";
+import type { FormAction, FormCond, FormTrigger } from "./ruleForm";
+import { triggerBody } from "./ruleForm";
+import { t } from "../text";
+
+const DAYS = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+const KNOWN_RESULTS = ["ok", "partial", "failed", "skipped"];
+/** Every reason a rule was not run or an action not accepted that the engine names. */
+export const KNOWN_SKIPS = [
+  "disabled",
+  "control_off",
+  "incomplete",
+  "too_soon",
+  "running",
+  "condition_false",
+  "value_unavailable",
+  "internal_error",
+  "submit_failed",
+  "output_unknown",
+];
+
+function offset(minutes: number): string {
+  if (!minutes) return "";
+  return minutes > 0 ? ` +${minutes} min` : ` −${Math.abs(minutes)} min`;
+}
+
+function one(trigger: Record<string, Record<string, unknown>>): string {
+  const [kind, body] = Object.entries(trigger)[0] ?? ["", {}];
+  if (kind === "sun") {
+    const event = body.event === "sunrise" ? "sunrise" : "sunset";
+    return t(`automation.trigger.${event}`, { offset: offset(Number(body.offset_minutes ?? 0)) });
+  }
+  if (kind === "time") {
+    const days = Array.isArray(body.days) ? (body.days as string[]).filter((d) => DAYS.includes(d)) : [];
+    if (days.length === 0) return t("automation.trigger.time", { at: String(body.at) });
+    const names = days.map((d) => t(`automation.day.${d}`)).join(", ");
+    return t("automation.trigger.time_days", { at: String(body.at), days: names });
+  }
+  if (kind === "value") {
+    const key = "above" in body ? "above" : "below" in body ? "below" : "equals";
+    const text = t(`automation.trigger.value_${key}`, { entity: String(body.entity), limit: String(body[key]) });
+    const minutes = Number(body.for_minutes ?? 0);
+    return minutes > 0 ? `${text}${t("automation.trigger.for", { minutes })}` : text;
+  }
+  return t("automation.trigger.unknown");
+}
+
+/** What fires a rule, in words. */
+export function summary(rule: AutomationRule): string {
+  return rule.trigger.map(one).join("; ");
+}
+
+export function resultText(result: string | null): string {
+  if (result === null) return t("automation.result.none");
+  return KNOWN_RESULTS.includes(result) ? t(`automation.result.${result}`) : result;
+}
+
+/** The colour of the dot of a result: ok, warn, bad, or idle for a rule that never ran. */
+export function resultTone(result: string | null): "ok" | "warn" | "bad" | "idle" {
+  if (result === "ok") return "ok";
+  if (result === "partial" || result === "skipped") return "warn";
+  return result === null ? "idle" : "bad";
+}
+
+/** The reason in words; what is not known is shown as it is, no reason as nothing. */
+export function reasonText(reason: string | null): string {
+  if (reason === null || reason === "") return "";
+  if (KNOWN_SKIPS.includes(reason)) return t(`automation.skip.${reason}`);
+  const command = t(`command.reason.${reason}`);
+  return command.startsWith("command.reason.") ? reason : command;
+}
+
+/** One trigger of the form, in words. */
+export function formTriggerText(trigger: FormTrigger): string {
+  return one(triggerBody(trigger));
+}
+
+/** One condition of the form, in words. */
+export function conditionText(cond: FormCond): string {
+  let text: string;
+  if (cond.kind === "value") {
+    text = t(`automation.cond.value_${cond.op}`, { entity: cond.entity, limit: cond.limit });
+  } else if (cond.kind === "between") {
+    text = t("automation.cond.between", { from: cond.from, to: cond.to });
+  } else {
+    text = t(`automation.cond.${cond.is}`);
+  }
+  return cond.negate ? t("automation.cond.not", { text }) : text;
+}
+
+/** How an output is called in the lists: the name that was given, else its key. */
+export function outputLabel(output: OutputItem): string {
+  return output.settings.name || output.key;
+}
+
+/** One action, in words; an output that is gone is named as unknown. */
+export function actionText(action: FormAction, outputs: OutputItem[]): string {
+  const found = outputs.find((o) => o.device_uid === action.device && o.key === action.output);
+  const name = found
+    ? outputLabel(found)
+    : action.device
+      ? t("automation.output.unknown")
+      : t("automation.output.choose");
+  if (!action.do) return t("automation.do.none", { name });
+  return t(`automation.do.${action.do}`, { name, value: action.value ?? "" });
+}

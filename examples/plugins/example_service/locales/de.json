@@ -1,0 +1,11 @@
+{
+  "name": "Beispieldienst",
+  "description": "Meldet eine simulierte Außentemperatur.",
+  "settings.interval_seconds.label": "Intervall (Sekunden)",
+  "settings.interval_seconds.help": "Wie oft ein Wert gemeldet wird.",
+  "settings.token.label": "Zugriffstoken",
+  "settings.token.help": "Optional; wird von diesem Beispiel nicht verwendet.",
+  "form.auth.title": "Anmeldung",
+  "form.site.title": "Standort",
+  "entity.outdoor_temperature": "Außentemperatur"
+}

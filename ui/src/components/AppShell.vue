@@ -1,0 +1,276 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { useHealth } from "../stores/health";
+import { useSession } from "../stores/session";
+import { useSystem } from "../stores/system";
+import { t } from "../text";
+import NavIcon from "./NavIcon.vue";
+import RestartBar from "./RestartBar.vue";
+import ThemeSwitch from "./ThemeSwitch.vue";
+
+const session = useSession();
+const health = useHealth();
+const system = useSystem();
+const router = useRouter();
+const route = useRoute();
+
+/** The main entries, then the system ones; the log stays at the end. */
+const first = [
+  { icon: "overview", route: "/uebersicht", label: "nav.overview" },
+  { icon: "devices", route: "/geraete", label: "nav.devices" },
+  { icon: "exports", route: "/exporte", label: "nav.exports" },
+  { icon: "automations", route: "/automationen", label: "nav.automations" },
+];
+const master = { icon: "master", route: "/stammdaten", label: "nav.master" };
+const account = { icon: "users", route: "/konto", label: "nav.account" };
+const logs = { icon: "logs", route: "/protokoll", label: "nav.logs" };
+const backup = { icon: "backup", route: "/sicherung", label: "nav.backup" };
+
+const state = computed(() => {
+  if (!health.connected) return { key: "health.lost", tone: "bad" };
+  switch (health.status) {
+    case "ok":
+      return { key: "health.ok", tone: "ok" };
+    case "degraded":
+      return { key: "health.degraded", tone: "warn" };
+    case "diagnose":
+      return { key: "health.diagnose", tone: "warn" };
+    case "starting":
+      return { key: "health.starting", tone: "warn" };
+    default:
+      return { key: "health.unknown", tone: "warn" };
+  }
+});
+
+watch(
+  () => session.token,
+  (token) => {
+    if (token === null) void router.push({ name: "login" });
+  },
+);
+
+watch(
+  () => route?.path,
+  () => health.refresh(),
+);
+
+onMounted(() => {
+  health.start();
+  void system.loadUpdate();
+});
+onBeforeUnmount(() => health.stop());
+
+async function logout(): Promise<void> {
+  await session.logout();
+  await router.push({ name: "login" });
+}
+</script>
+
+<template>
+  <div class="shell">
+    <nav class="rail" :aria-label="t('nav.label')">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 7h9a4 4 0 0 1 4 4v1M3 17h9a4 4 0 0 0 4-4v-1M16 12h5" />
+        </svg>
+        <span class="word">confluxius<span v-if="system.update !== null" class="ver" data-test="running-version">{{ t("nav.version", { version: system.update.current }) }}</span></span>
+      </div>
+      <RouterLink v-for="item in first" :key="item.route" :to="item.route" class="item" :title="t(item.label)">
+        <NavIcon :name="item.icon" /><span class="text">{{ t(item.label) }}</span>
+      </RouterLink>
+      <div class="group">{{ t("nav.system") }}</div>
+      <RouterLink :to="master.route" class="item" :title="t(master.label)">
+        <NavIcon :name="master.icon" /><span class="text">{{ t(master.label) }}</span>
+      </RouterLink>
+      <RouterLink :to="account.route" class="item" :title="t(account.label)">
+        <NavIcon :name="account.icon" /><span class="text">{{ t(account.label) }}</span>
+      </RouterLink>
+      <RouterLink :to="backup.route" class="item" :title="t(backup.label)">
+        <NavIcon :name="backup.icon" /><span class="text">{{ t(backup.label) }}</span>
+      </RouterLink>
+      <RouterLink :to="logs.route" class="item" :title="t(logs.label)">
+        <NavIcon :name="logs.icon" /><span class="text">{{ t(logs.label) }}</span>
+      </RouterLink>
+    </nav>
+    <div class="main">
+      <header class="top">
+        <span class="pill" data-test="health" role="status">
+          <span class="dot" :class="state.tone" aria-hidden="true" />{{ t(state.key) }}
+        </span>
+        <div class="who">
+          <ThemeSwitch />
+          <button class="btn small" type="button" data-test="logout" @click="logout">{{ t("nav.logout") }}</button>
+        </div>
+      </header>
+      <RestartBar />
+      <main class="page"><slot /></main>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.rail {
+  background: var(--rail);
+  color: var(--rail-fg);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px;
+  gap: 4px;
+  padding-top: max(18px, env(safe-area-inset-top, 0px));
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 17px;
+}
+.ver {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.65;
+}
+.mark {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  color: var(--rail-fg);
+  text-decoration: none;
+  font-size: 14px;
+}
+.item.router-link-active,
+.item[aria-current="page"] {
+  background: var(--rail-hi);
+  box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 600;
+}
+.group {
+  margin: 14px 10px 4px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rail-dim);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 12.5px var(--font-data);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.dot.warn {
+  background: var(--warn);
+}
+.dot.bad {
+  background: var(--bad);
+}
+.page {
+  padding: 28px 24px 36px;
+  width: 100%;
+  max-width: 1000px;
+}
+
+/* tablet: the rail shrinks to its icons */
+@media (max-width: 1024px) {
+  .shell {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .rail {
+    padding-inline: 8px;
+    align-items: center;
+  }
+  .text,
+  .word,
+  .group {
+    display: none;
+  }
+  .brand {
+    padding-inline: 0;
+  }
+  .item {
+    padding: 10px;
+  }
+}
+
+/* phone: the rail becomes a bar on top */
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .rail {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 8px;
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+    gap: 2px;
+    align-items: center;
+  }
+  .brand {
+    display: none;
+  }
+  .text {
+    display: inline;
+  }
+  .item {
+    flex: none;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .top {
+    padding: 10px 16px;
+  }
+  .page {
+    padding: 20px 16px 28px;
+  }
+}
+</style>

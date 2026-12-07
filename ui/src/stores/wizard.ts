@@ -1,0 +1,627 @@
+import { defineStore } from "pinia";
+import { computed, ref, watch } from "vue";
+import { ApiError } from "../api/client";
+import type {
+  Issue,
+  ListenResult,
+  MasterDoc,
+  ProfileCheckEntry,
+  ResourceDraft,
+  SerialPortInfo,
+  SetupProfile,
+  TcpModeInfo,
+  TcpResourceInfo,
+  SetupAttachment,
+  SetupDeclaration,
+  SetupPlugin,
+  TestResult,
+} from "../api/types";
+import type { ProfileReportInput } from "../profileReport";
+import { entityRoles } from "../components/roles";
+import { useSession } from "./session";
+
+/** How a plugin is connected: what the person chooses in the connection step. */
+export type AttachmentKind = SetupAttachment["kinds"][number];
+
+export type CreateOutcome =
+  | { ok: true; state: string; id: string }
+  | { ok: false; kind: "stale"; active: number | null }
+  | { ok: false; kind: "invalid"; issues: Issue[] }
+  | { ok: false; kind: "failed"; code: string; rolledBack: boolean }
+  | { ok: false; kind: "other"; error: ApiError };
+
+/** `Netzübergabe` becomes `netzuebergabe`: the id of a configuration entry. */
+export function slug(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/** `1-0:1.8.0*255` is the point `obis_1_0_1_8_0_255`, as the meter plugin names it. */
+export function pointName(code: string): string {
+  const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+)\.(\d+)\.(\d+)(?:\*(\d+))?$/.exec(code);
+  if (!match) return `obis_${code.replace(/\W+/g, "_").replace(/^_+|_+$/g, "")}`;
+  const [, a, b, c, d, e, f] = match;
+  return `obis_${[a ?? "1", b ?? "0", c, d, e, f ?? "255"].join("_")}`;
+}
+
+/** The variant of a profile for a way of connecting: the one named like it, else the only one,
+ * else the first; "" for a profile without variants. */
+export function variantName(profile: SetupProfile, kind: string): string {
+  const named = profile.variants.find((v) => v.name === kind);
+  return (named ?? profile.variants[0])?.name ?? "";
+}
+
+/** The record as a block for a YAML file: a device that is defined there cannot store it itself. */
+export function profileCheckYaml(record: ProfileCheckEntry): string {
+  const plain = (text: string) => (/^[A-Za-z0-9_.-]+$/.test(text) ? text : JSON.stringify(text));
+  return [
+    "profile_check:",
+    `  profile: ${plain(record.profile)}`,
+    `  variant: ${plain(record.variant)}`,
+    `  content_hash: ${JSON.stringify(record.content_hash)}`,
+    `  model: ${JSON.stringify(record.model)}`,
+    `  firmware: ${JSON.stringify(record.firmware)}`,
+    `  confirmed_at: ${JSON.stringify(record.confirmed_at)}`,
+    `  compared: [${record.compared.map(plain).join(", ")}]`,
+  ].join("\n");
+}
+
+export const useWizard = defineStore("wizard", () => {
+  const session = useSession();
+  const plugins = ref<SetupPlugin[]>([]);
+  const ports = ref<SerialPortInfo[]>([]);
+  const step = ref(0);
+  const pluginId = ref("");
+  const attachmentKind = ref<AttachmentKind | "">("");
+  const preset = ref("");
+  /** The way of reaching a tcp device (the key of one of the modes of the plugin), and the id of a
+   * resource at the same host and port that works another way. */
+  const tcpMode = ref("");
+  const tcpConflict = ref("");
+  const host = ref("");
+  const port = ref("");
+  const username = ref("");
+  const password = ref("");
+  const resource = ref<ResourceDraft | null>(null);
+  const existingResource = ref("");
+  const settings = ref<Record<string, unknown>>({});
+  const address = ref<string | number | null>(null);
+  const profile = ref("");
+  const variant = ref("");
+  const listenResult = ref<ListenResult | null>(null);
+  const testResult = ref<TestResult | null>(null);
+  /** The points the person compared with the display, and the record the server issued for them. */
+  const compared = ref<string[]>([]);
+  const profileCheckRecord = ref<ProfileCheckEntry | null>(null);
+  const roles = ref<Record<string, string>>({});
+  const name = ref("");
+  const busy = ref(false);
+  const error = ref<ApiError | null>(null);
+
+  const plugin = computed(() => plugins.value.find((p) => p.id === pluginId.value) ?? null);
+  const setup = computed<SetupDeclaration | null>(() => plugin.value?.setup ?? null);
+  const attachment = computed<SetupAttachment | null>(() => setup.value?.attachment ?? null);
+
+  /** The kind of device is chosen first; then the steps the plugin declares, then the summary. The
+   * connection step is not asked where there is nothing to choose: a device without a connection
+   * or a service with exactly one preset. */
+  const steps = computed(() => {
+    const declared = setup.value;
+    if (!declared) return ["kind"];
+    const given = declared.attachment;
+    const nothingToAsk = given.kinds.every((k) => k === "none") || given.presets.length === 1;
+    // the profile is chosen only where there is something to choose from
+    const several = (plugin.value?.profiles?.length ?? 0) >= 2;
+    const asked = declared.steps.filter(
+      (s) => !(nothingToAsk && s === "connection") && !(s === "profile" && !several),
+    );
+    // an unverified profile is checked at the device after the test; a result without the block
+    // (a verified profile, or no test yet) leaves the step out
+    const check = testResult.value?.profile_check?.required === true;
+    return ["kind", ...asked.flatMap((s) => (s === "test" && check ? [s, "check"] : [s])), "summary"];
+  });
+
+  /** The form step `form:<key>` of the plugin, if `key` names one. */
+  function formStep(key: string) {
+    return plugin.value?.form.find((s) => `form:${s.key}` === key) ?? null;
+  }
+
+  /** The chosen preset of a service, if there is one. */
+  const chosenPreset = computed(() => attachment.value?.presets.find((p) => p.key === preset.value) ?? null);
+
+  /** The port as a number: the typed one, else the default of the plugin; null if unusable. */
+  const portNumber = computed<number | null>(() => {
+    const typed = port.value.trim();
+    if (typed === "") return attachment.value?.default_port ?? null;
+    const parsed = Number(typed);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : null;
+  });
+
+  const tcpModes = computed<TcpModeInfo[]>(() => attachment.value?.tcp_modes ?? []);
+  const chosenTcpMode = computed(() => tcpModes.value.find((m) => m.key === tcpMode.value) ?? null);
+
+  /** What the chosen variant of the chosen profile says about the connection. */
+  const variantDefaults = computed<Record<string, unknown>>(
+    () =>
+      plugin.value?.profiles
+        ?.find((p) => p.key === profile.value)
+        ?.variants.find((v) => v.name === variant.value)?.defaults ?? {},
+  );
+
+  /** The port offered for a tcp device: the one of the profile, else the usual one of the mode
+   * (502 without). */
+  const suggestedPort = computed<number>(() => {
+    const named = variantDefaults.value.port;
+    return typeof named === "number" ? named : (chosenTcpMode.value?.default_port ?? 502);
+  });
+
+  /** The port of a tcp device: the typed one, else the suggested one; null if what was typed is no
+   * port. */
+  const tcpPort = computed<number | null>(() => {
+    const typed = port.value.trim();
+    if (typed === "") return suggestedPort.value;
+    const parsed = Number(typed);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : null;
+  });
+  const tcpReady = computed(
+    () => host.value.trim() !== "" && chosenTcpMode.value !== null && tcpPort.value !== null,
+  );
+
+  /** The unit id the profile suggested last; null: the address is the person's own or empty. */
+  const suggestedAddress = ref<number | string | null>(null);
+
+  // A tcp device has a unit id that its profile may know. It is offered, and follows the profile
+  // and the way of connecting only as long as the person has not typed another one.
+  // The suggestion is a source itself: starting over clears it, which offers it again.
+  watch([attachmentKind, profile, variant, suggestedAddress], () => {
+    const untouched = address.value === null || address.value === "" || address.value === suggestedAddress.value;
+    if (!untouched) return;
+    const found = variantDefaults.value.address;
+    const wanted = attachmentKind.value === "tcp" && (typeof found === "number" || typeof found === "string") ? found : null;
+    if (wanted === null && suggestedAddress.value === null) return;
+    address.value = wanted;
+    suggestedAddress.value = wanted;
+  });
+
+  // A resource found for another host, port or mode is no longer the one meant.
+  watch([host, tcpPort, tcpMode], () => {
+    if (attachmentKind.value === "tcp") {
+      existingResource.value = "";
+      tcpConflict.value = "";
+    }
+  });
+
+  // A test result belongs to the connection it was made with: a changed address, login or preset
+  // makes it void, and the test step runs again.
+  watch([host, port, username, password, preset, address, profile, variant, tcpMode], () => {
+    testResult.value = null;
+    forgetCheck();
+  });
+
+  /** The chosen profile has to be checked at the device, but the port belongs to a running device,
+   * so no test can run: such a device could never be confirmed here. */
+  const checkImpossible = computed(
+    () =>
+      existingResource.value !== "" &&
+      plugin.value?.profiles?.find((p) => p.key === profile.value)?.verification === "unverified",
+  );
+
+  /** A confirmation belongs to the test it was made on. */
+  function forgetCheck(): void {
+    compared.value = [];
+    profileCheckRecord.value = null;
+  }
+
+  /** Choosing a kind of device starts over: nothing typed for another device stays behind. */
+  function choosePlugin(id: string): void {
+    pluginId.value = id;
+    resource.value = null;
+    existingResource.value = "";
+    settings.value = {};
+    address.value = null;
+    suggestedAddress.value = null;
+    profile.value = "";
+    variant.value = "";
+    listenResult.value = null;
+    testResult.value = null;
+    forgetCheck();
+    roles.value = {};
+    name.value = "";
+    host.value = "";
+    port.value = "";
+    username.value = "";
+    password.value = "";
+    error.value = null;
+    const given = plugins.value.find((p) => p.id === id)?.setup?.attachment;
+    attachmentKind.value = given?.kinds.length === 1 ? given.kinds[0] : "";
+    preset.value = given?.presets.length === 1 ? given.presets[0].key : "";
+    tcpMode.value = "";
+    tcpConflict.value = "";
+    if (attachmentKind.value === "tcp") selectDefaultMode();
+    step.value = 1;
+    // a single profile needs no choice, with or without a profile step: every way of connecting
+    // needs it, and only the serial port would fill it in later
+    const found = plugins.value.find((p) => p.id === id);
+    if (found?.profiles?.length === 1) chooseProfile(found.profiles[0].key);
+  }
+
+  /** The profile (device class) the person chose. Another one starts the connection over: its line
+   * settings and its checks differ. */
+  function chooseProfile(key: string): void {
+    const chosen = plugin.value?.profiles?.find((p) => p.key === key);
+    if (!chosen) return;
+    if (profile.value !== key) {
+      resource.value = null;
+      existingResource.value = "";
+      listenResult.value = null;
+      testResult.value = null;
+      forgetCheck();
+    }
+    profile.value = key;
+    variant.value = variantName(chosen, attachmentKind.value);
+  }
+
+  async function guard<T>(work: () => Promise<T>): Promise<T | undefined> {
+    busy.value = true;
+    error.value = null;
+    try {
+      return await work();
+    } catch (caught) {
+      if (!(caught instanceof ApiError)) throw caught;
+      error.value = caught;
+      return undefined;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function loadPlugins(): Promise<void> {
+    const reply = await guard(() => session.api.get<{ items: SetupPlugin[] }>("/api/v1/setup/plugins"));
+    if (reply) plugins.value = reply.items;
+  }
+
+  async function loadPorts(): Promise<void> {
+    const reply = await guard(() => session.api.get<{ ports: SerialPortInfo[] }>("/api/v1/system/ports"));
+    if (reply) ports.value = reply.ports;
+  }
+
+  async function listen(device: string): Promise<void> {
+    listenResult.value = null;
+    const reply = await guard(() => session.api.send<ListenResult>("POST", "/api/v1/system/listen", { device }));
+    if (reply) listenResult.value = reply;
+  }
+
+  /** The connection of a network device as the test and the create call send it. */
+  function networkResource(): Record<string, unknown> {
+    const typed: Record<string, unknown> = { kind: "http", host: host.value.trim() };
+    // always the port: what was tested is what runs, whatever default the platform would take
+    if (portNumber.value !== null) typed.port = portNumber.value;
+    if (username.value !== "") typed.username = username.value;
+    if (password.value !== "") typed.password = password.value;
+    return typed;
+  }
+
+  /** The connection of a tcp device as the test sends it; the creation adds the adapter. */
+  function tcpResource(): Record<string, unknown> {
+    return { kind: "tcp", host: host.value.trim(), port: tcpPort.value, mode: tcpMode.value };
+  }
+
+  /** A plugin with a single mode needs no choice. */
+  function selectDefaultMode(): void {
+    if (tcpModes.value.length === 1) tcpMode.value = tcpModes.value[0].key;
+  }
+
+  /** Is there a resource at this host and port already? The same way: use it (a second device at
+   * the same adapter); another way: say so, because two resources must not share an endpoint. */
+  async function matchTcpResource(): Promise<void> {
+    existingResource.value = "";
+    tcpConflict.value = "";
+    const mode = chosenTcpMode.value;
+    const wanted = tcpPort.value;
+    if (!mode || wanted === null) return;
+    const reply = await guard(() => session.api.get<{ items: TcpResourceInfo[] }>("/api/v1/setup/resources"));
+    if (!reply) return;
+    // the engine's identity of an endpoint is the lower-case host and the port; a trailing dot of a
+    // fully qualified name is the same name
+    const bare = (text: string) => text.trim().toLowerCase().replace(/\.$/, "");
+    const name = bare(host.value);
+    const same = reply.items.find((item) => bare(item.host) === name && item.port === wanted);
+    if (!same) return;
+    if (same.adapter === mode.adapter && same.serial_bus === mode.serial_bus) existingResource.value = same.id;
+    else tcpConflict.value = same.id;
+  }
+
+  function testBody(): Record<string, unknown> {
+    const body: Record<string, unknown> = { plugin: pluginId.value, settings: settings.value };
+    if (preset.value) body.preset = preset.value;
+    else if (attachmentKind.value === "tcp") body.resource = tcpResource();
+    else body.resource = attachmentKind.value === "network" ? networkResource() : resource.value;
+    if (address.value !== null && address.value !== "") body.address = address.value;
+    if (profile.value) body.profile = profile.value;
+    if (variant.value) body.variant = variant.value;
+    return body;
+  }
+
+  async function runTest(): Promise<void> {
+    testResult.value = null;
+    forgetCheck();
+    const reply = await guard(() => session.api.send<TestResult>("POST", "/api/v1/setup/test", testBody()));
+    if (reply) testResult.value = reply;
+  }
+
+  /** Ask the device again: back to the test step, which runs the test when it has no result. The
+   * step list loses the check while there is no result, so the person must not stand on it. */
+  function retest(): void {
+    const at = steps.value.indexOf("test");
+    testResult.value = null;
+    forgetCheck();
+    if (at >= 0) step.value = at;
+  }
+
+  /** Choose or drop a point the person compared with the display. */
+  function toggleCompared(point: string): void {
+    compared.value = compared.value.includes(point)
+      ? compared.value.filter((p) => p !== point)
+      : [...compared.value, point];
+  }
+
+  /** What the feedback report knows of this device and test; null before there is a check block.
+   * The address and the connection data stay out. */
+  const feedbackInput = computed<Omit<ProfileReportInput, "verdict" | "note"> | null>(() => {
+    const block = testResult.value?.profile_check;
+    if (!block) return null;
+    const identity = (testResult.value?.identity ?? {}) as Record<string, unknown>;
+    const attachment = attachmentKind.value;
+    return {
+      plugin: pluginId.value,
+      profile: block.profile,
+      variant: block.variant,
+      contentHash: block.content_hash,
+      programVersion: session.start?.version ?? "",
+      pluginVersion: null,
+      model: String(identity.model ?? ""),
+      firmware: String(identity.firmware ?? ""),
+      attachment: attachment === "" ? "unknown" : attachment === "serial" ? "serial" : "network",
+      points: block.points.map((p) => ({
+        point: p.point,
+        value: p.value,
+        unit: p.unit,
+        verdict: p.verdict,
+        compared: compared.value.includes(p.point),
+      })),
+      warnings: Array.isArray(identity.checks) ? (identity.checks as string[]) : [],
+      known: [host.value, name.value, username.value],
+      date: new Date().toISOString().slice(0, 10),
+    };
+  });
+
+  /** Ask the server for the record that confirms the profile at this device. */
+  async function confirmCheck(): Promise<void> {
+    const block = testResult.value?.profile_check;
+    if (!block || compared.value.length === 0) return;
+    const identity = (testResult.value?.identity ?? {}) as Record<string, string | null>;
+    const reply = await guard(() =>
+      session.api.send<{ profile_check: ProfileCheckEntry }>("POST", "/api/v1/setup/profile-check", {
+        plugin: pluginId.value,
+        profile: block.profile,
+        variant: block.variant,
+        compared: compared.value,
+        model: identity.model ?? "",
+        firmware: identity.firmware ?? "",
+      }),
+    );
+    if (reply) profileCheckRecord.value = reply.profile_check;
+  }
+
+  async function create(): Promise<CreateOutcome> {
+    busy.value = true;
+    error.value = null;
+    try {
+      const master = await session.api.get<MasterDoc>("/api/v1/config/master");
+      const taken = new Set(
+        (await session.api.get<{ items: { id: string }[] }>("/api/v1/integrations")).items.map((i) => i.id),
+      );
+      const wanted = slug(name.value) || pluginId.value;
+      let id = wanted;
+      for (let n = 2; taken.has(id); n += 1) id = `${wanted}_${n}`;
+      const network = attachmentKind.value === "network" || preset.value !== "";
+      const tcp = attachmentKind.value === "tcp";
+      const resourceId = existingResource.value || (tcp ? `${id}_tcp` : network ? `${id}_net` : `${id}_port`);
+      const integration: Record<string, unknown> = {
+        id,
+        plugin: pluginId.value,
+        settings: settings.value,
+      };
+      if (name.value.trim() !== "") integration.title = name.value.trim();
+      const bare = attachmentKind.value === "none";
+      if (!bare) {
+        const connection: Record<string, unknown> = { resource: resourceId };
+        if (address.value !== null && address.value !== "") connection.address = address.value;
+        integration.connection = connection;
+      }
+      const entities = entityRoles(roles.value, testResult.value?.entities ?? []);
+      if (Object.keys(entities).length > 0) integration.entities = entities;
+      if (profile.value) integration.profile = profile.value;
+      if (variant.value) integration.variant = variant.value;
+      if (profileCheckRecord.value) integration.profile_check = profileCheckRecord.value;
+      const body: Record<string, unknown> = { base_revision: master.revision, integration };
+      if (!bare && !existingResource.value) {
+        const wanted = attachment.value?.adapter || "http";
+        if (chosenPreset.value) {
+          const given = chosenPreset.value;
+          body.resource = {
+            id: resourceId,
+            kind: "http",
+            adapter: wanted,
+            host: given.host,
+            ...(given.port !== null ? { port: given.port } : {}),
+            tls: given.tls,
+          };
+        } else if (tcp) {
+          const mode = chosenTcpMode.value;
+          if (mode) {
+            body.resource = {
+              id: resourceId,
+              kind: "tcp",
+              adapter: mode.adapter,
+              host: host.value.trim(),
+              port: tcpPort.value,
+              ...(mode.serial_bus ? { serial_bus: true } : {}),
+            };
+          }
+        } else if (network) {
+          body.resource = { id: resourceId, adapter: wanted, ...networkResource() };
+        } else if (resource.value) {
+          body.resource = { id: resourceId, ...resource.value };
+        }
+      }
+      const reply = await session.api.send<{ state: string }>("POST", "/api/v1/integrations", body);
+      return { ok: true, state: reply.state, id };
+    } catch (caught) {
+      if (!(caught instanceof ApiError)) throw caught;
+      error.value = caught;
+      if (caught.code === "stale_revision") {
+        const active = caught.params.active;
+        return { ok: false, kind: "stale", active: typeof active === "number" ? active : null };
+      }
+      if (caught.code === "invalid") {
+        const issues = Array.isArray(caught.body.issues) ? (caught.body.issues as Issue[]) : [];
+        return { ok: false, kind: "invalid", issues };
+      }
+      if (caught.code === "start_failed" || caught.code === "resource_unavailable") {
+        return { ok: false, kind: "failed", code: caught.code, rolledBack: caught.body.rolled_back === true };
+      }
+      return { ok: false, kind: "other", error: caught };
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /** The resource of the chosen port, with the line settings of the kind of device. */
+  function choosePort(choice: SerialPortInfo): void {
+    listenResult.value = null;
+    testResult.value = null;
+    forgetCheck();
+    existingResource.value = "";
+    if (attachmentKind.value === "serial") {
+      // the profile of the profile step, else the first (a plugin with one profile has no step)
+      const chosen =
+        plugin.value?.profiles?.find((p) => p.key === profile.value) ?? plugin.value?.profiles?.[0];
+      profile.value = chosen?.key ?? "";
+      variant.value = chosen ? variantName(chosen, "serial") : "";
+      const defaults = chosen?.variants.find((v) => v.name === variant.value)?.defaults ?? {};
+      resource.value = {
+        kind: "serial",
+        adapter: attachment.value?.adapter ?? "",
+        device: choice.device,
+        ...attachment.value?.defaults,
+        ...defaults,
+      } as ResourceDraft;
+      if (choice.busy?.startsWith("resource:")) existingResource.value = choice.busy.slice("resource:".length);
+    } else {
+      resource.value = { kind: "serial_stream", device: choice.device };
+    }
+  }
+
+  function next(): void {
+    if (step.value < steps.value.length - 1) step.value += 1;
+  }
+
+  function back(): void {
+    if (step.value > 0) step.value -= 1;
+  }
+
+  function reset(): void {
+    step.value = 0;
+    pluginId.value = "";
+    attachmentKind.value = "";
+    preset.value = "";
+    tcpMode.value = "";
+    tcpConflict.value = "";
+    host.value = "";
+    port.value = "";
+    username.value = "";
+    password.value = "";
+    resource.value = null;
+    existingResource.value = "";
+    settings.value = {};
+    address.value = null;
+    suggestedAddress.value = null;
+    profile.value = "";
+    variant.value = "";
+    listenResult.value = null;
+    testResult.value = null;
+    forgetCheck();
+    roles.value = {};
+    name.value = "";
+    busy.value = false;
+    error.value = null;
+  }
+
+  return {
+    plugins,
+    ports,
+    step,
+    steps,
+    checkImpossible,
+    pluginId,
+    plugin,
+    setup,
+    attachment,
+    attachmentKind,
+    preset,
+    tcpMode,
+    tcpModes,
+    chosenTcpMode,
+    tcpPort,
+    suggestedPort,
+    tcpReady,
+    tcpConflict,
+    tcpResource,
+    selectDefaultMode,
+    matchTcpResource,
+    chosenPreset,
+    host,
+    port,
+    portNumber,
+    username,
+    password,
+    formStep,
+    choosePlugin,
+    chooseProfile,
+    resource,
+    existingResource,
+    settings,
+    address,
+    profile,
+    variant,
+    listenResult,
+    testResult,
+    compared,
+    profileCheckRecord,
+    feedbackInput,
+    toggleCompared,
+    confirmCheck,
+    retest,
+    roles,
+    name,
+    busy,
+    error,
+    loadPlugins,
+    loadPorts,
+    listen,
+    runTest,
+    create,
+    choosePort,
+    next,
+    back,
+    reset,
+  };
+});

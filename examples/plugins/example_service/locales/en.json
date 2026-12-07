@@ -1,0 +1,11 @@
+{
+  "name": "Example service",
+  "description": "Reports a simulated outdoor temperature.",
+  "settings.interval_seconds.label": "Interval (seconds)",
+  "settings.interval_seconds.help": "How often a value is reported.",
+  "settings.token.label": "Access token",
+  "settings.token.help": "Optional; not used by this example.",
+  "form.auth.title": "Sign in",
+  "form.site.title": "Site",
+  "entity.outdoor_temperature": "Outdoor temperature"
+}

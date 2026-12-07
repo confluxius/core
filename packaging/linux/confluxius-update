@@ -1,0 +1,3 @@
+#!/bin/sh
+# the program path is filled in by install.sh
+exec "@PREFIX@/venv/bin/confluxius" update "$@"

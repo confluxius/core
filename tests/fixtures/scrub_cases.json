@@ -1,0 +1,37 @@
+[
+  {
+    "in": "Zähler unter 192.168.1.20",
+    "version": false,
+    "out": "Zähler unter [entfernt]"
+  },
+  {
+    "in": "host wr.fritz.box antwortet",
+    "version": false,
+    "out": "host [entfernt] antwortet"
+  },
+  {
+    "in": "SN AB12345678 ok",
+    "version": false,
+    "out": "SN [entfernt] ok"
+  },
+  {
+    "in": "Modell 10000TL3",
+    "version": false,
+    "out": "Modell 10000TL3"
+  },
+  {
+    "in": "Nr 123456789",
+    "version": false,
+    "out": "Nr [entfernt]"
+  },
+  {
+    "in": "1.2.3.4",
+    "version": true,
+    "out": "1.2.3.4"
+  },
+  {
+    "in": "Gerät1234567890",
+    "version": false,
+    "out": "Gerä[entfernt]"
+  }
+]

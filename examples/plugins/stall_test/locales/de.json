@@ -1,0 +1,6 @@
+{
+  "name": "Schleifen-Stillstandstest",
+  "description": "Blockiert absichtlich die Ereignisschleife, um die Schleifenüberwachung zu testen. Nie in einer echten Installation aktivieren.",
+  "settings.after_seconds.label": "Wartezeit vor dem Blockieren (Sekunden)",
+  "settings.block_seconds.label": "Blockierzeit (Sekunden)"
+}

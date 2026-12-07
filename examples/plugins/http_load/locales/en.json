@@ -1,0 +1,7 @@
+{
+  "name": "HTTP load",
+  "description": "Reads one value from a JSON document over HTTP at a fixed rate to put load on a communication resource. A test tool, not a model for real plugins.",
+  "settings.path.label": "Path",
+  "settings.field.label": "JSON field",
+  "settings.interval_seconds.label": "Interval (seconds)"
+}

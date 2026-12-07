@@ -1,0 +1,4 @@
+{
+  "name": "HTTP",
+  "description": "HTTP/1.1-Client für Geräte und Dienste: Anmeldung mit Basic und Digest, Cookies und Größengrenzen."
+}

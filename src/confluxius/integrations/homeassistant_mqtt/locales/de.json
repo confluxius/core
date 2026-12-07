@@ -1,0 +1,19 @@
+{
+  "name": "Home Assistant (MQTT)",
+  "description": "Gewählte Werte über MQTT an Home Assistant senden, mit automatischer Erkennung.",
+  "form.target.title": "Ziel",
+  "form.advanced.title": "Erweitert",
+  "settings.base_topic.label": "Basisthema",
+  "settings.retain.label": "Beim Broker speichern (retain)",
+  "settings.retain.help": "Der Broker behält die letzte Nachricht jedes Themas, sodass ein neuer Empfänger sie sofort bekommt.",
+  "settings.qos.label": "Zustellstufe (QoS)",
+  "settings.qos.option.0": "0: ohne Bestätigung",
+  "settings.qos.option.1": "1: Der Broker bestätigt jede Nachricht",
+  "settings.base_topic.help": "Unter diesem Thema stehen die Werte, der Zustand der Verbindung unter <Basisthema>/status. Nach dem Anlegen lässt es sich nicht mehr ändern.",
+  "settings.discovery_prefix.label": "Discovery-Präfix",
+  "settings.discovery_prefix.help": "Wie in Home Assistant eingestellt, normalerweise homeassistant.",
+  "settings.birth_topic.label": "Startmeldung von Home Assistant",
+  "settings.birth_topic.help": "Meldet sich Home Assistant dort als online, sendet confluxius alle Beschreibungen erneut.",
+  "settings.node_id.label": "Knotenkennung",
+  "settings.node_id.help": "Leer: confluxius_<Kennung des Ziels>. Wer sie ändert, bekommt in Home Assistant neue Entitäten."
+}

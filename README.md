@@ -1,0 +1,134 @@
+# confluxius
+
+Eine Energie-Management-Plattform für zu Hause, die auf Ihrem eigenen Rechner läuft.
+
+## Worum es geht
+
+In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebeneinander: Wechselrichter, Stromzähler, Batterie, schaltbare Steckdosen. Jedes hat seine eigene App und seine eigene Sicht auf die Daten. confluxius führt sie an einer Stelle zusammen: Es liest die Geräte aus, zeigt die Werte im Browser, rechnet damit, gibt sie an andere Systeme weiter und kann Geräte nach Ihren Regeln schalten.
+
+Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
+
+Stand: erste Fassung (0.1). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+
+## Was confluxius macht
+
+- **Geräte einrichten:** ein Assistent im Browser fragt den Anschluss ab und testet die Verbindung
+- **Werte anzeigen:** Übersicht und Geräteliste mit Live-Werten
+- **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
+- **Energiebilanz:** Erzeugung, Verbrauch, Bezug und Einspeisung je Zeitraum, abrufbar über die Programmierschnittstelle
+- **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
+- **Schalten und Automatisieren:** Regeln mit Auslösern, Bedingungen und Aktionen. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
+- **Sichern:** täglich eine verschlüsselte Sicherung, die sich auf einem neuen Gerät wiederherstellen lässt
+- **Erweitern:** Geräte und Ziele sind Plugins; fehlende Geräte lassen sich aus der Oberfläche heraus einreichen
+- Oberfläche auf Deutsch und Englisch, mit Benutzern und einer nur lesenden Rolle
+
+## Unterstützte Geräte und Dienste
+
+**An echten Geräten oder Diensten erprobt**
+
+| Was | Anschluss |
+| --- | --- |
+| Stromzähler mit optischer Schnittstelle (SML) | USB-Infrarot-Lesekopf |
+| Schüco-Wechselrichter (erprobt: SGI 3502) | RS485 |
+| Shelly, Generationen 1 und 2 | Netzwerk |
+| Tasmota-Schalter und -Sensoren | Netzwerk |
+| aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter) | Internet |
+
+**Noch an keinem Gerät geprüft** – nach den Unterlagen der Hersteller gebaut. Vergleichen Sie die Werte mit der Anzeige Ihres Geräts.
+
+| Was | Anschluss |
+| --- | --- |
+| Stromzähler, die D0 sprechen (bisher nur gegen den Simulator) | USB-Infrarot-Lesekopf |
+| SMA-Wechselrichter und Batterie-Wechselrichter | Modbus TCP |
+| Fronius-Anlagen (Solar API) | Netzwerk |
+| Kostal-Wechselrichter und Smart Energy Meter | Modbus TCP |
+| Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
+| Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
+
+Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).
+
+## Installieren
+
+Die fertigen Archive stehen bei den [Releases](https://github.com/confluxius/core/releases).
+
+### Linux, zum Beispiel Raspberry Pi
+
+Sie brauchen Python 3.11 oder neuer (etwa Raspberry Pi OS auf Basis von Debian 12 oder 13) und während der Installation Internet.
+
+```
+tar xzf confluxius-<Version>-linux.tar.gz
+cd confluxius-<Version>
+sudo ./install.sh
+```
+
+Das Skript fragt nach Benutzername und Passwort, richtet confluxius als Dienst ein und nennt am Ende die Adresse.
+
+### Windows (64 Bit)
+
+Zip entpacken und `start.bat` starten. Python ist enthalten.
+
+### Erste Schritte
+
+1. Die Oberfläche öffnen: unter Linux `https://<Adresse des Geräts>:8470/`, unter Windows `http://127.0.0.1:8470/` (öffnet sich von selbst).
+2. Anmelden und unter „Stammdaten“ den Standort eintragen. Unter Windows legen Sie beim ersten Mal den Benutzer an; den Einmalcode dafür finden Sie in `data\setup-code.txt`.
+3. Unter „Geräte“ das erste Gerät einrichten.
+
+Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Ersteinrichtung ohne Bildschirm und Deinstallation: [Installation](docs/admin/installation.md).
+
+## Grenzen, die Sie kennen sollten
+
+- **Nur für ein Heimnetz, dem Sie vertrauen.** Es gibt keine Sperre gegen wiederholte Anmeldeversuche. Legen Sie den Port nicht ins Internet.
+- Das Zertifikat für HTTPS erzeugt confluxius selbst; der Browser warnt beim ersten Aufruf.
+- Es gibt noch **keine Benachrichtigung** bei Ausfällen.
+- Die Oberfläche zeigt aktuelle Werte, aber keine Verlaufsdiagramme. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
+- Ein Befehl über confluxius, auch „Stopp“, ist **kein Not-Halt** und ersetzt keine Schutzeinrichtung. Ob Sie ein Gerät fernschalten dürfen, müssen Sie selbst klären.
+
+## Verbindungen ins Internet
+
+Von sich aus fragt confluxius nur einmal am Tag bei GitHub nach einer neueren Version ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap und Exporte zu Zielen, die Sie selbst eintragen.
+
+## Dokumentation
+
+| Thema | Seite |
+| --- | --- |
+| Installieren, aktualisieren, entfernen | [Installation](docs/admin/installation.md) |
+| Bedienung im Browser | [Weboberfläche](docs/admin/oberflaeche.md) |
+| Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [im Netzwerk](docs/admin/geraet-einrichten-netzwerk.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
+| Regeln | [Automationen](docs/admin/automationen.md) |
+| Datensicherung | [Sicherung und Wiederherstellung](docs/admin/sicherung.md) |
+| Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md) |
+| Programmierschnittstelle | [Status-API](docs/api/status-api-v1.md) |
+| Eigene Plugins | [Handbuch für Plugin-Entwickler](docs/plugin-entwickler/handbuch.md) |
+
+## Mitentwickeln
+
+Die Plattform ist in Python (asyncio) geschrieben, die Oberfläche mit Vue 3.
+
+| Ordner | Inhalt |
+| --- | --- |
+| `src/confluxius/` | Plattform |
+| `src/confluxius/integrations/` | mitgelieferte Plugins |
+| `ui/` | Weboberfläche |
+| `tests/` | Tests |
+| `packaging/` | Installationsskripte für Linux und Windows |
+
+```
+pip install -e ".[dev]"
+npm --prefix ui ci
+npm --prefix ui run build
+python -m confluxius
+
+python -m pytest
+ruff check .
+npm --prefix ui test
+```
+
+Ohne echte Hardware helfen die Simulatoren (`python -m confluxius.simulator`) und die [Beispielplugins](examples/README.md).
+
+## Kontakt
+
+Fragen: support@confluxius.com. Rückmeldungen zu Geräten: profile@confluxius.com.
+
+## Lizenz
+
+GNU Lesser General Public License, Version 3 oder neuer ([LICENSE](LICENSE), [COPYING](COPYING)).

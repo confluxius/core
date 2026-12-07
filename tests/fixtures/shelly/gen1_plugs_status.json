@@ -1,0 +1,68 @@
+{
+  "wifi_sta": {
+    "connected": true,
+    "ssid": "TestWLAN",
+    "ip": "192.0.2.5",
+    "rssi": -66
+  },
+  "cloud": {
+    "enabled": true,
+    "connected": true
+  },
+  "mqtt": {
+    "connected": false
+  },
+  "time": "21:23",
+  "unixtime": 1795119796,
+  "serial": 517,
+  "has_update": true,
+  "mac": "AABBCCDDEEFF",
+  "cfg_changed_cnt": 4,
+  "actions_stats": {
+    "skipped": 0
+  },
+  "relays": [
+    {
+      "ison": false,
+      "has_timer": false,
+      "timer_started": 0,
+      "timer_duration": 0,
+      "timer_remaining": 0,
+      "overpower": false,
+      "source": "http"
+    }
+  ],
+  "meters": [
+    {
+      "power": 0.0,
+      "overpower": 0.0,
+      "is_valid": true,
+      "timestamp": 1795123396,
+      "counters": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "total": 0
+    }
+  ],
+  "temperature": 31.82,
+  "overtemperature": false,
+  "tmp": {
+    "tC": 31.82,
+    "tF": 89.28,
+    "is_valid": true
+  },
+  "update": {
+    "status": "pending",
+    "has_update": true,
+    "new_version": "20230913-113421/v1.14.0-gcb84623",
+    "old_version": "20220809-124506/v1.12-g99f7e0b",
+    "beta_version": "20231107-164219/v1.14.1-rc1-g0617c15"
+  },
+  "ram_total": 52072,
+  "ram_free": 40016,
+  "fs_size": 233681,
+  "fs_free": 166413,
+  "uptime": 23352
+}

@@ -1,0 +1,23 @@
+{
+  "name": "OpenWeatherMap",
+  "description": "Weather forecast for 5 days over the internet.",
+  "openweathermap.point.temperature": "Temperature (forecast)",
+  "openweathermap.point.humidity": "Humidity (forecast)",
+  "openweathermap.point.clouds": "Cloud cover (forecast)",
+  "openweathermap.point.wind_speed": "Wind speed (forecast)",
+  "openweathermap.point.precipitation_probability": "Chance of rain (forecast)",
+  "settings.location_id.label": "Location ID",
+  "settings.location_id.help": "The numeric city ID from openweathermap.org (the number at the end of the city page address). Leave empty to use latitude and longitude; if those are empty too, the site location of the installation is used.",
+  "settings.latitude.label": "Latitude",
+  "settings.latitude.help": "Leave empty: the site location of the installation is used. Latitude and longitude must be given together.",
+  "settings.longitude.label": "Longitude",
+  "settings.longitude.help": "Leave empty: the site location of the installation is used. Latitude and longitude must be given together.",
+  "settings.appid.label": "API key",
+  "settings.appid.help": "The key of your OpenWeatherMap account (the free plan is enough). The wizard keeps it in the secrets file.",
+  "settings.interval_hours.label": "Fetch interval (hours)",
+  "settings.interval_hours.help": "How often the forecast is fetched. The forecast changes slowly; a few times a day is enough.",
+  "settings.horizon_hours.label": "Forecast horizon (hours)",
+  "settings.horizon_hours.help": "How far ahead values are stored (at most 120).",
+  "preset.openweathermap": "OpenWeatherMap (api.openweathermap.org)",
+  "form.main.title": "Weather forecast"
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Beispielprotokoll",
+  "description": "Stellt den Loopback-Adapter bereit; Transportoperationen gibt es noch nicht.",
+  "settings.timeout_seconds.label": "Zeitlimit (Sekunden)"
+}

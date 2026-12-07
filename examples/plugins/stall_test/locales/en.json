@@ -1,0 +1,6 @@
+{
+  "name": "Loop stall test",
+  "description": "Blocks the event loop on purpose to test the loop watchdog. Never enable it in production.",
+  "settings.after_seconds.label": "Delay before blocking (seconds)",
+  "settings.block_seconds.label": "Blocking time (seconds)"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Buslast",
+  "description": "Liest in festem Takt Blöcke von Halteregistern, um eine Kommunikationsressource zu belasten. Ein Testwerkzeug, kein Vorbild für echte Plugins.",
+  "settings.start.label": "Erstes Register",
+  "settings.count.label": "Register je Block",
+  "settings.blocks.label": "Blöcke je Runde",
+  "settings.interval_seconds.label": "Rundenabstand (Sekunden)"
+}

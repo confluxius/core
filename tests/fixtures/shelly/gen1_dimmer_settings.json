@@ -1,0 +1,145 @@
+{
+  "device": {
+    "type": "SHSW-1",
+    "mac": "AABBCCDDEEFF",
+    "hostname": "shelly-test",
+    "num_outputs": 1
+  },
+  "wifi_ap": {
+    "enabled": false,
+    "ssid": "TestWLAN",
+    "key": ""
+  },
+  "wifi_sta": {
+    "enabled": true,
+    "ssid": "TestWLAN",
+    "ipv4_method": "static",
+    "ip": "192.0.2.6",
+    "gw": "192.0.2.3",
+    "mask": "192.0.2.4",
+    "dns": null
+  },
+  "wifi_sta1": {
+    "enabled": false,
+    "ssid": null,
+    "ipv4_method": "dhcp",
+    "ip": null,
+    "gw": null,
+    "mask": null,
+    "dns": null
+  },
+  "ap_roaming": {
+    "enabled": false,
+    "threshold": -70
+  },
+  "mqtt": {
+    "enable": false,
+    "server": "server.example.invalid",
+    "user": "",
+    "id": "shelly-test",
+    "reconnect_timeout_max": 60.0,
+    "reconnect_timeout_min": 2.0,
+    "clean_session": true,
+    "keep_alive": 60,
+    "max_qos": 0,
+    "retain": false,
+    "update_period": 30
+  },
+  "coiot": {
+    "enabled": true,
+    "update_period": 15,
+    "peer": ""
+  },
+  "sntp": {
+    "server": "server.example.invalid",
+    "enabled": true
+  },
+  "login": {
+    "enabled": false,
+    "unprotected": false,
+    "username": "user"
+  },
+  "pin_code": "",
+  "name": null,
+  "fw": "20230913-112003/v1.14.0-gcb84623",
+  "factory_reset_from_switch": true,
+  "pon_wifi_reset": false,
+  "discoverable": false,
+  "build_info": {
+    "build_id": "20230913-112003/v1.14.0-gcb84623",
+    "build_timestamp": "2023-09-13T11:20:03Z",
+    "build_version": "1.0"
+  },
+  "cloud": {
+    "enabled": true,
+    "connected": true
+  },
+  "timezone": "Europe/Berlin",
+  "lat": 0.0,
+  "lng": 0.0,
+  "tzautodetect": true,
+  "tz_utc_offset": 3600,
+  "tz_dst": false,
+  "tz_dst_auto": true,
+  "time": "21:23",
+  "unixtime": 1795119795,
+  "debug_enable": false,
+  "allow_cross_origin": false,
+  "ext_switch_enable": false,
+  "ext_switch_reverse": false,
+  "ext_switch": {
+    "0": {
+      "relay_num": -1
+    }
+  },
+  "actions": {
+    "active": false,
+    "names": [
+      "btn_on_url",
+      "btn_off_url",
+      "longpush_url",
+      "shortpush_url",
+      "out_on_url",
+      "out_off_url",
+      "lp_on_url",
+      "lp_off_url",
+      "report_url",
+      "report_url",
+      "report_url",
+      "ext_temp_over_url",
+      "ext_temp_under_url",
+      "ext_temp_over_url",
+      "ext_temp_under_url",
+      "ext_temp_over_url",
+      "ext_temp_under_url",
+      "ext_hum_over_url",
+      "ext_hum_under_url"
+    ]
+  },
+  "hwinfo": {
+    "hw_revision": "prod-191217",
+    "batch_id": 1
+  },
+  "mode": "relay",
+  "longpush_time": 800,
+  "relays": [
+    {
+      "name": null,
+      "appliance_type": "General",
+      "ison": false,
+      "has_timer": false,
+      "default_state": "off",
+      "btn_type": "momentary",
+      "btn_reverse": 0,
+      "auto_on": 0.0,
+      "auto_off": 0.34,
+      "power": 0.0,
+      "schedule": false,
+      "schedule_rules": []
+    }
+  ],
+  "ext_sensors": {},
+  "ext_temperature": {},
+  "ext_humidity": {},
+  "eco_mode_enabled": true
+}

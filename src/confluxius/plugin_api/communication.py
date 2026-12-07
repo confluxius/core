@@ -1,0 +1,166 @@
+"""Communication contracts: priorities, stable error codes, and the views a plugin gets."""
+
+from __future__ import annotations
+
+from collections.abc import MutableMapping
+from contextlib import AbstractAsyncContextManager
+from enum import IntEnum
+from typing import Any, Protocol, Self
+
+from confluxius.plugin_api.http import Credentials
+from confluxius.plugin_api.messages import Subscription
+
+
+class Priority(IntEnum):
+    """Queue priority of a transaction; a lower value is served first."""
+
+    CONTROL = 0
+    MANUAL = 1
+    SCHEDULED = 2
+    MAINTENANCE = 3
+
+
+COMMUNICATION_CODES = frozenset(
+    {
+        "auth_failed",
+        "auth_required",
+        "closed",
+        "connection_closed",
+        "device_blocked",
+        "device_exception",
+        "frame_error",
+        "invalid_address",
+        "not_a_broker",
+        "not_a_stream",
+        "not_transactional",
+        "overdue",
+        "queue_timeout",
+        "resource_unavailable",
+        "response_too_large",
+        "response_timeout",
+        "stream_busy",
+        "subscription_refused",
+        "transaction_limit",
+    }
+)
+
+
+class CommunicationError(Exception):
+    """A failed exchange with a stable code; never carries bytes or OS text."""
+
+    def __init__(self, code: str, **params: object) -> None:
+        if code not in COMMUNICATION_CODES:
+            raise ValueError(f"unknown communication code: {code}")
+        super().__init__(code, params)
+        self.code = code
+        self.params = params
+
+    def __str__(self) -> str:
+        return f"{self.code} {self.params}"
+
+
+class Link(Protocol):
+    """One transaction's view of the bus, bound to one device address."""
+
+    @property
+    def address(self) -> str: ...
+
+    async def send(self, data: bytes) -> None: ...
+
+    async def receive(self, size: int) -> bytes:
+        """Return exactly `size` bytes."""
+        ...
+
+    async def receive_some(self) -> bytes:
+        """Return at least one byte, everything buffered at that moment; `response_timeout`
+        if nothing arrives within the response timeout."""
+        ...
+
+    def reset(self) -> None:
+        """The state of the connection is undetermined: before the next send it is flushed
+        or, for a connection on demand, rebuilt."""
+        ...
+
+    @property
+    def peer(self) -> str:
+        """`host` or `host:port` (port only if not the default of the scheme) of a network
+        resource; "" for a serial one."""
+        ...
+
+    @property
+    def credentials(self) -> Credentials | None: ...
+
+    @property
+    def memo(self) -> MutableMapping[str, object]:
+        """Scratch memory of this connection, cleared whenever the resource is opened."""
+        ...
+
+
+class Stream(Protocol):
+    """Chunks of a sending device. Use it as a context manager so the stream is released:
+
+    `async with connection.stream() as chunks: async for chunk in chunks: ...`"""
+
+    def __aiter__(self) -> Stream: ...
+
+    async def __anext__(self) -> bytes: ...
+
+    async def __aenter__(self) -> Self: ...
+
+    async def __aexit__(self, *exc_info: object) -> None: ...
+
+    async def aclose(self) -> None:
+        """Release the stream; idempotent."""
+        ...
+
+
+class Connection(Protocol):
+    """What a device integration gets for its configured resource and address."""
+
+    def transaction(
+        self, priority: Priority = Priority.SCHEDULED, *, contiguous: bool = False
+    ) -> AbstractAsyncContextManager[Any]:
+        """Yield the adapter's client for one transaction."""
+        ...
+
+    def stream(self) -> Stream:
+        """Claim the received chunks; stream resources only. Consumers should use
+        `async with connection.stream() as chunks: async for chunk in chunks: ...`."""
+        ...
+
+    def subscribe(self, topic_filter: str) -> Subscription:
+        """Receive the messages of a topic filter; broker resources only (`not_a_broker`
+        otherwise). The filter is checked at once: `ValueError` if it is invalid. Several
+        subscribers may share a filter; a refused filter ends their iteration with
+        `subscription_refused`."""
+        ...
+
+    @property
+    def status_topic(self) -> str:
+        """The status topic of the broker resource (`online`/`offline` with a Last Will);
+        empty without one and for other resources."""
+        ...
+
+    @property
+    def status_online(self) -> str:
+        """The payload of the status topic while connected; empty without a status topic."""
+        ...
+
+    @property
+    def status_offline(self) -> str:
+        """The payload of the status topic as Last Will; empty without a status topic."""
+        ...
+
+    async def wait_connected(self, after: int = 0) -> int:
+        """Wait until the broker connection stands and more than `after` connections have been
+        made; returns their number. The status `online` is out before this returns. Broker
+        resources only (`not_a_broker` otherwise), `closed` once the resource has ended."""
+        ...
+
+    async def publish(
+        self, topic: str, payload: bytes, *, qos: int = 0, retain: bool = False
+    ) -> None:
+        """Publish one message; broker resources only (`not_a_broker` otherwise). QoS 0 or 1
+        only, `ValueError` for QoS 2. Returns after the PUBACK for QoS 1, `response_timeout`
+        if it does not come, `connection_closed` if the connection breaks first."""
+        ...

@@ -1,0 +1,96 @@
+# The core set of the Growatt SPH/MIX (single phase hybrid with battery): which registers of the
+# input table (0 to 105 and 1000 to 1059) become which entities. The table itself is the
+# manufacturer's and stays out of the repository; this file only names, scales and limits what we
+# read of it.
+# Build: python tools/growatt/build_profile.py tools/growatt/selection/sph_mix.yaml
+key: sph_mix
+manufacturer: Growatt
+model: SPH/MIX
+variant:
+  name: modbus
+  # 0 to 105 and 1000 to 1059 are 895 registers apart: two requests, not one
+  options: {max_gap: 100}
+  setup:
+    min_pause_seconds: 0.85
+    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    hints: [setup.address, setup.night, setup.dongle]
+helpers:
+  - {name: dtc, register: 43, table: holding, type: u16}
+  - {name: firmware_text, register: 9, table: holding, type: string, length: 3}
+  - {name: serial_text, register: 23, table: holding, type: string, length: 5}
+identify:
+  # SPH 3501 to 3504; SPA (3701 ff.) has no registers 0 to 124, the three-phase models (3601,
+  # 3725) and the US models (21xxx) have other tables
+  model: {point: dtc, pattern: "350[1-4]"}
+  firmware: {point: firmware_text, pattern: '(\d+)\.(\d+)'}
+  serial: {point: serial_text}
+points:
+  # system work mode: 0 waiting, 1 self test, 3 fault, 4 flash, 5 to 9 the normal modes
+  - {register: 1000, doc_name: uwSysWorkMo, name: inverter_status, entity: {class: other, type: text},
+     map: {0: standby, 1: self_test, 3: fault, 4: flash, 5: normal, 6: normal, 7: normal, 8: normal, 9: normal}}
+  - {register: 1, doc_name: Ppv, name: pv_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: pv_production}, plausible: {min: 0, max: 40000}}
+  - {register: 3, doc_name: Vpv1, name: pv1_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 1000}}
+  - {register: 4, doc_name: PV1Curr, name: pv1_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 40}}
+  - {register: 5, doc_name: Ppv1, name: pv1_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 20000}}
+  - {register: 7, doc_name: Vpv2, name: pv2_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 1000}}
+  - {register: 8, doc_name: PV2Curr, name: pv2_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 40}}
+  - {register: 9, doc_name: Ppv2, name: pv2_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 20000}}
+  - {register: 35, doc_name: Pac, name: ac_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W}, plausible: {min: 0, max: 30000}}
+  - {register: 37, doc_name: Fac, name: ac_frequency, scale: 0.01,
+     entity: {class: frequency, unit: Hz}, plausible: {min: 40, max: 70}}
+  - {register: 38, doc_name: Vac1, name: ac_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 300}}
+  - {register: 39, doc_name: Iac1, name: ac_current, scale: 0.1,
+     entity: {class: current, unit: A}, plausible: {min: 0, max: 100}}
+  - {register: 53, doc_name: Eactoday, name: energy_today, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_resetting}, plausible: {min: 0, max: 500}}
+  - {register: 55, doc_name: Eac, name: energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing}, plausible: {min: 0}}
+  - {register: 91, doc_name: Epv_total, name: pv_energy_total, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: pv_production},
+     plausible: {min: 0}}
+  - {register: 93, doc_name: Temp1, name: inverter_temperature, type: s16, scale: 0.1,
+     entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
+  - {register: 105, doc_name: Fault, name: fault_code, entity: {class: other}}
+  # the battery, the grid and the load
+  - {register: 1014, doc_name: SOC, name: battery_soc,
+     entity: {class: battery_level, unit: "%"}, plausible: {min: 0, max: 100}}
+  - {register: 1013, doc_name: Vbat, name: battery_voltage, scale: 0.1,
+     entity: {class: voltage, unit: V}, plausible: {min: 0, max: 600}}
+  - {register: 1011, doc_name: Pcharge1, name: battery_charge_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: battery_charge}, plausible: {min: 0, max: 30000}}
+  - {register: 1009, doc_name: Pdischarge1, name: battery_discharge_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: battery_discharge}, plausible: {min: 0, max: 30000}}
+  - {register: 1021, doc_name: PactouserTotal, name: grid_import_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: grid_import}, plausible: {min: 0, max: 60000}}
+  - {register: 1029, doc_name: Pactogrid, name: grid_export_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: grid_export}, plausible: {min: 0, max: 60000}}
+  - {register: 1037, doc_name: PLocalLoad, name: load_power, pair: true, scale: 0.1,
+     entity: {class: power, unit: W, role: house_consumption}, plausible: {min: 0, max: 60000}}
+  - {register: 1046, doc_name: Etouser_total, name: grid_import_energy, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: grid_import},
+     plausible: {min: 0}}
+  - {register: 1050, doc_name: Etogrid, name: grid_export_energy, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: grid_export},
+     plausible: {min: 0}}
+  - {register: 1054, doc_name: Edischarge1_to, name: battery_discharge_energy, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: battery_discharge},
+     plausible: {min: 0}}
+  - {register: 1058, doc_name: Echarge1_total, name: battery_charge_energy, pair: true, scale: 0.1,
+     entity: {class: energy, unit: kWh, behavior: total_increasing, role: battery_charge},
+     plausible: {min: 0}}
+test_cases:
+  - {variant: modbus, point: ac_power, raw: {ac_power: [0, 30000]}, expected: "3000"}
+  - {variant: modbus, point: battery_soc, raw: {battery_soc: [77]}, expected: "77"}
+  - {variant: modbus, point: battery_voltage, raw: {battery_voltage: [512]}, expected: "51.2"}
+  - {variant: modbus, point: grid_export_energy, raw: {grid_export_energy: [1, 0]}, expected: "6553.6"}
+  - {variant: modbus, point: inverter_status, raw: {inverter_status: [6]}, expected: "normal"}
+  - {variant: modbus, point: inverter_temperature, raw: {inverter_temperature: [65526]}, expected: "-1"}

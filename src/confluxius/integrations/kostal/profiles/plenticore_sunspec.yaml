@@ -1,0 +1,371 @@
+manufacturer: Kostal
+model: PIKO IQ / PLENTICORE (SunSpec-Reihenfolge)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  model:
+    point: byte_order
+    pattern: PLENTICORE/PIKO IQ \(ABCD\)
+  firmware:
+    point: firmware_id
+  serial:
+    point: serial
+points:
+  byte_order:
+    helper: true
+    stages:
+      decode:
+        type: u16
+      map:
+        values:
+          0: PLENTICORE/PIKO IQ (CDAB)
+          1: PLENTICORE/PIKO IQ (ABCD)
+  serial:
+    helper: true
+    stages:
+      decode:
+        type: string
+  firmware_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  firmware:
+    entity:
+      name: entity.firmware
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  product_name:
+    entity:
+      name: entity.product_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  status:
+    entity:
+      name: entity.status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u32
+      map:
+        values:
+          0: 'off'
+          1: init
+          2: iso_measurement
+          3: grid_check
+          4: start_up
+          6: feed_in
+          7: throttled
+          8: external_switch_off
+          9: update
+          10: standby
+          11: grid_sync
+          12: grid_pre_check
+          13: grid_switch_off
+          14: overheating
+          15: shutdown
+          16: improper_dc_voltage
+          17: esb
+          18: unknown
+  pv_power:
+    entity:
+      name: entity.pv_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -60000
+        max: 60000
+  pv_energy_total:
+    entity:
+      name: entity.pv_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: pv_production
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -60000
+        max: 60000
+  home_from_battery_helper:
+    helper: true
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -60000
+        max: 200000
+  home_from_grid:
+    helper: true
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -60000
+        max: 200000
+  home_from_pv:
+    helper: true
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -60000
+        max: 200000
+  house_consumption:
+    entity:
+      name: entity.house_consumption
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -1000
+        max: 200000
+      formula:
+        expr: home_from_battery_helper + home_from_grid + home_from_pv
+  battery_power:
+    entity:
+      name: entity.battery_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: battery_power
+      sign_convention: positive_charge
+    stages:
+      decode:
+        type: s16
+      plausible:
+        min: -60000
+        max: 60000
+      normalize:
+        invert: true
+  battery_charge_energy:
+    entity:
+      name: entity.battery_charge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_charge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  battery_discharge_energy:
+    entity:
+      name: entity.battery_discharge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_discharge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  battery_soc:
+    entity:
+      name: entity.battery_soc
+      entity_type: sensor
+      measurement_class: battery_level
+      unit: '%'
+    stages:
+      decode:
+        type: u16
+      plausible:
+        min: 0
+        max: 100
+  battery_temperature:
+    entity:
+      name: entity.battery_temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -40
+        max: 90
+  meter_power:
+    entity:
+      name: entity.meter_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: f32
+      plausible:
+        min: -200000
+        max: 200000
+  energy_total:
+    entity:
+      name: entity.energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  energy_today:
+    entity:
+      name: entity.energy_today
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 5000
+  energy_year:
+    entity:
+      name: entity.energy_year
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: f32
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 1000000
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0
+    setup:
+      defaults:
+        port: 1502
+        address: 71
+      hints:
+      - setup.inverter_modbus
+      - setup.byte_order
+      - setup.grid_values
+    points:
+      byte_order:
+        address: 5
+        table: holding
+      serial:
+        address: 559
+        table: holding
+        length: 16
+      firmware_id:
+        address: 38
+        table: holding
+        length: 8
+      firmware:
+        address: 38
+        table: holding
+        length: 8
+      product_name:
+        address: 768
+        table: holding
+        length: 32
+      status:
+        address: 56
+        table: holding
+      pv_power:
+        address: 1066
+        table: holding
+      pv_energy_total:
+        address: 1056
+        table: holding
+      ac_power:
+        address: 172
+        table: holding
+      home_from_battery_helper:
+        address: 106
+        table: holding
+      home_from_grid:
+        address: 108
+        table: holding
+      home_from_pv:
+        address: 116
+        table: holding
+      house_consumption:
+        address: 106
+        table: holding
+      battery_power:
+        address: 582
+        table: holding
+      battery_charge_energy:
+        address: 1046
+        table: holding
+      battery_discharge_energy:
+        address: 1048
+        table: holding
+      battery_soc:
+        address: 514
+        table: holding
+      battery_temperature:
+        address: 214
+        table: holding
+      meter_power:
+        address: 252
+        table: holding
+      energy_total:
+        address: 320
+        table: holding
+      energy_today:
+        address: 322
+        table: holding
+      energy_year:
+        address: 324
+        table: holding

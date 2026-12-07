@@ -1,0 +1,240 @@
+{
+ "server": "1.8.10",
+ "cases": [
+  {
+   "case": "ok",
+   "status": 204,
+   "retry_after": null,
+   "body": "",
+   "others_written": true,
+   "rejected": 0
+  },
+  {
+   "case": "bad_password",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"error\":\"authorization failed\"}\n",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "no_credentials",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"error\":\"unable to parse authentication credentials\"}\n",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "no_write_permission",
+   "status": 403,
+   "retry_after": null,
+   "body": "{\"error\":\"\\\"reader\\\" user is not authorized to write to database \\\"probe\\\"\"}\n",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "unknown_database",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"error\":\"database not found: \\\"gibtesnicht\\\"\"}\n",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "unknown_retention_policy",
+   "status": 500,
+   "retry_after": null,
+   "body": "{\"error\":\"retention policy not found: gibtesnicht\"}\n",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "type_conflict_mixed",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_mixed\\\" is type string, already exists as type float dropped=1\"}\n",
+   "others_written": true,
+   "rejected": 1
+  },
+  {
+   "case": "type_conflict_all",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_all\\\" is type string, already exists as type float dropped=3\"}\n",
+   "others_written": false,
+   "rejected": 3
+  },
+  {
+   "case": "retention_mixed",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: points beyond retention policy dropped=1\"}\n",
+   "others_written": true,
+   "rejected": 1
+  },
+  {
+   "case": "retention_all",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: points beyond retention policy dropped=3\"}\n",
+   "others_written": false,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_two_shards",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_two_shards\\\" is type string, already exists as type float dropped=2\"}\n",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "retention_across_shards",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: points beyond retention policy dropped=3\"}\n",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_and_retention",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_and_retention\\\" is type string, already exists as type float dropped=1\"}\n",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_other_entity",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_other_entity\\\" is type string, already exists as type float dropped=2\"}\n",
+   "others_written": true,
+   "rejected": 2
+  },
+  {
+   "case": "unparsable_mixed",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"error\":\"partial write: unable to parse 'm_unparsable_mixed,entity=a value=oops 1795800652702': invalid boolean dropped=0\"}\n",
+   "others_written": true,
+   "rejected": 1
+  },
+  {
+   "case": "too_large",
+   "status": 413,
+   "retry_after": null,
+   "body": "{\"error\":\"Request Entity Too Large\"}\n",
+   "others_written": false,
+   "rejected": 8000
+  },
+  {
+   "case": "empty_ok",
+   "status": 204,
+   "retry_after": null,
+   "body": "",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_wrong_login",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"error\":\"authorization failed\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_no_login",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"error\":\"unable to parse authentication credentials\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_no_write_right",
+   "status": 403,
+   "retry_after": null,
+   "body": "{\"error\":\"\\\"reader\\\" user is not authorized to write to database \\\"empty\\\"\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-error",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_foreign_path",
+   "status": 404,
+   "retry_after": null,
+   "body": "404 page not found\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_unknown_database",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"error\":\"database not found: \\\"gibtesnicht\\\"\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-error",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_unknown_retention_policy",
+   "status": 500,
+   "retry_after": null,
+   "body": "{\"error\":\"retention policy not found: gibtesnicht\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-error",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_other_version",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"error\":\"unable to parse authentication credentials\"}\n",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  }
+ ]
+}

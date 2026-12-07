@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:  # the release runs the same tests first
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11", arch: x64 }
+          - { os: ubuntu-latest, python: "3.13", arch: x64 }
+          - { os: windows-latest, python: "3.11", arch: x64 }
+          - { os: windows-latest, python: "3.11", arch: x86 }
+          - { os: windows-latest, python: "3.13", arch: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.arch }}
+      # never build cryptography from source: for 32-bit Windows the newest releases bring no
+      # wheel, pip then takes the newest one that does
+      # on Linux with the versions an installation gets
+      - run: python -m pip install ${{ runner.os == 'Linux' && '-c packaging/linux/constraints.txt' || '' }} --only-binary=cryptography -e ".[dev]"
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: python -m pytest -q
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui test
+      - run: npm --prefix ui run build
+      - run: npm --prefix ui run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install build
+      - run: python -m build --wheel
+      - name: The wheel contains the built UI
+        run: python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; n = zipfile.ZipFile(w).namelist(); assert 'confluxius/web/ui_dist/index.html' in n, n"

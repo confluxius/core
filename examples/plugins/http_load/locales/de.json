@@ -1,0 +1,7 @@
+{
+  "name": "HTTP-Last",
+  "description": "Liest in festem Takt einen Wert aus einem JSON-Dokument über HTTP, um eine Kommunikationsressource zu belasten. Ein Testwerkzeug, kein Vorbild für echte Plugins.",
+  "settings.path.label": "Pfad",
+  "settings.field.label": "JSON-Feld",
+  "settings.interval_seconds.label": "Abstand (Sekunden)"
+}

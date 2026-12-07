@@ -1,0 +1,9 @@
+id: example_device
+version: 0.1.0
+kind: device
+entry: plugin:ExampleDevice
+api: ">=0.29,<0.30"
+platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
+adapters: [modbus_rtu, modbus_tcp]
+entity_types: [sensor, number]
+controls: [charge_power_settable]

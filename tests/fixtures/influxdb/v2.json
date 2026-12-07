@@ -1,0 +1,249 @@
+{
+ "server": "v2.7.12",
+ "cases": [
+  {
+   "case": "ok",
+   "status": 204,
+   "retry_after": null,
+   "body": "",
+   "others_written": true,
+   "rejected": 0
+  },
+  {
+   "case": "bad_password",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"code\":\"unauthorized\",\"message\":\"unauthorized access\"}",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "no_credentials",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"code\":\"unauthorized\",\"message\":\"unauthorized access\"}",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "no_write_permission",
+   "status": 403,
+   "retry_after": null,
+   "body": "{\"code\":\"forbidden\",\"message\":\"insufficient permissions for write\"}",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "unknown_database",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"code\":\"not found\",\"message\":\"bucket \\\"gibtesnicht\\\" not found\"}",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "unknown_org",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"code\":\"not found\",\"message\":\"organization name \\\"gibtesnicht\\\" not found\"}",
+   "others_written": false,
+   "rejected": 2
+  },
+  {
+   "case": "type_conflict_mixed",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_mixed\\\" is type string, already exists as type float dropped=1\"}",
+   "others_written": true,
+   "rejected": 1
+  },
+  {
+   "case": "type_conflict_all",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_all\\\" is type string, already exists as type float dropped=3\"}",
+   "others_written": false,
+   "rejected": 3
+  },
+  {
+   "case": "retention_mixed",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: dropped 1 points outside retention policy of duration 24h0m0s - oldest point m_retention_mixed,entity=a at 2026-10-28T17:31:51.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.530019056Z, newest point m_retention_mixed,entity=a at 2026-10-28T17:31:51.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.530019056Z dropped=1 for database: 32a825c743a6c843 for retention policy: autogen\"}",
+   "others_written": true,
+   "rejected": 1
+  },
+  {
+   "case": "retention_all",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: dropped 3 points outside retention policy of duration 24h0m0s - oldest point m_retention_all,entity=a at 2026-10-28T17:31:51.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.611065775Z, newest point m_retention_all,entity=a at 2026-10-28T17:31:53.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.611065775Z dropped=3 for database: 32a825c743a6c843 for retention policy: autogen\"}",
+   "others_written": false,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_two_shards",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_two_shards\\\" is type string, already exists as type float dropped=1\"}",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "retention_across_shards",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: dropped 3 points outside retention policy of duration 24h0m0s - oldest point m_retention_across_shards,entity=a at 2026-09-28T17:31:51.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.763667494Z, newest point m_retention_across_shards,entity=a at 2026-10-28T20:31:51.796Z dropped because it violates a Retention Policy Lower Bound at 2026-11-26T17:31:59.763667494Z dropped=3 for database: 19816934857a8274 for retention policy: autogen\"}",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_and_retention",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_and_retention\\\" is type string, already exists as type float dropped=1\"}",
+   "others_written": true,
+   "rejected": 3
+  },
+  {
+   "case": "type_conflict_other_entity",
+   "status": 422,
+   "retry_after": null,
+   "body": "{\"code\":\"unprocessable entity\",\"message\":\"failure writing points to database: partial write: field type conflict: input field \\\"value\\\" on measurement \\\"m_type_conflict_other_entity\\\" is type string, already exists as type float dropped=2\"}",
+   "others_written": true,
+   "rejected": 2
+  },
+  {
+   "case": "unparsable_mixed",
+   "status": 400,
+   "retry_after": null,
+   "body": "{\"code\":\"invalid\",\"message\":\"unable to parse 'm_unparsable_mixed,entity=a value=oops 1795800661796': invalid boolean\"}",
+   "others_written": false,
+   "rejected": 3
+  },
+  {
+   "case": "empty_ok",
+   "status": 204,
+   "retry_after": null,
+   "body": "",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_wrong_login",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"code\":\"unauthorized\",\"message\":\"unauthorized access\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_no_login",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"code\":\"unauthorized\",\"message\":\"unauthorized access\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_no_write_right",
+   "status": 403,
+   "retry_after": null,
+   "body": "{\"code\":\"forbidden\",\"message\":\"insufficient permissions for write\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_foreign_path",
+   "status": 200,
+   "retry_after": null,
+   "body": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"description\" content=\"InfluxDB is a time series platform, purpose-built by InfluxData for storing metrics and events, provides real-time visibility into stacks, sensors, and systems.\"><title>InfluxDB</title><base href=\"/\"><base href=\"\"><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"react-root\" data-basepath=\"\"></div><script defer=\"defer\" src=\"/64a6202951.js\"></script></body></html>",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_unknown_bucket",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"code\":\"not found\",\"message\":\"bucket \\\"gibtesnicht\\\" not found\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_unknown_org",
+   "status": 404,
+   "retry_after": null,
+   "body": "{\"code\":\"not found\",\"message\":\"organization name \\\"gibtesnicht\\\" not found\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_other_bucket_token",
+   "status": 403,
+   "retry_after": null,
+   "body": "{\"code\":\"forbidden\",\"message\":\"insufficient permissions for write\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  },
+  {
+   "case": "empty_other_version",
+   "status": 401,
+   "retry_after": null,
+   "body": "{\"code\":\"unauthorized\",\"message\":\"Unauthorized\"}",
+   "others_written": null,
+   "rejected": 0,
+   "marker": [
+    "x-influxdb-build",
+    "x-influxdb-version",
+    "x-platform-error-code"
+   ],
+   "stored": 0
+  }
+ ]
+}

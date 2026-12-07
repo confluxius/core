@@ -1,0 +1,4 @@
+{
+  "name": "Modbus",
+  "description": "Modbus RTU and Modbus TCP: framing and function codes for reading and writing registers and coils."
+}

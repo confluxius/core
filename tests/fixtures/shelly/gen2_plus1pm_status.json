@@ -1,0 +1,64 @@
+{
+  "ble": {},
+  "cloud": {
+    "connected": false
+  },
+  "input:0": {
+    "id": 0,
+    "state": null
+  },
+  "mqtt": {
+    "connected": false
+  },
+  "switch:0": {
+    "id": 0,
+    "source": "init",
+    "output": true,
+    "apower": 0.0,
+    "voltage": 229.3,
+    "current": 0.0,
+    "aenergy": {
+      "total": 0.0,
+      "by_minute": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "minute_ts": 1795119780
+    },
+    "temperature": {
+      "tC": 57.1,
+      "tF": 134.8
+    }
+  },
+  "sys": {
+    "mac": "AABBCCDDEEFF",
+    "restart_required": false,
+    "time": "21:23",
+    "unixtime": 1795119794,
+    "uptime": 24202,
+    "ram_size": 261880,
+    "ram_free": 128864,
+    "fs_size": 458752,
+    "fs_free": 135168,
+    "cfg_rev": 8,
+    "kvs_rev": 0,
+    "schedule_rev": 0,
+    "webhook_rev": 0,
+    "available_updates": {
+      "stable": {
+        "version": "1.7.6"
+      }
+    },
+    "reset_reason": 3
+  },
+  "wifi": {
+    "sta_ip": "192.0.2.1",
+    "status": "got ip",
+    "ssid": "TestWLAN",
+    "rssi": -82
+  },
+  "ws": {
+    "connected": false
+  }
+}

@@ -1,0 +1,54 @@
+# Sunny Boy Storage 3.7–6.0: which values of the register list of this family become entities.
+# Build: python tools/sma/build_profile.py tools/sma/selection/sunny_boy_storage.yaml
+key: sunny_boy_storage
+model: "Sunny Boy Storage 3.7–6.0"
+list: "SBS_Modbus.html"
+device_types: "9356|935[89]|936[0-2]"
+points:
+  - status
+  - ac_power
+  - ac_power_l1
+  - ac_voltage_l1
+  - ac_current_l1
+  - ac_frequency
+  - energy_total
+  - energy_today
+  - inverter_temperature
+  - grid_import_power
+  - grid_export_power
+  - grid_import_energy
+  - grid_export_energy
+  - battery_soc
+  - battery_voltage
+  - battery_current
+  - battery_temperature
+  - battery_charge_power
+  - battery_discharge_power
+  - battery_charge_energy
+  - battery_discharge_energy
+plausible:
+  ac_power: {min: -7000, max: 7000}
+  ac_power_l1: {min: -7000, max: 7000}
+  ac_voltage_l1: {min: 0, max: 350}
+  ac_current_l1: {min: -50, max: 50}
+  ac_frequency: {min: 40, max: 70}
+  energy_total: {min: 0}
+  energy_today: {min: 0, max: 100}
+  inverter_temperature: {min: -40, max: 120}
+  grid_import_power: {min: 0, max: 1000000}
+  grid_export_power: {min: 0, max: 1000000}
+  grid_import_energy: {min: 0}
+  grid_export_energy: {min: 0}
+  battery_soc: {min: 0, max: 100}
+  battery_voltage: {min: 0, max: 1000}
+  battery_current: {min: -100, max: 100}
+  battery_temperature: {min: -40, max: 120}
+  battery_charge_power: {min: 0, max: 10000}
+  battery_discharge_power: {min: 0, max: 10000}
+  battery_charge_energy: {min: 0}
+  battery_discharge_energy: {min: 0}
+roles:
+  battery_charge_power: battery_charge
+  battery_charge_energy: battery_charge
+  battery_discharge_power: battery_discharge
+  battery_discharge_energy: battery_discharge

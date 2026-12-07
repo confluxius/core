@@ -1,0 +1,65 @@
+# Eastron SDM230-Modbus, written by hand from the user manual V1.4 with "SDM230Modbus Protocol" (V1.2).
+# Input registers are 32-bit floats, the high word first (factory setting). Read only.
+manufacturer: Eastron
+model: SDM230
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+points:
+  voltage:
+    entity: {name: entity.voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 500}}
+  current:
+    entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 120}}
+  active_power:
+    entity: {name: entity.active_power, entity_type: sensor, measurement_class: power, unit: W,
+             sign_convention: positive_import}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  apparent_power:
+    entity: {name: entity.apparent_power, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  reactive_power:
+    entity: {name: entity.reactive_power, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  power_factor:
+    entity: {name: entity.power_factor, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: f32}, plausible: {min: -1, max: 1}}
+  frequency:
+    entity: {name: entity.frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f32}, plausible: {min: 40, max: 70}}
+  energy_import:
+    entity: {name: entity.energy_import, entity_type: sensor, measurement_class: energy,
+             unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 99999999}}
+  energy_export:
+    entity: {name: entity.energy_export, entity_type: sensor, measurement_class: energy,
+             unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 99999999}}
+  # import and export together; the measurement mode of the meter may subtract one from the other
+  energy_total:
+    entity: {name: entity.energy_total, entity_type: sensor, measurement_class: energy, unit: kWh}
+    stages: {decode: {type: f32}, plausible: {min: -99999999, max: 99999999}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # only registers that follow each other: nothing undocumented is read
+    setup:
+      defaults: {baudrate: 2400, bytesize: 8, parity: N, stopbits: 1}
+      hints: [setup.serial_line, setup.bus]
+    points:
+      voltage: {address: 0, table: input}
+      current: {address: 6, table: input}
+      active_power: {address: 12, table: input}
+      apparent_power: {address: 18, table: input}
+      reactive_power: {address: 24, table: input}
+      power_factor: {address: 30, table: input}
+      frequency: {address: 70, table: input}
+      energy_import: {address: 72, table: input}
+      energy_export: {address: 74, table: input}
+      energy_total: {address: 342, table: input}
+test_cases:
+  - {variant: modbus, point: voltage, raw: {voltage: [17254, 13108]}, expected: "230.20001"}

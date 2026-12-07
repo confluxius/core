@@ -1,0 +1,7 @@
+{
+  "name": "MQTT load",
+  "description": "Counts the messages of one topic filter and publishes the count at a fixed rate to put load on a communication resource. A test tool, not a model for real plugins.",
+  "settings.subscribe.label": "Topic filter to subscribe to",
+  "settings.publish_topic.label": "Topic to publish the count to (empty: do not publish)",
+  "settings.interval_seconds.label": "Interval (seconds)"
+}

@@ -1,0 +1,81 @@
+# Sunny Tripower Smart Energy 5.0–10.0: which values of the register list of this family become entities.
+# Build: python tools/sma/build_profile.py tools/sma/selection/tripower_se.yaml
+key: tripower_se
+model: "Sunny Tripower Smart Energy 5.0–10.0"
+list: "SMA STP Modelle Register.html"
+device_types: "19048|19049|19050|19051"
+points:
+  - status
+  - ac_power
+  - ac_power_l1
+  - ac_voltage_l1
+  - ac_current_l1
+  - ac_frequency
+  - energy_total
+  - ac_power_l2
+  - ac_power_l3
+  - ac_voltage_l2
+  - ac_voltage_l3
+  - ac_current_l2
+  - ac_current_l3
+  - energy_today
+  - inverter_temperature
+  - pv1_voltage
+  - pv1_current
+  - pv1_power
+  - pv2_voltage
+  - pv2_current
+  - pv2_power
+  - pv_power
+  - grid_import_power
+  - grid_export_power
+  - grid_import_energy
+  - grid_export_energy
+  - battery_soc
+  - battery_voltage
+  - battery_current
+  - battery_temperature
+  - battery_charge_power
+  - battery_discharge_power
+  - battery_charge_energy
+  - battery_discharge_energy
+plausible:
+  ac_power: {min: -17000, max: 17000}
+  ac_power_l1: {min: -17000, max: 17000}
+  ac_voltage_l1: {min: 0, max: 350}
+  ac_current_l1: {min: -50, max: 50}
+  ac_frequency: {min: 40, max: 70}
+  energy_total: {min: 0}
+  ac_power_l2: {min: -17000, max: 17000}
+  ac_power_l3: {min: -17000, max: 17000}
+  ac_voltage_l2: {min: 0, max: 350}
+  ac_voltage_l3: {min: 0, max: 350}
+  ac_current_l2: {min: -50, max: 50}
+  ac_current_l3: {min: -50, max: 50}
+  energy_today: {min: 0, max: 300}
+  inverter_temperature: {min: -40, max: 120}
+  pv1_voltage: {min: 0, max: 1100}
+  pv1_current: {min: -1, max: 60}
+  pv1_power: {min: -100, max: 20000}
+  pv2_voltage: {min: 0, max: 1100}
+  pv2_current: {min: -1, max: 60}
+  pv2_power: {min: -100, max: 20000}
+  pv_power: {min: -100, max: 30000}
+  grid_import_power: {min: 0, max: 1000000}
+  grid_export_power: {min: 0, max: 1000000}
+  grid_import_energy: {min: 0}
+  grid_export_energy: {min: 0}
+  battery_soc: {min: 0, max: 100}
+  battery_voltage: {min: 0, max: 1000}
+  battery_current: {min: -100, max: 100}
+  battery_temperature: {min: -40, max: 120}
+  battery_charge_power: {min: 0, max: 20000}
+  battery_discharge_power: {min: 0, max: 20000}
+  battery_charge_energy: {min: 0}
+  battery_discharge_energy: {min: 0}
+roles:
+  pv_power: pv_production
+  battery_charge_power: battery_charge
+  battery_charge_energy: battery_charge
+  battery_discharge_power: battery_discharge
+  battery_discharge_energy: battery_discharge

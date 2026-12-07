@@ -1,0 +1,41 @@
+# Our names for the registers of SMA devices that the profiles read. Register number,
+# object name, type and format are what the build compares with the list of a family.
+helpers:
+  device_type: {register: 30053, object: Nameplate.Model, type: u32, format: TAGLIST}
+  serial: {register: 30057, object: Nameplate.SerNum, type: u32, format: RAW}
+points:
+  status: {register: 30201, object: Operation.Health, type: u32, format: TAGLIST, class: other, status: true}
+  ac_power: {register: 30775, object: GridMs.TotW, type: s32, format: FIX0, class: power, unit: "W"}
+  ac_power_l1: {register: 30777, object: GridMs.W.phsA, type: s32, format: FIX0, class: power, unit: "W"}
+  ac_power_l2: {register: 30779, object: GridMs.W.phsB, type: s32, format: FIX0, class: power, unit: "W"}
+  ac_power_l3: {register: 30781, object: GridMs.W.phsC, type: s32, format: FIX0, class: power, unit: "W"}
+  ac_voltage_l1: {register: 30783, object: GridMs.PhV.phsA, type: u32, format: FIX2, class: voltage, unit: "V"}
+  ac_voltage_l2: {register: 30785, object: GridMs.PhV.phsB, type: u32, format: FIX2, class: voltage, unit: "V"}
+  ac_voltage_l3: {register: 30787, object: GridMs.PhV.phsC, type: u32, format: FIX2, class: voltage, unit: "V"}
+  ac_current_l1: {register: 30977, object: GridMs.A.phsA, type: s32, format: FIX3, class: current, unit: "A"}
+  ac_current_l2: {register: 30979, object: GridMs.A.phsB, type: s32, format: FIX3, class: current, unit: "A"}
+  ac_current_l3: {register: 30981, object: GridMs.A.phsC, type: s32, format: FIX3, class: current, unit: "A"}
+  ac_frequency: {register: 30803, object: GridMs.Hz, type: u32, format: FIX2, class: frequency, unit: "Hz"}
+  energy_total: {register: 30513, object: Metering.TotWhOut, type: u64, format: FIX0, class: energy, unit: "kWh", behavior: total_increasing}
+  energy_today: {register: 30535, object: Metering.DyWhOut, type: u32, format: FIX0, class: energy, unit: "kWh", behavior: total_resetting}
+  inverter_temperature: {register: 30953, object: Coolsys.Cab.TmpVal, type: s32, format: TEMP, class: temperature, unit: "°C"}
+  pv1_voltage: {register: 30771, object: DcMs.Vol, type: s32, format: FIX2, class: voltage, unit: "V"}
+  pv1_current: {register: 30769, object: DcMs.Amp, type: s32, format: FIX3, class: current, unit: "A"}
+  pv1_power: {register: 30773, object: DcMs.Watt, type: s32, format: FIX0, class: power, unit: "W"}
+  pv2_voltage: {register: 30959, object: DcMs.Vol, type: s32, format: FIX2, class: voltage, unit: "V"}
+  pv2_current: {register: 30957, object: DcMs.Amp, type: s32, format: FIX3, class: current, unit: "A"}
+  pv2_power: {register: 30961, object: DcMs.Watt, type: s32, format: FIX0, class: power, unit: "W"}
+  grid_import_power: {register: 30865, object: Metering.GridMs.TotWIn, type: s32, format: FIX0, class: power, unit: "W"}
+  grid_export_power: {register: 30867, object: Metering.GridMs.TotWOut, type: s32, format: FIX0, class: power, unit: "W"}
+  grid_import_energy: {register: 30581, object: Metering.GridMs.TotWhIn, type: u32, format: FIX0, class: energy, unit: "kWh", behavior: total_increasing}
+  grid_export_energy: {register: 30583, object: Metering.GridMs.TotWhOut, type: u32, format: FIX0, class: energy, unit: "kWh", behavior: total_increasing}
+  battery_soc: {register: 30845, object: Bat.ChaStt, type: u32, format: FIX0, class: battery_level, unit: "%"}
+  battery_voltage: {register: 30851, object: Bat.Vol, type: u32, format: FIX2, class: voltage, unit: "V"}
+  battery_current: {register: 30843, object: Bat.Amp, type: s32, format: FIX3, class: current, unit: "A"}
+  battery_temperature: {register: 30849, object: Bat.TmpVal, type: s32, format: TEMP, class: temperature, unit: "°C"}
+  battery_charge_power: {register: 31393, object: BatChrg.CurBatCha, type: u32, format: FIX0, class: power, unit: "W"}
+  battery_discharge_power: {register: 31395, object: BatDsch.CurBatDsch, type: u32, format: FIX0, class: power, unit: "W"}
+  battery_charge_energy: {register: 31397, object: BatChrg.BatChrg, type: u64, format: FIX0, class: energy, unit: "kWh", behavior: total_increasing}
+  battery_discharge_energy: {register: 31401, object: BatDsch.BatDsch, type: u64, format: FIX0, class: energy, unit: "kWh", behavior: total_increasing}
+  # the direct current side as one value: the sum of both inputs, read at the first one's register
+  pv_power: {computed: "pv1_power + pv2_power", at: pv1_power, class: power, unit: "W"}

@@ -1,0 +1,23 @@
+# Budget je Referenzgerät, Konzept Abschnitt 10.1.
+# CPU-Prozent beziehen sich auf einen Kern (100 = ein Kern voll ausgelastet).
+# Geprüft wird die RAM-Hartgrenze; das RAM-Ziel wird im Bericht ausgewiesen.
+
+[pi2]
+rss_target_mb = 350
+rss_mb = 450
+cpu_median_percent = 50
+cpu_max_10min_percent = 85
+core_saturation_seconds = 5
+lag_p99_ms = 100
+lag_max_ms = 500
+cold_start_seconds = 30
+
+[pi4]
+rss_target_mb = 350
+rss_mb = 450
+cpu_median_percent = 20
+cpu_max_10min_percent = 50
+core_saturation_seconds = 2
+lag_p99_ms = 50
+lag_max_ms = 250
+cold_start_seconds = 15

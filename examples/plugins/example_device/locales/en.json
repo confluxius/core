@@ -1,0 +1,10 @@
+{
+  "name": "Example device",
+  "description": "A device plugin that takes its device description from a profile and is read by the scheduler.",
+  "settings.serial.label": "Serial number",
+  "settings.serial.help": "The serial number printed on the device.",
+  "settings.interval_seconds.label": "Interval",
+  "settings.interval_seconds.help": "Seconds between two readings of the device.",
+  "entity.ac_power": "AC power",
+  "entity.charge_limit": "Charge limit"
+}

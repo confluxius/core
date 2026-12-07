@@ -1,0 +1,153 @@
+# Eastron SDM630-Modbus, written by hand from "SDM630Modbus Protocol" (V1.8) and the user manual MID V2. Phases that are not
+# connected read 0.
+# Input registers are 32-bit floats, the high word first (factory setting). Read only.
+manufacturer: Eastron
+model: SDM630
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  serial:
+    point: serial_number
+points:
+  serial_number:
+    helper: true
+    stages: {decode: {type: u32}}
+  voltage_l1:
+    entity: {name: entity.voltage_l1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 500}}
+  voltage_l2:
+    entity: {name: entity.voltage_l2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 500}}
+  voltage_l3:
+    entity: {name: entity.voltage_l3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 500}}
+  current_l1:
+    entity: {name: entity.current_l1, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 120}}
+  current_l2:
+    entity: {name: entity.current_l2, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 120}}
+  current_l3:
+    entity: {name: entity.current_l3, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 120}}
+  active_power_l1:
+    entity: {name: entity.active_power_l1, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  active_power_l2:
+    entity: {name: entity.active_power_l2, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  active_power_l3:
+    entity: {name: entity.active_power_l3, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  apparent_power_l1:
+    entity: {name: entity.apparent_power_l1, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  apparent_power_l2:
+    entity: {name: entity.apparent_power_l2, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  apparent_power_l3:
+    entity: {name: entity.apparent_power_l3, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  reactive_power_l1:
+    entity: {name: entity.reactive_power_l1, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  reactive_power_l2:
+    entity: {name: entity.reactive_power_l2, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  reactive_power_l3:
+    entity: {name: entity.reactive_power_l3, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: f32}, plausible: {min: -30000, max: 30000}}
+  power_factor_l1:
+    entity: {name: entity.power_factor_l1, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: f32}, plausible: {min: -1, max: 1}}
+  power_factor_l2:
+    entity: {name: entity.power_factor_l2, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: f32}, plausible: {min: -1, max: 1}}
+  power_factor_l3:
+    entity: {name: entity.power_factor_l3, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: f32}, plausible: {min: -1, max: 1}}
+  current_sum:
+    entity: {name: entity.current_sum, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 360}}
+  active_power:
+    entity: {name: entity.active_power, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: f32}, plausible: {min: -90000, max: 90000}}
+  apparent_power:
+    entity: {name: entity.apparent_power, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f32}, plausible: {min: -90000, max: 90000}}
+  reactive_power:
+    entity: {name: entity.reactive_power, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: f32}, plausible: {min: -90000, max: 90000}}
+  power_factor:
+    entity: {name: entity.power_factor, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: f32}, plausible: {min: -1, max: 1}}
+  frequency:
+    entity: {name: entity.frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f32}, plausible: {min: 40, max: 70}}
+  energy_import:
+    entity: {name: entity.energy_import, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 99999999}}
+  energy_export:
+    entity: {name: entity.energy_export, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 99999999}}
+  voltage_l1_l2:
+    entity: {name: entity.voltage_l1_l2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 600}}
+  voltage_l2_l3:
+    entity: {name: entity.voltage_l2_l3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 600}}
+  voltage_l3_l1:
+    entity: {name: entity.voltage_l3_l1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 600}}
+  current_neutral:
+    entity: {name: entity.current_neutral, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f32}, plausible: {min: 0, max: 360}}
+  energy_total:
+    entity: {name: entity.energy_total, entity_type: sensor, measurement_class: energy, unit: kWh}
+    stages: {decode: {type: f32}, plausible: {min: -99999999, max: 99999999}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # only registers that follow each other: nothing undocumented is read
+    setup:
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+      hints: [setup.serial_line, setup.bus]
+    points:
+      serial_number: {address: 64512, table: holding}
+      voltage_l1: {address: 0, table: input}
+      voltage_l2: {address: 2, table: input}
+      voltage_l3: {address: 4, table: input}
+      current_l1: {address: 6, table: input}
+      current_l2: {address: 8, table: input}
+      current_l3: {address: 10, table: input}
+      active_power_l1: {address: 12, table: input}
+      active_power_l2: {address: 14, table: input}
+      active_power_l3: {address: 16, table: input}
+      apparent_power_l1: {address: 18, table: input}
+      apparent_power_l2: {address: 20, table: input}
+      apparent_power_l3: {address: 22, table: input}
+      reactive_power_l1: {address: 24, table: input}
+      reactive_power_l2: {address: 26, table: input}
+      reactive_power_l3: {address: 28, table: input}
+      power_factor_l1: {address: 30, table: input}
+      power_factor_l2: {address: 32, table: input}
+      power_factor_l3: {address: 34, table: input}
+      current_sum: {address: 48, table: input}
+      active_power: {address: 52, table: input}
+      apparent_power: {address: 56, table: input}
+      reactive_power: {address: 60, table: input}
+      power_factor: {address: 62, table: input}
+      frequency: {address: 70, table: input}
+      energy_import: {address: 72, table: input}
+      energy_export: {address: 74, table: input}
+      voltage_l1_l2: {address: 200, table: input}
+      voltage_l2_l3: {address: 202, table: input}
+      voltage_l3_l1: {address: 204, table: input}
+      current_neutral: {address: 224, table: input}
+      energy_total: {address: 342, table: input}
+test_cases:
+  - {variant: modbus, point: voltage_l1, raw: {voltage_l1: [17254, 13108]}, expected: "230.20001"}

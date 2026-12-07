@@ -1,0 +1,8 @@
+{
+  "name": "Bus load",
+  "description": "Reads blocks of holding registers at a fixed rate to put load on a communication resource. A test tool, not a model for real plugins.",
+  "settings.start.label": "First register",
+  "settings.count.label": "Registers per block",
+  "settings.blocks.label": "Blocks per round",
+  "settings.interval_seconds.label": "Round interval (seconds)"
+}

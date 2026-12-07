@@ -1,0 +1,126 @@
+# Schüco SGI 3502 on its RS485 bus (adapter "schueco").
+# Fields and status codes: answers of two devices (2026) and the manual "Schüco SGI plus"
+# (document 256 696, A03, table 1). Command 9 returns the model only, no firmware.
+manufacturer: Schüco
+model: SGI 3502
+verification: field_tested
+identify:
+  model: {point: model, pattern: "^SG3502$"}
+points:
+  model:
+    helper: true
+    stages: {decode: {type: string}}
+  status_code:
+    entity: {name: entity.status_code, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}}
+  status:
+    entity: {name: entity.status, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: u16}
+      map:
+        values:
+          0: switched_on
+          1: waiting_for_start
+          2: waiting_for_shutdown
+          3: constant_voltage
+          4: mpp_search
+          5: mpp
+          6: waiting_before_feed_in
+          7: waiting_before_self_test
+          8: relay_self_test
+          10: overtemperature
+          11: power_limitation
+          12: overload
+          13: overvoltage
+          14: grid_fault
+          15: night_shutdown_transition
+          18: rcd_shutdown
+          19: insulation_low
+          30: transducer_fault
+          31: rcd_module_fault
+          32: self_test_fault
+          33: dc_injection_fault
+          34: communication_fault
+  dc_voltage:
+    entity: {name: entity.dc_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 1000}}
+  dc_current:
+    entity: {name: entity.dc_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30}}
+  dc_power:
+    entity: {name: entity.dc_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 6000}}
+  ac_voltage:
+    entity: {name: entity.ac_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 300}}
+  ac_current:
+    entity: {name: entity.ac_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30}}
+  ac_power:
+    entity: {name: entity.ac_power, entity_type: sensor, measurement_class: power, unit: W,
+             role: pv_production}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 6000}}
+  temperature:
+    entity: {name: entity.temperature, entity_type: sensor, measurement_class: temperature,
+             unit: "°C"}
+    stages: {decode: {type: f64}, plausible: {min: -40, max: 120}}
+  energy_today:
+    # resets every night; the first answer of a morning may still carry the yield of the day
+    # before and is passed on unchanged, so no monotonic and no max_step
+    entity: {name: entity.energy_today, entity_type: sensor, measurement_class: energy,
+             unit: Wh, value_behavior: total_resetting}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100000}}
+variants:
+  serial:
+    transport: schueco
+    addressing: field
+    setup:
+      hints: [setup.address, setup.termination, setup.night]
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    points: &fields
+      model: {command: "9", field: 0}
+      status_code: {command: "0", field: 0}
+      status: {command: "0", field: 0}
+      dc_voltage: {command: "0", field: 1}
+      dc_current: {command: "0", field: 2}
+      dc_power: {command: "0", field: 3}
+      ac_voltage: {command: "0", field: 4}
+      ac_current: {command: "0", field: 5}
+      ac_power: {command: "0", field: 6}
+      temperature: {command: "0", field: 7}
+      energy_today: {command: "0", field: 8}
+  tcp:
+    transport: schueco
+    addressing: field
+    setup:
+      hints: [setup.serial_bus, setup.address, setup.night]
+    points: *fields
+test_cases:
+  # daytime, MPP: "   4 387.5  2.08   808 232.5  3.34   776  27    127"
+  - {variant: serial, point: status, raw: {status: "4"}, expected: mpp_search}
+  - {variant: serial, point: dc_voltage, raw: {dc_voltage: "387.5"}, expected: "387.5"}
+  - {variant: serial, point: dc_current, raw: {dc_current: "2.08"}, expected: "2.08"}
+  - {variant: serial, point: ac_power, raw: {ac_power: "776"}, expected: "776"}
+  - {variant: serial, point: temperature, raw: {temperature: "27"}, expected: "27"}
+  - {variant: serial, point: energy_today, raw: {energy_today: "127"}, expected: "127"}
+  # first answer of a morning, passed on unchanged:
+  # "   1   0.0  0.00     0   0.0  0.00     0   0   3111"
+  - {variant: serial, point: energy_today, raw: {energy_today: "3111"}, expected: "3111"}
+  - {variant: serial, point: dc_voltage, raw: {dc_voltage: "0.0"}, expected: "0"}
+  - {variant: serial, point: status, raw: {status: "1"}, expected: waiting_for_start}
+  # first answer of the morning of 2026-11-21: the yield was already reset
+  - {variant: serial, point: energy_today, raw: {energy_today: "0"}, expected: "0"}
+  # evening before the shutdown (field night 2026-11-20, 16:56 local): status 2, 0 W
+  - {variant: serial, point: status, raw: {status: "2"}, expected: waiting_for_shutdown}
+  - {variant: serial, point: ac_power, raw: {ac_power: "0"}, expected: "0"}
+  - {variant: serial, point: energy_today, raw: {energy_today: "1326"}, expected: "1326"}
+  # status 15 from the manual; the field night did not show it before the device fell silent
+  - {variant: serial, point: status, raw: {status: "15"}, expected: night_shutdown_transition}
+  # constant voltage at the start of feed-in, relay self test
+  - {variant: serial, point: status, raw: {status: "3"}, expected: constant_voltage}
+  - {variant: serial, point: status, raw: {status: "8"}, expected: relay_self_test}
+  # a status code the manual does not list stays visible as a number
+  - {variant: serial, point: status_code, raw: {status_code: "99"}, expected: "99"}
+  - {variant: serial, point: status, raw: {status: "99"}, expected: "implausible:unmapped"}
+  # a value above the limits
+  - {variant: tcp, point: ac_power, raw: {ac_power: "65535"}, expected: "implausible:out_of_range"}

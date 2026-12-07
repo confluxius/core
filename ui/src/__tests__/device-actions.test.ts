@@ -1,0 +1,996 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory } from "vue-router";
+import de from "../locales/de.json";
+import en from "../locales/en.json";
+import RestartButton from "../components/RestartButton.vue";
+import { createAppRouter } from "../router";
+import { useDevices } from "../stores/devices";
+import { useSession } from "../stores/session";
+import { language } from "../text";
+import DevicesView from "../views/DevicesView.vue";
+import { masterDoc, mockApi, reply, START } from "./helpers";
+
+const DEVICES = {
+  items: [
+    { uid: "meter:a", integration: "meter", device_key: "a", name: "Iskra", manufacturer: "Iskraemeco", model: "", firmware: "", instance: "zaehler_iskra", orphaned: false },
+    { uid: "meter:b", integration: "meter", device_key: "b", name: "Aus YAML", manufacturer: "", model: "", firmware: "", instance: "zaehler_yaml", orphaned: false },
+    { uid: "meter:c", integration: "meter", device_key: "c", name: "Entfernt", manufacturer: "", model: "", firmware: "", instance: null, orphaned: true },
+    { uid: "meter:d", integration: "meter", device_key: "d", name: "Unbekannt", manufacturer: "", model: "", firmware: "", instance: null, orphaned: false },
+  ],
+};
+const ENTITIES = {
+  items: [
+    { uid: "meter:a:p1", entity_id: "sensor.a_bezug", device_uid: "meter:a", point: "p1", entity_type: "sensor", unit: "kWh", measurement_class: "energy", role: "none", orphaned: false },
+    { uid: "meter:a:p2", entity_id: "sensor.a_status", device_uid: "meter:a", point: "p2", entity_type: "sensor", unit: null, measurement_class: null, role: "none", orphaned: false },
+  ],
+};
+const INTEGRATIONS = {
+  items: [
+    { id: "zaehler_iskra", plugin: "meter", state: "running", editable: true },
+    { id: "zaehler_yaml", plugin: "meter", state: "running", editable: false },
+  ],
+};
+const DETAILS = { id: "zaehler_iskra", revision: 7, plugin: "meter", address: "3", entities: { p1: { role: "grid_import" } } };
+
+function routes(extra: Record<string, unknown> = {}) {
+  return {
+    "GET /api/v1/ui/start": reply(200, { ...START, restart_available: true }),
+    "GET /api/v1/devices": reply(200, DEVICES),
+    "GET /api/v1/entities": reply(200, ENTITIES),
+    "GET /api/v1/states": reply(200, { items: [] }),
+    "GET /api/v1/integrations": reply(200, INTEGRATIONS),
+    "GET /api/v1/config/master": reply(200, masterDoc()),
+    "GET /api/v1/integrations/zaehler_iskra": reply(200, DETAILS),
+    "GET /api/v1/exports": reply(200, { revision: 7, items: [] }),
+    ...extra,
+  } as Record<string, Response>;
+}
+
+let asViewer = false;
+
+async function open(extra: Record<string, unknown> = {}) {
+  const api = mockApi(routes(extra));
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useSession().token = "tok";
+  if (asViewer) useSession().role = "viewer";
+  const router = createAppRouter(createMemoryHistory());
+  await router.push("/geraete");
+  await router.isReady();
+  const wrapper = mount(DevicesView, { global: { plugins: [pinia, router] } });
+  await flushPromises();
+  return { wrapper, api };
+}
+
+const count = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).length;
+
+beforeEach(() => {
+  asViewer = false;
+  sessionStorage.clear();
+  localStorage.clear();
+  language.value = "de";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("change and remove devices", () => {
+  it("offers the actions for a device in the configuration, a lock for a YAML device, and hides removed ones", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-test='edit-meter:a']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='remove-meter:a']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='locked-meter:b']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='remove-meter:b']").exists()).toBe(false);
+    expect(wrapper.find("[data-device='meter:c']").exists()).toBe(false); // orphaned: hidden
+  });
+
+  it("offers no action for a device whose instance is not known yet (never another instance)", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-device='meter:d']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='edit-meter:d']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='remove-meter:d']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='unknown-meter:d']").exists()).toBe(true);
+  });
+
+  it("sends a role change for a point the version does not list yet", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, entities: {} }),
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 8, restart_required: false }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    expect(sent.body).toEqual({ base_revision: 7, changes: { entities: { p1: { role: "grid_export" } } } });
+  });
+
+  it("refuses an empty address and sends nothing", async () => {
+    const { wrapper, api } = await open();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("Adresse");
+    expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+  });
+
+  it("sends a numeric address as a number when the version had a number", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, address: 3 }),
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 8, restart_required: false }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("5");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    expect(sent.body).toEqual({ base_revision: 7, changes: { address: 5 } });
+  });
+
+  it("shows the title and sends a changed title", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, title: "Wärmepumpe" }),
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 8, restart_required: false }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    const field = wrapper.get("[data-test=edit-title]");
+    expect((field.element as HTMLInputElement).value).toBe("Wärmepumpe");
+    await field.setValue("  Heizung ");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    expect(sent.body).toEqual({ base_revision: 7, changes: { title: "Heizung" } });
+  });
+
+  it("sends nothing when the title stays as it was", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, title: "Wärmepumpe" }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+  });
+
+  it("saves only once when the form is submitted twice", async () => {
+    let finish: (value: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => (finish = resolve));
+    const { wrapper, api } = await open({ "PATCH /api/v1/integrations/zaehler_iskra": () => pending });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("5");
+    await wrapper.get("form").trigger("submit");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.calls.filter((c) => c.key.startsWith("PATCH")).length).toBe(1);
+    finish(reply(200, { ok: true, state: "running", revision: 8, restart_required: false }));
+    await flushPromises();
+  });
+
+  it("closes the question with Escape and names the device on its buttons", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.get("[data-test='remove-meter:a']").attributes("aria-label")).toContain("Iskra");
+    await wrapper.get("[data-test='remove-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=remove-confirm]").trigger("keydown", { key: "Escape" });
+    expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(false);
+  });
+
+  it("says that a restart is needed when the platform asks for one after a change", async () => {
+    const { wrapper } = await open({
+      "DELETE /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, revision: 8, restart_required: true }),
+    });
+    await wrapper.get("[data-test='remove-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=confirm-remove]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=restart-needed]").text()).toContain("Neustart");
+  });
+
+  it("does not claim an undo when the platform could not start the device again", async () => {
+    const { wrapper } = await open({
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(502, {
+        error: { code: "start_failed", params: {}, message: "x" },
+        issues: [],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("9");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const text = wrapper.get("[data-test=action-error]").text();
+    expect(text).toContain("Neustart");
+    expect(text).not.toContain("läuft wie vorher");
+  });
+
+  it("asks before it removes, says the data stays, and sends nothing on cancel", async () => {
+    const { wrapper, api } = await open();
+    await wrapper.get("[data-test='remove-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=remove-confirm]").text()).toContain("Daten bleiben");
+    await wrapper.get("[data-test=cancel-remove]").trigger("click");
+    expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(false);
+    expect(api.calls.some((c) => c.key.startsWith("DELETE"))).toBe(false);
+  });
+
+  it("removes with the current revision, shows a spinner meanwhile and reloads the list", async () => {
+    let finish: (value: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => (finish = resolve));
+    const { wrapper, api } = await open({ "DELETE /api/v1/integrations/zaehler_iskra": () => pending });
+    const before = count(api, "GET /api/v1/devices");
+    await wrapper.get("[data-test='remove-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=confirm-remove]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test=spinner]").exists()).toBe(true);
+    const sent = api.calls.find((c) => c.key === "DELETE /api/v1/integrations/zaehler_iskra")!;
+    expect(sent.body).toEqual({ base_revision: 7 }); // the revision the dialog was read at
+    finish(reply(200, { ok: true, revision: 3, restart_required: false }));
+    await flushPromises();
+    expect(count(api, "GET /api/v1/devices")).toBe(before + 1);
+    expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(false);
+  });
+
+  it("shows the reason when the platform refuses and keeps the question open", async () => {
+    const { wrapper } = await open({
+      "DELETE /api/v1/integrations/zaehler_iskra": reply(409, {
+        error: { code: "stale_revision", params: { active: 5 }, message: "stale" },
+        issues: [],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("[data-test='remove-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=confirm-remove]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("geändert");
+    expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(true);
+  });
+
+  it("folds the roles away when none is set, and names the values the way the plugin does", async () => {
+    const entities = {
+      items: [
+        { ...ENTITIES.items[0], name_text: "Energie 1" },
+        { ...ENTITIES.items[1] },
+      ],
+    };
+    const { wrapper } = await open({
+      "GET /api/v1/entities": reply(200, entities),
+      "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, entities: {} }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    const roles = wrapper.get("[data-test=roles]").element as HTMLDetailsElement;
+    expect(roles.open).toBe(false);
+    expect(wrapper.get("label[for='role-meter:a-p1']").text()).toBe("Energie 1");
+  });
+
+  it("shows the roles open where one is set already", async () => {
+    const { wrapper } = await open();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect((wrapper.get("[data-test=roles]").element as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it("edits the address and a role and sends only what changed", async () => {
+    const { wrapper, api } = await open({
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 3, restart_required: false }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    const address = wrapper.get("[data-test=edit-address]");
+    expect((address.element as HTMLInputElement).value).toBe("3");
+    expect((wrapper.get("[data-test=edit-role-p1]").element as HTMLSelectElement).value).toBe("grid_import");
+    expect(wrapper.find("[data-test=edit-role-p2]").exists()).toBe(false); // no energy or power value
+    await address.setValue("5");
+    await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    expect(sent.body).toEqual({
+      base_revision: 7,
+      changes: { address: "5", entities: { p1: { role: "grid_export" } } },
+    });
+    expect(wrapper.find("[data-test=edit-address]").exists()).toBe(false); // closed after success
+  });
+
+  it("sends nothing when nothing changed", async () => {
+    const { wrapper, api } = await open();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+  });
+
+  it("keeps the input and says why when a change is refused and undone", async () => {
+    const { wrapper } = await open({
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(502, {
+        error: { code: "start_failed", params: { cause: "start_failed" }, message: "x" },
+        issues: [],
+        rolled_back: true,
+      }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("9");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("zurückgenommen");
+    expect((wrapper.get("[data-test=edit-address]").element as HTMLInputElement).value).toBe("9");
+  });
+});
+
+describe("restart button", () => {
+  async function button(restartAvailable: boolean, extra: Record<string, unknown> = {}) {
+    const api = mockApi({
+      "GET /api/v1/ui/start": reply(200, { ...START, restart_available: restartAvailable }),
+      ...extra,
+    } as Record<string, Response>);
+    setActivePinia(createPinia());
+    const session = useSession();
+    session.token = "tok";
+    await session.loadStart();
+    return { wrapper: mount(RestartButton), api };
+  }
+
+  it("shows the command instead of a button when the platform does not run as a service", async () => {
+    const { wrapper } = await button(false);
+    expect(wrapper.find("[data-test=restart-button]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=restart-hint]").text()).toContain("python -m confluxius");
+  });
+
+  it("sends the restart only once when the button is clicked twice", async () => {
+    const { wrapper, api } = await button(true, { "POST /api/v1/system/restart": reply(202, { restarting: true }) });
+    await wrapper.get("[data-test=restart-button]").trigger("click");
+    await wrapper.get("[data-test=restart-button]").trigger("click");
+    await flushPromises();
+    expect(api.calls.filter((c) => c.key === "POST /api/v1/system/restart").length).toBe(1);
+  });
+
+  it("restarts after the click and shows the waiting state", async () => {
+    const { wrapper, api } = await button(true, { "POST /api/v1/system/restart": reply(202, { restarting: true }) });
+    await wrapper.get("[data-test=restart-button]").trigger("click");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key === "POST /api/v1/system/restart")).toBe(true);
+    expect(wrapper.get("[data-test=restarting]").text()).toContain("startet neu");
+    expect(wrapper.find("[data-test=spinner]").exists()).toBe(true);
+  });
+});
+
+describe("link to the log", () => {
+  it("the edit dialog links to the log of the instance, in both languages", async () => {
+    const { wrapper } = await open();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    const link = wrapper.get("[data-test=edit-logs-link]");
+    expect(link.attributes("href")).toBe("/protokoll?q=zaehler_iskra");
+    expect(link.text()).toBe("Protokoll zu diesem Gerät");
+    expect(en["devices.edit.logs" as keyof typeof en]).toBe("Log of this device");
+  });
+});
+
+describe("texts", () => {
+  it("exist in both languages", () => {
+    const keys = [...Object.keys(de), ...Object.keys(en)].filter((k) => /^(devices\.(edit|remove|locked|action)|restart\.)/.test(k));
+    for (const key of keys) {
+      expect(Object.keys(de), key).toContain(key);
+      expect(Object.keys(en), key).toContain(key);
+    }
+    expect(keys.length).toBeGreaterThan(10);
+  });
+});
+
+describe("choose the values shown for a device", () => {
+  const withDisplay = (display: unknown) => ({
+    "GET /api/v1/devices": reply(200, { items: [{ ...DEVICES.items[0], display }, ...DEVICES.items.slice(1)] }),
+    "GET /api/v1/entities": reply(200, {
+      items: [
+        { ...ENTITIES.items[0], name_text: "Bezug" },
+        { ...ENTITIES.items[1], name_text: "Status" },
+      ],
+    }),
+    "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, display: {}, device_keys: ["a"] }),
+    "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: null, revision: 8, restart_required: false }),
+  });
+  const PLUGIN = { points: ["p1", "p2"], source: "plugin", available: ["p1", "p2", "sum:power"] };
+  const patches = (api: ReturnType<typeof mockApi>) => api.calls.filter((c) => c.key.startsWith("PATCH"));
+  async function edit(display: unknown, extra: Record<string, unknown> = {}) {
+    const opened = await open({ ...withDisplay(display), ...extra });
+    await opened.wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    return opened;
+  }
+
+  it("lists every selectable value by its name, closed while nothing is stored", async () => {
+    const { wrapper } = await edit(PLUGIN);
+    const section = wrapper.get("[data-test=display]");
+    expect(section.attributes("open")).toBeUndefined();
+    expect(section.text()).toContain("Bezug");
+    expect(section.text()).toContain("Summe der Leistung");
+    expect((wrapper.get("[data-test='display-check-p1']").element as HTMLInputElement).checked).toBe(true);
+    expect((wrapper.get("[data-test='display-check-sum:power']").element as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("separates the shown values from the others, each row with a checkbox and a name", async () => {
+    const { wrapper } = await edit(PLUGIN);
+    const section = wrapper.get("[data-test=display]");
+    expect(section.get("[data-test=display-group-shown]").text()).toBe("Angezeigt");
+    expect(section.get("[data-test=display-group-more]").text()).toBe("Weitere Werte");
+    const row = section.get("[data-test='display-row-sum:power']");
+    expect(row.find("input[type=checkbox]").exists()).toBe(true);
+    expect(row.get("label").text()).toBe("Summe der Leistung");
+    expect(row.findAll("button")).toHaveLength(0);
+    expect(section.get("[data-test=display-row-p1]").findAll("button")).toHaveLength(2);
+  });
+
+  it("shows no group heading for an empty group", async () => {
+    const { wrapper } = await edit({ points: ["p1"], source: "plugin", available: ["p1"] });
+    const section = wrapper.get("[data-test=display]");
+    expect(section.find("[data-test=display-group-shown]").exists()).toBe(true);
+    expect(section.find("[data-test=display-group-more]").exists()).toBe(false);
+  });
+
+  it("opens the section where a selection is stored", async () => {
+    const { wrapper } = await edit({ ...PLUGIN, source: "config" });
+    expect(wrapper.get("[data-test=display]").attributes("open")).toBeDefined();
+  });
+
+  it("sends only the display, in the chosen order, when a value is unchecked", async () => {
+    const { wrapper, api } = await edit(PLUGIN);
+    await wrapper.get("[data-test='display-check-p1']").setValue(false);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p2"] } } });
+  });
+
+  it("changes the order with up", async () => {
+    const { wrapper, api } = await edit(PLUGIN);
+    await wrapper.get("[data-test='display-up-p2']").trigger("click");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p2", "p1"] } } });
+  });
+
+  it("adds a newly checked value at the end", async () => {
+    const { wrapper, api } = await edit(PLUGIN);
+    await wrapper.get("[data-test='display-check-sum:power']").setValue(true);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p1", "p2", "sum:power"] } } });
+  });
+
+  it("sends null to go back to the default", async () => {
+    const { wrapper, api } = await edit({ ...PLUGIN, source: "config", points: ["p2"] });
+    await wrapper.get("[data-test=display-reset]").trigger("click");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: null } } });
+  });
+
+  it("sends nothing when the display is unchanged", async () => {
+    const { wrapper, api } = await edit(PLUGIN);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)).toHaveLength(0);
+  });
+
+  it("sends the title and the display in one request", async () => {
+    const { wrapper, api } = await edit(PLUGIN);
+    await wrapper.get("[data-test=edit-title]").setValue("Zähler Keller");
+    await wrapper.get("[data-test='display-check-p2']").setValue(false);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(patches(api)).toHaveLength(1);
+    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { title: "Zähler Keller", display: { a: ["p1"] } } });
+  });
+
+  it("allows at most twelve values", async () => {
+    const many = Array.from({ length: 14 }, (_, i) => `q${i}`);
+    const { wrapper } = await edit({ points: many.slice(0, 12), source: "plugin", available: many });
+    expect((wrapper.get("[data-test='display-check-q12']").element as HTMLInputElement).disabled).toBe(true);
+    expect((wrapper.get("[data-test='display-check-q0']").element as HTMLInputElement).disabled).toBe(false);
+    expect(wrapper.find("[data-test=display-max]").exists()).toBe(true);
+  });
+
+  it("refuses an empty selection", async () => {
+    const { wrapper, api } = await edit({ ...PLUGIN, points: ["p1"] });
+    await wrapper.get("[data-test='display-check-p1']").setValue(false);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test=action-error]").exists()).toBe(true);
+    expect(patches(api)).toHaveLength(0);
+  });
+
+  it("shows the stale-revision message as before", async () => {
+    const { wrapper } = await edit(PLUGIN, {
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(409, {
+        error: { code: "stale_revision", params: { active: 5 }, message: "stale" },
+        issues: [],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("[data-test='display-check-p2']").setValue(false);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("geändert");
+  });
+});
+
+const FIELD = {
+  required: false,
+  default: null,
+  minimum: null,
+  maximum: null,
+  choices: [] as string[],
+  label: "",
+  help: "",
+  secret: false,
+  visible_when: null,
+};
+const WEATHER_FORM = [
+  {
+    key: "main",
+    title: "Wetter",
+    fields: [
+      { ...FIELD, name: "units", kind: "choice", choices: ["metric", "imperial"], default: "metric", label: "Einheiten" },
+      { ...FIELD, name: "interval_hours", kind: "integer", default: 6, minimum: 1, label: "Abfrage alle (Stunden)" },
+      { ...FIELD, name: "city", kind: "string", label: "Ort" },
+      { ...FIELD, name: "note", kind: "string", label: "Notiz", visible_when: { units: "imperial" } },
+    ],
+  },
+  { key: "access", title: "Zugang", fields: [{ ...FIELD, name: "appid", kind: "string", required: true, secret: true, label: "Zugangsschlüssel" }] },
+];
+const PLUGINS = {
+  items: [
+    { id: "weather", name: "Wetter", form: WEATHER_FORM, suggested_roles: {} },
+    { id: "meter", name: "Zähler", form: [], suggested_roles: {} },
+  ],
+};
+const WEATHER_DETAILS = {
+  ...DETAILS,
+  plugin: "weather",
+  settings: { interval_hours: 3, city: "Berlin" },
+  secrets_set: ["appid"],
+};
+const PATCH_OK = reply(200, { ok: true, state: "running", revision: 8, restart_required: false });
+const PATCH_KEY = "PATCH /api/v1/integrations/zaehler_iskra";
+
+async function openSettings(extra: Record<string, unknown> = {}, details: Record<string, unknown> = WEATHER_DETAILS) {
+  const found = await open({
+    "GET /api/v1/setup/plugins": reply(200, PLUGINS),
+    "GET /api/v1/integrations/zaehler_iskra": reply(200, details),
+    [PATCH_KEY]: PATCH_OK,
+    ...extra,
+  });
+  await found.wrapper.get("[data-test='edit-meter:a']").trigger("click");
+  await flushPromises();
+  return found;
+}
+const sentOf = (api: ReturnType<typeof mockApi>) => api.calls.find((c) => c.key === PATCH_KEY);
+async function save(wrapper: Awaited<ReturnType<typeof open>>["wrapper"]) {
+  await wrapper.get("[data-test=save-edit]").trigger("click");
+  await flushPromises();
+}
+
+describe("settings of the plugin in the edit dialog", () => {
+  it("shows the fields of the form in step order with stored value, else the default", async () => {
+    const { wrapper } = await openSettings();
+    const section = wrapper.get("[data-test=settings]");
+    expect(section.text()).toContain("Das Gerät startet nach dem Speichern kurz neu.");
+    expect(section.findAll("label").map((l) => l.text())).toEqual([
+      "Einheiten",
+      "Abfrage alle (Stunden)",
+      "Ort",
+      "Zugangsschlüssel *",
+    ]);
+    expect((wrapper.get("#sf-units").element as HTMLSelectElement).value).toBe("metric"); // default
+    expect((wrapper.get("#sf-interval_hours").element as HTMLInputElement).value).toBe("3"); // stored
+    expect((wrapper.get("#sf-city").element as HTMLInputElement).value).toBe("Berlin");
+    expect(wrapper.find("#sf-note").exists()).toBe(false); // visible_when
+  });
+
+  it("has no section for a plugin without a form, and the dialog stays as before", async () => {
+    const { wrapper } = await openSettings({}, { ...DETAILS, plugin: "meter" });
+    expect(wrapper.find("[data-test=settings]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=edit-title]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=roles]").exists()).toBe(true);
+  });
+
+  it("has no section when the plugin is not in the list or the list cannot be read", async () => {
+    const unknown = await openSettings({}, { ...DETAILS, plugin: "other" });
+    expect(unknown.wrapper.find("[data-test=settings]").exists()).toBe(false);
+    const failed = await openSettings({ "GET /api/v1/setup/plugins": reply(500, { error: { code: "x", params: {}, message: "x" } }) });
+    expect(failed.wrapper.find("[data-test=settings]").exists()).toBe(false);
+    expect(failed.wrapper.find("[data-test=edit-title]").exists()).toBe(true);
+  });
+
+  it("sends no settings and no request at all when nothing changed", async () => {
+    const { wrapper, api } = await openSettings();
+    await save(wrapper);
+    expect(sentOf(api)).toBeUndefined();
+    expect(wrapper.find("form").exists()).toBe(false); // closed as before
+  });
+
+  it("sends only the changed field", async () => {
+    const { wrapper, api } = await openSettings();
+    await wrapper.get("#sf-interval_hours").setValue("12");
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { interval_hours: 12 } } });
+  });
+
+  it("sends the default-valued field only after it was changed", async () => {
+    const { wrapper, api } = await openSettings();
+    await wrapper.get("#sf-units").setValue("imperial");
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { units: "imperial" } } });
+  });
+
+  it("sends null for an optional field that was cleared", async () => {
+    const { wrapper, api } = await openSettings();
+    await wrapper.get("#sf-city").setValue("");
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { city: null } } });
+  });
+
+  it("goes along with the other groups in one request", async () => {
+    const { wrapper, api } = await openSettings();
+    await wrapper.get("[data-test=edit-title]").setValue("Wetter Haus");
+    await wrapper.get("#sf-interval_hours").setValue("12");
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { title: "Wetter Haus", settings: { interval_hours: 12 } } });
+  });
+
+  it("shows a secret as set, sends it only after Ändern and a typed text", async () => {
+    const { wrapper, api } = await openSettings();
+    expect(wrapper.get("[data-test=secret-state-appid]").text()).toBe("gesetzt");
+    expect(wrapper.find("#sf-appid").exists()).toBe(false);
+    await save(wrapper); // untouched secret: nothing is sent
+    expect(sentOf(api)).toBeUndefined();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=secret-change-appid]").trigger("click");
+    await save(wrapper); // opened but nothing typed: nothing is sent
+    expect(sentOf(api)).toBeUndefined();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=secret-change-appid]").trigger("click");
+    await wrapper.get("#sf-appid").setValue("geheim-123");
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { appid: "geheim-123" } } });
+  });
+
+  it("says not set for a secret without a value", async () => {
+    const { wrapper } = await openSettings({}, { ...WEATHER_DETAILS, secrets_set: [] });
+    expect(wrapper.get("[data-test=secret-state-appid]").text()).toBe("nicht gesetzt");
+  });
+
+  it("sends nothing for a secret that was typed and then discarded", async () => {
+    const { wrapper, api } = await openSettings();
+    await wrapper.get("[data-test=secret-change-appid]").trigger("click");
+    await wrapper.get("#sf-appid").setValue("geheim-123");
+    await wrapper.get("[data-test=secret-discard-appid]").trigger("click");
+    await save(wrapper);
+    expect(sentOf(api)).toBeUndefined();
+  });
+
+  it("does not send a field that a change hides, only what is still shown", async () => {
+    const details = { ...WEATHER_DETAILS, settings: { units: "imperial", note: "alt" } };
+    const { wrapper, api } = await openSettings({}, details);
+    await wrapper.get("#sf-note").setValue("neu");
+    await wrapper.get("#sf-units").setValue("metric"); // hides the note
+    expect(wrapper.find("#sf-note").exists()).toBe(false);
+    await save(wrapper);
+    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { units: "metric" } } });
+  });
+
+  it("asks for a required field instead of sending it empty", async () => {
+    const requiredPlugin = {
+      items: [{ id: "weather", name: "W", suggested_roles: {}, form: [{ key: "m", title: "M", fields: [{ ...FIELD, name: "key", kind: "string", required: true, label: "Schlüssel" }] }] }],
+    };
+    const { wrapper, api } = await openSettings(
+      { "GET /api/v1/setup/plugins": reply(200, requiredPlugin) },
+      { ...WEATHER_DETAILS, settings: { key: "a" }, secrets_set: [] },
+    );
+    await wrapper.get("#sf-key").setValue("");
+    await save(wrapper);
+    expect(sentOf(api)).toBeUndefined();
+    expect(wrapper.get("[data-test=error-key]").text()).toContain("Pflicht");
+  });
+
+  it("shows a problem with a field that is not shown in the message of the dialog", async () => {
+    const { wrapper } = await openSettings({
+      [PATCH_KEY]: reply(422, {
+        error: { code: "invalid", params: {}, message: "x" },
+        issues: [{ path: ["integrations", 0, "settings", "versteckt"], code: "not_applicable", params: {}, message: "Gilt hier nicht.", hint: "" }],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("#sf-interval_hours").setValue("5");
+    await save(wrapper);
+    // a code the UI knows is shown in the language of the UI, not as the English text of the API
+    expect(wrapper.text()).toContain("gilt bei der aktuellen Auswahl nicht");
+    expect(wrapper.find("[data-test=save-edit]").exists()).toBe(true);
+  });
+
+  it("shows the problems of the platform at the field and keeps the dialog open", async () => {
+    const { wrapper } = await openSettings({
+      [PATCH_KEY]: reply(422, {
+        error: { code: "invalid", params: {}, message: "x" },
+        issues: [{ path: ["integrations", 0, "settings", "interval_hours"], code: "too_large", params: { maximum: 24 }, message: "Too large.", hint: "" }],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("#sf-interval_hours").setValue("99999");
+    await save(wrapper);
+    expect(wrapper.get("[data-test=error-interval_hours]").text()).toContain("höchstens 24");
+    expect(wrapper.find("[data-test=save-edit]").exists()).toBe(true);
+  });
+
+  it.each([
+    ["secret_store_unavailable", 503, "Geheimnisdatei"],
+    ["secret_name_invalid", 422, "Name"],
+    ["plugin_unknown", 422, "Formular"],
+    ["invalid_parameter", 422, "Angabe"],
+    ["stop_failed", 502, "anhalten"],
+    ["start_failed", 502, "Neustart"],
+  ])("explains %s in plain words and keeps the dialog open", async (code, status, word) => {
+    const { wrapper } = await openSettings({
+      [PATCH_KEY]: reply(status as number, { error: { code, params: {}, message: "x" }, issues: [], rolled_back: false }),
+    });
+    await wrapper.get("#sf-interval_hours").setValue("12");
+    await save(wrapper);
+    const text = wrapper.get("[data-test=action-error]").text();
+    expect(text).toContain(word);
+    expect(text).not.toMatch(/secrets\.yaml|YAML|Preset|Entität/);
+    expect(wrapper.find("[data-test=save-edit]").exists()).toBe(true);
+  });
+
+  it("keeps no secret value in the store after saving, and a new dialog starts without it", async () => {
+    const { wrapper } = await openSettings();
+    await wrapper.get("[data-test=secret-change-appid]").trigger("click");
+    await wrapper.get("#sf-appid").setValue("geheim-123");
+    await save(wrapper);
+    expect(JSON.stringify(useDevices().$state)).not.toContain("geheim-123");
+    expect(wrapper.html()).not.toContain("geheim-123");
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("#sf-appid").exists()).toBe(false); // shows "gesetzt" again
+  });
+
+  it("has de and en texts for the section", () => {
+    const keys = [
+      "devices.edit.settings",
+      "devices.edit.settings.hint",
+      "devices.edit.secret.set",
+      "devices.edit.secret.unset",
+      "devices.edit.secret.change",
+      "devices.edit.secret.discard",
+      "devices.action.error.secret_store_unavailable",
+    ];
+    for (const key of keys) {
+      expect((de as Record<string, string>)[key], key).toBeTruthy();
+      expect((en as Record<string, string>)[key], key).toBeTruthy();
+    }
+  });
+});
+
+describe("send the data of a device to", () => {
+  const PATCH = "PATCH /api/v1/integrations/zaehler_iskra";
+  const PUT = "PUT /api/v1/exports/selection";
+  const done = () => reply(200, { ok: true, state: "running", revision: 8, restart_required: false });
+  const target = (extra: Record<string, unknown> = {}) => ({
+    id: "keller", plugin: "mqtt_export", title: "MQTT im Keller", editable: true, selection: { new_devices: true },
+    file_filter: false, state: "running", counters: {}, connection: null, ...extra,
+  });
+  const targets = (revision: number, items: unknown[] = [target()]) => () => reply(200, { revision, items });
+  const sent = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
+  const press = async (wrapper: Awaited<ReturnType<typeof open>>["wrapper"], name: string) => {
+    await wrapper.get(`[data-test='${name}']`).trigger("click");
+    await flushPromises();
+  };
+  const choice = (wrapper: Awaited<ReturnType<typeof open>>["wrapper"]) => wrapper.get("[data-test='choice-keller']");
+
+  it("saves a choice with the other changes in one call", async () => {
+    const { wrapper, api } = await open({ "GET /api/v1/exports": targets(7), [PATCH]: done });
+    await press(wrapper, "edit-meter:a");
+    await choice(wrapper).setValue("none");
+    await wrapper.get("[data-test=edit-title]").setValue("Heizung");
+    await press(wrapper, "save-edit");
+    expect(sent(api, PATCH)).toEqual([
+      { base_revision: 7, changes: { title: "Heizung", exports: { keller: { devices: { "meter:a": "none" } } } } },
+    ]);
+  });
+
+  it("sends no exports without a change of them", async () => {
+    const { wrapper, api } = await open({ "GET /api/v1/exports": targets(7), [PATCH]: done });
+    await press(wrapper, "edit-meter:a");
+    await wrapper.get("[data-test=edit-title]").setValue("Heizung");
+    await press(wrapper, "save-edit");
+    expect(sent(api, PATCH)).toEqual([{ base_revision: 7, changes: { title: "Heizung" } }]);
+  });
+
+  it("offers no choice from another version than the device, and never saves one", async () => {
+    const { wrapper, api } = await open({ "GET /api/v1/exports": targets(9), [PATCH]: done });
+    await press(wrapper, "edit-meter:a");
+    expect(wrapper.find("[data-test='choice-keller']").exists()).toBe(false);
+    expect(wrapper.get("[data-test=send-unavailable]").text()).toContain("gerade nicht verfügbar");
+    await wrapper.get("[data-test=edit-title]").setValue("Heizung");
+    await press(wrapper, "save-edit");
+    expect(sent(api, PATCH)).toEqual([{ base_revision: 7, changes: { title: "Heizung" } }]);
+  });
+
+  it("says a device that is gone in readable words", async () => {
+    const { wrapper } = await open({
+      "GET /api/v1/exports": targets(7),
+      [PATCH]: reply(422, { error: { code: "invalid_parameter", params: { name: "targets.keller.devices" }, message: "x" } }),
+    });
+    await press(wrapper, "edit-meter:a");
+    await choice(wrapper).setValue("none");
+    await press(wrapper, "save-edit");
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("gibt es nicht mehr");
+  });
+
+  it.each(["meter:b", "meter:d"])("%s cannot be changed here but where its data goes can", async (uid) => {
+    const { wrapper, api } = await open({ "GET /api/v1/exports": targets(7), [PUT]: done });
+    expect(wrapper.get(`[data-test='sendto-${uid}']`).text()).toContain("Daten senden an");
+    await press(wrapper, `sendto-${uid}`);
+    await choice(wrapper).setValue("none");
+    await press(wrapper, "save-sendto");
+    expect(sent(api, PUT)).toEqual([{ base_revision: 7, targets: { keller: { devices: { [uid]: "none" } } } }]);
+    expect(wrapper.find("[data-test=sendto]").exists()).toBe(false);
+  });
+
+  it("a device of the configuration has the choice in its dialog, not a button of its own", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-test='sendto-meter:a']").exists()).toBe(false);
+  });
+
+  it("without a target that can be changed there is nothing to save", async () => {
+    const { wrapper } = await open({ "GET /api/v1/exports": targets(7, [target({ editable: false })]) });
+    await press(wrapper, "sendto-meter:b");
+    expect(wrapper.find("[data-test=sendto]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=save-sendto]").exists()).toBe(false);
+  });
+
+  it("after a change elsewhere shows the new state, keeps the pick and saves on it", async () => {
+    let revision = 7;
+    let other = "all";
+    const answers = [
+      () => {
+        revision = 9;
+        other = "none";
+        return reply(409, { error: { code: "stale_revision", params: { active: 9 }, message: "x" } });
+      },
+      done,
+    ];
+    const { wrapper, api } = await open({
+      "GET /api/v1/exports": () => reply(200, {
+        revision,
+        items: [target(), target({ id: "ha", title: "HA", selection: { new_devices: true, devices: { "meter:b": other } } })],
+      }),
+      [PUT]: () => answers.shift()!(),
+    });
+    await press(wrapper, "sendto-meter:b");
+    await choice(wrapper).setValue("none");
+    await press(wrapper, "save-sendto");
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("inzwischen woanders geändert");
+    expect((choice(wrapper).element as HTMLSelectElement).value).toBe("none");
+    expect((wrapper.get("[data-test='choice-ha']").element as HTMLSelectElement).value).toBe("none");
+    await press(wrapper, "save-sendto");
+    expect(sent(api, PUT).at(-1)).toEqual({ base_revision: 9, targets: { keller: { devices: { "meter:b": "none" } } } });
+  });
+
+  it("a lost answer closes the dialog only if the platform has the choice", async () => {
+    let has = false;
+    const { wrapper } = await open({
+      "GET /api/v1/exports": () => reply(200, {
+        revision: 7,
+        items: [target({ selection: { new_devices: true, devices: has ? { "meter:b": "none" } : {} } })],
+      }),
+      [PUT]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    await press(wrapper, "sendto-meter:b");
+    await choice(wrapper).setValue("none");
+    await press(wrapper, "save-sendto");
+    expect(wrapper.find("[data-test=sendto]").exists()).toBe(true);
+    has = true;
+    await press(wrapper, "save-sendto");
+    expect(wrapper.find("[data-test=sendto]").exists()).toBe(false);
+  });
+
+  it("cancelling drops the pick", async () => {
+    const { wrapper } = await open({ "GET /api/v1/exports": targets(7) });
+    await press(wrapper, "sendto-meter:b");
+    await choice(wrapper).setValue("none");
+    await press(wrapper, "cancel-sendto");
+    await press(wrapper, "sendto-meter:b");
+    expect((choice(wrapper).element as HTMLSelectElement).value).toBe("all");
+  });
+
+  it("says why the targets cannot be read", async () => {
+    const { wrapper } = await open({
+      "GET /api/v1/exports": reply(503, { error: { code: "config_unavailable", params: {}, message: "x" } }),
+    });
+    await press(wrapper, "sendto-meter:b");
+    expect(wrapper.get("[data-test=action-error]").text()).toContain("Konfiguration");
+    expect(wrapper.find("[data-test=save-sendto]").exists()).toBe(false);
+  });
+});
+
+describe("send data to: a target that is gone", () => {
+  it("keeps the dialog open and says so instead of looking saved", async () => {
+    const target = {
+      id: "keller", plugin: "mqtt_export", title: "MQTT im Keller", editable: true,
+      selection: { new_devices: true }, file_filter: false, state: "running", counters: {}, connection: null,
+    };
+    let items: unknown[] = [target];
+    const { wrapper } = await open({
+      "GET /api/v1/exports": () => reply(200, { revision: 7, items }),
+      "PUT /api/v1/exports/selection": () => {
+        items = [];
+        return reply(404, { error: { code: "not_found", params: {}, message: "x" } });
+      },
+    });
+    await wrapper.get("[data-test='sendto-meter:b']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test='choice-keller']").setValue("none");
+    await wrapper.get("[data-test='save-sendto']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test=sendto]").exists()).toBe(true);
+    expect(wrapper.get("[data-test=action-error]").text()).toBeTruthy();
+    expect(wrapper.find("[data-test='choice-keller']").exists()).toBe(false);
+  });
+
+  it("names the device once, not under a second heading", async () => {
+    const { wrapper } = await open();
+    await wrapper.get("[data-test='sendto-meter:b']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=send-to]").find("legend").exists()).toBe(false);
+    await wrapper.get("[data-test=cancel-sendto]").trigger("click");
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=send-to]").element.tagName).toBe("FIELDSET");
+    expect(wrapper.get("[data-test=send-to] legend").text()).toBe("Daten senden an");
+  });
+});
+
+describe("the edit dialog uses framed groups", () => {
+  it("the settings of the plugin are a fieldset with their title in the legend", async () => {
+    const { wrapper } = await openSettings();
+    const frame = wrapper.get("[data-test=settings]");
+    expect(frame.element.tagName).toBe("FIELDSET");
+    expect(frame.get("legend").text()).toBeTruthy();
+    expect(frame.find(".group-title").exists()).toBe(false);
+  });
+});
+
+describe("a viewer cannot change devices", () => {
+  it("sees the devices, but no add, edit, remove or send-to button", async () => {
+    asViewer = true;
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-device='meter:a']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='add-device']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='edit-meter:a']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='remove-meter:a']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='sendto-meter:b']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='locked-meter:b']").exists()).toBe(true);
+  });
+
+  it("an operator still gets all of them", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-test='add-device']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='edit-meter:a']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='sendto-meter:b']").exists()).toBe(true);
+  });
+});

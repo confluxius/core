@@ -1,0 +1,466 @@
+# Gerät einrichten
+
+Der Assistent legt ein Gerät an, **ohne dass die Plattform neu gestartet werden muss**. Er steht in der Weboberfläche unter *Geräte* → „+ Gerät einrichten“ (`/geraete/neu`). Auch Ändern und Entfernen eines Geräts geht im laufenden Betrieb (siehe unten).
+
+Welche Arten von Geräten der Assistent anbietet und welche Angaben er verlangt, bestimmt das jeweilige Plugin; der Assistent selbst liefert nur die gemeinsamen Schritte (Anschluss, Erkennen, Test, Name). Mitgeliefert sind der **Stromzähler** (eHZ mit einem per USB angeschlossenen optischen Lesekopf, SML oder D0), die **Eastron-SDM-Zähler** über Modbus, der **Schüco-Wechselrichter** am RS485-Bus und der **Shelly** im Netzwerk (eigene Seite: `geraet-einrichten-netzwerk.md`).
+
+## Stromzähler
+
+**Dieses Plugin liest nur einen Infrarot-Lesekopf, der per USB (seriell) am Gerät steckt.** Es hört dem Zähler über die serielle Schnittstelle zu. Leseköpfe mit WLAN (zum Beispiel der Hichi-Lesekopf oder der WattWächter, die meist Tasmota-Firmware tragen) gehören **nicht** dazu: Sie sind keine serielle Schnittstelle, sondern Geräte im Netzwerk, die ihre Werte selbst entschlüsseln. Das Plugin Tasmota liest von solchen Geräten nur Temperatur, Luftfeuchte und Luftdruck, **nicht** die Zählerwerte (Bezug, Einspeisung, Leistung): Ein Lesekopf mit WLAN wird von confluxius **noch nicht** unterstützt.
+
+1. **Gerätetyp** „Stromzähler (eHZ)“.
+2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes.
+3. **Erkennen.** confluxius hört auf der Schnittstelle nur zu und probiert gängige Einstellungen durch (Baudrate, Format). Das kann bis zu einer Minute dauern. Es wird **nichts gesendet**. Bei Erfolg zeigt die Seite Format (SML oder D0), Übertragung (zum Beispiel `9600 8N1`), Zählerkennung, Hersteller und die gefundenen Werte. Kommt kein Telegramm, nennt die Seite die üblichen Ursachen (Lesekopf sitzt falsch, Kabel, PIN am Zähler, Schnittstelle belegt) und bietet „Noch einmal versuchen“.
+4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich.
+5. **Zusammenfassung** und **Gerät anlegen.** Danach zeigt die Geräteliste „… wurde angelegt: läuft“.
+
+## Eastron-SDM-Zähler
+
+Die Energiezähler der Reihe Eastron SDM werden über Modbus gelesen, nie beschrieben (auch das Relais des SDM320C wird nicht geschaltet). Die Profile stammen aus den Herstellerunterlagen und sind **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Display des Zählers (siehe „Geräte mit einem ungeprüften Profil“).
+
+1. **Gerätetyp** „Eastron-Zähler (SDM)“.
+2. **Modell.** Steht auf dem Gehäuse:
+
+   | Modell | Phasen | Baudrate ab Werk | Anfragen je Durchlauf |
+   | --- | --- | --- | --- |
+   | SDM120 | einphasig | 2400 | 8 |
+   | SDM220 | einphasig | 9600 | 8 |
+   | SDM230 | einphasig | 2400 | 8 |
+   | SDM320C | einphasig, mit Relais | 9600 | 8 |
+   | SDM630 | dreiphasig (auch einphasig angeschlossen) | 9600 | 9 |
+
+   Der Prepaid-Zähler **SDM320Y** wird nicht unterstützt. Gelesen werden Spannung, Strom, Wirk-, Schein- und Blindleistung, Leistungsfaktor, Frequenz und die Energie (Bezug, Einspeisung, gesamt); beim SDM630 je Phase und gesamt, dazu die Spannungen zwischen den Phasen, die Summe der Ströme und der Neutralleiterstrom.
+3. **Anschluss.** Ein RS485-Adapter an den Klemmen A und B des Zählers, oder ein Netzwerkadapter im Modus „Modbus TCP“ oder „RTU über TCP“ (wie beim Growatt-Wechselrichter).
+4. **Adresse** (Unit-ID), ab Werk 1. Baudrate, Parität und Adresse stellt man im Setup-Menü des Zählers ein; dort steht auch, was gerade gilt. Die Vorgaben des Assistenten sind die Werkseinstellungen (8 Datenbits, keine Parität, 1 Stoppbit). **Mehrere Zähler an einem Bus** brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. Bei 2400 Baud dauert ein Durchlauf je Zähler ein bis zwei Sekunden; bei mehreren Zählern am Bus lohnt eine höhere Baudrate oder ein längerer Takt.
+5. **Test.** Beim SDM120 vergleicht confluxius das Zählerkennzeichen und **warnt**, wenn ein anderes Modell antwortet. Die anderen Modelle lassen sich so nicht erkennen: Wählen Sie das Modell sorgfältig.
+6. **Prüfung** (ungeprüftes Profil), **Name** und **Anlegen.** Vergleichen Sie dabei einen Wert, der nicht 0 ist, wirklich mit dem Display. Zeigt die Frequenz keinen gültigen Wert und stehen Spannung oder Strom auf (fast) 0, sendet der Zähler die beiden Register eines Werts vermutlich in umgekehrter Reihenfolge („Register Order“, nur über Modbus umstellbar); dann passt das Profil nicht, bestätigen Sie es nicht.
+
+**Rollen** vergibt der Assistent hier nicht, denn nur Sie wissen, wo der Zähler sitzt. Vergeben Sie sie nach dem Einrichten in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“:
+
+- **Netzanschluss:** der Wirkleistung die Rolle „Netzleistung (Bezug positiv)“, oder den Energien „Netzbezug“ und „Netzeinspeisung“.
+- **PV-Anlage:** die Rolle „Erzeugung (PV)“ auf die Energie, die bei Erzeugung wächst: bei üblichem Anschluss (positiv heißt Bezug) ist das **„Energie Einspeisung“**, bei andersherum angeschlossenem Zähler „Energie Bezug“. Nicht auf die Wirkleistung legen, solange sie beim Erzeugen negativ ist: Die Bilanz zählt bei dieser Rolle nur positive Leistung, es käme 0 heraus.
+- **Einzelner Verbraucher** (Wallbox, Wärmepumpe): meist keine Rolle.
+
+Energierollen gehören nur auf „Energie Bezug“ und „Energie Einspeisung“, nie auf „Energie gesamt“, auch wenn die Auswahl sie dort anbietet: Die Gesamtenergie kann je nach Messart am Zähler auch sinken. Ist der Zähler **vertauscht angeschlossen**, kehren sich das Vorzeichen der Leistung und die beiden Energien um. Dass positive Leistung Bezug heißt, ist aus den Unterlagen abgeleitet; prüfen Sie es an Ihrem Zähler.
+
+## Schüco-Wechselrichter
+
+1. **Gerätetyp** „Schüco-Wechselrichter“.
+2. **Anschluss.** Der RS485-Adapter. Hängt schon ein Wechselrichter an diesem Bus, steht dort „Vorhanden, wird mitbenutzt“: Der zweite und jeder weitere Wechselrichter benutzt die vorhandene Ressource, es entsteht kein zweiter Eintrag. Die Übertragungseinstellungen (9600 8N1) kommen aus dem Geräteprofil.
+3. **Adresse.** Jeder Wechselrichter hat eine eigene Busadresse (am Gerät oder in der Anleitung). „Bus abfragen“ fragt die Adressen 1 bis 8 nacheinander ab. **Dabei wird auf dem Bus gesendet**; die Seite warnt davor, und es passiert nur auf Ihren Klick. Nachts schweigen die Wechselrichter, dann bleibt die Eingabe von Hand.
+4. **Test.** Das Gerät wird einmal abgefragt, auf einer Wegwerf-Konfiguration (siehe „Was der Test berührt“). Die Seite zeigt Modell, Firmware, Seriennummer (soweit das Gerät sie liefert), das passende Profil und die gelesenen Werte. Antwortet das Gerät nicht, kann man es mit **„Trotzdem anlegen“** anlegen: Nachts ist das normal, confluxius sucht das Gerät am Tag wieder. Ein Anschluss, den schon ein laufendes Gerät benutzt, lässt sich nicht testen; der Schritt wird dann übersprungen.
+5. **Name und Rollen.** Die Erzeugung (PV) ist schon vom Profil vorgegeben.
+6. **Zusammenfassung** und **Gerät anlegen.**
+
+## Growatt-Wechselrichter
+
+Der Wechselrichter wird nur gelesen, nie beschrieben, und sein Profil stammt aus der Herstellerunterlage (Growatt Modbus RTU Protocol, V1.39). Es ist **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Display oder der App des Geräts (siehe „Geräte mit einem ungeprüften Profil“).
+
+1. **Gerätetyp** „Growatt-Wechselrichter“.
+2. **Geräteklasse.** Sie müssen die Klasse Ihres Wechselrichters wählen (steht auf dem Typenschild). Die Klassen unterscheiden sich in den Registern, die gelesen werden; nach dem Test vergleicht confluxius die Kennung des Geräts (DTC) mit der Klasse und **warnt**, wenn sie nicht passt, bricht aber nicht ab. Zur Wahl stehen:
+
+   | Klasse | Gerät | Kennung (DTC) | Anfragen je Durchlauf |
+   | --- | --- | --- | --- |
+   | MIC/MIN TL-X | einphasig, ohne Akku | 5200, 5201 | 1 |
+   | MAX/MID/MAC TL3-X | dreiphasig, ohne Akku (auch MAX 1500V) | 5000, 5001, 5003, 5500 bis 5502 | 1 |
+   | MOD TL3-X | dreiphasig, ohne Akku | 5002 | 1 |
+   | MIN TL-XH | einphasig, mit Akku | 5100 | 2 |
+   | MOD/MID TL3-XH | dreiphasig, mit Akku | 5400, 5401 | 2 |
+   | SPH/MIX | einphasig, mit Akku | 3501 bis 3504 | 2 |
+   | SPA | Speicher-Wechselrichter, AC-gekoppelt (ohne eigenen PV-Eingang) | 3701, 3715, 3716, 3735 | 2 |
+   | SPF/SPE Off-Grid | netzunabhängig, mit Akku (SPF 3000 bis 6000, SPF 5000 ES, SPE 8000 bis 12000 ES) | 3400 bis 3403, 20105, 64541 | 2 |
+
+   Bei den Klassen mit Akku kommen Ladezustand, Akkuspannung sowie Lade- und Entladeleistung dazu. Netzbezug, Netzeinspeisung und Hausverbrauch melden die Hybride (MIN TL-XH, MOD/MID TL3-XH, SPH/MIX) und der SPA; der SPF/SPE Off-Grid hat nur Messwerte seines Netzeingangs. Der SPA hat keinen eigenen PV-Eingang und deshalb keine PV-Werte (er meldet aber die Energie einer externen PV-Anlage neben ihm). Bei den Hybriden mit zwei Akkuwandlern zeigen Ladezustand, Spannung und Leistung nur den ersten Wandler. Zwei Anfragen mit der Pause dauern etwa 2 Sekunden. Die Kennungen von MAC, MAX, MID XH, MIX, SPA, SPF (3400 bis 3403) stammen aus einer ungeprüften Liste, bei diesen Geräten kann die Warnung trotz richtiger Wahl erscheinen. Dass der MOD TL3-X (5002) und der SPE (64541) dieselben Register wie ihre Klasse haben, belegt die Unterlage nicht, es ist das Wort der Community-Liste; bei diesen beiden Geräten zeigt der Test, ob die Werte stimmen. Beim SPF/SPE Off-Grid steht die Akkuleistung mit Vorzeichen (Entladen positiv, Laden negativ). **Nicht unterstützt** sind der dreiphasige SPA (Kennung 3725), WIT (seine eigene Eingangstabelle ab Register 8000 steht nicht in der Unterlage), das MIN TL-XH2 (es antwortet nur auf Register ab 30000) und ältere Reihen; wer sie wählt oder anschließt, bekommt keine passende Klasse.
+3. **Anschluss.** Drei Wege:
+   - **RS485-Schnittstelle** (USB-Adapter an den RS485-Klemmen des Wechselrichters). Die Leitung ist 9600 Baud, 8N1.
+   - **Netzwerk, „Modbus TCP“.** Ein Shine-WLAN- oder LAN-Dongle (Firmware 3.1.1.1 oder neuer, Port meist 502 oder 1502) oder ein RS485-Netzwerkadapter, der selbst Modbus TCP spricht.
+   - **Netzwerk, „RTU über TCP“.** Ein RS485-Netzwerkadapter im transparenten Modus (EW11, HF2211 und ähnliche), der die Telegramme nur durchreicht. Adapter haben oft einen eigenen Port, etwa 8899.
+
+   Hängt schon ein Gerät an diesem Adapter, benutzt das zweite die vorhandene Verbindung, wenn die Betriebsart dieselbe ist.
+4. **Adresse** (Unit-ID): Sie steht in der Anleitung des Wechselrichters unter „COM-Adresse“, ab Werk meist 1. Jedes Gerät am selben Bus braucht eine eigene.
+5. **Test.** Das Gerät wird einmal abgefragt. Die Seite zeigt die gelesenen Werte und die Kennung (DTC, Firmware, Seriennummer). Passt der DTC nicht zur gewählten Klasse (MIC/MIN TL-X: 5200 oder 5201; MAX/MID/MAC TL3-X: 5000, 5001, 5003 oder 5500 bis 5502; SPH/MIX: 3501 bis 3504; MIN TL-XH: 5100; MOD TL3-X: 5002; MOD/MID TL3-XH: 5400 oder 5401; SPA: 3701, 3715, 3716 oder 3735; SPF/SPE Off-Grid: 3400 bis 3403, 20105 oder 64541), erscheint eine **Warnung**, die den Test nicht abbricht.
+6. **Prüfung** (ungeprüftes Profil), **Name** und **Anlegen.**
+
+Der Wechselrichter braucht zwischen zwei Anfragen mindestens 0,85 Sekunden; das Profil sorgt dafür. Je Klasse liest confluxius etwa 25 bis 35 Werte (bei den dreiphasigen Klassen mit Spannung und Strom je Phase L1 bis L3); wie viele Anfragen das sind, zeigt die Tabelle oben. **Nachts** schläft das Gerät und antwortet nicht: Setzen Sie an der Instanz `availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30}` und in der Konfiguration einen Standort, dann wird das nicht als Fehler gezählt.
+
+## SMA-Wechselrichter
+
+SMA-Geräte werden über Modbus TCP (Netzwerk) gelesen, **nie beschrieben**. Die Profile stammen allein aus den Registerlisten von SMA und sind **ungeprüft**: Kein Profil wurde bisher an einem Gerät ausprobiert. Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Display, der Weboberfläche oder der App des Geräts (siehe „Geräte mit einem ungeprüften Profil“). Rückmeldungen dazu sind besonders willkommen.
+
+### Unterstützte Geräte
+
+| Profil im Assistenten | Geräte | Liste gilt ab Firmware |
+| --- | --- | --- |
+| Sunny Boy 3.0–6.0 (SB-1AV-41) | SB3.0-1AV-41, SB3.6-1AV-41, SB4.0-1AV-41, SB5.0-1AV-41, SB6.0-1AV-41 | 4.01.15.R |
+| Sunny Tripower Smart Energy 5.0–10.0 | STP5.0-3SE-40, STP6.0-3SE-40, STP8.0-3SE-40, STP10.0-3SE-40 | 3.01.09.R |
+| Sunny Boy Storage 3.7–6.0 | SBS3.7-10, SBS5.0-10, SBS6.0-10 (auch US) | 3.12.33.R |
+| Sunny Island 4.4M / 6.0H / 8.0H | SI4.4M, SI6.0H, SI8.0H (-12 und -13) | 3.40.03.R |
+| Sunny Island X 30 / 50 | SI30-20, SI50-20 (auch US) | 3.04.80.R |
+| Sunny Tripower Storage X 30 / 50 | STPS30-20, STPS50-20 (auch US) | 3.02.33.R |
+
+**Nicht unterstützt** sind unter anderem der klassische Sunny Tripower (5000TL-20 bis 12000TL-20) und der Sunny Tripower X ohne Speicher (STP 12 bis 50), weil dafür keine Modbus-Registerliste vorliegt, sowie Sunny Tripower 60 und Sunny Highpower (nur SunSpec). Bei älterer Firmware können Werte fehlen; confluxius prüft die Firmware nicht.
+
+### Vorbereiten: Modbus TCP einschalten
+
+Ab Werk ist die Modbus-Schnittstelle am SMA-Gerät ausgeschaltet. Melden Sie sich an der Weboberfläche des Geräts an (dafür ist in der Regel der **Installateur**-Zugang nötig) und schalten Sie bei den Geräteparametern unter der externen Kommunikation den **Modbus-TCP-Server** ein (Port 502). Die Namen der Menüs unterscheiden sich je nach Gerät; maßgeblich ist die Anleitung Ihres Geräts. Geben Sie dem Gerät im Router eine feste IP-Adresse.
+
+Die RS485-Schnittstelle dieser Geräte spricht kein Modbus und wird nicht unterstützt.
+
+### Anlegen
+
+1. **Gerätetyp** „SMA-Wechselrichter“.
+2. **Geräteklasse** nach dem Typenschild (Tabelle oben).
+3. **Anschluss.** IP-Adresse des Geräts, Port 502.
+4. **Adresse** (Unit-ID). Der Assistent schlägt **3** vor, die Werkseinstellung von SMA.
+5. **Test.** confluxius liest den Gerätetyp und **warnt**, wenn er nicht zur gewählten Klasse passt, und schlägt die passende vor. Ein Test dauert einige Sekunden, weil zwischen den Anfragen eine Pause liegt.
+6. **Prüfung**, **Name und Rollen**, **Anlegen**.
+
+Abgefragt wird alle **30 Sekunden** (einstellbar, mindestens 20). Ein Durchlauf besteht aus etwa zehn bis dreizehn Anfragen und dauert gut zehn Sekunden. confluxius liest höchstens fünf Werte je Anfrage und wartet zwischen zwei Anfragen eine Sekunde. Geben Sie einzelnen Werten einen eigenen Takt, kann eine Anfrage auch mehr Werte tragen.
+
+### Abstand zwischen den Anfragen
+
+Damit das Gerät stabil arbeitet, nennt SMA höchstens fünf Werte je Datenübertragung und einen Mindestabstand zwischen den Übertragungen: **1 Sekunde** für Sunny Island X und Sunny Tripower Storage X, aber **10 Sekunden** für Sunny Boy, Sunny Tripower Smart Energy, Sunny Boy Storage und Sunny Island. **Bei diesen vier Familien weicht confluxius davon ab** und liest ebenfalls im Abstand von einer Sekunde, weil ein Durchlauf sonst rund zwei Minuten dauert. Ob die Geräte das vertragen, ist an keinem Gerät geprüft.
+
+Antwortet Ihr Gerät unzuverlässig, reagiert seine Weboberfläche träge oder stören sich andere Programme, die dasselbe Gerät lesen, halten Sie SMAs Abstand ein. Das geht in der YAML-Datei, mit einem passend längeren Takt:
+
+```yaml
+integrations:
+  - id: dach
+    plugin: sma
+    profile: tripower_se
+    variant: modbus
+    connection: {resource: sma_dach, address: 3, min_pause_seconds: 10}
+    settings: {interval_seconds: 180}
+```
+
+Der Verbindungstest im Assistenten liest immer im Abstand von einer Sekunde.
+
+### Welche Werte es gibt
+
+Alle Profile: Status (ok, warning, fault, off), AC-Leistung, Spannung, Strom und Leistung je Phase, Netzfrequenz, Gesamtertrag.
+
+| Zusätzlich | Sunny Boy | STP Smart Energy | Sunny Boy Storage | Sunny Island | Sunny Island X | STP Storage X |
+| --- | --- | --- | --- | --- | --- | --- |
+| Phasen | nur L1 | L1 bis L3 | nur L1 | L1 bis L3 | L1 bis L3 | L1 bis L3 |
+| Tagesertrag | ja | ja | ja | – | ja | – |
+| Temperatur innen | ja | ja | ja | – | ja | ja |
+| PV-Eingänge 1 und 2 | ja | ja, dazu die Summe | – | – | – | – |
+| Akku (Ladezustand, Spannung, Strom, Temperatur, Leistung, Energie) | – | ja | ja | ja | ja | ja |
+| Netzbezug und Einspeisung | ja | ja | ja | ja | ja | – |
+
+Beim Sunny Island zeigen L2 und L3 nur in einem dreiphasigen Verbund Werte.
+
+**Kein Wert** heißt: Das Gerät meldet selbst, dass es nichts hat. Das ist normal für Netzbezug und Einspeisung ohne SMA-Energiezähler, für nicht vorhandene Phasen und bei PV-Wechselrichtern nachts für viele Messwerte. Die PV-Leistung des STP Smart Energy ist die Summe beider Eingänge. Fehlt einer, wird keine neue Summe gebildet: Es bleibt der letzte Wert stehen, als nicht aktuell markiert (ohne früheren Wert bleibt das Feld leer). Die Bilanz rechnet ihn nicht mit: Solange er fehlt, zeigt die Momentanbilanz keine PV-Erzeugung und auch keinen daraus berechneten Hausverbrauch.
+
+Ungeprüft sind insbesondere die Richtung (das Vorzeichen) von AC-Leistung und Akkustrom bei den Batterie-Wechselrichtern und das Verhalten nachts. Vergleichen Sie diese Werte mit der App des Geräts.
+
+### Rollen in der Energiebilanz
+
+confluxius vergibt von selbst:
+
+- **Erzeugung (PV):** beim Sunny Boy AC-Leistung und Gesamtertrag, beim STP Smart Energy die PV-Leistung (Summe der Eingänge; seine AC-Leistung enthält den Akku).
+- **Akku laden und entladen:** Leistung und Energie bei allen Geräten mit Akku.
+
+**Netzbezug und Einspeisung bekommen keine Rolle.** Diese Werte stammen vom SMA-Energiezähler der Anlage, und jedes SMA-Gerät meldet denselben Zähler; bei zwei Geräten würde die Bilanz doppelt zählen. Wollen Sie die Werte nutzen und haben Sie keinen anderen Zähler mit diesen Rollen in confluxius, geben Sie sie **genau einem** Gerät:
+
+- beim Anlegen im Schritt **Name und Rollen**, oder
+- später in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“:
+  „Netzbezug“ auf „Netzbezug“ und „Netzbezug gesamt“, „Netzeinspeisung“ auf „Netzeinspeisung“ und „Netzeinspeisung gesamt“.
+
+Wer das Gerät in der YAML-Datei einträgt, schreibt dort:
+
+```yaml
+integrations:
+  - id: dach
+    plugin: sma
+    profile: tripower_se
+    variant: modbus
+    connection: {resource: sma_dach, address: 3}
+    entities:
+      grid_import_power: {role: grid_import}
+      grid_export_power: {role: grid_export}
+      grid_import_energy: {role: grid_import}
+      grid_export_energy: {role: grid_export}
+```
+
+## Fronius-Anlagen
+
+Fronius-Anlagen werden über die **Solar API** gelesen (HTTP im Netzwerk), **nie beschrieben**. Das Plugin stammt allein aus den Unterlagen von Fronius und ist **ungeprüft**: Es wurde an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einen Wert mit der Weboberfläche oder der App von Fronius. Rückmeldungen sind besonders willkommen.
+
+### Unterstützte Anlagen
+
+- Anlagen mit einem Datalogger (Datamanager oder Hybridmanager), zum Beispiel mit Wechselrichtern der Reihen Galvo, Symo, Primo, Eco, Symo Hybrid und IG hinter einem Datamanager
+- GEN24-Wechselrichter
+
+Für **Tauro** und **Tauro ECO** ist die Solar API in den vorliegenden Unterlagen nicht beschrieben. confluxius schließt sie nicht aus, sagt aber nicht zu, dass sie antworten.
+
+### Vorbereiten: Solar API einschalten
+
+Beim GEN24 ist die Solar API bei neueren Geräten (ab Softwarepaket 1.14.1) und nach einem Zurücksetzen auf Werkseinstellungen **ausgeschaltet**. Schalten Sie sie in der Weboberfläche des Geräts unter **Kommunikation → Solar API** ein. Geben Sie dem Gerät im Router eine feste IP-Adresse.
+
+### Anlegen
+
+1. **Gerätetyp** „Fronius“.
+2. **Anschluss.** IP-Adresse des Datamanagers oder des GEN24, Port 80.
+3. **Abfrage.** Alle **15 Sekunden** (einstellbar, mindestens 10). Zwischen zwei Anfragen liegen mindestens 4 Sekunden, wie Fronius es vorgibt.
+4. **Test**, **Name und Rollen**, **Anlegen**. Die vorgeschlagenen Rollen können Sie dort ändern oder auf „Keine Rolle“ setzen.
+
+Ein Eintrag steht für alles, was unter dieser Adresse antwortet: einen Datalogger mit seinen Wechselrichtern oder einen GEN24. Mehrere GEN24 legen Sie einzeln an. Ein Modell wählen Sie nicht: confluxius übernimmt, was die Anlage meldet.
+
+### Welche Werte es gibt
+
+| Wert | Bedeutung | Vorhanden |
+| --- | --- | --- |
+| PV-Leistung | Erzeugung; 0 W, wenn kein Wechselrichter läuft | immer |
+| Netzleistung | positiv = Bezug, negativ = Einspeisung | mit Zähler |
+| Hausverbrauch | positiv = Verbrauch, wie die Anlage ihn meldet | mit Zähler |
+| Eigenverbrauchsanteil, Autarkiegrad | in Prozent | mit Zähler |
+| Akkuleistung | positiv = Laden, negativ = Entladen; 0 W, wenn kein Akku aktiv ist | mit Akku |
+| Ertrag gesamt | in kWh | immer; beim GEN24 erst ab Softwarepaket 1.14 mit Wert |
+| Ertrag heute, Ertrag dieses Jahr | in kWh | bei Anlagen mit Datalogger; ein GEN24 meldet sie nicht |
+| je Wechselrichter: Modell, Seriennummer, Status | als Text; kommen wenige Sekunden nach den ersten Werten und werden alle 5 Minuten erneuert | Modell immer, der Rest soweit gemeldet |
+| je Wechselrichter: Ladezustand | in Prozent | wo gemeldet |
+
+Ein GEN24 nennt über die Solar API **weder Modell noch Firmware**; als Modell steht „GEN24“ da. Bei Anlagen mit Datalogger ist die angezeigte Firmware die des Dataloggers.
+
+Hat die Anlage einmal einen Zähler, einen Akku oder einen Wechselrichter gemeldet, bleiben die zugehörigen Werte erhalten, solange confluxius läuft. Fehlt etwas vorübergehend, ist der Wert „nicht verfügbar“. Nach einem Neustart richtet sich die Auswahl wieder nach dem, was die Anlage dann meldet.
+
+### Rollen in der Energiebilanz
+
+confluxius vergibt von selbst **Erzeugung (PV)** an die PV-Leistung, **Netz** an die Netzleistung und **Akku** an die Akkuleistung. Den Hausverbrauch rechnet die Bilanz selbst.
+
+Haben Sie in confluxius schon einen anderen Zähler mit den Rollen für Netzbezug und Einspeisung, zählt die Bilanz doppelt. Setzen Sie dann in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“ bei einem der beiden die Rolle auf **„Keine Rolle“**. Dasselbe gilt für die PV-Erzeugung, wenn ein weiteres Gerät dieselben Wechselrichter misst, und für mehrere GEN24, die denselben Zähler melden.
+
+## Kostal-Geräte
+
+Wechselrichter **PIKO IQ**, **PLENTICORE** und **PIKO CI** sowie der **KOSTAL Smart Energy Meter** (G1, G2) werden über **Modbus TCP** gelesen und **nie beschrieben**. Die Profile stammen allein aus den Unterlagen von Kostal und sind **ungeprüft**: Sie wurden an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit der Weboberfläche des Geräts oder der App von Kostal. Rückmeldungen sind besonders willkommen.
+
+### Welches Profil
+
+| Gerät | Profil | Port | Unit-ID |
+| --- | --- | --- | --- |
+| PIKO IQ, PLENTICORE, Byte-Reihenfolge „little-endian (CDAB)“ (ab Werk) | PIKO IQ / PLENTICORE | 1502 | 71 |
+| PIKO IQ, PLENTICORE, Byte-Reihenfolge „big-endian (ABCD)“, auch „SunSpec“ | PIKO IQ / PLENTICORE (SunSpec-Reihenfolge) | 1502 | 71 |
+| PIKO CI | PIKO CI | 1502 | 71 |
+| Smart Energy Meter | KOSTAL Smart Energy Meter G1/G2 | 502 | 1 (angenommen) |
+
+Wählen Sie das Profil nach dem **Typenschild**. Passt die Byte-Reihenfolge eines PIKO IQ oder PLENTICORE nicht zum Profil, warnt der Test im Assistenten und nennt das passende Profil. Ändern Sie die Einstellung später am Gerät, müssen Sie auch das Profil ändern. Beim PIKO CI ist eine Warnung bei falscher Wahl nicht zugesichert.
+
+### Vorbereiten
+
+- **Wechselrichter:** Modbus TCP in der Weboberfläche einschalten.
+- **Smart Energy Meter:** den Modbus-TCP-Slave in seiner Weboberfläche einschalten.
+- Geben Sie beiden im Router eine feste IP-Adresse.
+
+### Anlegen
+
+1. **Gerätetyp** „Kostal-Geräte“, dann das **Profil**.
+2. **Anschluss.** IP-Adresse; den Port schlägt der Assistent passend zum Profil vor.
+3. **Unit-ID**, ebenfalls vorgeschlagen.
+4. **Test**, **Name**, **Anlegen**.
+
+Wechselrichter und Zähler legen Sie als zwei Geräte an. Gelesen wird in der Vorgabe alle 10 Sekunden (mindestens 5).
+
+Schreiben Sie die Konfiguration von Hand, nennen Sie beim Wechselrichter `port: 1502` in der Ressource; ohne Angabe gilt 502.
+
+### Welche Werte es gibt
+
+| Gerät | Werte |
+| --- | --- |
+| PIKO IQ, PLENTICORE | Status, PV-Leistung und PV-Ertrag, AC-Leistung, Hausverbrauch, Batterie (Leistung, geladen, entladen, Ladezustand, Temperatur), Leistung am Zähler des Wechselrichters, Erträge (gesamt, heute, dieses Jahr), Firmware, Produktname |
+| PIKO CI | Status, PV-Leistung, AC-Leistung, Hausverbrauch, Leistung am Zähler des Wechselrichters, Erträge, Firmware, Produktname |
+| Smart Energy Meter | Netzleistung (positiv = Bezug), Netzbezug und Netzeinspeisung gesamt, Firmware (Versionen 1.0 bis 5.99), Produktname |
+
+Eine Anlage ohne Batterie zeigt beim PIKO IQ und PLENTICORE die Batteriewerte trotzdem, mit 0 oder „nicht verfügbar“. Kennt eine ältere Firmware einen Wert nicht, fehlt dieser; die übrigen werden weiter gelesen. Der **Hausverbrauch** ist beim Wechselrichter die Summe mehrerer Register (aus PV, Netz und beim PLENTICORE aus der Batterie): Fehlt eines davon, fehlt auch er.
+
+### Rollen in der Energiebilanz
+
+Die Wechselrichter geben Rollen für PV und Batterie vor, der Smart Energy Meter die Rollen für Netzleistung, Netzbezug und Netzeinspeisung. **Die Leistung am Zähler des Wechselrichters hat keine Rolle:** Ihr Vorzeichen hängt davon ab, ob dieser Zähler beim Hausverbrauch oder am Netzanschluss sitzt. Sitzt der Smart Energy Meter nicht am Hausanschluss, setzen Sie seine Rollen auf „Keine Rolle“.
+
+### Noch offen
+
+Ohne Gerät nicht prüfbar waren: ob die Registeradressen genau wie in den Unterlagen gelten, das Vorzeichen der Batterieleistung, die Byte-Reihenfolge des PIKO CI (angenommen wie beim PLENTICORE ab Werk), ob beim PLENTICORE auch der Status der eingestellten Byte-Reihenfolge folgt (angenommen), wie der PIKO CI seinen Status ablegt (die Unterlage nennt eine 16-Bit-Zahl in zwei Registern; gelesen wird das erste) und die Unit-ID des Smart Energy Meters. Bleibt nur der Status „nicht verfügbar“, liegt es wahrscheinlich an einer dieser Annahmen. Zeigt ein Gerät offensichtlich unsinnige Werte, prüfen Sie zuerst das Profil: Eine vertauschte Byte-Reihenfolge ergibt nicht immer „nicht verfügbar“, manchmal auch falsche, scheinbar mögliche Zahlen. Das trifft auch die **Energiebilanz**: Unmöglich große Zählerstände werden verworfen, ein fälschlich winziger aber nicht, und nach der Rückkehr zum richtigen Profil kann der ganze Zählerstand einmal als neuer Ertrag gezählt werden.
+
+## Was beim Anlegen geschieht
+
+1. Die Plattform prüft die **ganze** Konfiguration (beide Stufen, wie bei jeder Änderung). Ein Fehler wird mit Pfad und Hinweis gezeigt, nichts wird geändert.
+2. Sie legt eine neue Konfigurationsversion an und aktiviert sie.
+3. Sie öffnet die Ressource (den Anschluss) und startet die Instanz.
+4. **Scheitert der Start, wird alles zurückgenommen:** Instanz und Ressource werden beendet, die vorherige Konfiguration wird als neue Version wieder aktiviert. Die Seite sagt, dass die Änderung zurückgenommen wurde, und behält Ihre Eingaben.
+5. Ein Anschluss, der zwar angelegt, aber gerade nicht zu öffnen ist (Gerät abgezogen), ist **kein** Abbruch: Die Instanz steht dann auf „wird erneut versucht“, wie beim Start der Plattform.
+
+Wartete vorher schon eine andere Änderung auf den Neustart (zum Beispiel ein geänderter Wert in `confluxius.yaml`), bleibt der Hinweis „Neustart nötig“ bestehen. Das Anlegen verbraucht ihn nicht.
+
+Zwei Anwender, die gleichzeitig anlegen: Der zweite sieht „Die Konfiguration wurde inzwischen geändert“ und kann es erneut versuchen (die Oberfläche holt dabei die neue Version selbst).
+
+## Geräte mit einem ungeprüften Profil
+
+Manche Geräteprofile stammen aus Herstellerunterlagen und sind noch an keinem Gerät geprüft. Dafür fügt der Assistent nach dem Test einen Schritt **Prüfung** ein: Er zeigt für jeden Messwert den Rohwert, den gelesenen Wert und ein Urteil (plausibel, außerhalb der Grenzen, Ungültigkeitswert, nicht gelesen). Vergleichen Sie mindestens einen Wert mit dem Display Ihres Geräts oder der Hersteller-App und bestätigen Sie ihn. Ein Wert von 0 taugt dafür nicht; nachts antworten viele Wechselrichter nicht, dann versuchen Sie es tagsüber noch einmal.
+
+Die Bestätigung gilt nur für dieses Gerät und dieses Profil. Das Gerät wird dann gelesen, **beschrieben wird es nie**. Ein Update des Programms ändert das Profil eines eingerichteten Geräts nicht (siehe „Profil eines Geräts anpassen“); ändert sich die Firmware, liest das Gerät weiter, die Geräteliste weist aber auf die neue Prüfung hin. Für ein Gerät, das Sie in der YAML-Datei eintragen, gibt der Assistent den fertigen Abschnitt `profile_check` aus.
+
+Auch wenn Ihr Gerät damit einwandfrei läuft, gilt das Profil weiter als ungeprüft, und die Kachel im Assistenten sagt weiter „Noch an keinem Gerät geprüft“: Ihre Bestätigung bleibt auf Ihrem Rechner. Schicken Sie uns deshalb eine Rückmeldung; erst damit kann der Entwickler das Profil in einer späteren Fassung als geprüft kennzeichnen.
+
+### Rückmeldung zum Profil
+
+Nach der Bestätigung (und bei einem Gerät, das nicht antwortet) bietet der Assistent die Schaltfläche **Rückmeldung zum Profil geben** an, ebenso die Geräteliste bei jedem Gerät mit einem ungeprüften Profil. Der Dialog zeigt einen fertigen Bericht: Plugin und Profil mit Prüfsumme, Programmversion, Modell und Firmware, die verglichenen Werte mit ihrem Urteil und die Warnungen der Identitätsprüfung. Sie wählen „Läuft“, „Läuft teilweise“ oder „Läuft nicht“ und können eine Anmerkung hinzufügen. Den Bericht schicken Sie an **profile@confluxius.com**: mit **E-Mail öffnen** (öffnet Ihr Mailprogramm mit einer Kurzfassung), mit **Bericht kopieren** oder mit **Als Datei speichern** für den vollständigen Text.
+
+Es wird nichts automatisch gesendet, und der Bericht enthält weder Seriennummern noch Adressen, Gerätenamen oder Zugangsdaten. Auch in Modell, Firmware und Anmerkung werden Adressen und lange Kennungen entfernt. Prüfen Sie den Text trotzdem, bevor Sie ihn abschicken. Ob ein Profil danach als geprüft gilt, entscheidet der Entwickler; die Oberfläche ändert den Prüfstatus nie selbst.
+
+## Profil eines Geräts anpassen
+
+Zu manchen Geräten wissen Sie mehr als das Plugin: Sie kennen ein weiteres Register, oder ein Wert stimmt an Ihrem Gerät nicht ganz. Dafür bekommt jedes Gerät mit einem Geräteprofil beim Anlegen eine **eigene Profildatei**:
+
+`<Konfigurationsverzeichnis>/device-profiles/device-<Kennung>.yaml`
+
+Geräte, die schon vor dieser Funktion eingerichtet waren, bekommen ihre Datei beim ersten Start nach dem Update. Der Ordner `device-profiles/` entsteht erst mit der ersten Datei; solange kein Gerät ein Profil benutzt, fehlt er.
+
+| Installation | Konfigurationsverzeichnis |
+| --- | --- |
+| Linux, mit `install.sh` eingerichtet | `/etc/confluxius` |
+| Windows-Zip | Ordner `config` im entpackten Ordner |
+| aus den Quellen | siehe „Was im Konfigurationsverzeichnis liegt“ in [Betrieb aus den Quellen](betrieb-aus-quellen.md) |
+
+Unter Linux gehört der Ordner dem Dienstkonto. Ansehen und bearbeiten Sie die Datei als dieses Konto, damit Besitzer und Rechte erhalten bleiben, und starten Sie danach neu:
+
+```
+sudo ls /etc/confluxius/device-profiles/
+sudo -u confluxius nano /etc/confluxius/device-profiles/device-<Kennung>.yaml
+sudo systemctl restart confluxius
+```
+
+Die Geräteliste nennt die Datei am Gerät. Sie ist eine Kopie des Profils aus dem Plugin, mit dem Block `origin` davor, den Sie nicht ändern. **Von da an liest confluxius das Gerät nur noch nach dieser Datei.** Ein Update des Programms ändert sie nie; gibt es im Plugin einen neueren Stand, weist die Geräteliste darauf hin. Nur neu angelegte Geräte bekommen ihn. Profildateien gibt es bei Eastron, Growatt, Kostal, SMA und den Schüco-Wechselrichtern. Andere Geräte (zum Beispiel Shelly, Tasmota, Fronius, Stromzähler am Infrarotkopf), Internetdienste, berechnete Werte und Exportziele haben keine.
+
+### Ein weiteres Register und eine Korrektur
+
+Beispiel an einem Eastron SDM120: die Blindenergie (Register 344) soll mitgelesen werden.
+
+1. Unter `points:`, vor der Zeile `variants:`, den neuen Messwert beschreiben. Als `name` genügt ein Klartext:
+
+   ```yaml
+     reactive_total:
+       entity: {name: Blindenergie gesamt (kvarh), entity_type: sensor, measurement_class: other}
+       stages: {decode: {type: f32}, plausible: {min: -99999999, max: 99999999}}
+   ```
+
+2. Unter `variants:` → `modbus:` → `points:` seine Adresse ergänzen:
+
+   ```yaml
+         reactive_total: {address: 344, table: input}
+   ```
+
+3. Eine Korrektur ändert einen vorhandenen Eintrag. Verwirft confluxius zum Beispiel hohe Ströme als unplausibel, heben Sie die Grenze des Messwerts an:
+
+   ```yaml
+     current:
+       entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A}
+       stages: {decode: {type: f32}, plausible: {min: 0, max: 200}}
+   ```
+
+   Einen festen Faktor rechnet `scale: {factor: 10}` zwischen `decode` und `plausible` ein.
+
+4. confluxius neu starten.
+
+Die Einrückung zählt: Neue Einträge stehen genau so weit eingerückt wie ihre Nachbarn. Welche Typen, Einheiten und Stufen es gibt, zeigen die anderen Einträge der Datei und die Plugin-Dokumentation.
+
+Beachten Sie die Grenzen Ihres Geräts. Ein Eastron-Zähler liest nur ab geraden Registern und eine gerade Zahl davon; jedes Register, das nicht direkt an ein gelesenes anschließt, kostet eine eigene Anfrage. Fragen Sie nur Register ab, die in den Unterlagen Ihres Geräts stehen.
+
+### Was danach gilt
+
+- Die Geräteliste zeigt **„Profil lokal geändert – nur Lesen“**, sobald sich etwas daran ändert, was gelesen wird (Adressen, Typen, Faktoren, Grenzen). Eine Bestätigung am Gerät verlangt confluxius dann nicht: **Für die Werte stehen Sie selbst ein.** Vergleichen Sie sie mit dem Display. Namen, Einheiten und Messgrößenklassen (alles unter `entity`) zählen dabei nicht: Ändern Sie die Einheit eines vorhandenen Werts, bleibt das Gerät wie bisher bestätigt, und auch der schon gespeicherte Verlauf erscheint mit der neuen Einheit.
+- Geschrieben wird mit einem geänderten Profil nie, auch nicht durch eine selbst ergänzte Zeile `write`.
+- Ist die Datei fehlerhaft, wird **dieses Gerät nicht gelesen**; Geräteliste und Protokoll nennen Datei, Zeile und Grund. Die anderen Geräte laufen weiter. `confluxius --check-config` prüft die Dateien vorab.
+- **Zurück zum Plugin:** Datei löschen (oder umbenennen) und neu starten; confluxius legt sie neu aus dem heutigen Plugin an. Hat sich das Profil des Plugins inzwischen geändert und ist es ungeprüft, entfernen Sie das Gerät und legen es neu an, damit Sie es bestätigen können.
+- Beim Entfernen eines Geräts wird die Datei umbenannt (`….removed-<Zeitpunkt>`), nicht gelöscht. Ein neu angelegtes Gerät bekommt eine frische; Ihre Änderungen übertragen Sie bei Bedarf von Hand.
+- Die Dateien gehören zur [Sicherung](betrieb-aus-quellen.md).
+
+## Ein fehlendes Gerät einreichen
+
+Kennt confluxius Ihr Gerät nicht, können Sie eine **Einreichungsdatei** erzeugen: Angaben zum Gerät, eine Aufnahme seiner Rohdaten und die Werte, die Sie gleichzeitig am Gerät abgelesen haben. Daraus lässt sich die Unterstützung bauen. Es wird nur gelesen, nichts wird automatisch gesendet.
+
+### In der Oberfläche
+
+**Geräte → Gerät hinzufügen → „Mein Gerät fehlt“** (nur für Bediener):
+
+1. **Gerät:** Hersteller und Modell, wenn bekannt Firmware und ein Link zur Anleitung, dazu eine Anmerkung, wenn Sie mögen.
+2. **Anschluss:** „Sendet von selbst“ (Stromzähler, optischer Lesekopf; confluxius hört nur zu und probiert die gängigen Zählereinstellungen durch), „Antwortet nur auf Anfragen“ (Wechselrichter oder Regler an einem seriellen Bus mit eigenem Protokoll; Sie tragen Baudrate, Datenbits, Parität und Stoppbits aus der Anleitung ein, confluxius sendet nichts, und ein anderes Gerät muss während der Aufnahme abfragen, sonst ist nichts aufzunehmen: dann „Weiß ich nicht“ wählen), Modbus TCP, Modbus RTU, Weboberfläche, anderer Anschluss oder „Weiß ich nicht“ (dann wird das Gerät nicht abgefragt und es gibt keinen Schritt „Aufnahme“; schreiben Sie, was Sie vom Typenschild wissen, in die Anmerkung). Bei „Anderer Anschluss“ ist es ebenso. Beim Weitergehen liest confluxius das Gerät einmal mit diesen Angaben und meldet, wenn es sich nicht lesen lässt (falsche Adresse, Anmeldung abgelehnt); bei einem optischen Lesekopf wird nichts geprüft. Netzwerkgeräte müssen im Heimnetz liegen; die Oberfläche von confluxius selbst und `localhost` werden abgelehnt.
+3. **Aufnahme:** Gleichzeitig tragen Sie die Werte ein, die Display oder App des Geräts zeigen, und drücken **Aufnehmen**. Zu jedem Wert gehört die Einheit; die Art (Zählerstand, Leistung, anderer Wert) ergibt sich daraus, Wh, kWh, MWh, m³ und l zählen als Zählerstand. Bei Modbus bedeutet „Auch nach SunSpec suchen“: confluxius liest zusätzlich die Tabelle, die Geräte nach dem Standard SunSpec meist ab Adresse 40000 anlegen (nur lesend); im Zweifel angehakt lassen.
+4. **Zweite Aufnahme** (empfohlen): großen Verbraucher einschalten und wiederholen. Höchstens drei Aufnahmen.
+5. **Prüfen und anpassen:** der ganze Inhalt der Datei in einem Textfeld. Die Datei kann persönliche Daten enthalten (Seriennummern, Namen, Orte, Adressen): Lesen Sie sie durch und löschen oder ändern Sie, was nicht hinausgehen soll. Je weniger fehlt, desto leichter lässt sich das Gerät einbauen. Gespeichert wird genau der Text im Feld; er muss gültiges JSON bleiben.
+6. **Speichern** und die Datei als Anhang an **profile@confluxius.com** senden.
+
+Mitlesen, Verbindungstest und Aufnahme schließen sich gegenseitig aus. Die Aufnahmen liegen nur im Arbeitsspeicher: Sie sind weg, wenn Sie die Seite verlassen, confluxius neu startet oder zwei Stunden nichts damit geschieht; höchstens vier Entwürfe liegen gleichzeitig bereit, eine Aufnahme darf bis zu drei Minuten dauern. Ein Passwort wird nur für die Aufnahme benutzt und nirgends gespeichert. Was unten unter **Prüfen und abschicken** über Namen und ungeprüfte Dateien steht, gilt auch hier.
+
+### Auf der Kommandozeile
+
+Dasselbe geht ohne die Oberfläche.
+
+### Was Sie bereitlegen
+
+- Hersteller, Modell und, wenn bekannt, die Firmware.
+- Den Link zur Anleitung oder Registerliste (`--document "Anleitung=https://…"`).
+- **Werte vom Display oder aus der App**, abgelesen während der Aufnahme: `--reading "Bezug=1234,5:kWh"`. Besonders hilfreich ist ein Zählerstand.
+
+### Aufrufen
+
+Unter Linux (mit `install.sh` eingerichtet):
+
+```
+cd /tmp
+sudo -u confluxius CONFLUXIUS_CONFIG_DIR=/etc/confluxius CONFLUXIUS_DATA_DIR=/var/lib/confluxius \
+    /opt/confluxius/venv/bin/confluxius capture <Anschluss> …
+```
+
+Mit dem Windows-Zip, in einer Eingabeaufforderung im entpackten Ordner:
+
+```
+set CONFLUXIUS_CONFIG_DIR=%cd%\config
+set CONFLUXIUS_DATA_DIR=%cd%\data
+python\python.exe -m confluxius capture <Anschluss> …
+```
+
+Aus den Quellen: `confluxius capture <Anschluss> …`.
+
+Jeder Aufruf für eine neue Datei braucht `--manufacturer` und `--model`.
+
+| Anschluss | Aufruf |
+| --- | --- |
+| Zähler mit Infrarot-Lesekopf | `capture serial /dev/serial/by-id/…` (es wird nur zugehört) |
+| Modbus TCP | `capture modbus-tcp 192.168.1.20 --unit 1 --range input:0:80` |
+| Modbus RTU (RS485) | `capture modbus-rtu /dev/serial/by-id/… --unit 1 --baud 9600 --format 8N1 --sole-master --range holding:0:50` |
+| Gerät mit Weboberfläche | `capture http "http://192.168.1.30/status"` (bei Anmeldung mit `--user NAME`) |
+| alles andere | `capture other` (nur die Angaben) |
+
+- **Registerbereiche** (`--range`, `holding` oder `input`) nehmen Sie aus den Unterlagen. Spricht Ihr Gerät den Standard SunSpec, genügt `--sunspec`. confluxius sucht keine Register und keine Geräteadressen ab.
+- **RS485:** Am Bus darf **kein zweiter Master** hängen, auch nicht der Wechselrichter, der den Zähler sonst abfragt. Das bestätigen Sie mit `--sole-master`.
+- **Weboberfläche:** Bei manchen Geräten **schaltet schon ein einfacher Aufruf**. Geben Sie nur Adressen ein, die etwas anzeigen. Möglich ist bisher nur `http://`, nicht `https://`.
+
+### Zweite Aufnahme
+
+Schalten Sie einen großen Verbraucher ein (zum Beispiel einen Wasserkocher) und nehmen Sie ein zweites Mal auf, mit denselben Angaben zum Anschluss und `--add DATEI`:
+
+```
+confluxius capture modbus-tcp 192.168.1.20 --unit 1 --range input:0:80 --add geraet-….json --label "Wasserkocher an" --reading "Leistung=2150:W"
+```
+
+Eine Datei fasst höchstens drei Aufnahmen.
+
+### Prüfen und abschicken
+
+`capture show DATEI` zeigt den ganzen Inhalt. confluxius ersetzt Zugangsdaten, Adressen und Kennungen, **soweit es sie erkennt**. Namen, die Sie dem Gerät oder seinen Kanälen selbst gegeben haben (zum Beispiel „Kühlschrank Keller“), können in der Datei bleiben. Lesen Sie die Datei selbst durch, bevor Sie sie weitergeben. Einzelne Modbus-Register schwärzen Sie beim Aufnehmen mit `--blank holding:100:8`; wurde etwas zu Unrecht ersetzt, nehmen Sie es mit `--keep-register` zurück.
+
+Nennt confluxius die Datei **ungeprüft** (`unchecked`), kann eine Seriennummer darin stehen: **Stellen Sie sie nicht öffentlich ins Netz.**
+
+Schicken Sie die Datei an **profile@confluxius.com**. Eine Anleitung als PDF hängen Sie bei Bedarf an dieselbe E-Mail an.
+
+## Was der Test berührt
+
+Der Verbindungstest liest das Gerät in einer **Wegwerf-Instanz**: ein temporäres Verzeichnis mit einer Konfiguration für diese eine Ressource und diese eine Instanz und einem leeren Datenverzeichnis. Datenbank, Zustände, Historie und Konfiguration der laufenden Plattform bleiben unberührt; das Verzeichnis wird danach gelöscht. Getestet werden nur lokale serielle Anschlüsse, und der Gerätename muss ein von der Plattform gemeldeter Anschluss sein (keine freien Pfade). Mitlesen und Test schließen sich gegenseitig aus („Es läuft schon ein Mitlesen oder Verbindungstest“).
+
+## Ändern und entfernen
+
+Siehe [Geräte ändern und entfernen](geraet-aendern-entfernen.md): Adresse und Rollen ändern, Gerät entfernen (die Daten bleiben), Neustart-Knopf.
+
+## Nicht im Assistenten
+
+Modbus-Geräte und eine **Gruppierung** von Geräten bietet der Assistent nicht an. Modbus-Geräte tragen Sie in der Konfigurationsdatei ein (siehe „Ressourcen und Verbindungen“ in [Betrieb aus den Quellen](betrieb-aus-quellen.md)).

@@ -1,0 +1,19 @@
+{
+  "name": "aWATTar",
+  "description": "Börsenstrompreise (EPEX Spot) der nächsten Stunden über das Internet.",
+  "awattar.point.price_now": "Strompreis jetzt",
+  "awattar.point.price_next": "Strompreis nächste Stunde",
+  "awattar.point.price_min": "Niedrigster Strompreis",
+  "awattar.point.price_max": "Höchster Strompreis",
+  "settings.surcharge_ct.label": "Aufschlag netto (ct/kWh)",
+  "settings.surcharge_ct.help": "Netzentgelte, Abgaben und Aufschlag Ihres Anbieters in Cent pro Kilowattstunde, ohne Mehrwertsteuer. Negative Werte sind erlaubt. Bruttobeträge vorher durch 1,19 (19 %) oder 1,20 (20 %) teilen; die Steuer kommt über das Feld „Mehrwertsteuer“ hinzu.",
+  "settings.vat_percent.label": "Mehrwertsteuer (%)",
+  "settings.vat_percent.help": "Wird auf Börsenpreis plus Aufschlag gerechnet. Deutschland 19, Österreich 20; mit 0 sehen Sie Nettopreise.",
+  "settings.interval_hours.label": "Abrufintervall (Stunden)",
+  "settings.interval_hours.help": "Wie oft die Preise geholt werden. Die Preise des nächsten Tages erscheinen gegen 14 Uhr; confluxius fragt dann zusätzlich häufiger nach.",
+  "settings.horizon_hours.label": "Zeitraum (Stunden)",
+  "settings.horizon_hours.help": "Wie weit voraus Preise geholt werden (höchstens 48). Über das Ende des nächsten Tages hinaus gibt es keine Preise.",
+  "preset.de": "Deutschland (api.awattar.de)",
+  "preset.at": "Österreich (api.awattar.at)",
+  "form.main.title": "Strompreise"
+}

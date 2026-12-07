@@ -1,0 +1,42 @@
+manufacturer: Example
+model: EX-1000
+firmware: {from: "1.0", to: null}
+verification: field_tested          # verified_document | field_tested | unverified
+defaults: {byte_order: big, word_order: big}
+points:
+  power_scale:
+    helper: true
+    stages: {decode: {type: s16}}
+  ac_power:
+    entity: {name: entity.ac_power, entity_type: sensor, measurement_class: power, unit: W,
+             role: pv_production}
+    stages:
+      decode: {type: s16}
+      invalid: [-32768]
+      combine: {op: pow10, with: power_scale}
+      plausible: {min: 0, max: 12000}
+      normalize: {from_unit: W}
+  charge_limit:
+    entity: {name: entity.charge_limit, entity_type: number, measurement_class: power, unit: W}
+    stages: {decode: {type: u16}}
+    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    points:
+      ac_power: {address: 30775}
+      power_scale: {address: 30776}
+      charge_limit: {address: 40100}
+    no_read_together: [[charge_limit, ac_power]]
+  http:
+    transport: http
+    addressing: path
+    options: {request: /status}
+    points:
+      ac_power: {path: data.ac.power}
+      power_scale: {path: data.ac.scale}
+    unsupported: [charge_limit]
+test_cases:
+  - {variant: modbus, point: ac_power, raw: {ac_power: [500], power_scale: [1]}, expected: "5000"}
+  - {variant: modbus, point: charge_limit, raw: {charge_limit: [50]}, expected: "50"}

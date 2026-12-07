@@ -1,0 +1,7 @@
+{
+  "name": "MQTT-Last",
+  "description": "Zählt die Nachrichten eines Themenfilters und veröffentlicht den Zählerstand in festem Takt, um eine Kommunikationsressource zu belasten. Ein Testwerkzeug, kein Vorbild für echte Plugins.",
+  "settings.subscribe.label": "Themenfilter zum Abonnieren",
+  "settings.publish_topic.label": "Thema für den Zählerstand (leer: nicht veröffentlichen)",
+  "settings.interval_seconds.label": "Abstand (Sekunden)"
+}

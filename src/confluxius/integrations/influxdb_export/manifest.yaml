@@ -1,0 +1,8 @@
+id: influxdb_export
+version: 0.1.0
+kind: export
+entry: plugin:InfluxdbExport
+api: ">=0.29,<0.30"
+adapters: [http]
+reads_history: true
+platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]

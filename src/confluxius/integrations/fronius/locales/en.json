@@ -1,0 +1,20 @@
+{
+  "name": "Fronius",
+  "description": "Fronius systems over the Solar API in the network (HTTP). Not yet tested on any device.",
+  "settings.interval_seconds.label": "Read interval (seconds)",
+  "settings.interval_seconds.help": "How often the plant is asked. At least 10 seconds.",
+  "form.main.title": "Reading",
+  "fronius.point.pv_power": "PV power",
+  "fronius.point.grid_power": "Grid power",
+  "fronius.point.house_power": "House consumption",
+  "fronius.point.battery_power": "Battery power",
+  "fronius.point.energy_total": "Total yield",
+  "fronius.point.energy_day": "Yield today",
+  "fronius.point.energy_year": "Yield this year",
+  "fronius.point.self_consumption": "Self-consumption share",
+  "fronius.point.autonomy": "Autonomy",
+  "fronius.point.inverter_model": "Inverter {n} model",
+  "fronius.point.inverter_serial": "Inverter {n} serial number",
+  "fronius.point.inverter_status": "Inverter {n} status",
+  "fronius.point.inverter_soc": "Inverter {n} state of charge"
+}
