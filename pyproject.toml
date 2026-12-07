@@ -43,7 +43,8 @@ confluxius = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "src/confluxius/integrations"]  # the tests of a bundled plugin sit in its folder `tests`
+# the tests of a bundled plugin sit in its folder `tests`; entwicklung/ is not part of the published state
+testpaths = ["tests", "src/confluxius/integrations", "entwicklung/tests"]
 # the last entry: central tests import the helpers of the awattar plugin tests (from test_awattar import ...)
 pythonpath = ["src", ".", "src/confluxius/integrations/awattar/tests"]
 

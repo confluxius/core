@@ -232,7 +232,8 @@ def _check_content(unpacked: Path, folder: Path, version: str) -> None:
     wheel of that version (a mislabelled release must not pass the downgrade check)."""
     top = sorted(p.name for p in unpacked.iterdir())
     wheels = [p.name for p in folder.glob(f"confluxius-{version}-*.whl")]
-    if folder.parent != unpacked or top != [f"confluxius-{version}"] or len(wheels) != 1:
+    # `folder` comes resolved from safe_extract; `unpacked` may name the same place otherwise
+    if folder.parent != unpacked.resolve() or top != [f"confluxius-{version}"] or len(wheels) != 1:
         raise UpdateError("archive_mismatch", f"(erwartet confluxius-{version})")
 
 

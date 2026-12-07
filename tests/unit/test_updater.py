@@ -662,3 +662,22 @@ def test_in_a_log_an_error_follows_what_was_said_before_it(tmp_path):
     lines = piped_update(tmp_path, "--check")
     assert lines[0] == "Quelle: github.com/confluxius/core", lines
     assert lines[1].startswith("Fehler:"), lines
+
+
+def test_a_temporary_folder_under_another_name_is_still_the_same(tmp_path, monkeypatch):
+    # TMPDIR behind a link, or a short Windows name: unpacking resolves the path, mkdtemp not
+    (tmp_path / "real").mkdir()
+    (tmp_path / "other").mkdir()
+    named = tmp_path / "other" / ".." / "real"
+    monkeypatch.setattr(updater.tempfile, "mkdtemp", lambda **_: str(named))
+    installed = []
+    code = updater.run_update(
+        REPO,
+        "0.1.0",
+        None,
+        False,
+        download=Release(tmp_path).download,
+        run_install=lambda folder: installed.append(folder.name) or 0,
+        lock_path=tmp_path / "lock",
+    )
+    assert (code, installed) == (0, ["confluxius-0.2.0"])

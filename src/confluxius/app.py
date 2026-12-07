@@ -2831,7 +2831,7 @@ class App:
         return False
 
     async def _write_metrics(self) -> None:
-        """Publish runtime figures for tools/measure.py; the first write marks readiness."""
+        """Publish runtime figures for an outside measurement; the first write marks readiness."""
         target = self.platform.data_dir / "metrics.json"
         temporary = target.with_suffix(".tmp")
         failing = False

@@ -1,4 +1,0 @@
-/shelly: ../../tests/fixtures/shelly/gen1_plugs_shelly.json
-/settings: ../../tests/fixtures/shelly/gen1_plugs_settings.json
-/status: ../../tests/fixtures/shelly/gen1_plugs_status.json
-/relay/0: ok.json

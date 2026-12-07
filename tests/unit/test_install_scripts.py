@@ -618,8 +618,10 @@ def test_a_web_part_that_did_not_answer_before_only_warns(tmp_path):
 
 def test_a_failing_backup_leaves_nothing_behind_and_starts_the_service(tmp_path):
     rig = update_rig(tmp_path)
-    # tar that fails: the backup cannot be written
-    write_script(rig.bin / "tar", ["#!/bin/bash", "exit 2"])
+    # tar that fails: the backup cannot be written. As a function of the shell, not as a file on
+    # the PATH: Git's bash.exe on Windows puts its own tar in front of that.
+    write_script(rig.bin / "broken-tar.sh", ["tar() { return 2; }"])
+    rig.env["BASH_ENV"] = (rig.bin / "broken-tar.sh").as_posix()
     result = rig.run("install.sh")
     assert result.returncode == 1
     assert not list(rig.update_backups.glob("pre-update-*"))

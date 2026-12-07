@@ -908,8 +908,6 @@ Sobald die Datenbank geöffnet ist, enthält `metrics.json` außerdem `db_bytes`
 
 Mit Kommunikationsressourcen kommen `bus_transactions` und `resources` hinzu (siehe „Ressourcen und Verbindungen“).
 
-Die Messung (`tools/measure.py`) meldet zusätzlich `db_bytes`, die Summe der Größen der drei Datenbankdateien am Ende der Messung. Er dient der Beobachtung des Datenbankwachstums.
-
 ## Plugins
 
 Plugins erweitern die Plattform um Protokolle, Geräte, Dienste und Exporte. Ab Werk ist **keine Instanz konfiguriert**; es läuft nur, was unter `integrations` steht. Im Diagnosemodus laufen nie Plugins. Wie ein Plugin aufgebaut ist, steht im Plugin-Entwicklerhandbuch (`docs/plugin-entwickler/handbuch.md`).
@@ -1724,7 +1722,7 @@ Der Adapter einer Ressource muss zu den Adaptern passen, die das Manifest des Pl
 
 ### Messwerte der Kommunikation
 
-Gibt es Ressourcen, enthält `metrics.json` zusätzlich `bus_transactions` (Zahl der abgeschlossenen Transaktionen aller Ressourcen seit dem Start) und `resources`, je Ressource `id`, `status` (`closed`, `open`, `failed`), `waiting` (Zahl der Wartenden), `dropped_overdue`, `transactions` (abgeschlossene Transaktionen dieser Ressource seit dem Start), `connections` (Zahl der Verbindungen), `messages` (bei `mqtt` die empfangenen Nachrichten seit dem Start, jede einmal gezählt, auch wenn mehrere Integrationen sie bekommen; bei `serial_stream` die an den Leser übergebenen Blöcke; sonst 0), `sent` (bei `mqtt` die gesendeten Veröffentlichungen: QoS 0 nach dem Schreiben, QoS 1 nach der Bestätigung; sonst 0) und `dropped` (bei `mqtt` die wegen voller Warteschlangen verworfenen und die überlesenen übergroßen Nachrichten; bei `serial_stream` die verworfenen Blöcke). `tools/measure.py` gibt `bus_transactions` in seiner Ausgabe aus.
+Gibt es Ressourcen, enthält `metrics.json` zusätzlich `bus_transactions` (Zahl der abgeschlossenen Transaktionen aller Ressourcen seit dem Start) und `resources`, je Ressource `id`, `status` (`closed`, `open`, `failed`), `waiting` (Zahl der Wartenden), `dropped_overdue`, `transactions` (abgeschlossene Transaktionen dieser Ressource seit dem Start), `connections` (Zahl der Verbindungen), `messages` (bei `mqtt` die empfangenen Nachrichten seit dem Start, jede einmal gezählt, auch wenn mehrere Integrationen sie bekommen; bei `serial_stream` die an den Leser übergebenen Blöcke; sonst 0), `sent` (bei `mqtt` die gesendeten Veröffentlichungen: QoS 0 nach dem Schreiben, QoS 1 nach der Bestätigung; sonst 0) und `dropped` (bei `mqtt` die wegen voller Warteschlangen verworfenen und die überlesenen übergroßen Nachrichten; bei `serial_stream` die verworfenen Blöcke).
 
 ### Beispiel mit dem Simulator
 
