@@ -37,7 +37,7 @@ jobs:
       - run: python -m pip install ${{ runner.os == 'Linux' && '-c packaging/linux/constraints.txt' || '' }} --only-binary=cryptography -e ".[dev]"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
-      - run: python -m pytest -q
+      - run: python -m pytest -n auto -q  # in parallel: one after the other takes 15 to 30 minutes
 
   ui:
     runs-on: ubuntu-latest
