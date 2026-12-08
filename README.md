@@ -14,6 +14,7 @@ Stand: erste Fassung (0.1). Rechnen Sie damit, dass noch Ecken und Kanten zu fin
 
 - **Geräte einrichten:** ein Assistent im Browser fragt den Anschluss ab und testet die Verbindung
 - **Werte anzeigen:** Übersicht und Geräteliste mit Live-Werten
+- **Empfangen per MQTT:** Nachrichten eines Brokers werden zu Werten, zum Beispiel als Auslöser für Automationen
 - **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
 - **Energiebilanz:** Erzeugung, Verbrauch, Bezug und Einspeisung je Zeitraum, abrufbar über die Programmierschnittstelle
 - **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
@@ -44,6 +45,7 @@ Stand: erste Fassung (0.1). Rechnen Sie damit, dass noch Ecken und Kanten zu fin
 | Kostal-Wechselrichter und Smart Energy Meter | Modbus TCP |
 | Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
 | Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
+| Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |
 
 Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).
 

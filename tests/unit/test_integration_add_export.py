@@ -34,6 +34,9 @@ class TargetHooks(ExportHooks):
     def is_export(self, plugin):
         return plugin in ("sink", "alien")  # "alien" is an export without a broker attachment
 
+    def broker_adapter(self, plugin):
+        return "mqtt" if plugin == "listener" else None
+
 
 def service_for(versions, hooks, tmp_path):
     translator = Translator()
@@ -175,6 +178,26 @@ def test_what_an_export_must_bring(tmp_path, entry, resource, field):
 )
 def test_what_a_device_must_not_bring(tmp_path, entry, resource, field):
     refused_add(tmp_path, entry, resource, field)
+
+
+def test_a_device_that_reads_a_broker_brings_its_connection(tmp_path):
+    async def body(versions):
+        service = await prepared(versions, TargetHooks(), tmp_path)
+        entry = target("wp", plugin="listener", selection=None)
+        result = await service.add(1, entry, broker("wp", adapter="other"))
+        assert result.ok, result
+        saved = await entry_of(versions, result.revision, "resources", "wp_broker")
+        assert saved["adapter"] == "mqtt"
+        assert not saved.get("status_topic")
+        assert "geheim-123" not in str(saved)
+        assert "geheim-123" in secrets_text(tmp_path)
+
+    scenario(tmp_path, body)
+
+
+def test_a_broker_connection_must_be_the_one_the_device_names(tmp_path):
+    entry = target("wp", plugin="listener", selection=None, rid="elsewhere")
+    refused_add(tmp_path, entry, broker("wp"), "resource")
 
 
 def test_a_taken_base_topic_names_the_field_and_keeps_nothing(tmp_path):

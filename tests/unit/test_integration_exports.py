@@ -33,6 +33,9 @@ class ExportHooks(FakeHooks):
     def is_export(self, plugin):
         return plugin == "sink"
 
+    def broker_adapter(self, plugin):
+        return None
+
     def known_devices(self):
         return self.devices_known
 

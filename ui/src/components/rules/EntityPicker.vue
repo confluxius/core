@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { EntityRecord } from "../../stores/devices";
+import { valueLabel } from "../../stores/ruleNames";
 import { t } from "../../text";
 
 /** A value of the platform by name or id: a search field with a short list under it. */
@@ -12,16 +13,15 @@ const root = ref<HTMLElement | null>(null);
 const query = ref("");
 const editing = ref(false);
 
-const labelOf = (e: EntityRecord): string => e.name || e.name_text || e.entity_id;
 const known = computed(() => props.entities.find((e) => e.entity_id === props.modelValue));
 const shown = computed(() => {
   if (editing.value) return query.value;
-  return known.value ? labelOf(known.value) : props.modelValue;
+  return known.value ? valueLabel(known.value) : props.modelValue;
 });
 const options = computed(() => {
   const needle = query.value.trim().toLowerCase();
   return props.entities
-    .filter((e) => needle === "" || labelOf(e).toLowerCase().includes(needle) || e.entity_id.toLowerCase().includes(needle))
+    .filter((e) => needle === "" || valueLabel(e).toLowerCase().includes(needle) || e.entity_id.toLowerCase().includes(needle))
     .slice(0, MAX);
 });
 
@@ -60,7 +60,7 @@ function pick(entity: EntityRecord): void {
     <ul v-if="editing && options.length > 0" class="options">
       <li v-for="e in options" :key="e.entity_id">
         <button type="button" :data-test="`entity-option-${e.entity_id}`" @click="pick(e)">
-          {{ labelOf(e) }} <span class="dim">{{ e.entity_id }}</span>
+          {{ valueLabel(e) }} <span class="dim">{{ e.entity_id }}</span>
         </button>
       </li>
     </ul>

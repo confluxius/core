@@ -8,7 +8,7 @@ id: example_service
 version: 1.0.0
 kind: service
 entry: plugin:ExampleService
-api: ">=0.29,<0.30"
+api: ">=0.30,<0.31"
 python: ">=3.11"
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
 requires: []
@@ -49,7 +49,7 @@ def test_bad_id_entry_and_specifier(tmp_path):
     text = (
         VALID.replace("id: example_service", "id: Example-Service")
         .replace("plugin:ExampleService", "plugin")
-        .replace('">=0.29,<0.30"', '"about 0.2"')
+        .replace('">=0.30,<0.31"', '"about 0.2"')
     )
     assert fields(read_manifest(write(tmp_path, text))) == {
         ("manifest_invalid", "id"),

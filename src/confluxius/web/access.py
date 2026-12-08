@@ -85,6 +85,8 @@ POLICY: dict[tuple[str, str], Access] = {
     ("PUT", f"{API_PREFIX}/exports/selection"): "operator",
     ("GET", f"{API_PREFIX}/setup/plugins"): "viewer",
     ("POST", f"{API_PREFIX}/setup/test"): "operator",
+    ("POST", f"{API_PREFIX}/setup/broker/test"): "operator",
+    ("POST", f"{API_PREFIX}/setup/broker/listen"): "operator",
     ("POST", f"{API_PREFIX}/setup/submission/capture"): "operator",
     ("POST", f"{API_PREFIX}/setup/submission/check"): "operator",
     ("POST", f"{API_PREFIX}/setup/submission/preview"): "operator",

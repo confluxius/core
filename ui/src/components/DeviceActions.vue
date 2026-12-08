@@ -483,6 +483,15 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
         {{ t("devices.edit") }}
       </button>
       <button
+        v-if="device.integration === 'mqtt_device' && instance"
+        class="btn small"
+        type="button"
+        :data-test="`values-${device.uid}`"
+        @click="router.push({ name: 'mqtt-edit', params: { instance } })"
+      >
+        {{ t("mqtt.device.values") }}
+      </button>
+      <button
         class="btn"
         type="button"
         :disabled="busy"
@@ -629,7 +638,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
       </div>
       <RoleChooser v-model:roles="roles" :device-uid="device.uid" :points="points" :initial="initialRoles" />
       <DisplayChooser v-model:selection="selection" v-model:reset="resetDisplay" :device="device" />
-      <fieldset v-if="outputDrafts" class="settings" data-test="output-section">
+      <fieldset v-if="outputDrafts?.length" class="settings" data-test="output-section">
         <legend>{{ t("outputs.title") }}</legend>
         <p class="help">{{ t("outputs.hint") }}</p>
         <OutputSettings v-model:drafts="outputDrafts" :readonly="false" :errors="outputErrors" />

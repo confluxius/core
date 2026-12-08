@@ -1,3 +1,4 @@
+import type { EntityRecord } from "./devices";
 import type { AutomationRule } from "../api/types";
 
 /**
@@ -248,4 +249,21 @@ export function ruleId(name: string, taken: string[]): string {
     const candidate = `${stem}_${n}`;
     if (!blocked.includes(candidate)) return candidate;
   }
+}
+
+/** Values that have no order: above and below say nothing about them. */
+const EQUAL_ONLY = ["text", "select"];
+
+const unordered = (id: string, entities: EntityRecord[]): boolean =>
+  EQUAL_ONLY.includes(entities.find((item) => item.entity_id === id)?.entity_type ?? "");
+
+/** The comparisons offered for a value; a stored one that does not fit stays to be seen. */
+export function compareOps(id: string, entities: EntityRecord[], current: Compare): Compare[] {
+  const all: Compare[] = ["above", "below", "equals"];
+  return unordered(id, entities) ? all.filter((op) => op === "equals" || op === current) : all;
+}
+
+/** What changes when a value is picked. */
+export function pickedEntity(id: string, entities: EntityRecord[]): { entity: string; op?: Compare } {
+  return unordered(id, entities) ? { entity: id, op: "equals" } : { entity: id };
 }

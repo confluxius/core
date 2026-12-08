@@ -11,7 +11,7 @@ def manifest(**changes):
         "version": "1.0.0",
         "kind": PluginKind.SERVICE,
         "entry": "plugin:X",
-        "api": ">=0.29,<0.30",
+        "api": ">=0.30,<0.31",
         "platforms": PLATFORMS,
     }
     return Manifest(**{**base, **changes})
@@ -21,7 +21,7 @@ def env(**changes):
     base = {
         "platform": "linux-aarch64",
         "python": "3.13.1",
-        "api": "0.29.0",
+        "api": "0.30.0",
         "adapters": frozenset({"modbus"}),
         "installed": {"pyyaml": "6.0.3"}.get,
     }
@@ -46,7 +46,7 @@ def test_accepts_matching_manifest():
 def test_rejects_api_range():
     assert rendered(check_manifest(manifest(api=">=1.0,<2"), env())) == [
         (
-            "example: Requires plugin API >=1.0,<2, this platform offers 0.29.0. "
+            "example: Requires plugin API >=1.0,<2, this platform offers 0.30.0. "
             "Install a plugin version made for this platform version."
         )
     ]

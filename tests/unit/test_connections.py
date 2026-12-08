@@ -453,6 +453,7 @@ def test_connection_status_topic_and_wait_connected():
         await opening
         await settle()
         assert waiting.done() and waiting.result() == 1
+        assert connection.connected is True and connection.connections == 1
         await manager.close(clock.monotonic() + 1.0)
 
     asyncio.run(scenario())
@@ -491,3 +492,17 @@ def test_status_payloads_of_a_broker_connection():
     assert (plain.status_online, plain.status_offline) == ("", "")
     _, tcp_connection, _ = mqtt_connection(FakeClock(), kind=ResourceKind.TCP)
     assert (tcp_connection.status_online, tcp_connection.status_offline) == ("", "")
+
+
+def test_connection_state_of_a_resource_that_is_no_broker():
+    from confluxius.core.clock import FakeClock
+
+    async def scenario():
+        _, connection, _ = mqtt_connection(FakeClock(), ResourceKind.TCP)
+        assert connection.connected is False
+        assert connection.connections == 0
+        with pytest.raises(CommunicationError) as caught:
+            await connection.wait_disconnected(1)
+        assert caught.value.code == "not_a_broker"
+
+    asyncio.run(scenario())

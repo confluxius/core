@@ -171,7 +171,7 @@ def test_profile_codes_translated():
 
 
 def test_api_version_is_0_9_0():
-    assert API_VERSION == "0.29.0"
+    assert API_VERSION == "0.30.0"
 
 
 def test_identify_pattern_needs_its_point(tmp_path):

@@ -5,6 +5,7 @@ import en from "../locales/en.json";
 
 // the codes the wizard and the edit dialog get back when adding or changing a device
 const CODES = [
+  "invalid_filter",
   "resource_busy",
   "id_taken",
   "from_yaml",

@@ -49,3 +49,29 @@ describe("shared layout rules", () => {
     }
   });
 });
+
+describe("links", () => {
+  it("take the theme's accent instead of the blue of the reboot stylesheet", () => {
+    expect(read("styles/base.css")).toMatch(/^a\s*\{\s*color:\s*var\(--accent\);/m);
+  });
+});
+
+describe("links styled as buttons", () => {
+  it("have the text colour of a button", () => {
+    expect(read("styles/base.css")).toMatch(/^a\.btn\s*\{\s*color:\s*var\(--fg\);/m);
+  });
+});
+
+describe("links styled as buttons, underline", () => {
+  it("are not underlined", () => {
+    expect(read("styles/base.css")).toMatch(/^a\.btn\s*\{[^}]*text-decoration:\s*none;/m);
+  });
+});
+
+describe("links, underline", () => {
+  it("every link is underlined only under the pointer", () => {
+    const base = read("styles/base.css");
+    expect(base).toMatch(/^a\s*\{[^}]*text-decoration:\s*none;/m);
+    expect(base).toMatch(/^a:hover\s*\{\s*text-decoration:\s*underline;/m);
+  });
+});

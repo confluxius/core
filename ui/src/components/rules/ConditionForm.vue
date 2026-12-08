@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EntityRecord } from "../../stores/devices";
-import type { Compare, FormCond } from "../../stores/ruleForm";
+import { compareOps, pickedEntity, type Compare, type FormCond } from "../../stores/ruleForm";
 import { t } from "../../text";
 import EntityPicker from "./EntityPicker.vue";
 
@@ -8,7 +8,6 @@ import EntityPicker from "./EntityPicker.vue";
 const props = defineProps<{ modelValue: FormCond; entities: EntityRecord[] }>();
 const emit = defineEmits<{ "update:modelValue": [value: FormCond] }>();
 
-const OPS: Compare[] = ["above", "below", "equals"];
 
 function change(patch: Record<string, unknown>): void {
   emit("update:modelValue", { ...props.modelValue, ...patch } as FormCond);
@@ -34,12 +33,12 @@ function operator(op: Compare): void {
     <template v-if="modelValue.kind === 'value'">
       <div class="field">
         <span>{{ t("automations.editor.field.entity") }}</span>
-        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="change({ entity: $event })" />
+        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="change(pickedEntity($event, entities))" />
       </div>
       <label class="field">
         <span>{{ t("automations.editor.field.op") }}</span>
         <select :value="modelValue.op" data-test="cond-op" @change="operator(($event.target as HTMLSelectElement).value as Compare)">
-          <option v-for="op in OPS" :key="op" :value="op">{{ t(`automations.editor.field.cond_op.${op}`) }}</option>
+          <option v-for="op in compareOps(modelValue.entity, entities, modelValue.op)" :key="op" :value="op">{{ t(`automations.editor.field.cond_op.${op}`) }}</option>
         </select>
       </label>
       <label class="field">

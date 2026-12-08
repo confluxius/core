@@ -207,7 +207,7 @@ class Setup:
             version="1.0.0",
             kind="device",
             entry="plugin:X",
-            api=">=0.29,<0.30",
+            api=">=0.30,<0.31",
             platforms=PLATFORMS,
         )
         candidate = Candidate(

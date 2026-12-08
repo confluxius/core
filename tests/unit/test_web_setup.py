@@ -26,6 +26,13 @@ class FakeSetup:
         self.kinds.append(kind)
         return [{"id": "meter", "name": "Meters", "form": [], "suggested_roles": {}}]
 
+    async def broker_test(self, draft):
+        return {"ok": True, "problem": None, "asked": await self.test(draft) and draft}
+
+    async def broker_topics(self, draft):
+        await self.test(draft)
+        return {"ok": True, "problem": None, "topics": [], "truncated": False}
+
     async def test(self, draft):
         self.drafts.append(draft)
         if self.error:
@@ -41,6 +48,33 @@ def call(setup, method, path, token=OPERATOR, body=None, language="de"):
     )
     headers = {} if token is None else {"Authorization": f"Bearer {token}"}
     return asyncio.run(request(app, path, method=method, headers=headers, json=body))
+
+
+BROKER_ROUTES = ["/api/v1/setup/broker/test", "/api/v1/setup/broker/listen"]
+
+
+@pytest.mark.parametrize("path", BROKER_ROUTES)
+def test_the_broker_routes_are_for_the_operator(path):
+    setup = FakeSetup()
+    assert call(setup, "POST", path, token=VIEWER, body={}).status_code == 403
+    assert call(setup, "POST", path, token=None, body={}).status_code == 401
+    assert setup.drafts == []
+    assert call(setup, "POST", path, body={"filter": "#"}).status_code == 200
+    assert setup.drafts == [{"filter": "#"}]
+
+
+@pytest.mark.parametrize("path", BROKER_ROUTES)
+def test_the_broker_routes_refuse_what_is_no_object(path):
+    assert call(FakeSetup(), "POST", path, body=[1]).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("code", "status"), [("invalid_filter", 422), ("not_found", 404), ("setup_busy", 409)]
+)
+def test_a_refused_listening_has_its_status(code, status):
+    setup = FakeSetup(error=ToolError(code))
+    reply = call(setup, "POST", BROKER_ROUTES[1], body={})
+    assert (reply.status_code, reply.json()["error"]["code"]) == (status, code)
 
 
 def test_plugins_are_listed_in_the_platform_language():

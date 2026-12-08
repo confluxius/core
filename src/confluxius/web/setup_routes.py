@@ -33,6 +33,8 @@ STATUS = {
     "test_failed": 502,
     "timeout": 504,
     "setup_unavailable": 503,
+    "invalid_filter": 422,
+    "not_found": 404,
 }
 EDITOR_STATUS = {
     "unknown_plugin": 422,
@@ -224,6 +226,10 @@ class SetupApi(Protocol):
 
     async def test(self, draft: dict[str, Any]) -> dict[str, Any]: ...
 
+    async def broker_test(self, draft: dict[str, Any]) -> dict[str, Any]: ...
+
+    async def broker_topics(self, draft: dict[str, Any]) -> dict[str, Any]: ...
+
     def resources(self) -> list[dict[str, Any]]: ...
 
     def confirm_profile(
@@ -274,14 +280,23 @@ def build_setup_routes(
             return error("invalid_parameter", 422, name="kind")
         return JSONResponse({"items": service.plugins(language(), kind)})
 
-    async def test(request: Request, service: SetupApi) -> Response:
+    async def draft_of(request: Request) -> dict[str, Any]:
         try:
             body = await request.json()
         except (ValueError, RecursionError):
             raise ToolError("invalid_parameter") from None
         if not isinstance(body, dict):
             raise ToolError("invalid_parameter")
-        return JSONResponse(await service.test(body))
+        return body
+
+    async def test(request: Request, service: SetupApi) -> Response:
+        return JSONResponse(await service.test(await draft_of(request)))
+
+    async def broker_test(request: Request, service: SetupApi) -> Response:
+        return JSONResponse(await service.broker_test(await draft_of(request)))
+
+    async def broker_topics(request: Request, service: SetupApi) -> Response:
+        return JSONResponse(await service.broker_topics(await draft_of(request)))
 
     async def resources(request: Request, service: SetupApi) -> Response:
         return JSONResponse({"items": service.resources()})
@@ -298,6 +313,8 @@ def build_setup_routes(
     return [
         Route(f"{base}/plugins", guarded(plugins), methods=["GET"]),
         Route(f"{base}/test", guarded(test), methods=["POST"]),
+        Route(f"{base}/broker/test", guarded(broker_test), methods=["POST"]),
+        Route(f"{base}/broker/listen", guarded(broker_topics), methods=["POST"]),
         Route(f"{base}/resources", guarded(resources), methods=["GET"]),
         Route(f"{base}/profile-check", guarded(confirm), methods=["POST"]),
     ]

@@ -549,6 +549,23 @@ def test_a_preset_is_known_and_excludes_a_typed_host(loaded, tmp_path, extra):
 # --- the address of a resource that is added (phase 10d) -------------------------------------
 
 
+def test_check_resource_takes_the_broker_of_an_mqtt_device(loaded, tmp_path):
+    service = service_of(loaded, tmp_path, Prober())
+    resource = {"id": "wp_broker", "kind": "mqtt", "host": "192.168.1.30"}
+    run(service.check_resource("mqtt_device", resource))
+
+
+@pytest.mark.parametrize(
+    ("plugin", "host", "code"),
+    [("mqtt_device", "8.8.8.8", "address_not_allowed"), ("shelly", "192.168.1.30", None)],
+)
+def test_check_resource_refuses_a_broker_outside_the_rules(loaded, tmp_path, plugin, host, code):
+    service = service_of(loaded, tmp_path, Prober())
+    with pytest.raises(ToolError) as refusal:
+        run(service.check_resource(plugin, {"id": "x", "kind": "mqtt", "host": host}))
+    assert code is None or refusal.value.code == code
+
+
 def test_check_resource_lets_a_home_network_address_through(loaded, tmp_path):
     service = service_of(loaded, tmp_path, Prober())
     run(

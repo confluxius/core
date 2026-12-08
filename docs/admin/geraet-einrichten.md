@@ -281,6 +281,21 @@ Die Wechselrichter geben Rollen für PV und Batterie vor, der Smart Energy Meter
 
 Ohne Gerät nicht prüfbar waren: ob die Registeradressen genau wie in den Unterlagen gelten, das Vorzeichen der Batterieleistung, die Byte-Reihenfolge des PIKO CI (angenommen wie beim PLENTICORE ab Werk), ob beim PLENTICORE auch der Status der eingestellten Byte-Reihenfolge folgt (angenommen), wie der PIKO CI seinen Status ablegt (die Unterlage nennt eine 16-Bit-Zahl in zwei Registern; gelesen wird das erste) und die Unit-ID des Smart Energy Meters. Bleibt nur der Status „nicht verfügbar“, liegt es wahrscheinlich an einer dieser Annahmen. Zeigt ein Gerät offensichtlich unsinnige Werte, prüfen Sie zuerst das Profil: Eine vertauschte Byte-Reihenfolge ergibt nicht immer „nicht verfügbar“, manchmal auch falsche, scheinbar mögliche Zahlen. Das trifft auch die **Energiebilanz**: Unmöglich große Zählerstände werden verworfen, ein fälschlich winziger aber nicht, und nach der Rückkehr zum richtigen Profil kann der ganze Zählerstand einmal als neuer Ertrag gezählt werden.
 
+## MQTT-Gerät
+
+Das „MQTT-Gerät“ macht aus Nachrichten eines Brokers (zum Beispiel Mosquitto) normale Werte. Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung.
+
+1. **Broker.** Name des Geräts, Adresse und Port des Brokers, bei Bedarf Benutzername und Passwort. „Verbindung testen“ meldet, ob der Broker erreichbar ist und die Anmeldung annimmt.
+2. **Mithören.** Zehn Sekunden lang wird gezeigt, was ankommt. `#` steht für alles, `haus/#` für alles unter `haus`. Es werden höchstens 200 Themen angezeigt; bei mehr wählen Sie einen engeren Filter. Es wird nichts gesendet.
+3. **Werte.** Kreuzen Sie an, was Sie brauchen; bei JSON-Nachrichten einzelne Felder. Name, Art (Zahl oder Text) und Einheit lassen sich anpassen. Mit „Wert von Hand anlegen“ tragen Sie ein Thema selbst ein.
+
+Später ändern Sie die Werte in der Geräteliste über „Werte“. Art und Einheit eines gespeicherten Werts bleiben.
+
+- **Nur Broker im Heimnetz.** `127.0.0.1` und `localhost` werden nicht angenommen. Läuft der Broker auf demselben Rechner wie confluxius, tragen Sie dessen Adresse im Heimnetz ein; vergeben Sie ihm dafür im Router eine feste Adresse.
+- **TLS** richten Sie in der YAML-Datei ein (siehe `betrieb-aus-quellen.md`, „MQTT empfangen“).
+- **Für Regeln zählt der Wechsel.** Der erste Wert nach einem Neustart oder einem Verbindungsausfall ist nur der Ausgangspunkt, auch wenn der Broker ihn gespeichert hat.
+- **Wer senden darf, kann schalten.** Schützen Sie den Broker mit Anmeldung, bevor Sie seine Werte zum Schalten verwenden.
+
 ## Was beim Anlegen geschieht
 
 1. Die Plattform prüft die **ganze** Konfiguration (beide Stufen, wie bei jeder Änderung). Ein Fehler wird mit Pfad und Hinweis gezeigt, nichts wird geändert.

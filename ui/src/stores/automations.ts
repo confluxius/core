@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { ApiError } from "../api/client";
 import type { AutomationItem, AutomationsDoc } from "../api/types";
+import type { DeviceRecord, EntityRecord } from "./devices";
 import { useSession } from "./session";
 
 const REFRESH_MS = 5000;
@@ -10,6 +11,8 @@ const REFRESH_MS = 5000;
 export const useAutomations = defineStore("automations", () => {
   const session = useSession();
   const items = ref<AutomationItem[]>([]);
+  const entities = ref<EntityRecord[]>([]);
+  const devices = ref<DeviceRecord[]>([]);
   const fromYaml = ref(false);
   const revision = ref<number | null>(null);
   const loaded = ref(false);
@@ -30,6 +33,20 @@ export const useAutomations = defineStore("automations", () => {
     } catch (caught) {
       if (!(caught instanceof ApiError)) throw caught;
       failed.value = true;
+    }
+  }
+
+  /** What the values of the rules are called; without an answer their ids are shown. */
+  async function loadNames(): Promise<void> {
+    try {
+      const [ents, devs] = await Promise.all([
+        session.api.get<{ items: EntityRecord[] }>("/api/v1/entities"),
+        session.api.get<{ items: DeviceRecord[] }>("/api/v1/devices"),
+      ]);
+      entities.value = ents.items;
+      devices.value = devs.items;
+    } catch (caught) {
+      if (!(caught instanceof ApiError)) throw caught;
     }
   }
 
@@ -62,5 +79,5 @@ export const useAutomations = defineStore("automations", () => {
     }
   }
 
-  return { items, fromYaml, revision, loaded, failed, stale, load, start, stop, setEnabled };
+  return { items, entities, devices, fromYaml, revision, loaded, failed, stale, load, loadNames, start, stop, setEnabled };
 });

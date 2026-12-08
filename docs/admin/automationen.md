@@ -47,7 +47,7 @@ Höchstens 100 Regeln.
 
 * `sun: {event: sunrise | sunset, offset_minutes: -180..180}` – Sonnenauf- oder -untergang des Standorts, mit Versatz. Ohne Standort (Stammdaten) löst er nie aus.
 * `time: {at: "HH:MM", days: [mo, di, mi, do, fr, sa, so]}` – feste Uhrzeit in der Ortszeit (die Zeitzone steht in den Stammdaten, `location.timezone`; ohne sie rechnet die Plattform in UTC und warnt im Protokoll); `days` ist optional (sonst täglich). Gibt es die Uhrzeit an einem Tag nicht (Umstellung auf Sommerzeit), entfällt der Tag; gibt es sie zweimal, zählt die erste. Springt die Uhr vorwärts (zum Beispiel nach dem Stellen durch NTP), entfallen die Zeiten, die um mehr als zwei Minuten verpasst wurden; sie werden nicht nachgeholt.
-* `value: {entity: <Entitäts-ID>, above | below | equals: <Zahl oder Text>, for_minutes: 0..1440}` – ein Wert. Er löst **beim Übergang** von „nicht erfüllt“ nach „erfüllt“ aus, nicht dauernd, solange er erfüllt ist. Mit `for_minutes` muss er so lange erfüllt bleiben. Der erste Wert nach dem Start löst nie aus, und ein Wert, der zwischendurch fehlte (Gerät offline), zählt nicht als Übergang.
+* `value: {entity: <Entitäts-ID>, above | below | equals: <Zahl oder Text>, for_minutes: 0..1440}` – ein Wert. `above` und `below` gelten nur für Zahlen und Schalter (aus = 0, an = 1); Texte vergleichen Sie mit `equals`. Er löst **beim Übergang** von „nicht erfüllt“ nach „erfüllt“ aus, nicht dauernd, solange er erfüllt ist. Mit `for_minutes` muss er so lange erfüllt bleiben. Der erste Wert nach dem Start löst nie aus, und ein Wert, der zwischendurch fehlte (Gerät offline), zählt nicht als Übergang.
 
 ## Bedingungen
 

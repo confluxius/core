@@ -93,7 +93,7 @@ def test_device_integration_requires_discover():
 def test_api_version_and_exports():
     import confluxius.plugin_api as api
 
-    assert api.API_VERSION == "0.29.0"
+    assert api.API_VERSION == "0.30.0"
     for name in (
         "Plugin",
         "DeviceIntegration",

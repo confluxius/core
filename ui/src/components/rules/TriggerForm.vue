@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EntityRecord } from "../../stores/devices";
-import type { Compare, FormTrigger } from "../../stores/ruleForm";
+import { compareOps, pickedEntity, type Compare, type FormTrigger } from "../../stores/ruleForm";
 import { t } from "../../text";
 import EntityPicker from "./EntityPicker.vue";
 
@@ -9,7 +9,6 @@ const props = defineProps<{ modelValue: FormTrigger; hasLocation: boolean; entit
 const emit = defineEmits<{ "update:modelValue": [value: FormTrigger] }>();
 
 const DAYS = ["mo", "di", "mi", "do", "fr", "sa", "so"];
-const OPS: Compare[] = ["above", "below", "equals"];
 
 function clamp(text: string, low: number, high: number): number {
   const n = Math.trunc(Number(text));
@@ -94,12 +93,12 @@ function operator(op: Compare): void {
     <template v-else>
       <div class="field">
         <span>{{ t("automations.editor.field.entity") }}</span>
-        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="change({ entity: $event })" />
+        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="change(pickedEntity($event, entities))" />
       </div>
       <label class="field">
         <span>{{ t("automations.editor.field.op") }}</span>
         <select :value="modelValue.op" data-test="trigger-op" @change="operator(($event.target as HTMLSelectElement).value as Compare)">
-          <option v-for="op in OPS" :key="op" :value="op">{{ t(`automations.editor.field.trigger_op.${op}`) }}</option>
+          <option v-for="op in compareOps(modelValue.entity, entities, modelValue.op)" :key="op" :value="op">{{ t(`automations.editor.field.trigger_op.${op}`) }}</option>
         </select>
       </label>
       <label class="field">

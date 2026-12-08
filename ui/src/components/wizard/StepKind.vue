@@ -27,6 +27,11 @@ const offered = computed(() => wizard.plugins.filter((p) => p.setup !== undefine
         <b>{{ plugin.name }}</b>
         <span v-if="plugin.description">{{ plugin.description }}</span>
       </button>
+      <!-- the values of an MQTT device are chosen from what arrives: a page of its own -->
+      <button class="card" type="button" data-test="kind-mqtt" @click="router.push({ name: 'mqtt-new' })">
+        <b>{{ t("mqtt.kind.title") }}</b>
+        <span>{{ t("mqtt.kind.help") }}</span>
+      </button>
       <!-- computed values need no connection: they have a page of their own -->
       <button class="card" type="button" data-test="kind-computed" @click="router.push({ name: 'computed-new' })">
         <b>{{ t("computed.kind.title") }}</b>

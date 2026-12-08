@@ -65,8 +65,9 @@ def _plugin_problem(problem: PluginProblem) -> Problem:
 
 
 def _value_problems(host, instance_id: str, plugin: str) -> tuple[tuple[str, str], ...]:
-    """Why values of a computed device have no result, as the instance describes it."""
-    if plugin != COMPUTED:
+    """Why values of a device have no result, as a computed or an MQTT device describes
+    it."""
+    if plugin not in (COMPUTED, "mqtt_device"):
         return ()
     problems = host.describe(instance_id).get("problems")
     if not isinstance(problems, Mapping):

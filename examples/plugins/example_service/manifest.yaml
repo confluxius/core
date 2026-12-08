@@ -2,6 +2,6 @@ id: example_service
 version: 0.1.0
 kind: service
 entry: plugin:ExampleService
-api: ">=0.29,<0.30"
+api: ">=0.30,<0.31"
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
 entity_types: [sensor]

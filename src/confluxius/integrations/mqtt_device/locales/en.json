@@ -1,0 +1,21 @@
+{
+  "name": "MQTT device",
+  "description": "Values from the topics of an MQTT broker.",
+  "label": "{name}",
+  "settings.values.label": "Values",
+  "settings.values.help": "The values this device receives.",
+  "settings.values.key.label": "Key",
+  "settings.values.key.help": "Fixed short name of the value: lower-case letters, digits and underscore. Changing it makes a new value.",
+  "settings.values.name.label": "Name",
+  "settings.values.name.help": "The name of the value in the interface and in exports.",
+  "settings.values.topic.label": "Topic",
+  "settings.values.topic.help": "Exactly one topic, without + and #.",
+  "settings.values.path.label": "Field in the JSON",
+  "settings.values.path.help": "Empty if the message holds only the value. Otherwise the name of the field, nested with a dot (a.b).",
+  "settings.values.type.label": "Type",
+  "settings.values.type.help": "number for numbers, text for words such as heating or true.",
+  "settings.values.unit.label": "Unit",
+  "settings.values.unit.help": "For numbers only; empty means no unit. The unit converts nothing.",
+  "settings.values.timeout_minutes.label": "Invalid without a message after (minutes)",
+  "settings.values.timeout_minutes.help": "0 means the value stays valid as long as the connection to the broker stands."
+}

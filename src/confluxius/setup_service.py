@@ -13,18 +13,21 @@ import json
 import logging
 import shutil
 import tempfile
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
+from confluxius.broker_preview import preview
 from confluxius.config.validation import ConfigIssue
 from confluxius.config_service import issue_of
 from confluxius.core.broker_check import check_broker, generate_client_id
+from confluxius.core.broker_listen import Heard, listen_broker
 from confluxius.core.clock import Clock, within
 from confluxius.core.endpoints import default_port, is_serial_bus
 from confluxius.core.netguard import check_target
 from confluxius.core.tool_errors import ToolError
+from confluxius.core.transport import Transport
 from confluxius.i18n import Translator
 from confluxius.platform.base import PlatformServices
 from confluxius.plugin_api import (
@@ -38,7 +41,7 @@ from confluxius.plugin_api import (
     Secret,
 )
 from confluxius.plugin_api.schema import Field, hidden_fields, validate
-from confluxius.plugin_api.setup import check_setup
+from confluxius.plugin_api.setup import Attachment, check_setup
 from confluxius.plugins.discovery import Candidate
 from confluxius.plugins.profile_check import (
     needs_confirmation,
@@ -69,6 +72,10 @@ PROBE_RESPONSE_SECONDS = 5.0
 # the broker of an export target, as the platform sets it up (no TLS yet)
 BROKER_KEYS = frozenset({"kind", "host", "port", "username", "password"})
 BROKER_KEEPALIVE = 30
+LISTEN_SECONDS = 10.0
+MAX_FILTER = 256
+# the broker a device reads from: there is no wizard declaration to say it
+_READER_BROKER = Attachment(kinds=("broker",), adapter="mqtt", default_port=1883)
 # the server of an export target: the login is among the plugin's settings, there is no TLS
 SERVER_KEYS = frozenset({"kind", "host", "port"})
 # selected in the platform after the target exists, never typed into the wizard
@@ -213,6 +220,11 @@ class SetupService:
         server: Callable[[str, str, int, str], AbstractAsyncContextManager[Connection]]
         | None = None,
     ) -> None:
+        # instance id -> a new connection to the broker of a running device that reads
+        # one: transport, protocol, whether it logs in. Set by who runs devices.
+        self.dial_broker: Callable[[str], tuple[Transport, BrokerProtocol, bool] | None] = (
+            lambda instance: None
+        )
         self._broker = broker
         self._server = server
         self._candidates = candidates
@@ -440,13 +452,108 @@ class SetupService:
         return options
 
     async def test(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+        with self._alone():
+            return await self._test(draft)
+
+    @contextmanager
+    def _alone(self) -> Iterator[None]:
+        """One connection test or listening at a time."""
         if self._testing or self._listening():
             raise ToolError("setup_busy")
         self._testing = True
         try:
-            return await self._test(draft)
+            yield
         finally:
             self._testing = False
+
+    # --- the broker a device reads from --------------------------------------------------
+
+    async def broker_test(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+        """Log in at a typed broker and leave again."""
+        if set(draft) != {"resource"}:
+            raise ToolError("invalid_parameter")
+        with self._alone():
+            address, port, protocol, login = await self._broker_login(
+                _READER_BROKER, draft["resource"]
+            )
+            problem = await check_broker(
+                TcpTransport(self._clock, address, port),
+                protocol,
+                self._clock,
+                PROBE_RESPONSE_SECONDS,
+                had_credentials=login,
+            )
+        return {"ok": problem is None, "problem": problem}
+
+    async def broker_topics(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+        """What arrives on a topic filter: at a typed broker, or at that of a device that
+        runs. Nothing is published and nothing is kept."""
+        if set(draft) not in ({"filter", "resource"}, {"filter", "id"}):
+            raise ToolError("invalid_parameter")
+        topic_filter = draft["filter"]
+        if not isinstance(topic_filter, str) or not 0 < len(topic_filter) <= MAX_FILTER:
+            raise ToolError("invalid_filter")
+        with self._alone():
+            if "id" in draft:
+                heard = await self._heard_by(draft["id"], topic_filter)
+            else:
+                heard = await self._heard_at(draft["resource"], topic_filter)
+        return {
+            "ok": heard.problem is None,
+            "problem": heard.problem,
+            "topics": preview(heard.messages),
+            "truncated": heard.truncated,
+        }
+
+    async def _heard_by(self, instance: object, topic_filter: str) -> Heard:
+        try:
+            dialed = self.dial_broker(instance) if isinstance(instance, str) else None
+        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
+            log.error("broker listen: no connection: %s", type(error).__name__)
+            raise ToolError("test_failed") from None
+        if dialed is None:
+            raise ToolError("not_found")
+        return await self._listen(*dialed, topic_filter)
+
+    async def _heard_at(self, resource: object, topic_filter: str) -> Heard:
+        address, port, protocol, login = await self._broker_login(_READER_BROKER, resource)
+        transport = TcpTransport(self._clock, address, port)
+        return await self._listen(transport, protocol, login, topic_filter)
+
+    async def _listen(
+        self, transport: Transport, protocol: BrokerProtocol, login: bool, topic_filter: str
+    ) -> Heard:
+        if not protocol.valid_filter(topic_filter):
+            raise ToolError("invalid_filter")
+        return await listen_broker(
+            transport,
+            protocol,
+            self._clock,
+            topic_filter,
+            LISTEN_SECONDS,
+            had_credentials=login,
+        )
+
+    async def _broker_login(
+        self, attachment, resource: object
+    ) -> tuple[str, int, BrokerProtocol, bool]:
+        """The checked address of a typed broker, the protocol with its login, and whether
+        there is one."""
+        typed = self._typed_broker(resource)
+        address, port = await self._checked_broker(attachment, typed)
+        username = typed.get("username") or ""
+        credentials = (
+            Credentials(username, Secret(typed.get("password") or "")) if username else None
+        )
+        settings = BrokerSettings(generate_client_id(), BROKER_KEEPALIVE, credentials)
+        try:
+            if self._broker is None:
+                raise LookupError("no broker adapter")
+            protocol = self._broker(attachment.adapter, settings)
+        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
+            log.error("broker test: no protocol: %s", type(error).__name__)
+            raise ToolError("test_failed") from None
+        return address, port, protocol, credentials is not None
 
     def confirm_profile(
         self,
@@ -596,7 +703,7 @@ class SetupService:
         wizard = None if candidate is None else getattr(candidate.plugin_class, "wizard", None)
         if resource.get("kind") == "mqtt":
             typed = self._typed_broker({k: v for k, v in resource.items() if k != "id"})
-            await self._checked_broker(self._broker_attachment(candidate), typed)
+            await self._checked_broker(self._added_broker(candidate), typed)
             return
         if wizard is not None and tuple(wizard.attachment.kinds) == ("server",):
             typed = self._typed_server({k: v for k, v in resource.items() if k != "id"})
@@ -627,6 +734,15 @@ class SetupService:
         if wizard is None or tuple(wizard.attachment.kinds) != ("broker",):
             raise ToolError("invalid_parameter")
         return wizard.attachment
+
+    def _added_broker(self, candidate: Candidate | None):
+        """Who may bring a broker connection: an export target set up for one, and a device
+        or service plugin that reads a broker."""
+        manifest = None if candidate is None else candidate.manifest
+        reads = manifest is not None and manifest.kind != PluginKind.EXPORT.value
+        if reads and "mqtt" in manifest.adapters:
+            return _READER_BROKER
+        return self._broker_attachment(candidate)
 
     @staticmethod
     def _typed_broker(resource: object) -> dict[str, Any]:
@@ -661,26 +777,13 @@ class SetupService:
         if set(draft) != {"plugin", "resource"}:
             raise ToolError("invalid_parameter")
         attachment = self._broker_attachment(candidate)
-        typed = self._typed_broker(draft["resource"])
-        address, port = await self._checked_broker(attachment, typed)
-        username = typed.get("username") or ""
-        credentials = (
-            Credentials(username, Secret(typed.get("password") or "")) if username else None
-        )
-        settings = BrokerSettings(generate_client_id(), BROKER_KEEPALIVE, credentials)
-        try:
-            if self._broker is None:
-                raise LookupError("no broker adapter")
-            protocol = self._broker(attachment.adapter, settings)
-        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-            log.error("broker test: no protocol: %s", type(error).__name__)
-            raise ToolError("test_failed") from None
+        address, port, protocol, login = await self._broker_login(attachment, draft["resource"])
         problem = await check_broker(
             TcpTransport(self._clock, address, port),
             protocol,
             self._clock,
             PROBE_RESPONSE_SECONDS,
-            had_credentials=credentials is not None,
+            had_credentials=login,
         )
         return {"ok": problem is None, "problem": problem}
 

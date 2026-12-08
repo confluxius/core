@@ -1453,6 +1453,48 @@ resources:
 
 **Schutz vor Nachrichtenfluten.** Jede Integration hat eine Warteschlange für höchstens 256 Nachrichten; liest sie zu langsam, verwirft die Plattform die älteste und zählt sie (`dropped`). Andere Integrationen am selben Broker bekommen ihre Nachrichten trotzdem vollständig. Eine einzelne Nachricht über 1 MiB wird überlesen und ebenfalls gezählt, die Verbindung bleibt bestehen. Ein beschädigtes Paket führt zum Ausfall mit `frame_error` und zum Neuaufbau. Im Log stehen nie Themen, Nutzdaten, Client-Kennung, Host oder Zugangsdaten.
 
+### MQTT empfangen
+
+Das mitgelieferte Plugin `mqtt_device` macht aus Nachrichten eines Brokers normale Werte: Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung. Am einfachsten richten Sie das Gerät in der Oberfläche ein („Gerät einrichten“ → „MQTT-Gerät“): Broker eintragen, Verbindung testen, zehn Sekunden mithören und ankreuzen, was Sie brauchen. Später ändern Sie die Werte in der Geräteliste über „Werte“. In der YAML-Datei sieht es so aus:
+
+```yaml
+resources:
+  - id: broker1
+    kind: mqtt
+    adapter: mqtt
+    host: 192.168.1.10
+    response_timeout_seconds: 5
+    username: confluxius
+    password: !secret broker1_password
+
+integrations:
+  - id: waermepumpe
+    plugin: mqtt_device
+    title: Wärmepumpe
+    connection: {resource: broker1}
+    settings:
+      values:
+        - {key: leistung, name: Leistung, topic: keller/wp/leistung, unit: W}
+        - {key: modus, name: Betriebsart, topic: keller/wp/status, path: modus, type: text}
+        - {key: vorlauf, name: Vorlauf, topic: keller/wp/status, path: vorlauf, unit: "°C", timeout_minutes: 10}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `key` | Kennung des Werts (a–z, 0–9, `_`; höchstens 32 Zeichen). Daran hängen Verlauf, Exporte und Regeln. Vergeben Sie die Kennung eines entfernten Werts nicht neu. |
+| `name` | Anzeigename, höchstens 80 Zeichen |
+| `topic` | das genaue Thema, ohne `+` und `#` |
+| `path` | Feld in einer JSON-Nachricht, verschachtelt mit Punkt (`ENERGY.Power`); leer: die ganze Nachricht |
+| `type` | `number` (Vorgabe) oder `text`; `true`/`false` aus JSON werden Text |
+| `unit` | nur bei Zahlen, aus der festen Einheitenliste der Plattform |
+| `timeout_minutes` | ohne Nachricht so lange ist der Wert „nicht verfügbar“; 0 (Vorgabe): nie |
+
+**Grenzen.** Höchstens 100 Werte je Gerät. Nachrichten über 64 KiB werden nicht ausgewertet, Texte nach 128 Zeichen abgeschnitten, Zahlen brauchen einen Punkt als Dezimalzeichen. Je Wert wird höchstens eine Änderung pro Sekunde weitergegeben; der letzte Stand geht dabei nicht verloren. Kann eine Nachricht nicht ausgewertet werden, ist der Wert „nicht verfügbar“, und die Geräteliste nennt den Grund. Das Mithören in der Oberfläche zeigt höchstens 200 Themen; dafür öffnet die Plattform für die zehn Sekunden eine eigene, zweite Verbindung zum Broker. Themen, Inhalte und Passwörter stehen nie im Log.
+
+**Folge für Regeln.** Eine Regel mit Wert-Auslöser löst bei einem **Wechsel** aus. Der erste Wert nach dem Start oder nach einem Verbindungsausfall ist nur der Ausgangspunkt: Wechselt der Wert, während die Verbindung zum Broker fehlt, löst keine Regel aus. Nachrichten, die ein Ereignis melden und dabei immer gleich lauten (etwa ein Taster), eignen sich deshalb nicht als Auslöser.
+
+**Wer senden darf, kann schalten.** Jeder, der an diese Themen veröffentlichen kann, bestimmt die Werte und damit, wann Ihre Regeln auslösen. Schützen Sie den Broker mit Anmeldung und, wo er es kann, mit Schreibrechten je Thema, bevor Sie solche Werte zum Schalten verwenden.
+
 ### MQTT-Export
 
 Das mitgelieferte Plugin `mqtt_export` sendet jeden neuen Wert jeder aktiven Entität an einen MQTT-Broker, als gehaltene Nachricht (`retain`) unter `<base_topic>/<entity_id>`, zum Beispiel `confluxius/sensor.sgi_a_power`. Eine Instanz genügt für alle Geräte. Damit ein Empfänger erkennt, ob confluxius läuft, braucht die Broker-Ressource ein **Status-Thema**:

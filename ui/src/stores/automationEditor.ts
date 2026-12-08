@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
 import type { AutomationRule, AutomationsDoc, MasterDoc, OutputItem, OutputsReply } from "../api/types";
-import type { EntityRecord } from "./devices";
+import type { DeviceRecord, EntityRecord } from "./devices";
 import { emptyForm, fromRule, ruleId, toRule, type RuleForm } from "./ruleForm";
 import { useSession } from "./session";
 
@@ -46,6 +46,7 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
   const loaded = ref(false);
   const outputs = ref<OutputItem[]>([]);
   const entities = ref<EntityRecord[]>([]);
+  const devices = ref<DeviceRecord[]>([]);
   const hasLocation = ref(true);
   const saving = ref(false);
   const error = ref<EditorError | null>(null);
@@ -83,16 +84,19 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
     replaced.value = false;
     id.value = ruleId_;
     try {
-      const [doc, outs, ents, master] = await Promise.all([
+      const [doc, outs, ents, master, devs] = await Promise.all([
         session.api.get<AutomationsDoc>("/api/v1/automations"),
         session.api.get<OutputsReply>("/api/v1/outputs"),
         session.api.get<{ items: EntityRecord[] }>("/api/v1/entities"),
         session.api.get<MasterDoc>("/api/v1/config/master").catch(() => null),
+        // only for the names: without them the keys are shown
+        session.api.get<{ items: DeviceRecord[] }>("/api/v1/devices").catch(() => null),
       ]);
       if (mine !== ticket) return;
       take(doc);
       outputs.value = outs.items;
       entities.value = ents.items;
+      devices.value = devs?.items ?? [];
       const place = master?.sections.location.value;
       // when the master data cannot be read the hint is left out rather than guessed
       hasLocation.value = place ? place.latitude !== null && place.longitude !== null : true;
@@ -199,6 +203,7 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
     loaded,
     outputs,
     entities,
+    devices,
     hasLocation,
     saving,
     error,

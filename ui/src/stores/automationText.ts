@@ -1,6 +1,8 @@
 import type { AutomationRule, OutputItem } from "../api/types";
 import type { FormAction, FormCond, FormTrigger } from "./ruleForm";
 import { triggerBody } from "./ruleForm";
+import type { DeviceRecord } from "./devices";
+import { deviceName, withDevice } from "./ruleNames";
 import { t } from "../text";
 
 const DAYS = ["mo", "di", "mi", "do", "fr", "sa", "so"];
@@ -24,7 +26,11 @@ function offset(minutes: number): string {
   return minutes > 0 ? ` +${minutes} min` : ` −${Math.abs(minutes)} min`;
 }
 
-function one(trigger: Record<string, Record<string, unknown>>): string {
+/** How a value of a rule is called; without names it is the id. */
+export type NameOf = (entity: string) => string;
+const asWritten: NameOf = (entity) => entity;
+
+function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf): string {
   const [kind, body] = Object.entries(trigger)[0] ?? ["", {}];
   if (kind === "sun") {
     const event = body.event === "sunrise" ? "sunrise" : "sunset";
@@ -38,7 +44,7 @@ function one(trigger: Record<string, Record<string, unknown>>): string {
   }
   if (kind === "value") {
     const key = "above" in body ? "above" : "below" in body ? "below" : "equals";
-    const text = t(`automation.trigger.value_${key}`, { entity: String(body.entity), limit: String(body[key]) });
+    const text = t(`automation.trigger.value_${key}`, { entity: nameOf(String(body.entity)), limit: String(body[key]) });
     const minutes = Number(body.for_minutes ?? 0);
     return minutes > 0 ? `${text}${t("automation.trigger.for", { minutes })}` : text;
   }
@@ -46,8 +52,8 @@ function one(trigger: Record<string, Record<string, unknown>>): string {
 }
 
 /** What fires a rule, in words. */
-export function summary(rule: AutomationRule): string {
-  return rule.trigger.map(one).join("; ");
+export function summary(rule: AutomationRule, nameOf: NameOf = asWritten): string {
+  return rule.trigger.map((trigger) => one(trigger, nameOf)).join("; ");
 }
 
 export function resultText(result: string | null): string {
@@ -71,15 +77,15 @@ export function reasonText(reason: string | null): string {
 }
 
 /** One trigger of the form, in words. */
-export function formTriggerText(trigger: FormTrigger): string {
-  return one(triggerBody(trigger));
+export function formTriggerText(trigger: FormTrigger, nameOf: NameOf = asWritten): string {
+  return one(triggerBody(trigger), nameOf);
 }
 
 /** One condition of the form, in words. */
-export function conditionText(cond: FormCond): string {
+export function conditionText(cond: FormCond, nameOf: NameOf = asWritten): string {
   let text: string;
   if (cond.kind === "value") {
-    text = t(`automation.cond.value_${cond.op}`, { entity: cond.entity, limit: cond.limit });
+    text = t(`automation.cond.value_${cond.op}`, { entity: nameOf(cond.entity), limit: cond.limit });
   } else if (cond.kind === "between") {
     text = t("automation.cond.between", { from: cond.from, to: cond.to });
   } else {
@@ -94,10 +100,10 @@ export function outputLabel(output: OutputItem): string {
 }
 
 /** One action, in words; an output that is gone is named as unknown. */
-export function actionText(action: FormAction, outputs: OutputItem[]): string {
+export function actionText(action: FormAction, outputs: OutputItem[], devices: DeviceRecord[] = []): string {
   const found = outputs.find((o) => o.device_uid === action.device && o.key === action.output);
   const name = found
-    ? outputLabel(found)
+    ? withDevice(outputLabel(found), deviceName(found.device_uid, devices))
     : action.device
       ? t("automation.output.unknown")
       : t("automation.output.choose");

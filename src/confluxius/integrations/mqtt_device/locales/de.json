@@ -1,0 +1,21 @@
+{
+  "name": "MQTT-Gerät",
+  "description": "Werte aus den Themen eines MQTT-Brokers.",
+  "label": "{name}",
+  "settings.values.label": "Werte",
+  "settings.values.help": "Die Werte, die dieses Gerät empfängt.",
+  "settings.values.key.label": "Schlüssel",
+  "settings.values.key.help": "Fester Kurzname des Werts aus Kleinbuchstaben, Ziffern und Unterstrich. Wer ihn ändert, legt einen neuen Wert an.",
+  "settings.values.name.label": "Name",
+  "settings.values.name.help": "So heißt der Wert in der Oberfläche und in den Exporten.",
+  "settings.values.topic.label": "Thema",
+  "settings.values.topic.help": "Genau ein Thema, ohne + und #.",
+  "settings.values.path.label": "Feld im JSON",
+  "settings.values.path.help": "Leer, wenn die Nachricht nur den Wert enthält. Sonst der Name des Feldes, verschachtelt mit Punkt (a.b).",
+  "settings.values.type.label": "Art",
+  "settings.values.type.help": "number für Zahlen, text für Wörter wie heizen oder true.",
+  "settings.values.unit.label": "Einheit",
+  "settings.values.unit.help": "Nur bei Zahlen; leer heißt ohne Einheit. Die Einheit rechnet nichts um.",
+  "settings.values.timeout_minutes.label": "Ungültig ohne Nachricht nach (Minuten)",
+  "settings.values.timeout_minutes.help": "0 heißt: Der Wert bleibt gültig, solange die Verbindung zum Broker steht."
+}

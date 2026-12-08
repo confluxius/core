@@ -44,6 +44,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             component: () => import("./views/ComputedEditorView.vue"),
           },
           {
+            path: "geraete/mqtt/neu",
+            name: "mqtt-new",
+            meta: { operator: true, list: "devices" },
+            component: () => import("./views/MqttDeviceView.vue"),
+          },
+          {
+            path: "geraete/mqtt/:instance",
+            name: "mqtt-edit",
+            meta: { operator: true, list: "devices" },
+            component: () => import("./views/MqttDeviceView.vue"),
+          },
+          {
             path: "exporte",
             name: "exports",
             component: () => import("./views/ExportsView.vue"),

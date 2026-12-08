@@ -111,7 +111,7 @@ async def wakes(watch, within=0.05):
 
 
 def test_the_api_is_0_18_0():
-    assert API_VERSION == "0.29.0"
+    assert API_VERSION == "0.30.0"
 
 
 def test_the_first_call_returns_at_once():

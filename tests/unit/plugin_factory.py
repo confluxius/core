@@ -49,7 +49,7 @@ def make_plugin(
         "version": "1.0.0",
         "kind": kind,
         "entry": "plugin:Plugin",
-        "api": ">=0.29,<0.30",
+        "api": ">=0.30,<0.31",
         "platforms": list(PLATFORMS),
         **(manifest_changes or {}),
     }

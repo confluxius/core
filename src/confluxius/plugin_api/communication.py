@@ -151,6 +151,24 @@ class Connection(Protocol):
         """The payload of the status topic as Last Will; empty without a status topic."""
         ...
 
+    @property
+    def connected(self) -> bool:
+        """Whether the broker connection stands right now (since 0.30.0); False for other
+        resources."""
+        ...
+
+    @property
+    def connections(self) -> int:
+        """How many broker connections have been made (since 0.30.0): the number of the
+        current one while `connected`; 0 for other resources."""
+        ...
+
+    async def wait_disconnected(self, connection: int) -> None:
+        """Wait until the broker connection with this number is gone (since 0.30.0); it
+        returns at once for an older one. Broker resources only (`not_a_broker` otherwise),
+        `closed` once the resource has ended."""
+        ...
+
     async def wait_connected(self, after: int = 0) -> int:
         """Wait until the broker connection stands and more than `after` connections have been
         made; returns their number. The status `online` is out before this returns. Broker

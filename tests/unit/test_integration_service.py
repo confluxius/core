@@ -95,6 +95,9 @@ class FakeHooks:
     def is_export(self, plugin):
         return False
 
+    def broker_adapter(self, plugin):
+        return None
+
     def known_devices(self):
         return ()
 

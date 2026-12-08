@@ -266,11 +266,18 @@ def integration_json(
             {
                 "point": point,
                 "code": code,
-                "message": translator.translate(f"core.computed.reason.{code}", language),
+                "message": translator.translate(
+                    f"core.{_reasons_of(info.plugin)}.reason.{code}", language
+                ),
             }
             for point, code in info.value_problems
         ],
     }
+
+
+def _reasons_of(plugin: str) -> str:
+    """The texts that explain why a value of this plugin has none."""
+    return "mqtt_device" if plugin == "mqtt_device" else "computed"
 
 
 def _time_health_json(health: Health) -> dict[str, object] | None:

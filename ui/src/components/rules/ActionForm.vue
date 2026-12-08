@@ -2,12 +2,14 @@
 import { computed } from "vue";
 import type { OutputItem, OutputKind } from "../../api/types";
 import { outputLabel } from "../../stores/automationText";
+import type { DeviceRecord } from "../../stores/devices";
 import { isReleased } from "../../stores/outputView";
 import type { FormAction } from "../../stores/ruleForm";
+import { deviceName } from "../../stores/ruleNames";
 import { t } from "../../text";
 
 /** One action: which output, and what it does. Every edit is a new object. */
-const props = defineProps<{ modelValue: FormAction; outputs: OutputItem[] }>();
+const props = defineProps<{ modelValue: FormAction; outputs: OutputItem[]; devices?: DeviceRecord[] }>();
 const emit = defineEmits<{ "update:modelValue": [value: FormAction] }>();
 
 const DO_BY_KIND: Partial<Record<OutputKind, string[]>> = {
@@ -80,10 +82,11 @@ function value(text: string): void {
       >
         <option value="" disabled>{{ t("automation.output.choose") }}</option>
         <option v-for="o in choices" :key="`${o.device_uid}|${o.key}`" :value="`${o.device_uid}|${o.key}`">
-          {{ outputLabel(o) }} ({{ o.device_key }})
+          {{ outputLabel(o) }} ({{ deviceName(o.device_uid, devices ?? []) || o.device_key }})
         </option>
       </select>
     </label>
+    <p v-if="choices.length === 0" class="note" data-test="action-none">{{ t("automations.editor.field.output_none") }}</p>
     <p v-if="unsupported" class="note warn" data-test="action-unsupported">{{ t("automations.editor.field.output_unsupported") }}</p>
     <p v-if="gone" class="note warn" data-test="action-gone">{{ t("automations.editor.field.output_gone") }}</p>
 

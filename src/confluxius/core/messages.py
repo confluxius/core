@@ -28,6 +28,8 @@ from confluxius.plugin_api import (
 
 SUBSCRIBER_QUEUE = 256  # messages kept per subscriber; the oldest is dropped beyond that
 READ_SLICE = 1.0  # longest single wait inside the read loop, in seconds
+HELD_MESSAGES = 1024  # kept during a handshake, and not more bytes than this:
+HELD_BYTES = 4 * 1024 * 1024
 SUBACK_REFUSED = 0x80
 
 
@@ -152,6 +154,10 @@ class BrokerSession:
         self.sent = 0  # publications written (QoS 0) or acknowledged (QoS 1)
         self.dropped = 0
         self.connections = 0  # completed handshakes, the status included
+        # messages that came during the handshake: handed out once it is complete, so that
+        # a receiver that checks `connected` does not take them for those of a lost line
+        self._held: deque[Message] = deque()
+        self._held_bytes = 0
 
     @property
     def closed(self) -> bool:
@@ -182,6 +188,16 @@ class BrokerSession:
                 raise CommunicationError("closed")
             if self._connected and self.connections > after:
                 return self.connections
+            await self._wake.wait()
+
+    async def wait_disconnected(self, connection: int) -> None:
+        """Return once the connection with this number is gone; `closed` once the session has
+        ended."""
+        while True:
+            if self._closed:
+                raise CommunicationError("closed")
+            if not self._connected or self.connections != connection:
+                return
             await self._wake.wait()
 
     def _notify(self) -> None:
@@ -312,11 +328,13 @@ class BrokerSession:
             self._link = False
             self._end_pending()
             self._health.set_availability("", Availability.OFFLINE)
+            self._notify()
             raise
         self._connected = not self._closed
         if self._connected:
             self.connections += 1
             self._notify()
+            self._hand_out_held()
         self._kick.set()  # filters that arrived during the handshake go out first
 
     async def _send_status(self, proto: BrokerProtocol, text: str) -> None:
@@ -341,8 +359,11 @@ class BrokerSession:
         self._connected = False
         self._link = False
         self._failure = None
+        self._held.clear()
+        self._held_bytes = 0
         self._down.clear()
         self._end_pending()
+        self._notify()
         self._subscribed = set()
         self._refused = set()
         now = self._clock.monotonic()
@@ -434,7 +455,10 @@ class BrokerSession:
     async def _handle(self, event: BrokerEvent) -> None:
         if isinstance(event, Delivered):
             self.messages += 1
-            self._dispatch(event.message)
+            if self._connected:
+                self._dispatch(event.message)
+            else:
+                self._hold(event.message)
             if event.reply:
                 await self._send(event.reply)
         elif isinstance(event, Acknowledged):
@@ -451,6 +475,18 @@ class BrokerSession:
             if event.reply:
                 await self._send(event.reply)
         # a Pong needs no answer: it only shows that the line is alive
+
+    def _hold(self, message: Message) -> None:
+        self._held.append(message)
+        self._held_bytes += len(message.payload)
+        while len(self._held) > HELD_MESSAGES or self._held_bytes > HELD_BYTES:
+            self._held_bytes -= len(self._held.popleft().payload)
+            self.dropped += 1
+
+    def _hand_out_held(self) -> None:
+        while self._held:
+            self._dispatch(self._held.popleft())
+        self._held_bytes = 0
 
     def _dispatch(self, message: Message) -> None:
         checker = self._check_protocol()
@@ -569,6 +605,7 @@ class BrokerSession:
         self._end_pending()
         self._health.set_availability("", Availability.OFFLINE)
         self._down.set()
+        self._notify()
 
     # --- ending ------------------------------------------------------------------------------
 

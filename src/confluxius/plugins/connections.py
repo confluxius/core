@@ -138,6 +138,27 @@ class ManagedConnection:
         except ResourceError:
             return ""
 
+    @property
+    def connected(self) -> bool:
+        try:
+            return self._manager.broker(self._resource).connected
+        except ResourceError:
+            return False
+
+    @property
+    def connections(self) -> int:
+        try:
+            return self._manager.broker(self._resource).connections
+        except ResourceError:
+            return 0
+
+    async def wait_disconnected(self, connection: int) -> None:
+        try:
+            session = self._manager.broker(self._resource)
+        except ResourceError as error:
+            raise _translate(error) from None
+        await session.wait_disconnected(connection)
+
     async def wait_connected(self, after: int = 0) -> int:
         try:
             session = self._manager.broker(self._resource)

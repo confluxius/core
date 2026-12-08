@@ -494,6 +494,33 @@ def test_the_list_says_why_a_computed_value_has_no_result():
     assert found["calc"][0]["message"] != "core.computed.reason.cycle"
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "not_text",
+        "not_json",
+        "field_missing",
+        "not_a_number",
+        "too_large",
+        "unknown_entry",
+        "subscription_refused",
+    ],
+)
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_the_list_says_why_a_value_of_an_mqtt_device_has_none(code, language):
+    translator = Translator()
+    translator.load_namespace("core", CORE_LOCALES)
+    broken = replace(info("wp"), plugin="mqtt_device", value_problems=(("a", code),))
+    provider = FakeProvider(integration_infos=[broken])
+    app = create_app(provider, translator, auth=FakeGate(), language=lambda: language)
+
+    reply = asyncio.run(request(app, URL, headers={"Authorization": f"Bearer {VIEWER}"}))
+
+    (found,) = reply.json()["items"][0]["value_problems"]
+    assert found["message"] == translator.translate(f"core.mqtt_device.reason.{code}", language)
+    assert not found["message"].startswith("core.")
+
+
 # --- an export target and its broker ------------------------------------------------------------
 
 BROKER = {

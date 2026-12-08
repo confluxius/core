@@ -139,6 +139,11 @@ class LiveHooks(Protocol):
         """Whether this plugin is an export target."""
         ...
 
+    def broker_adapter(self, plugin: str) -> str | None:
+        """The adapter of the broker connection a device or service plugin may bring
+        with it, or None if it reads no broker."""
+        ...
+
     def known_devices(self) -> tuple[str, ...]:
         """The uids of all devices the platform knows, whoever registered them."""
         ...
@@ -505,7 +510,9 @@ class IntegrationService:
         if not self._hooks.is_export(plugin):
             if "export_selection" in integration:
                 return wrong("integration.export_selection")
-            return wrong("resource") if broker else (integration, resource)
+            if not broker:
+                return integration, resource
+            return self._check_broker_reader(integration, resource, plugin)
         chosen = integration.get("export_selection")
         if chosen is None or selection_problem(chosen) is not None:
             return wrong("integration.export_selection")
@@ -521,6 +528,21 @@ class IntegrationService:
         if not broker:
             return wrong("resource")
         return self._check_broker_target(completed, resource, attachment)
+
+    def _check_broker_reader(
+        self, integration: Mapping[str, object], resource: Mapping[str, object], plugin: str
+    ) -> AddResult | tuple[Mapping[str, object], Mapping[str, object]]:
+        """A device that reads a broker: its connection names the resource, which gets the
+        adapter. It publishes nothing, so it has no status topic."""
+        adapter = self._hooks.broker_adapter(plugin)
+        connection = integration.get("connection")
+        if (
+            adapter is None
+            or not isinstance(connection, Mapping)
+            or connection.get("resource") != resource.get("id")
+        ):
+            return AddResult(False, "invalid_parameter", field="resource")
+        return integration, {**resource, "adapter": adapter}
 
     @staticmethod
     def _check_broker_target(
@@ -855,6 +877,8 @@ class IntegrationService:
     ) -> tuple[Issue, ...]:
         """The errors a review of the settings finds; hints are no reason to refuse. Only
         a change through the platform is reviewed, never a configuration file."""
+        if plugin == "mqtt_device":
+            return self._duplicate_keys(settings, index)
         checked = self._reviewer(plugin, integration_id, settings, stored)
         if checked is None:
             return ()
@@ -865,6 +889,20 @@ class IntegrationService:
         return tuple(
             finding_issue(finding, prefix, language, self._translator) for finding in checked.errors
         )
+
+    def _duplicate_keys(self, settings: Mapping[str, object], index: int) -> tuple[Issue, ...]:
+        """The schema cannot say that the keys of a list differ; the plugin would only
+        refuse them at its start, after the change is saved."""
+        values = settings.get("values")
+        entries = values if isinstance(values, list) else []
+        keys = [str(v.get("key")) for v in entries if isinstance(v, Mapping)]
+        twice = next((key for key in keys if keys.count(key) > 1), None)
+        if twice is None:
+            return ()
+        path = ("integrations", index, "settings", "values")
+        found = ConfigIssue("", path, None, "duplicate_value_key", {"value": twice})
+        language = str(self._settings().get("language", "en"))
+        return (issue_of(found, language, self._translator),)
 
     async def _roll_back(
         self,

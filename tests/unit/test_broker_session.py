@@ -1048,3 +1048,53 @@ def test_a_timed_out_publication_releases_its_packet_id():
 
     asyncio.run(main())
     assert released == [1]
+
+
+def test_wait_disconnected_returns_after_a_drop():
+    async def main():
+        clock = FakeClock()
+        session, _broker, errors, _, runner = await connected(clock)
+        waiting = asyncio.ensure_future(session.wait_disconnected(1))
+        await settle()
+        assert not waiting.done()
+        for seconds in (59.0, 1.0, 4.0, 1.0):  # the PINGREQ goes unanswered
+            await clock.advance(seconds)
+        assert errors == ["response_timeout"]
+        await settle()
+        assert waiting.done() and waiting.exception() is None
+        assert session.connected is False
+        await shutdown(session, runner)
+
+    asyncio.run(main())
+
+
+def test_wait_disconnected_returns_at_once_for_an_older_connection():
+    async def main():
+        clock = FakeClock()
+        session, broker, _ = bench(clock, status=STATUS)
+        await start_with_status(session, broker, 1)
+        await start_with_status(session, broker, 1)
+        assert session.connections == 2 and session.connected
+        await asyncio.wait_for(session.wait_disconnected(1), 1)
+        waiting = asyncio.ensure_future(session.wait_disconnected(2))
+        await settle()
+        assert not waiting.done()
+        session.close()
+        await asyncio.gather(waiting, return_exceptions=True)
+
+    asyncio.run(main())
+
+
+def test_wait_disconnected_raises_closed_when_the_session_ends():
+    async def main():
+        clock = FakeClock()
+        session, _broker, _, _, runner = await connected(clock)
+        waiting = asyncio.ensure_future(session.wait_disconnected(1))
+        await settle()
+        await shutdown(session, runner)
+        await settle()
+        with pytest.raises(CommunicationError) as raised:
+            await waiting
+        assert raised.value.code == "closed"
+
+    asyncio.run(main())

@@ -97,6 +97,7 @@ from confluxius.core.supervisor import SupervisedGroup
 from confluxius.core.timewatch import TimeWatch
 from confluxius.core.timezones import use_bundled_timezones, zone
 from confluxius.core.tool_errors import ToolError
+from confluxius.core.transport import Transport
 from confluxius.core.watchdog import HeartbeatThread, LoopLagMonitor, RestartGuard, exit_on_stall
 from confluxius.geocode import Geocoder
 from confluxius.i18n import CORE_LOCALES, Translator, description_text
@@ -324,6 +325,9 @@ class _AppHooks:
 
     def is_export(self, plugin: str) -> bool:
         return self._app.is_export_plugin(plugin)
+
+    def broker_adapter(self, plugin: str) -> str | None:
+        return self._app.broker_adapter_of(plugin)
 
     def known_devices(self) -> tuple[str, ...]:
         return tuple(device.uid for device in self._app.registry.devices())
@@ -921,6 +925,7 @@ class App:
             broker=lambda name, wanted: self.adapters[name].broker(name, wanted),
             server=self.probe_server,
         )
+        setup.dial_broker = self._dial_broker_of
         submission = SubmissionService(
             tools.ports,
             self.clock,
@@ -1147,6 +1152,45 @@ class App:
             for instance, entry in self.integration_entries.items()
             if (entry.get("connection") or {}).get("resource") == resource_id
         )
+
+    def _dial_broker_of(self, integration_id: str) -> tuple[Transport, BrokerProtocol, bool] | None:
+        """A new, unopened connection to the broker of a running instance that reads one,
+        and whether it logs in; None for any other instance. Its own connection, because a
+        further filter on the running one would make the broker repeat retained messages to
+        the device, as if it had just said them."""
+        entry = self.integration_entries.get(integration_id)
+        if not entry or self.resources is None:
+            return None
+        plugin = str(entry.get("plugin"))
+        if self.broker_adapter_of(plugin) is None or self._export_attachment(plugin) is not None:
+            return None
+        resource = _resource_of(entry)
+        wanted = self._resource_entries.get(resource)
+        if wanted is None or self.resources.broker_connected(resource) is None:
+            return None
+        adapter = self.adapters.get(wanted["adapter"])
+        if adapter is None or self.resolver is None:
+            return None
+        spec = resource_spec(wanted)
+        # a client id of its own, and no last will: the platform's connection stays
+        settings = BrokerSettings(generate_client_id(), spec.keepalive, spec.credentials)
+        return (
+            create_transports(wanted, self.clock, self.resolver)[0],
+            adapter.broker(wanted["adapter"], settings),
+            spec.credentials is not None,
+        )
+
+    def broker_adapter_of(self, plugin_id: str) -> str | None:
+        """ "mqtt" for a plugin whose manifest names that adapter."""
+        host = self.plugins
+        if host is None:
+            return None
+        reads = any(
+            c.manifest.id == plugin_id and "mqtt" in c.manifest.adapters
+            for c in host.candidates()
+            if c.manifest
+        )
+        return "mqtt" if reads else None
 
     def _export_attachment(self, plugin_id: str) -> ExportAttachment | None:
         """How an export target is connected that is set up in the interface: at a broker, or
