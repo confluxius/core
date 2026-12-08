@@ -273,6 +273,36 @@ describe("the overview", () => {
     expect(wrapper.find("[data-test=update-notice]").exists()).toBe(false);
   });
 
+  const status = async (answer: object) => {
+    const { wrapper } = await open({ "GET /api/v1/system/update": reply(200, { ...UPDATE, ...answer }) });
+    return wrapper;
+  };
+
+  it("says that the running version is the newest, and when that was found out", async () => {
+    const wrapper = await status({ latest: "0.1.0", newer: false });
+    // the time of the browser's zone, so only the shape of it is fixed
+    expect(wrapper.get("[data-test=update-status]").text()).toMatch(
+      /^Version 0\.1\.0 ist aktuell · geprüft am 6\.12\., \d{2}:00 Uhr$/,
+    );
+  });
+
+  it("does not call a version current before a check has given a result", async () => {
+    const wrapper = await status({ latest: null, newer: false, checked_at: null });
+    expect(wrapper.get("[data-test=update-status]").text()).toBe("Noch nicht auf neue Versionen geprüft");
+  });
+
+  it("says that the check is switched off", async () => {
+    const wrapper = await status({ latest: null, newer: false, checked_at: null, enabled: false });
+    expect(wrapper.get("[data-test=update-status]").text()).toBe("Die Prüfung auf neue Versionen ist abgeschaltet");
+  });
+
+  it("shows the notice of a newer release alone, and neither of both without an answer", async () => {
+    const newer = await status({});
+    expect(newer.find("[data-test=update-status]").exists()).toBe(false);
+    const { wrapper } = await open({ "GET /api/v1/system/update": reply(503, { detail: "x" }) });
+    expect(wrapper.find("[data-test=update-status]").exists()).toBe(false);
+  });
+
   it("the overview itself no longer carries the version line (it sits in the side navigation)", async () => {
     const { wrapper } = await open();
     expect(wrapper.find("[data-test=running-version]").exists()).toBe(false);

@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
 FIRST_DELAY_SECONDS = 60.0
 INTERVAL_SECONDS = 86400.0
+RETRY_SECONDS = 3600.0  # after a request that failed
 MAX_TEXT = 200
 _VERSION = re.compile(r"[vV]?(\d+(?:\.\d+)*)")
 
@@ -64,10 +65,10 @@ class UpdateChecker:
     def enabled(self) -> bool:
         return self._enabled
 
-    async def check(self) -> None:
-        """Ask once. A failed request leaves the status as it was."""
+    async def check(self) -> bool:
+        """Ask once; False if the request failed, which leaves the status as it was."""
         if not self._enabled:
-            return
+            return True
         headers = {
             "Accept": "application/vnd.github+json",
             "User-Agent": f"confluxius/{self._current}",
@@ -76,12 +77,13 @@ class UpdateChecker:
             answer = await self._fetch(RELEASE_URL.format(repository=self._repository), headers)
         except (OSError, ValueError, http.client.HTTPException, RecursionError):
             log.info("the check for a newer release failed")
-            return
+            return False
         self._checked_at = self._clock.utc_now().isoformat()
         self._latest, self._url = self._release(answer)
         if self._latest is None:
             # nothing from the answer in the log: it is not ours
             log.info("the answer holds no usable release")
+        return True
 
     @staticmethod
     def _release(answer: object) -> tuple[str | None, str | None]:
@@ -96,13 +98,14 @@ class UpdateChecker:
         return tag.strip().lstrip("vV"), url
 
     async def run(self) -> None:
-        """Check 60 seconds after the start and then once a day, until cancelled."""
+        """Check 60 seconds after the start and then once a day, after a failed request again in
+        an hour, until cancelled."""
         if not self._enabled:
             return
         await self._clock.sleep(FIRST_DELAY_SECONDS)
         while True:
-            await self.check()
-            await self._clock.sleep(INTERVAL_SECONDS)
+            answered = await self.check()
+            await self._clock.sleep(INTERVAL_SECONDS if answered else RETRY_SECONDS)
 
     def status(self) -> dict[str, object]:
         latest = self._latest

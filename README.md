@@ -87,7 +87,7 @@ Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Erstein
 
 ## Verbindungen ins Internet
 
-Von sich aus fragt confluxius nur einmal am Tag bei GitHub nach einer neueren Version ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap und Exporte zu Zielen, die Sie selbst eintragen.
+Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal am Tag und nach einem Fehlschlag stündlich ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap und Exporte zu Zielen, die Sie selbst eintragen.
 
 ## Dokumentation
 

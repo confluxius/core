@@ -153,6 +153,17 @@ function lastFired(value: string | null): string {
   return value === null ? t("automations.never") : new Date(value).toLocaleString(language.value);
 }
 
+/** The one quiet line when there is no newer release to announce; null: nothing to say (no
+ * answer yet, or the notice stands there). "Current" only after a check that found a release. */
+const updateStatus = computed<string | null>(() => {
+  const update = system.update;
+  if (update === null || update.newer) return null;
+  if (!update.enabled) return t("overview.update_off");
+  if (update.latest === null || update.checked_at === null) return t("overview.update_unchecked");
+  const time = new Intl.DateTimeFormat(language.value, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  return t("overview.update_current", { version: update.current, time: time.format(new Date(update.checked_at)) });
+});
+
 const UPDATE_COMMAND = "sudo confluxius-update";
 const copied = ref<"" | "yes" | "no">("");
 async function copyCommand(): Promise<void> {
@@ -179,6 +190,8 @@ const DOT = { ok: "ok", problem: "bad", unknown: "warn" } as const;
       <span v-if="copied === 'yes'" data-test="update-copied">{{ t("overview.update_copied") }}</span>
       <span v-if="copied === 'no'" role="alert" data-test="update-copy-failed">{{ t("overview.update_copy_failed") }}</span>
     </div>
+
+    <p v-if="updateStatus !== null" class="update-status" data-test="update-status">{{ updateStatus }}</p>
 
     <div class="tiles">
       <div v-for="tile in tiles" :key="tile.name" class="tile" :data-test="`tile-${tile.name}`">
@@ -269,6 +282,11 @@ const DOT = { ok: "ok", problem: "bad", unknown: "warn" } as const;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+.update-status {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--fg-dim);
 }
 .tiles {
   display: grid;

@@ -34,7 +34,7 @@ Das Skript richtet das Programm unter `/opt/confluxius` ein, legt ein eigenes Di
 
 Die Verbindung ist verschlüsselt (ein selbst erzeugtes Zertifikat), aber es gibt keine Sperre gegen wiederholte Anmeldeversuche. Betreiben Sie sie nur in einem Heimnetz, dem Sie vertrauen, und legen Sie den Port nicht ins Internet.
 
-**Aktualisieren:** Ein Update installiert sich nie von selbst. Die Oberfläche zeigt auf der Übersicht, welche Version läuft, und einen Hinweis, wenn auf GitHub eine neuere Fassung erschienen ist. Der Hinweis installiert nichts. Spielen Sie das Update selbst ein:
+**Aktualisieren:** Ein Update installiert sich nie von selbst. Die Oberfläche zeigt die laufende Version neben dem Namen im Menü. Auf der Übersicht steht unter der Einleitung, ob sie aktuell ist und wann das geprüft wurde, ob noch kein Ergebnis vorliegt oder ob die Prüfung abgeschaltet ist; ist auf GitHub eine neuere Fassung erschienen, steht dort stattdessen ein Hinweis. Der Hinweis installiert nichts. Spielen Sie das Update selbst ein:
 
 ```
 sudo confluxius-update
@@ -50,7 +50,7 @@ Sie können das Archiv auch selbst entpacken und `sudo ./install.sh` ausführen;
 
 **Sicherung vor dem Update und Rückschritt:** Bevor `install.sh` bei einem Update etwas ändert, sichert es Programm, Konfiguration und Daten nach `/var/backups/confluxius-update/pre-update-<alte Version>-<Zeit>/`. Dieser Ordner gehört `root` (Modus 0700) und liegt bewusst außerhalb dessen, was das Dienstkonto beschreiben darf; `CONFLUXIUS_UPDATE_BACKUP` verlegt ihn. Existiert ein Eintrag gleichen Namens schon, bricht das Skript ab, bevor es etwas ändert. Nach einem gelungenen Update behält es die letzten zwei dieser Ordner (`CONFLUXIUS_KEEP` stellt die Zahl ein) und meldet, wenn der Platz nicht reicht, ohne etwas zu verändern. Scheitert das Update, nachdem der Dienst angehalten wurde, oder startet der Dienst danach nicht, spielt `install.sh` die Sicherung zurück und startet die alte Fassung wieder. Der Ordner der Sicherung bleibt nach einem solchen Rückschritt erhalten; aufgeräumt wird erst nach dem nächsten gelungenen Update. Gelingt der Rückschritt selbst nicht, nennt die Meldung den Ordner, aus dem Sie von Hand zurückspielen.
 
-**Hinweis abschalten:** Die Plattform fragt einmal am Tag bei GitHub nach der neuesten Fassung und sendet dabei nur die Programmversion im `User-Agent`, keine Kennung und keine Anlagendaten. Mit `updates: { check: false }` in `confluxius.yaml` entfällt die Anfrage und damit der Hinweis ([Einstellung `updates`](betrieb-aus-quellen.md#updates)). `sudo confluxius-update` funktioniert weiterhin.
+**Hinweis abschalten:** Die Plattform fragt einmal am Tag bei GitHub nach der neuesten Fassung (scheitert die Anfrage, nach einer Stunde erneut) und sendet dabei nur die Programmversion im `User-Agent`, keine Kennung und keine Anlagendaten. Mit `updates: { check: false }` in `confluxius.yaml` entfällt die Anfrage und damit der Hinweis ([Einstellung `updates`](betrieb-aus-quellen.md#updates)). `sudo confluxius-update` funktioniert weiterhin.
 
 **Entfernen:**
 

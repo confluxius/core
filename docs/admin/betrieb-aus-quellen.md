@@ -858,7 +858,7 @@ Einzelheiten: [Status-API](../api/status-api-v1.md).
 
 ## Updates
 
-Die Plattform fragt einmal am Tag bei GitHub nach der neuesten Fassung und zeigt auf der Übersicht einen Hinweis, wenn sie neuer ist als die laufende. Der Hinweis installiert nichts; eingespielt wird mit `sudo confluxius-update` ([Installation](installation.md#linux-zum-beispiel-raspberry-pi)). Die Anfrage trägt nur die Programmversion im `User-Agent`. Der Stand ist auch unter `GET /api/v1/system/update` (Rolle `viewer`) abrufbar.
+Die Plattform fragt einmal am Tag bei GitHub nach der neuesten Fassung (erstmals eine Minute nach dem Start; scheitert die Anfrage, nach einer Stunde erneut) und zeigt auf der Übersicht einen Hinweis, wenn sie neuer ist als die laufende, sonst eine Zeile mit dem Zeitpunkt der letzten erfolgreichen Prüfung. Der Hinweis installiert nichts; eingespielt wird mit `sudo confluxius-update` ([Installation](installation.md#linux-zum-beispiel-raspberry-pi)). Die Anfrage trägt nur die Programmversion im `User-Agent`. Der Stand ist auch unter `GET /api/v1/system/update` (Rolle `viewer`) abrufbar.
 
 ```yaml
 updates:

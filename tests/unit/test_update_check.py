@@ -146,6 +146,44 @@ def test_run_waits_a_minute_then_asks_daily():
     asyncio.run(go())
 
 
+@pytest.mark.parametrize("error", [OSError("down"), TimeoutError(), ValueError("big")])
+def test_run_asks_again_an_hour_after_a_failure_then_daily(error):
+    async def go():
+        clock = FakeClock()
+        fetch = Fetch(error=error)
+        update = UpdateChecker(clock, "0.1.0", "confluxius/core", True, fetch)
+        task = asyncio.create_task(update.run())
+        await clock.advance(FIRST_DELAY_SECONDS)
+        await clock.advance(3599)
+        assert len(fetch.calls) == 1
+        await clock.advance(1)
+        assert len(fetch.calls) == 2  # still down: another hour, not a day
+        fetch.error = None
+        await clock.advance(3600)
+        assert len(fetch.calls) == 3 and update.status()["latest"] == "0.2.0"
+        await clock.advance(INTERVAL_SECONDS - 1)
+        assert len(fetch.calls) == 3
+        await clock.advance(1)
+        assert len(fetch.calls) == 4
+        task.cancel()
+
+    asyncio.run(go())
+
+
+def test_an_answer_without_a_usable_release_is_not_asked_for_again_before_a_day():
+    async def go():
+        clock = FakeClock()
+        fetch = Fetch(RELEASE | {"draft": True})
+        update = UpdateChecker(clock, "0.1.0", "confluxius/core", True, fetch)
+        task = asyncio.create_task(update.run())
+        await clock.advance(FIRST_DELAY_SECONDS)
+        await clock.advance(3600)
+        assert len(fetch.calls) == 1
+        task.cancel()
+
+    asyncio.run(go())
+
+
 def _load(tmp_path, text):
     from confluxius.config import CORE_CROSS_CHECKS, load_config
 
