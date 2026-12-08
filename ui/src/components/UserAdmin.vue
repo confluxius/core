@@ -13,15 +13,26 @@ const users = ref<UserItem[]>([]);
 const error = ref("");
 const created = reactive({ name: "", password: "", role: "viewer" as Role });
 const createErrors = reactive({ name: "", password: "" });
-const asking = ref<{ kind: "disable" | "delete"; name: string } | null>(null);
+type Question =
+  | { kind: "disable" | "delete"; name: string }
+  | { kind: "role"; name: string; role: string };
+const asking = ref<Question | null>(null);
 const editing = ref<string | null>(null);
 const newPassword = ref("");
 const passwordIssue = ref("");
 
 const question = computed(() => {
-  if (asking.value === null) return null;
-  const key = asking.value.kind === "delete" ? "account.users.ask_delete" : "account.users.ask_disable";
-  return t(key, { name: asking.value.name });
+  const what = asking.value;
+  if (what === null) return null;
+  if (what.kind === "role") {
+    return t("account.users.ask_role", { name: what.name, role: t(`account.role.${what.role}`) });
+  }
+  return t(`account.users.ask_${what.kind}`, { name: what.name });
+});
+
+const confirmLabel = computed(() => {
+  const kind = asking.value?.kind;
+  return t(kind === "role" ? "account.users.change_role" : `account.users.${kind}`);
 });
 
 function describe(caught: unknown): string {
@@ -51,8 +62,16 @@ async function change(name: string, body: Record<string, unknown>): Promise<bool
   }
 }
 
-function changeRole(name: string, event: Event): void {
-  void change(name, { role: (event.target as HTMLSelectElement).value });
+/** A new role is saved only after the question: it logs that user out everywhere. */
+function askRole(user: UserItem, event: Event): void {
+  const role = (event.target as HTMLSelectElement).value;
+  asking.value = role === user.role ? null : { kind: "role", name: user.name, role };
+}
+
+/** The chosen role while its question is open, else the saved one. */
+function shownRole(user: UserItem): string {
+  const what = asking.value;
+  return what?.kind === "role" && what.name === user.name ? what.role : user.role;
 }
 
 async function create(): Promise<void> {
@@ -82,6 +101,10 @@ async function confirmed(): Promise<void> {
   const what = asking.value;
   asking.value = null;
   if (what === null) return;
+  if (what.kind === "role") {
+    await change(what.name, { role: what.role });
+    return;
+  }
   if (what.kind === "disable") {
     await change(what.name, { disabled: true });
     return;
@@ -121,7 +144,7 @@ onMounted(load);
     <ConfirmDialog
       v-if="question"
       :text="question"
-      :confirm-label="asking?.kind === 'delete' ? t('account.users.delete') : t('account.users.disable')"
+      :confirm-label="confirmLabel"
       @confirm="confirmed"
       @cancel="asking = null"
     />
@@ -141,10 +164,10 @@ onMounted(load);
             <td>
               <select
                 :data-test="`role-${user.name}`"
-                :value="user.role"
+                :value="shownRole(user)"
                 :disabled="user.name === session.name"
                 :aria-label="t('account.users.role')"
-                @change="changeRole(user.name, $event)"
+                @change="askRole(user, $event)"
               >
                 <option value="viewer">{{ t("account.role.viewer") }}</option>
                 <option value="operator">{{ t("account.role.operator") }}</option>

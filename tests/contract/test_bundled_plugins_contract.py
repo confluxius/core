@@ -61,3 +61,8 @@ def test_bundled_kostal_plugin_passes_the_contract_kit():
 def test_bundled_fronius_plugin_passes_the_contract_kit():
     findings = check_plugin(BUILTIN_ROOT / "fronius")
     assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_goodwe_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "goodwe")
+    assert [f for f in findings if f.severity != "info"] == []

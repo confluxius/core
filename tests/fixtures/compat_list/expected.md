@@ -28,6 +28,15 @@ Fronius-Anlagen über die Solar API im Netzwerk (HTTP). Noch an keinem Gerät ge
 | --- | --- | --- | --- | --- | --- | --- |
 | erkennt Geräte selbst |  |  |  |  |  |  |
 
+## GoodWe-Wechselrichter
+
+GoodWe-Wechselrichter (XS, DNS, MS, SDT G2 und Hybrid ET, EH) über Modbus (RS485 oder Netzwerk-Wandler). Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| GoodWe | ET / EH (Hybrid) |  |  | ungeprüft | modbus | Schließen Sie den RS485-Anschluss des Wechselrichters an. Der WLAN- oder LAN-Stick von GoodWe wird nicht unterstützt.; Tragen Sie als Adresse 247 ein, die Werkseinstellung (9600 Baud). Sie lässt sich am Display oder in der App SolarGo ändern.; Netzwerte gibt es nur mit dem Smart Meter am Wechselrichter.; Die Netzleistung hat keine Rolle in der Bilanz, weil die Unterlage ihr Vorzeichen nicht nennt. Netzbezug und Einspeisung zählen über die Zählerstände. |
+| GoodWe | XS / DNS / MS / SDT G2 |  |  | ungeprüft | modbus | Schließen Sie den RS485-Anschluss des Wechselrichters an. Der WLAN- oder LAN-Stick von GoodWe wird nicht unterstützt.; Tragen Sie als Adresse 247 ein, die Werkseinstellung (9600 Baud). Sie lässt sich am Display oder in der App SolarGo ändern.; Ohne Sonne ist der Wechselrichter abgeschaltet und antwortet nicht. Testen Sie bei Tageslicht. |
+
 ## Growatt-Wechselrichter
 
 Growatt-Wechselrichter über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.

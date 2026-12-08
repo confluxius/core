@@ -70,11 +70,48 @@ describe("user administration", () => {
     expect(wrapper.get("[data-test=issue-new-name]").text()).toContain("gibt es schon");
   });
 
-  it("changes the role of another user", async () => {
-    const { wrapper, api } = await open({ "PATCH /api/v1/auth/users/anna": reply(204) });
+  const PATCH = "PATCH /api/v1/auth/users/anna";
+  const roleBox = (wrapper: Awaited<ReturnType<typeof open>>["wrapper"]) =>
+    wrapper.get("[data-test=role-anna]").element as HTMLSelectElement;
+
+  it("changes the role of another user only after a confirmation", async () => {
+    const { wrapper, api } = await open({ [PATCH]: reply(204) });
     await wrapper.get("[data-test=role-anna]").setValue("operator");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === "PATCH /api/v1/auth/users/anna")!.body).toEqual({ role: "operator" });
+    expect(sent(api, PATCH)).toBe(false);
+    expect(roleBox(wrapper).value).toBe("operator");
+    const question = wrapper.get("[data-test=confirm-dialog]").text();
+    expect(question).toContain("Rolle von anna auf „Bediener“ ändern?");
+    expect(question).toContain("anna wird dabei abgemeldet.");
+    expect(wrapper.get("[data-test=confirm-ok]").text()).toBe("Ändern");
+    await wrapper.get("[data-test=confirm-ok]").trigger("click");
+    await flushPromises();
+    expect(api.calls.find((c) => c.key === PATCH)!.body).toEqual({ role: "operator" });
+  });
+
+  it("puts the old role back when the question is cancelled", async () => {
+    const { wrapper, api } = await open({ [PATCH]: reply(204) });
+    await wrapper.get("[data-test=role-anna]").setValue("operator");
+    await wrapper.get("[data-test=confirm-cancel]").trigger("click");
+    await flushPromises();
+    expect(sent(api, PATCH)).toBe(false);
+    expect(roleBox(wrapper).value).toBe("viewer");
+    expect(wrapper.find("[data-test=confirm-dialog]").exists()).toBe(false);
+  });
+
+  it("asks nothing when the old role is chosen again", async () => {
+    const { wrapper, api } = await open({ [PATCH]: reply(204) });
+    await wrapper.get("[data-test=role-anna]").setValue("operator");
+    await wrapper.get("[data-test=role-anna]").setValue("viewer");
+    expect(wrapper.find("[data-test=confirm-dialog]").exists()).toBe(false);
+    expect(sent(api, PATCH)).toBe(false);
+  });
+
+  it("puts the old role back when another question takes its place", async () => {
+    const { wrapper } = await open({});
+    await wrapper.get("[data-test=role-anna]").setValue("operator");
+    await wrapper.get("[data-test=delete-anna]").trigger("click");
+    expect(roleBox(wrapper).value).toBe("viewer");
   });
 
   it("disables only after a confirmation", async () => {

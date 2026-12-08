@@ -281,6 +281,48 @@ Die Wechselrichter geben Rollen für PV und Batterie vor, der Smart Energy Meter
 
 Ohne Gerät nicht prüfbar waren: ob die Registeradressen genau wie in den Unterlagen gelten, das Vorzeichen der Batterieleistung, die Byte-Reihenfolge des PIKO CI (angenommen wie beim PLENTICORE ab Werk), ob beim PLENTICORE auch der Status der eingestellten Byte-Reihenfolge folgt (angenommen), wie der PIKO CI seinen Status ablegt (die Unterlage nennt eine 16-Bit-Zahl in zwei Registern; gelesen wird das erste) und die Unit-ID des Smart Energy Meters. Bleibt nur der Status „nicht verfügbar“, liegt es wahrscheinlich an einer dieser Annahmen. Zeigt ein Gerät offensichtlich unsinnige Werte, prüfen Sie zuerst das Profil: Eine vertauschte Byte-Reihenfolge ergibt nicht immer „nicht verfügbar“, manchmal auch falsche, scheinbar mögliche Zahlen. Das trifft auch die **Energiebilanz**: Unmöglich große Zählerstände werden verworfen, ein fälschlich winziger aber nicht, und nach der Rückkehr zum richtigen Profil kann der ganze Zählerstand einmal als neuer Ertrag gezählt werden.
 
+## GoodWe-Wechselrichter
+
+GoodWe-Wechselrichter werden über **Modbus** gelesen und **nie beschrieben**. Die Profile stammen allein aus den Registerlisten von GoodWe und sind **ungeprüft**: Sie wurden an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit dem Display oder der App von GoodWe. Rückmeldungen sind besonders willkommen.
+
+### Welches Profil
+
+| Gerät | Profil |
+| --- | --- |
+| Wechselrichter ohne Speicher: XS, DNS, MS, SDT G2 | XS / DNS / MS / SDT G2 |
+| Hybrid-Wechselrichter mit Hochvolt-Speicher: ET, EH | ET / EH (Hybrid) |
+
+Wählen Sie das Profil nach dem **Typenschild**. Passt es nicht zum Gerät, zeigt die Profilprüfung keine Werte und meldet, dass das Gerät die Register nicht kennt; das richtige Profil schlägt der Assistent nicht vor.
+
+Nicht unterstützt sind die großen Reihen MT und SMT, die Niedervolt-Hybride ES, EM und SBP, der Anlagenregler SEC3000C und der WLAN- oder LAN-Stick von GoodWe.
+
+### Anschließen und anlegen
+
+Verbunden wird über den **RS485-Anschluss** des Wechselrichters: mit einem USB-RS485-Adapter oder einem Netzwerk-Seriell-Wandler. Ab Werk gelten **9600 Baud** (8N1) und die **Adresse 247**.
+
+1. **Gerätetyp** „GoodWe-Wechselrichter“, dann das **Profil**.
+2. **Anschluss** und **Adresse**. Die Adresse tragen Sie selbst ein: ab Werk **247**.
+3. **Test**, **Name**, **Anlegen**.
+
+Ein Wechselrichter ohne Speicher ist ohne Sonne abgeschaltet und antwortet dann nicht; legen Sie ihn bei Tageslicht an.
+
+### Welche Werte es gibt
+
+| Profil | Werte |
+| --- | --- |
+| XS / DNS / MS / SDT G2 | AC-Leistung, Ertrag gesamt und heute, Status, Temperatur, Modell |
+| ET / EH (Hybrid) | PV-Leistung und PV-Ertrag, AC-Leistung, Batterie (Leistung, geladen, entladen, Ladezustand), Netzleistung, Netzbezug und Einspeisung, Hausverbrauch, Status, Temperatur, Modell |
+
+Netzwerte gibt es beim Hybrid nur mit dem Smart Meter am Wechselrichter.
+
+### Rollen in der Energiebilanz
+
+PV, Batterie, Netzbezug und Netzeinspeisung geben ihre Rolle vor. **Die Netzleistung des Hybrids hat keine Rolle** und wird so angezeigt, wie der Wechselrichter sie meldet: Die Unterlage nennt nicht, welches Vorzeichen Bezug bedeutet. Das Vorzeichen der Batterieleistung (positiv = Laden) folgt dem gemeldeten Batteriezustand.
+
+### Noch offen
+
+Ohne Gerät nicht prüfbar waren: ob die Registeradressen genau wie in den Unterlagen gelten, ob der SDT G2 dieselben Register wie XS und MS benutzt, wie nicht vorhandene PV-Eingänge eines Hybrids antworten und ob ältere Firmware die Netz- und Zählerwerte kennt. Bleiben einzelne Werte „nicht verfügbar“, liegt es wahrscheinlich an einer dieser Annahmen.
+
 ## MQTT-Gerät
 
 Das „MQTT-Gerät“ macht aus Nachrichten eines Brokers (zum Beispiel Mosquitto) normale Werte. Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung.

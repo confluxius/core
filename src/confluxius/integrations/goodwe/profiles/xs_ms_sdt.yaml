@@ -1,0 +1,146 @@
+# From GoodWe's Modbus register list. Not tested on any device.
+manufacturer: GoodWe
+model: XS / DNS / MS / SDT G2
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  model:
+    point: model_id
+  serial:
+    point: serial_id
+points:
+  serial_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  model_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  model_name:
+    entity:
+      name: entity.model_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: u16
+      plausible:
+        min: 0
+        max: 60000
+  energy_total:
+    entity:
+      name: entity.energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: pv_production
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  energy_today:
+    entity:
+      name: entity.energy_today
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: u16
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 1000
+  status:
+    entity:
+      name: entity.status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      map:
+        values:
+          0: waiting
+          1: feed_in
+          2: fault
+  temperature:
+    entity:
+      name: entity.temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: u16
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 120
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0
+    setup:
+      defaults:
+        baudrate: 9600
+        bytesize: 8
+        parity: N
+        stopbits: 1
+      hints:
+      - setup.rs485
+      - setup.address
+      - setup.night
+    points:
+      serial_id:
+        address: 512
+        table: holding
+        length: 8
+      model_id:
+        address: 528
+        table: holding
+        length: 5
+      model_name:
+        address: 528
+        table: holding
+        length: 5
+      ac_power:
+        address: 563
+        table: holding
+      energy_total:
+        address: 546
+        table: holding
+      energy_today:
+        address: 566
+        table: holding
+      status:
+        address: 564
+        table: holding
+      temperature:
+        address: 565
+        table: holding
