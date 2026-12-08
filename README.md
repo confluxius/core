@@ -129,7 +129,9 @@ Ohne echte Hardware helfen die Simulatoren (`python -m confluxius.simulator`) un
 
 ## Kontakt
 
-Fragen: support@confluxius.com. Rückmeldungen zu Geräten: profile@confluxius.com.
+Fragen: support@confluxius.com.
+
+Rückmeldungen zu Geräten und fehlende Geräte bitte aus confluxius heraus, damit alle Angaben ankommen: [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil) · [fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen).
 
 ## Lizenz
 
