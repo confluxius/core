@@ -1,0 +1,522 @@
+# Register numbers from Sungrow's protocol for residential hybrid inverters V1.1.18.
+# Not tested on any device.
+manufacturer: Sungrow
+model: SH (Hybrid, Haus)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: little
+identify:
+  model:
+    point: model_id
+    pattern: SH[0-9.]+(RS|RT(-20|-V112|-V122)?|T|RL|TA|SA)
+  serial:
+    point: serial_id
+points:
+  serial_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  model_id:
+    helper: true
+    stages:
+      decode:
+        type: u16
+      map:
+        values: &id001
+          3351: SH3.0RS
+          3341: SH3.6RS
+          3352: SH4.0RS
+          3343: SH5.0RS
+          3344: SH6.0RS
+          3354: SH8.0RS
+          3355: SH10RS
+          3584: SH5.0RT
+          3585: SH6.0RT
+          3586: SH8.0RT
+          3587: SH10RT
+          3600: SH5.0RT-20
+          3601: SH6.0RT-20
+          3602: SH8.0RT-20
+          3603: SH10RT-20
+          3596: SH5.0RT-V112
+          3597: SH6.0RT-V112
+          3598: SH8.0RT-V112
+          3599: SH10RT-V112
+          3592: SH5.0RT-V122
+          3593: SH6.0RT-V122
+          3594: SH8.0RT-V122
+          3595: SH10RT-V122
+          3616: SH5T
+          3617: SH6T
+          3618: SH8T
+          3619: SH10T
+          3620: SH12T
+          3621: SH15T
+          3622: SH20T
+          3624: SH25T
+          3367: MG5RL
+          3368: MG6RL
+          3377: MG7.5RL
+          3369: MG8RL
+          3370: MG10RL
+          3375: MG12RL
+          3393: SH3RL
+          3394: SH3.6RL
+          3395: SH4RL
+          3371: SH5RL
+          3372: SH6RL
+          3373: SH8RL
+          3374: SH10RL
+          3665: SH50CX
+          3666: SH80CX
+          3641: SH100CX
+          3642: SH110CX
+          3645: SH125CX
+          3667: MG10TL
+          3668: MG12TL
+          3669: MG15TL
+          3670: MG20TL
+          3671: MG25TL
+          3657: SH10TA
+          3658: SH12TA
+          3659: SH15TA
+          3660: SH17TA
+          3661: SH20TA
+          3662: SH22TA
+          3663: SH25TA
+          3664: SH30TA
+          3397: SH5SA
+          3398: SH6SA
+          3399: SH8SA
+          3400: SH10SA
+          3401: SH12SA
+  model_name:
+    entity:
+      name: entity.model_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      map:
+        values: *id001
+  temperature:
+    entity:
+      name: entity.temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - 32767
+      scale:
+        divisor: 10
+      plausible:
+        min: -40
+        max: 120
+  pv_power:
+    entity:
+      name: entity.pv_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      plausible:
+        min: 0
+        max: 200000
+  pv_energy_total:
+    entity:
+      name: entity.pv_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: pv_production
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  pv_energy_today:
+    entity:
+      name: entity.pv_energy_today
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 5000
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -200000
+        max: 200000
+  output_energy_total:
+    entity:
+      name: entity.output_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  battery_raw:
+    helper: true
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -200000
+        max: 200000
+  power_flow:
+    helper: true
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      plausible:
+        min: 0
+        max: 255
+  battery_power:
+    entity:
+      name: entity.battery_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: battery_power
+      sign_convention: positive_charge
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      formula:
+        expr: abs(battery_raw) * (round(power_flow / 2 - 0.25, 0) - 3 * round(power_flow / 4 - 0.375,
+          0) + 2 * round(power_flow / 8 - 0.4375, 0))
+      plausible:
+        min: -200000
+        max: 200000
+  battery_charge_energy:
+    entity:
+      name: entity.battery_charge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_charge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  battery_discharge_energy:
+    entity:
+      name: entity.battery_discharge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_discharge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  battery_soc:
+    entity:
+      name: entity.battery_soc
+      entity_type: sensor
+      measurement_class: battery_level
+      unit: '%'
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 100
+  battery_soh:
+    entity:
+      name: entity.battery_soh
+      entity_type: sensor
+      measurement_class: other
+      unit: '%'
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 110
+  battery_temperature:
+    entity:
+      name: entity.battery_temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - 32767
+      scale:
+        divisor: 10
+      plausible:
+        min: -40
+        max: 90
+  grid_power:
+    entity:
+      name: entity.grid_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: grid_power
+      sign_convention: positive_import
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -1000000
+        max: 1000000
+  grid_import_energy:
+    entity:
+      name: entity.grid_import_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_import
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  grid_export_energy:
+    entity:
+      name: entity.grid_export_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_export
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 10000000
+  house_consumption:
+    entity:
+      name: entity.house_consumption
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: house_consumption
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -1000000
+        max: 1000000
+  status:
+    entity:
+      name: entity.status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      map:
+        values:
+          0: feed_in
+          64: feed_in
+          20: microgrid
+          1024: maintenance
+          2048: forced
+          4096: off_grid
+          8192: test
+          16384: external_control
+          16385: emergency_charge
+          4369: not_initialized
+          32768: stop
+          1: stop
+          4864: stopped_by_user
+          2: stopped_by_user
+          5376: emergency_stop
+          4: emergency_stop
+          5120: standby
+          8: standby
+          4608: initial_standby
+          16: initial_standby
+          5632: start_up
+          32: start_up
+          6144: plant_setup
+          37120: warning
+          33024: derating
+          128: derating
+          33280: dispatched
+          21760: fault
+          256: fault
+          5888: arc_check_stop
+          6400: safe_mode
+          65: off_grid_charge
+          512: update_failed
+          9472: internal_fault
+          9473: restarting
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0
+    setup:
+      min_pause_seconds: 1.0
+      defaults:
+        baudrate: 9600
+        bytesize: 8
+        parity: N
+        stopbits: 1
+      hints:
+      - setup.network
+      - setup.rs485
+      - setup.address
+      - setup.meter
+    points:
+      serial_id:
+        address: 4989
+        table: input
+        length: 10
+      model_id:
+        address: 4999
+        table: input
+      model_name:
+        address: 4999
+        table: input
+      temperature:
+        address: 5007
+        table: input
+      pv_power:
+        address: 5016
+        table: input
+      pv_energy_total:
+        address: 13002
+        table: input
+      pv_energy_today:
+        address: 13001
+        table: input
+      ac_power:
+        address: 13033
+        table: input
+      output_energy_total:
+        address: 5003
+        table: input
+      battery_raw:
+        address: 5213
+        table: input
+      power_flow:
+        address: 13000
+        table: input
+      battery_power:
+        address: 5213
+        table: input
+      battery_charge_energy:
+        address: 13040
+        table: input
+      battery_discharge_energy:
+        address: 13026
+        table: input
+      battery_soc:
+        address: 13022
+        table: input
+      battery_soh:
+        address: 13023
+        table: input
+      battery_temperature:
+        address: 13024
+        table: input
+      grid_power:
+        address: 5600
+        table: input
+      grid_import_energy:
+        address: 13036
+        table: input
+      grid_export_energy:
+        address: 13045
+        table: input
+      house_consumption:
+        address: 13007
+        table: input
+      status:
+        address: 12999
+        table: input

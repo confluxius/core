@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 import queue
-import socket
 import subprocess
 import sys
 import threading
@@ -15,6 +14,7 @@ import pytest
 import confluxius.probe as probe_module
 from confluxius.platform import GenericPlatform
 from confluxius.probe import probe_instance
+from tests.ports import free_port
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = str(ROOT / "src")
@@ -30,12 +30,6 @@ def child_env(root):
     }
     env.pop("NOTIFY_SOCKET", None)
     return env
-
-
-def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def write_config(root, port, *, timeout=1.0, extra=""):

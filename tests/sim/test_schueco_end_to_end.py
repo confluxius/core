@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import socket
 import subprocess
 import sys
 from decimal import Decimal
@@ -23,6 +22,7 @@ from confluxius.simulator.schueco import (
 )
 from confluxius.status import AppStatus
 from confluxius.web.serialize import diagnostics_json
+from tests.ports import free_port
 
 ROOT = Path(__file__).resolve().parents[2]
 ANSWERS = ROOT / "tests" / "fixtures" / "schueco" / "answers.yaml"
@@ -38,12 +38,6 @@ class QuietPlatform(GenericPlatform):
 
     def install_stop_handler(self, loop, callback):
         pass
-
-
-def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def config_text(port):

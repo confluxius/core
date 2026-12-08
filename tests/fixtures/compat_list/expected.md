@@ -52,6 +52,15 @@ Growatt-Wechselrichter über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät
 | Growatt | SPF/SPE Off-Grid |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) steht am Wechselrichter in der Anleitung unter „COM-Adresse“; ab Werk ist es meist 1, und jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
 | Growatt | SPH/MIX |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) steht am Wechselrichter in der Anleitung unter „COM-Adresse“; ab Werk ist es meist 1, und jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
 
+## Huawei-Wechselrichter (SUN2000)
+
+Huawei-Wechselrichter SUN2000 (MAP0, M1, M0, L0) mit Batterie und Stromzähler über Modbus (Netzwerk oder RS485). Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| Huawei | SUN2000 M1 / M0 / L0 |  |  | ungeprüft | modbus | Modbus TCP muss am Wechselrichter freigeschaltet sein. Dafür braucht es den Installateurzugang; fragen Sie notfalls Ihren Installateur.; Im Netzwerk ist der Port 502. Greift schon ein anderes Programm auf den Wechselrichter zu, kann es zu Störungen kommen.; Alternativ schließen Sie den RS485-Anschluss an (meist 9600 Baud, 8N1).; Tragen Sie als Adresse 1 ein, sofern am Wechselrichter keine andere eingestellt ist.; Netzwerte gibt es nur mit dem Smart Power Sensor von Huawei am Wechselrichter.; Für diese Reihe sind die Register von Zähler und Batterie nicht durch eine Herstellerunterlage belegt. Vergleichen Sie diese Werte besonders genau. |
+| Huawei | SUN2000 MAP0 (Hybrid) |  |  | ungeprüft | modbus | Modbus TCP muss am Wechselrichter freigeschaltet sein. Dafür braucht es den Installateurzugang; fragen Sie notfalls Ihren Installateur.; Im Netzwerk ist der Port 502. Greift schon ein anderes Programm auf den Wechselrichter zu, kann es zu Störungen kommen.; Alternativ schließen Sie den RS485-Anschluss an (meist 9600 Baud, 8N1).; Tragen Sie als Adresse 1 ein, sofern am Wechselrichter keine andere eingestellt ist.; Netzwerte gibt es nur mit dem Smart Power Sensor von Huawei am Wechselrichter. |
+
 ## Kostal-Geräte
 
 Kostal-Wechselrichter (PIKO IQ, PLENTICORE, PIKO CI) und Smart Energy Meter über Modbus TCP. Noch an keinem Gerät geprüft.
@@ -99,6 +108,23 @@ SMA-Wechselrichter und Batterie-Wechselrichter über Modbus TCP. Noch an keinem 
 | SMA | Sunny Island X 30 / 50 |  |  | ungeprüft | modbus | Modbus TCP ist am SMA-Gerät ab Werk ausgeschaltet. Schalten Sie in der Weboberfläche des Geräts den Modbus-TCP-Server ein (Port 502).; Die Unit ID ist bei SMA ab Werk 3.; Netzbezug und Einspeisung liefert das Gerät nur mit einem SMA-Energiezähler. Sie haben keine Rolle in der Bilanz, weil jedes SMA-Gerät der Anlage denselben Zähler meldet: Geben Sie die Rolle nur bei einem Gerät. |
 | SMA | Sunny Tripower Smart Energy 5.0–10.0 |  |  | ungeprüft | modbus | Modbus TCP ist am SMA-Gerät ab Werk ausgeschaltet. Schalten Sie in der Weboberfläche des Geräts den Modbus-TCP-Server ein (Port 502).; Die Unit ID ist bei SMA ab Werk 3.; Netzbezug und Einspeisung liefert das Gerät nur mit einem SMA-Energiezähler. Sie haben keine Rolle in der Bilanz, weil jedes SMA-Gerät der Anlage denselben Zähler meldet: Geben Sie die Rolle nur bei einem Gerät. |
 | SMA | Sunny Tripower Storage X 30 / 50 |  |  | ungeprüft | modbus | Modbus TCP ist am SMA-Gerät ab Werk ausgeschaltet. Schalten Sie in der Weboberfläche des Geräts den Modbus-TCP-Server ein (Port 502).; Die Unit ID ist bei SMA ab Werk 3. |
+
+## SolarEdge-Wechselrichter
+
+SolarEdge-Wechselrichter für Häuser mit Stromzähler und Batterie über Modbus (Netzwerk oder RS485). Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| SolarEdge | SE (mit Batterie) |  |  | ungeprüft | modbus | Modbus TCP ist ab Werk ausgeschaltet. Schalten Sie es in SolarEdge Go oder am Display des Wechselrichters ein.; Modbus TCP geht nur über das Netzwerkkabel, nicht über WLAN. Der Port ist 1502, die Adresse 1.; Der Wechselrichter lässt nur eine Verbindung zu. Liest schon ein anderes Programm mit, schlägt der Test fehl.; Alternativ schließen Sie den RS485-Anschluss an (ab Werk 115200 Baud, 8N1; Protokoll SunSpec).; Netzwerte gibt es nur mit einem Stromzähler am Wechselrichter, der Bezug und Einspeisung misst.; Gelesen wird eine Batterie. Die PV-Leistung wird aus Wechselrichter und Batterie berechnet; bei zwei Batterien stimmt sie nicht. |
+| SolarEdge | SE (ohne Batterie) |  |  | ungeprüft | modbus | Modbus TCP ist ab Werk ausgeschaltet. Schalten Sie es in SolarEdge Go oder am Display des Wechselrichters ein.; Modbus TCP geht nur über das Netzwerkkabel, nicht über WLAN. Der Port ist 1502, die Adresse 1.; Der Wechselrichter lässt nur eine Verbindung zu. Liest schon ein anderes Programm mit, schlägt der Test fehl.; Alternativ schließen Sie den RS485-Anschluss an (ab Werk 115200 Baud, 8N1; Protokoll SunSpec).; Netzwerte gibt es nur mit einem Stromzähler am Wechselrichter, der Bezug und Einspeisung misst.; Wählen Sie dieses Profil nur, wenn keine Batterie am Wechselrichter hängt. Sonst wäre die PV-Leistung falsch. |
+
+## Sungrow-Hybridwechselrichter
+
+Sungrow-Hybridwechselrichter der Reihe SH für Häuser (RS, RT, T, RL, TA, SA) über Modbus (Netzwerk oder RS485). Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sungrow | SH (Hybrid, Haus) |  |  | ungeprüft | modbus | Im Netzwerk verbinden Sie sich mit dem LAN-Anschluss des Wechselrichters oder mit dem Stick WiNet-S (Port 502). Über den iHomeManager geht es nicht.; Alternativ schließen Sie den RS485-Anschluss an (9600 Baud, 8N1).; Tragen Sie als Adresse 1 ein, die Werkseinstellung.; Netz- und Verbrauchswerte gibt es nur mit einem Smart Meter, der direkt am Wechselrichter angeschlossen ist. |
 
 ## Tasmota
 

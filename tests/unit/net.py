@@ -3,17 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import socket
 import ssl
 from collections.abc import Callable
 from pathlib import Path
 
+from tests.ports import free_port
 
-def free_port() -> int:
-    """A port that was free a moment ago (bind to port 0, read it, close)."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+__all__ = ["free_port", "raw_get", "wait_until"]  # the tests take free_port from here
 
 
 async def raw_get(

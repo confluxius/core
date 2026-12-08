@@ -14,7 +14,7 @@ In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebene
 
 Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
 
-Stand: frühe Fassung (0.2). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
 
 ## Was confluxius macht
 
@@ -50,6 +50,9 @@ Stand: frühe Fassung (0.2). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Fronius-Anlagen (Solar API) | Netzwerk |
 | Kostal-Wechselrichter und Smart Energy Meter | Modbus TCP |
 | GoodWe-Wechselrichter (XS, DNS, MS, SDT G2, Hybrid ET und EH) | Modbus (RS485 oder Netzwerk-Wandler) |
+| Sungrow-Hybridwechselrichter für Häuser (Reihe SH) | Modbus (Netzwerk oder RS485) |
+| Huawei-Wechselrichter SUN2000 (MAP0, M1, M0, L0) | Modbus (Netzwerk oder RS485) |
+| SolarEdge-Wechselrichter für Häuser | Modbus (Netzwerk oder RS485) |
 | Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
 | Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
 | Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |

@@ -3,7 +3,6 @@
 Two devices at once: generation 1 behind Basic authentication, generation 2 behind Digest."""
 
 import asyncio
-import socket
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -17,6 +16,7 @@ from confluxius.integrations.shelly import plugin
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api import EntityType, Quality
 from confluxius.simulator.http import HttpDevice, load_routes
+from tests.ports import free_port
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "shelly"
 MAC_1 = "AABBCCDDEEFF"
@@ -32,12 +32,6 @@ class QuietPlatform(GenericPlatform):
 
     def install_stop_handler(self, loop, callback):
         pass
-
-
-def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def test_two_shelly_devices_are_read_and_turn_unavailable_when_stopped(tmp_path):

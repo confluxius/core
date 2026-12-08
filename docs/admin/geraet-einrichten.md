@@ -323,6 +323,112 @@ PV, Batterie, Netzbezug und Netzeinspeisung geben ihre Rolle vor. **Die Netzleis
 
 Ohne Gerät nicht prüfbar waren: ob die Registeradressen genau wie in den Unterlagen gelten, ob der SDT G2 dieselben Register wie XS und MS benutzt, wie nicht vorhandene PV-Eingänge eines Hybrids antworten und ob ältere Firmware die Netz- und Zählerwerte kennt. Bleiben einzelne Werte „nicht verfügbar“, liegt es wahrscheinlich an einer dieser Annahmen.
 
+## Sungrow-Hybridwechselrichter
+
+Sungrow-Hybridwechselrichter werden über **Modbus** gelesen und **nie beschrieben**. Das Profil stammt allein aus der Protokollbeschreibung von Sungrow und ist **ungeprüft**: Es wurde an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit dem Display oder der App von Sungrow. Rückmeldungen sind besonders willkommen.
+
+### Welche Geräte
+
+Unterstützt sind die Hybridwechselrichter für Häuser der Reihe **SH**: RS, RT, T, RL, TA und SA. Nicht unterstützt sind die Gewerbemodelle SH50CX bis SH125CX, die MG-Reihe und Wechselrichter ohne Speicheranschluss (SG-Reihe). Meldet das Gerät ein anderes Modell, weist der Test darauf hin.
+
+### Anschließen und anlegen
+
+- **Netzwerk:** der LAN-Anschluss des Wechselrichters oder der Stick **WiNet-S**, Port 502. Über den iHomeManager geht es nicht.
+- **RS485:** mit einem USB-RS485-Adapter oder einem Netzwerk-Seriell-Wandler, ab Werk 9600 Baud (8N1).
+
+1. **Gerätetyp** „Sungrow-Hybridwechselrichter“.
+2. **Anschluss** und **Adresse**. Die Adresse tragen Sie selbst ein: ab Werk **1**.
+3. **Test**, **Name**, **Anlegen**.
+
+Die Werte kommen alle 30 Sekunden, denn zwischen zwei Anfragen an das Gerät liegt eine Sekunde Pause.
+
+### Welche Werte es gibt
+
+PV-Leistung und PV-Ertrag, AC-Leistung und Abgabe des Wechselrichters, Batterie (Leistung, geladen, entladen, Ladezustand, Gesundheit, Temperatur), Netzleistung, Netzbezug und Einspeisung, Hausverbrauch, Status, Temperatur, Modell.
+
+**Netz- und Verbrauchswerte gibt es nur mit einem Smart Meter, der direkt am Wechselrichter angeschlossen ist.**
+
+### Rollen in der Energiebilanz
+
+PV, Batterie, Netz (positiv = Bezug) und Hausverbrauch geben ihre Rolle vor. Die Batterieleistung (positiv = Laden) bekommt ihre Richtung aus dem Energiefluss, den der Wechselrichter meldet.
+
+### Noch offen
+
+Ohne Gerät nicht prüfbar waren: ob alle Reihen jedes dieser Register kennen und ob der Stick WiNet-S dieselben Werte liefert wie der LAN-Anschluss. Beides hängt auch von der Firmware ab. Bleiben einzelne Werte „nicht verfügbar“, liegt es wahrscheinlich daran.
+
+## Huawei-Wechselrichter (SUN2000)
+
+Huawei-Wechselrichter werden über **Modbus** gelesen und **nie beschrieben**. Die Profile sind **ungeprüft**: Sie wurden an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit der App von Huawei. Rückmeldungen sind besonders willkommen.
+
+### Welches Profil
+
+| Typenschild | Profil | Grundlage |
+| --- | --- | --- |
+| SUN2000 oder SUN5000 mit **MAP0** | SUN2000 MAP0 (Hybrid) | Schnittstellenbeschreibung von Huawei für diese Reihe |
+| SUN2000 **KTL-M1**, KTL-M0, KTL-L0 | SUN2000 M1 / M0 / L0 | Wechselrichterwerte nach Huawei; Zähler und Batterie siehe unten |
+
+**Beim Profil M1 / M0 / L0 sind Zähler- und Batteriewerte nicht durch eine Herstellerunterlage für diese Reihe belegt.** Die Register stammen aus der Unterlage der Reihe MAP0 und aus einer öffentlichen Registerliste der Community.
+
+Nicht genannt und darum nicht unterstützt sind unter anderem die Reihe **L1** und die großen Anlagen. Meldet das Gerät ein anderes Modell als das Profil, weist der Test darauf hin.
+
+### Anschließen und anlegen
+
+- **Modbus TCP muss am Wechselrichter freigeschaltet sein.** Dafür braucht es den Installateurzugang.
+- **Netzwerk:** Port 502. Greift schon ein anderes Programm auf den Wechselrichter zu, kann es zu Störungen kommen.
+- **RS485:** mit einem USB-RS485-Adapter oder einem Netzwerk-Seriell-Wandler, meist 9600 Baud (8N1).
+
+1. **Gerätetyp** „Huawei-Wechselrichter (SUN2000)“, dann das **Profil**.
+2. **Anschluss** und **Adresse**: in der Regel **1**. Die Adresse 0, die Huawei für den direkten Netzwerkanschluss nennt, lässt confluxius nicht zu.
+3. **Test**, **Name**, **Anlegen**.
+
+### Welche Werte es gibt
+
+PV-Leistung und PV-Ertrag, AC-Leistung und Abgabe des Wechselrichters, Batterie (Leistung, geladen, entladen, Ladezustand, Status, Temperatur), Netzleistung, Netzbezug und Einspeisung, Temperatur, Modell. Den Hausverbrauch berechnet die Energiebilanz.
+
+**Netzwerte gibt es nur mit dem Smart Power Sensor von Huawei.** Ohne Batterie oder Sensor bleiben die zugehörigen Werte leer. Meldet Ihr Wechselrichter ohne Sensor trotzdem eine Netzleistung von dauerhaft 0 W, nehmen Sie diesem Wert die Rolle, damit die Energiebilanz ihn nicht als echt verwendet.
+
+### Rollen in der Energiebilanz
+
+PV, Batterie (positiv = Laden) und Netz (positiv = Bezug) geben ihre Rolle vor. Der Zähler zählt die Einspeisung positiv; confluxius dreht das Vorzeichen um. Dass der Zähler so zählt, stammt aus der Registerliste der Community, nicht aus der Unterlage von Huawei: **Prüfen Sie beim ersten Mal, ob das Vorzeichen stimmt.**
+
+## SolarEdge-Wechselrichter
+
+SolarEdge-Wechselrichter werden über **Modbus** (SunSpec) gelesen und **nie beschrieben**. Die Profile sind **ungeprüft**: Sie wurden an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit der App von SolarEdge. Rückmeldungen sind besonders willkommen.
+
+### Welches Profil
+
+| Anlage | Profil | Werte |
+| --- | --- | --- |
+| **ohne** Batterie am Wechselrichter | SE (ohne Batterie) | PV, Wechselrichter, Netz |
+| **mit** Batterie am Wechselrichter | SE (mit Batterie) | PV (berechnet), Batterie, Wechselrichter, Netz |
+
+Gedacht sind die Profile für Wechselrichter bis etwa 33 kW. Große Anlagen mit mehreren Leistungsteilen werden nicht unterstützt.
+
+### Batterie und PV-Leistung
+
+Gelesen werden Leistung, Ladezustand, geladene und entladene Energie, Temperatur und Status **einer** Batterie.
+
+Der Wechselrichter misst PV und Batterie zusammen. confluxius rechnet deshalb **PV-Leistung = DC-Leistung des Wechselrichters + Batterieleistung** (Laden positiv). Der Hausverbrauch in der Energiebilanz fällt dadurch um die Verluste des Wechselrichters etwas höher aus. **Bei zwei Batterien stimmt die PV-Leistung nicht.**
+
+Wie die Zahlen der Batterie abgelegt sind und dass positive Leistung Laden bedeutet, stammt aus anderen quelloffenen Programmen, nicht aus der Unterlage von SolarEdge. **Prüfen Sie beim ersten Mal, ob Ladezustand und Richtung stimmen.**
+
+### Anschließen und anlegen
+
+- **Modbus TCP ist ab Werk ausgeschaltet.** Schalten Sie es in SolarEdge Go oder am Display ein.
+- **Netzwerk:** nur über Kabel, nicht über WLAN. Port **1502**.
+- **Nur eine Verbindung:** Liest schon ein anderes Programm mit (zum Beispiel eine Wallbox oder eine andere Steuerung), kommt confluxius nicht dazu.
+- **RS485:** ab Werk 115200 Baud (8N1), Protokoll SunSpec.
+
+1. **Gerätetyp** „SolarEdge-Wechselrichter“, dann das **Profil**.
+2. **Anschluss** und **Adresse**: in der Regel **1**.
+3. **Test**, **Name**, **Anlegen**.
+
+### Netz und Zähler
+
+Netzwerte gibt es nur mit einem Stromzähler am Wechselrichter. Gelesen wird der **erste** Zähler. **Er muss Bezug und Einspeisung messen.** Misst er nur die Erzeugung oder den Verbrauch, nehmen Sie den Netzwerten die Rolle; welcher Art er ist, zeigt der Wert „Art des Zählers“.
+
+Der Zähler zählt die Einspeisung positiv; confluxius dreht das Vorzeichen um (positiv = Bezug). Diese Richtung stammt aus anderen quelloffenen Programmen, nicht aus der Unterlage von SolarEdge: **Prüfen Sie beim ersten Mal, ob das Vorzeichen stimmt.**
+
 ## MQTT-Gerät
 
 Das „MQTT-Gerät“ macht aus Nachrichten eines Brokers (zum Beispiel Mosquitto) normale Werte. Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung.

@@ -5,7 +5,6 @@ The simulator tells requests apart by their path only, so both read targets (`St
 checked in the unit tests."""
 
 import asyncio
-import socket
 from decimal import Decimal
 from pathlib import Path
 
@@ -16,6 +15,7 @@ from confluxius.core.events import Event
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api import Quality
 from confluxius.simulator.http import HttpDevice, load_routes
+from tests.ports import free_port
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "tasmota"
 MAC = "AABBCCDDEEFF"
@@ -30,12 +30,6 @@ class QuietPlatform(GenericPlatform):
 
     def install_stop_handler(self, loop, callback):
         pass
-
-
-def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 def test_a_tasmota_device_is_read_and_turns_unavailable_when_stopped(tmp_path):

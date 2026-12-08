@@ -12,12 +12,14 @@ from confluxius.app import App
 from confluxius.core.events import Event
 from confluxius.simulator.http import HttpDevice
 from confluxius.status import AppStatus
+from tests.full_hour import keep_away_from_the_full_hour
 
 HOUR = 3600
 
 
 def price_body():
     """24 hourly prices from the running hour on: 100 Eur/MWh, rising by 10 each hour."""
+    keep_away_from_the_full_hour()
     now = int(datetime.now(UTC).timestamp())
     first = now - now % HOUR
     entries = [

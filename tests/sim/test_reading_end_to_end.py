@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import socket
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from confluxius.simulator.slave import ModbusSlave
 from confluxius.simulator.tcp import serve_tcp
 from confluxius.status import AppStatus
 from confluxius.web.serialize import diagnostics_json
+from tests.ports import free_port
 
 
 class QuietPlatform(GenericPlatform):
@@ -30,12 +30,6 @@ class QuietPlatform(GenericPlatform):
 
 def example_plugins():
     return Path(__file__).resolve().parents[2] / "examples" / "plugins"
-
-
-def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 # a hosted CI machine is at times many times slower than a developer's: a passing test never waits

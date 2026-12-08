@@ -1,0 +1,534 @@
+# Register numbers from SolarEdge's technical notes (SunSpec and power control). The word
+# order of the battery block and the directions of grid and battery power are those other open
+# source projects use. Not tested on any device.
+manufacturer: SolarEdge
+model: SE (mit Batterie)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  model:
+    point: model_id
+    pattern: SE(1[01]?[0-9]{3}|[2-9][0-9]{3}|([1-9]|[12][0-9]|3[0-3])(\.[0-9]+)?K)[A-Z]*([-_ ].*)?
+  firmware:
+    point: firmware_id
+  serial:
+    point: serial_id
+points:
+  model_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  model_name:
+    entity:
+      name: entity.model_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  firmware_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  serial_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  ac_power_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      combine:
+        op: pow10
+        with: ac_power_sf
+      plausible:
+        min: -200000
+        max: 200000
+  output_energy_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  output_energy_total:
+    entity:
+      name: entity.output_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 0
+      - 4294967295
+      scale:
+        divisor: 1000
+      combine:
+        op: pow10
+        with: output_energy_sf
+      plausible:
+        min: 0
+        max: 10000000
+  dc_power_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  dc_power:
+    entity:
+      name: entity.dc_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      combine:
+        op: pow10
+        with: dc_power_sf
+      plausible:
+        min: -200000
+        max: 200000
+  temperature_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  temperature:
+    entity:
+      name: entity.temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      combine:
+        op: pow10
+        with: temperature_sf
+      plausible:
+        min: -40
+        max: 120
+  status:
+    entity:
+      name: entity.status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      map:
+        values:
+          1: 'off'
+          2: sleeping
+          3: starting
+          4: producing
+          5: throttled
+          6: shutting_down
+          7: fault
+          8: standby
+  meter_kind:
+    entity:
+      name: entity.meter_kind
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  meter_model:
+    helper: true
+    stages:
+      decode:
+        type: u16
+      plausible:
+        min: 201
+        max: 204
+  meter_power_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  meter_energy_sf:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      plausible:
+        min: -10
+        max: 10
+  meter_power_raw:
+    helper: true
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      combine:
+        op: pow10
+        with: meter_power_sf
+  grid_power:
+    entity:
+      name: entity.grid_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: grid_power
+      sign_convention: positive_import
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - -32768
+      formula:
+        expr: 0 - meter_power_raw + 0 * meter_model
+      plausible:
+        min: -1000000
+        max: 1000000
+  meter_export_raw:
+    helper: true
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 0
+      - 4294967295
+      scale:
+        divisor: 1000
+      combine:
+        op: pow10
+        with: meter_energy_sf
+  grid_export_energy:
+    entity:
+      name: entity.grid_export_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_export
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 0
+      - 4294967295
+      formula:
+        expr: meter_export_raw + 0 * meter_model
+      plausible:
+        min: 0
+        max: 10000000
+  meter_import_raw:
+    helper: true
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 0
+      - 4294967295
+      scale:
+        divisor: 1000
+      combine:
+        op: pow10
+        with: meter_energy_sf
+  grid_import_energy:
+    entity:
+      name: entity.grid_import_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_import
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 0
+      - 4294967295
+      formula:
+        expr: meter_import_raw + 0 * meter_model
+      plausible:
+        min: 0
+        max: 10000000
+  battery_temperature:
+    entity:
+      name: entity.battery_temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: f32
+        word_order: little
+      plausible:
+        min: -40
+        max: 90
+  battery_power:
+    entity:
+      name: entity.battery_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: battery_power
+      sign_convention: positive_charge
+    stages:
+      decode:
+        type: f32
+        word_order: little
+      plausible:
+        min: -200000
+        max: 200000
+  battery_discharge_energy:
+    entity:
+      name: entity.battery_discharge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_discharge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u64
+        word_order: little
+      invalid:
+      - 0
+      - 18446744073709551615
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  battery_charge_energy:
+    entity:
+      name: entity.battery_charge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_charge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u64
+        word_order: little
+      invalid:
+      - 0
+      - 18446744073709551615
+      scale:
+        divisor: 1000
+      plausible:
+        min: 0
+        max: 10000000
+  battery_soc:
+    entity:
+      name: entity.battery_soc
+      entity_type: sensor
+      measurement_class: battery_level
+      unit: '%'
+    stages:
+      decode:
+        type: f32
+        word_order: little
+      plausible:
+        min: 0
+        max: 100
+  battery_status:
+    entity:
+      name: entity.battery_status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u32
+        word_order: little
+      invalid:
+      - 4294967295
+      map:
+        values:
+          0: 'off'
+          1: standby
+          2: starting
+          3: charging
+          4: discharging
+          5: fault
+          6: idle
+          7: idle
+  pv_power:
+    entity:
+      name: entity.pv_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: s16
+      formula:
+        expr: max(0, dc_power + battery_power)
+      plausible:
+        min: -200000
+        max: 200000
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 20
+    setup:
+      min_pause_seconds: 0.2
+      defaults:
+        baudrate: 115200
+        bytesize: 8
+        parity: N
+        stopbits: 1
+      hints:
+      - setup.enable
+      - setup.network
+      - setup.single
+      - setup.rs485
+      - setup.meter
+      - setup.with_battery
+    points:
+      model_id:
+        address: 40020
+        table: holding
+        length: 16
+      model_name:
+        address: 40020
+        table: holding
+        length: 16
+      firmware_id:
+        address: 40044
+        table: holding
+        length: 8
+      serial_id:
+        address: 40052
+        table: holding
+        length: 16
+      ac_power_sf:
+        address: 40084
+        table: holding
+      ac_power:
+        address: 40083
+        table: holding
+      output_energy_sf:
+        address: 40095
+        table: holding
+      output_energy_total:
+        address: 40093
+        table: holding
+      dc_power_sf:
+        address: 40101
+        table: holding
+      dc_power:
+        address: 40100
+        table: holding
+      temperature_sf:
+        address: 40106
+        table: holding
+      temperature:
+        address: 40103
+        table: holding
+      status:
+        address: 40107
+        table: holding
+      meter_kind:
+        address: 40155
+        table: holding
+        length: 8
+      meter_model:
+        address: 40188
+        table: holding
+      meter_power_sf:
+        address: 40210
+        table: holding
+      meter_energy_sf:
+        address: 40242
+        table: holding
+      meter_power_raw:
+        address: 40206
+        table: holding
+      grid_power:
+        address: 40206
+        table: holding
+      meter_export_raw:
+        address: 40226
+        table: holding
+      grid_export_energy:
+        address: 40226
+        table: holding
+      meter_import_raw:
+        address: 40234
+        table: holding
+      grid_import_energy:
+        address: 40234
+        table: holding
+      battery_temperature:
+        address: 57708
+        table: holding
+      battery_power:
+        address: 57716
+        table: holding
+      battery_discharge_energy:
+        address: 57718
+        table: holding
+      battery_charge_energy:
+        address: 57722
+        table: holding
+      battery_soc:
+        address: 57732
+        table: holding
+      battery_status:
+        address: 57734
+        table: holding
+      pv_power:
+        address: 40100
+        table: holding

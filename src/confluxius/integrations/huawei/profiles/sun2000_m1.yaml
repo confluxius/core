@@ -1,0 +1,361 @@
+# Register numbers from Huawei's solar inverter interface definitions; those of the meter
+# and the battery from the MAP0 series and a community register list. Not tested on any device.
+manufacturer: Huawei
+model: SUN2000 M1 / M0 / L0
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  model:
+    point: model_id
+    pattern: SUN2000[-_](([3-68]|1[02])KTL[-_]M[01]|[2-6]KTL[-_]L0)
+  serial:
+    point: serial_id
+points:
+  model_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  model_name:
+    entity:
+      name: entity.model_name
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: string
+  serial_id:
+    helper: true
+    stages:
+      decode:
+        type: string
+  pv_power:
+    entity:
+      name: entity.pv_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: pv_production
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -1000
+        max: 200000
+  pv_energy_total:
+    entity:
+      name: entity.pv_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: pv_production
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+  ac_power:
+    entity:
+      name: entity.ac_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -200000
+        max: 200000
+  output_energy_total:
+    entity:
+      name: entity.output_energy_total
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+  output_energy_today:
+    entity:
+      name: entity.output_energy_today
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      value_behavior: total_resetting
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 5000
+  temperature:
+    entity:
+      name: entity.temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - 32767
+      scale:
+        divisor: 10
+      plausible:
+        min: -40
+        max: 120
+  battery_power:
+    entity:
+      name: entity.battery_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: battery_power
+      sign_convention: positive_charge
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      plausible:
+        min: -200000
+        max: 200000
+  battery_soc:
+    entity:
+      name: entity.battery_soc
+      entity_type: sensor
+      measurement_class: battery_level
+      unit: '%'
+    stages:
+      decode:
+        type: u16
+      invalid:
+      - 65535
+      scale:
+        divisor: 10
+      plausible:
+        min: 0
+        max: 100
+  battery_status:
+    entity:
+      name: entity.battery_status
+      entity_type: text
+      measurement_class: other
+    stages:
+      decode:
+        type: u16
+      map:
+        values:
+          0: offline
+          1: standby
+          2: running
+          3: fault
+          4: sleep
+  battery_charge_energy:
+    entity:
+      name: entity.battery_charge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_charge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+  battery_discharge_energy:
+    entity:
+      name: entity.battery_discharge_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: battery_discharge
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: u32
+      invalid:
+      - 4294967295
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+  battery_temperature:
+    entity:
+      name: entity.battery_temperature
+      entity_type: sensor
+      measurement_class: temperature
+      unit: °C
+    stages:
+      decode:
+        type: s16
+      invalid:
+      - 32767
+      scale:
+        divisor: 10
+      plausible:
+        min: -40
+        max: 90
+  grid_power:
+    entity:
+      name: entity.grid_power
+      entity_type: sensor
+      measurement_class: power
+      unit: W
+      role: grid_power
+      sign_convention: positive_import
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      scale:
+        factor: -1
+      plausible:
+        min: -1000000
+        max: 1000000
+  grid_export_energy:
+    entity:
+      name: entity.grid_export_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_export
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+  grid_import_energy:
+    entity:
+      name: entity.grid_import_energy
+      entity_type: sensor
+      measurement_class: energy
+      unit: kWh
+      role: grid_import
+      value_behavior: total_increasing
+    stages:
+      decode:
+        type: s32
+      invalid:
+      - 2147483647
+      scale:
+        divisor: 100
+      plausible:
+        min: 0
+        max: 10000000
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0
+    setup:
+      min_pause_seconds: 0.5
+      defaults:
+        baudrate: 9600
+        bytesize: 8
+        parity: N
+        stopbits: 1
+      hints:
+      - setup.enable
+      - setup.network
+      - setup.rs485
+      - setup.address
+      - setup.meter
+      - setup.assumed
+    points:
+      model_id:
+        address: 30000
+        table: holding
+        length: 15
+      model_name:
+        address: 30000
+        table: holding
+        length: 15
+      serial_id:
+        address: 30015
+        table: holding
+        length: 10
+      pv_power:
+        address: 32064
+        table: holding
+      pv_energy_total:
+        address: 32108
+        table: holding
+      ac_power:
+        address: 32080
+        table: holding
+      output_energy_total:
+        address: 32106
+        table: holding
+      output_energy_today:
+        address: 32114
+        table: holding
+      temperature:
+        address: 32087
+        table: holding
+      battery_power:
+        address: 37765
+        table: holding
+      battery_soc:
+        address: 37760
+        table: holding
+      battery_status:
+        address: 37762
+        table: holding
+      battery_charge_energy:
+        address: 37780
+        table: holding
+      battery_discharge_energy:
+        address: 37782
+        table: holding
+      battery_temperature:
+        address: 37022
+        table: holding
+      grid_power:
+        address: 37113
+        table: holding
+      grid_export_energy:
+        address: 37119
+        table: holding
+      grid_import_energy:
+        address: 37121
+        table: holding

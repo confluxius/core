@@ -66,3 +66,18 @@ def test_bundled_fronius_plugin_passes_the_contract_kit():
 def test_bundled_goodwe_plugin_passes_the_contract_kit():
     findings = check_plugin(BUILTIN_ROOT / "goodwe")
     assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_sungrow_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "sungrow")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_huawei_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "huawei")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_solaredge_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "solaredge")
+    assert [f for f in findings if f.severity != "info"] == []
