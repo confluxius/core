@@ -1,6 +1,7 @@
 # confluxius
 
 [![CI](https://github.com/confluxius/core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/confluxius/core/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=confluxius_core&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=confluxius_core)
 [![Release](https://img.shields.io/github/v/release/confluxius/core?label=Release)](https://github.com/confluxius/core/releases/latest)
 [![Lizenz: LGPL 3 oder neuer](https://img.shields.io/badge/Lizenz-LGPL--3.0--or--later-blue)](LICENSE)
 [![Python 3.11 oder neuer](https://img.shields.io/badge/Python-3.11%2B-blue)](docs/admin/installation.md)
