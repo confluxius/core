@@ -14,7 +14,7 @@ In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebene
 
 Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
 
-Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
 
 ## Was confluxius macht
 
