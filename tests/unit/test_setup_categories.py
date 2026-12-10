@@ -1,0 +1,48 @@
+"""The section of the first step of the wizard a plugin belongs to (manifest `category`)."""
+
+from test_setup_profile_texts import service_of
+
+from confluxius.plugins.manifest import read_manifest
+
+SECTIONS = {
+    "inverter": {
+        "daly_bms",
+        "fronius",
+        "goodwe",
+        "growatt",
+        "huawei",
+        "kostal",
+        "schueco_inverter",
+        "sma",
+        "solaredge",
+        "sungrow",
+    },
+    "meter": {"eastron", "emlog", "meter", "peacefair"},
+    "switch": {"shelly", "tasmota"},
+    "service": {"awattar", "openweathermap"},
+}
+MANIFEST = """\
+id: sample
+version: 0.1.0
+kind: device
+entry: plugin:Sample
+api: ">=0.31,<0.32"
+platforms: [linux-aarch64]
+"""
+
+
+def test_every_offered_plugin_names_its_section(tmp_path):
+    service, _ = service_of(tmp_path, texts=False)
+    found = {item["id"]: item["category"] for item in service.plugins("de")}
+    found.pop("example_device", None)
+    expected = {plugin: section for section, plugins in SECTIONS.items() for plugin in plugins}
+    assert found == expected
+
+
+def test_the_category_is_optional_and_from_a_fixed_list(tmp_path):
+    (tmp_path / "manifest.yaml").write_text(MANIFEST, encoding="utf-8")
+    assert read_manifest(tmp_path).manifest.category == ""
+    (tmp_path / "manifest.yaml").write_text(MANIFEST + "category: toaster\n", encoding="utf-8")
+    result = read_manifest(tmp_path)
+    assert result.manifest is None
+    assert result.problems[0].params["field"] == "category"

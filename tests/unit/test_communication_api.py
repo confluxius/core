@@ -21,7 +21,7 @@ from confluxius.plugin_api import (
 
 
 def test_api_version():
-    assert API_VERSION == "0.30.0"
+    assert API_VERSION == "0.31.0"
 
 
 def test_codes_include_the_broker_codes():

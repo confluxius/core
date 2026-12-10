@@ -1,6 +1,7 @@
 id: meter
 version: 0.1.0
 kind: device
+category: meter
 entry: plugin:MeterIntegration
-api: ">=0.30,<0.31"
+api: ">=0.31,<0.32"
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]

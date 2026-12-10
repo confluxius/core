@@ -99,7 +99,9 @@ class ComputedValues(ServiceIntegration):
         self._order: list[rules.Definition] = []
         self._targets: dict[str, str] = {}  # value key -> entity uid
         self._problems: dict[str, str] = {}
-        self._logged: set[tuple[str, str]] = set()
+        # by value key, the problems logged since it last had none: a problem that comes
+        # back after the value was fine is news again
+        self._logged: dict[str, set[str]] = {}
         self._published: dict[str, tuple] = {}
 
     def display_defaults(self, entities: Sequence[EntityDescription]) -> tuple[str, ...]:
@@ -167,6 +169,7 @@ class ComputedValues(ServiceIntegration):
         reason = reason or definition.note
         if reason is None:
             self._problems.pop(key, None)  # what held before can be over
+            self._logged.pop(key, None)
         else:
             self._problem(key, reason)
         if outcome is None or outcome.value is None:
@@ -205,6 +208,7 @@ class ComputedValues(ServiceIntegration):
     def _problem(self, key: str, code: str) -> None:
         assert self._context is not None
         self._problems[key] = code
-        if (key, code) not in self._logged:
-            self._logged.add((key, code))
+        logged = self._logged.setdefault(key, set())
+        if code not in logged:
+            logged.add(code)
             self._context.log.warning("computed value %s: %s", key, code)

@@ -572,7 +572,7 @@ class ShellyIntegration(DeviceIntegration):
                 try:
                     async with self.context.connection().transaction(Priority.MANUAL) as client:
                         status = await self._get(client, target)
-                except PluginError:
+                except (PluginError, CommunicationError):
                     return  # closed, or the device does not answer: the regular poll takes over
                 shown = self._publish_status(built, status, (f"{base}_position", f"{base}_state"))
                 standing = standing + 1 if shown is not None and shown not in moving else 0

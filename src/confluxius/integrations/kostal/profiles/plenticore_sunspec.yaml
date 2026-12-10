@@ -1,5 +1,5 @@
 manufacturer: Kostal
-model: PIKO IQ / PLENTICORE (SunSpec-Reihenfolge)
+model: PIKO IQ / PLENTICORE (SunSpec)
 verification: unverified
 defaults:
   byte_order: big

@@ -252,7 +252,7 @@
   "config.error.condition_invalid": "Dieser Eintrag ist hier nicht bekannt.",
   "config.hint.condition_invalid": "Prüfen Sie die Schreibweise; zulässig sind die Schlüssel aus der Dokumentation zu Zeitplänen.",
   "config.error.entity_plugin_unknown": "Die Bedingung nennt eine Entität eines Plugins, das keine Integration verwendet.",
-  "config.hint.entity_plugin_unknown": "Übernimm die Kennung der Entität aus der Status-API (Plugin:Gerät:Punkt).",
+  "config.hint.entity_plugin_unknown": "Übernehmen Sie die Kennung der Entität aus der Status-API (Plugin:Gerät:Punkt).",
   "config.error.night_interval_invalid": "Der Nachttakt muss 0 oder mindestens 60 Sekunden sein.",
   "config.hint.night_interval_invalid": "Verwenden Sie 0, um nachts nicht zu fragen, oder 60 bis 3600 Sekunden.",
   "config.error.too_many": "Hier stehen zu viele Einträge.",

@@ -199,6 +199,7 @@ async def _read_jobs(app: App, instance: str, probe_seconds: float, body: dict) 
         left = max(0.0, probe_seconds - (app.clock.monotonic() - waited_from))
         return await _probe_stream(app, instance, left, body)
     code = EXIT_OK
+    body["read_points"] = sorted({point for job in jobs for point in job.group.points})
     for job in jobs:
         run = await run_once(job, priority=Priority.MANUAL, clock=app.clock)
         body["items"].append(diagnostics_json(GroupDiagnostics(run=run, stats=_stats(run))))

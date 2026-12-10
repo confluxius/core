@@ -78,6 +78,10 @@ async function goNext(): Promise<void> {
     await wizard.matchTcpResource();
     if (wizard.tcpConflict !== "" || wizard.error) return;
   }
+  if (key.value === "connection" && wizard.attachmentKind === "network") {
+    await wizard.matchHttpResource();
+    if (wizard.error) return;
+  }
   wizard.next();
 }
 
@@ -123,6 +127,7 @@ async function create(): Promise<void> {
       :current="wizard.step"
       :busy="wizard.busy"
       :can-next="canNext"
+      :wide="key === 'kind'"
       @back="failure = null; wizard.back()"
       @next="goNext"
       @cancel="cancel"

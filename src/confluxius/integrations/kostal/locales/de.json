@@ -27,5 +27,6 @@
   "entity.meter_power": "Leistung am Zähler des Wechselrichters",
   "entity.energy_total": "Ertrag gesamt",
   "entity.energy_today": "Ertrag heute",
-  "entity.energy_year": "Ertrag dieses Jahr"
+  "entity.energy_year": "Ertrag dieses Jahr",
+  "profile.plenticore_sunspec.name": "Kostal PIKO IQ / PLENTICORE (SunSpec-Reihenfolge)"
 }

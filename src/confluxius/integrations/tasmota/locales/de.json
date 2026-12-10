@@ -7,5 +7,9 @@
   "tasmota.point.relay": "Relais {channel}",
   "tasmota.point.temperature": "Temperatur {sensor}",
   "tasmota.point.humidity": "Luftfeuchte {sensor}",
-  "tasmota.point.pressure": "Luftdruck {sensor}"
+  "tasmota.point.pressure": "Luftdruck {sensor}",
+  "tasmota.point.energy_power": "Leistung",
+  "tasmota.point.energy_voltage": "Spannung",
+  "tasmota.point.energy_current": "Strom",
+  "tasmota.point.energy_total": "Energie gesamt"
 }

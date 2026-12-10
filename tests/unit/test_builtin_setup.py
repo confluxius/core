@@ -35,7 +35,7 @@ def test_the_meter_listens_at_a_reading_head():
 
 def test_the_inverter_shares_a_bus():
     wizard = SchuecoInverter.wizard
-    assert wizard.attachment.kinds == ("serial",)
+    assert wizard.attachment.kinds == ("serial", "tcp")
     assert wizard.attachment.adapter == "schueco"
     assert wizard.attachment.shared is True
     assert wizard.steps == ("connection", "address", "test", "name")

@@ -146,11 +146,10 @@ describe("the ways to the editor", () => {
     await flushPromises();
   }
 
-  it("the wizard offers computed values as a fixed card after the kinds of the plugins", async () => {
+  it("the wizard offers computed values as a fixed card", async () => {
     await mounted(StepKind);
-    const offered = wrapper!.findAll("button.card");
-    expect(offered[offered.length - 2]!.attributes("data-test")).toBe("kind-computed");
-    expect(offered[offered.length - 2]!.text()).toContain("Berechnete Werte");
+    const card = wrapper!.get("[data-test=kind-computed]");
+    expect(card.text()).toContain("Berechnete Werte");
     await click("kind-computed");
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("computed-new"));
   });

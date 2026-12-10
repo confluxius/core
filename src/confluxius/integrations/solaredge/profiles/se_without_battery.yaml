@@ -2,7 +2,7 @@
 # order of the battery block and the directions of grid and battery power are those other open
 # source projects use. Not tested on any device.
 manufacturer: SolarEdge
-model: SE (ohne Batterie)
+model: SE
 verification: unverified
 defaults:
   byte_order: big

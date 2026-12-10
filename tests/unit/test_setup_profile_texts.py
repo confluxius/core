@@ -88,6 +88,19 @@ def test_a_profile_with_only_a_name_has_no_hint_and_no_group(tmp_path):
     assert (shown["title"], shown["hint"], shown["group"]) == ("Nur Name", "", "")
 
 
+@pytest.mark.parametrize(
+    ("plugin", "profile", "produces"),
+    [("schueco_inverter", "sgi_3502", True), ("daly_bms", "bms", False), ("eastron", None, False)],
+)
+def test_a_profile_says_whether_it_produces_solar_power(plugin, profile, produces):
+    candidates = find_plugins([BUILTIN_ROOT])
+    check_plugins(candidates, Environment.current())
+    load_plugins(candidates, Translator(), default_catalog(), allow_unverified=True)
+    found = next(c for c in candidates if c.manifest.id == plugin).profiles
+    chosen = next(p for p in found if profile is None or p.key == profile)
+    assert SetupService._profile(chosen)["produces_pv"] is produces
+
+
 def test_the_other_keys_stay(tmp_path):
     service, profile = service_of(tmp_path)
     shown = service._profile_shown(profile, NAMESPACE, "de")

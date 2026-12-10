@@ -81,6 +81,13 @@ function time(iso: string | null): string {
   return new Date(iso).toLocaleTimeString(language.value, { hour: "2-digit", minute: "2-digit" });
 }
 
+function hasProfileLine(device: DeviceView): boolean {
+  return (
+    device.profileCheck !== "not_required" ||
+    Boolean(device.profileFile || device.profileProblem || device.profileNewer)
+  );
+}
+
 function stateText(device: DeviceView): string {
   const base = t(device.stateKey);
   return device.status === "problem" && device.lastSeen
@@ -138,32 +145,6 @@ function stateText(device: DeviceView): string {
           <div class="name">
             <b>{{ device.name }}</b>
             <span>{{ device.detail }}</span>
-            <span
-              v-if="device.profileCheck !== 'not_required'"
-              class="check"
-              :class="{ bad: !['confirmed', 'modified'].includes(device.profileCheck) }"
-              :data-test="`profile-check-${device.uid}`"
-            >
-              {{ t(`devices.profile_check.${device.profileCheck}`) }}
-            </span>
-            <span v-if="device.profileFile" class="check" :data-test="`profile-file-${device.uid}`">
-              {{ t("devices.profile_file", { file: device.profileFile }) }}
-            </span>
-            <span v-if="device.profileProblem" class="check bad" :data-test="`profile-problem-${device.uid}`">
-              {{ device.profileProblem }}
-            </span>
-            <span v-if="device.profileNewer" class="check" :data-test="`profile-newer-${device.uid}`">
-              {{ t("devices.profile_newer") }}
-            </span>
-            <button
-              v-if="device.profileCheck !== 'not_required'"
-              class="btn small"
-              type="button"
-              :data-test="`profile-feedback-${device.uid}`"
-              @click="feedbackFor = device.uid"
-            >
-              {{ t("feedback.offer") }}
-            </button>
           </div>
           <div class="conn">{{ device.connection }}</div>
           <div class="value" :data-test="`value-${device.uid}`">
@@ -184,11 +165,6 @@ function stateText(device: DeviceView): string {
             </template>
             <template v-else>–</template>
           </div>
-          <ul v-if="device.problems.length" class="reasons">
-            <li v-for="problem in device.problems" :key="problem.point" :data-test="`problem-value-${device.uid}-${problem.point}`">
-              <b>{{ problem.name }}:</b> {{ problem.message }}
-            </li>
-          </ul>
           <div
             class="state"
             :class="device.status"
@@ -196,7 +172,41 @@ function stateText(device: DeviceView): string {
           >
             <i aria-hidden="true" />{{ stateText(device) }}
           </div>
-          <DeviceActions :device="device" />
+          <div v-if="hasProfileLine(device)" class="profile">
+            <span
+              v-if="device.profileCheck !== 'not_required'"
+              class="check"
+              :class="{ bad: !['confirmed', 'modified'].includes(device.profileCheck) }"
+              :data-test="`profile-check-${device.uid}`"
+            >
+              {{ t(`devices.profile_check.${device.profileCheck}`) }}
+            </span>
+            <span v-if="device.profileFile" class="check" :data-test="`profile-file-${device.uid}`">
+              {{ t("devices.profile_file", { file: device.profileFile }) }}
+            </span>
+            <span v-if="device.profileProblem" class="check bad" :data-test="`profile-problem-${device.uid}`">
+              {{ device.profileProblem }}
+            </span>
+            <span v-if="device.profileNewer" class="check" :data-test="`profile-newer-${device.uid}`">
+              {{ t("devices.profile_newer") }}
+            </span>
+          </div>
+          <ul v-if="device.problems.length" class="reasons">
+            <li v-for="problem in device.problems" :key="problem.point" :data-test="`problem-value-${device.uid}-${problem.point}`">
+              <b>{{ problem.name }}:</b> {{ problem.message }}
+            </li>
+          </ul>
+          <DeviceActions :device="device">
+            <button
+              v-if="device.profileCheck !== 'not_required'"
+              class="btn"
+              type="button"
+              :data-test="`profile-feedback-${device.uid}`"
+              @click="feedbackFor = device.uid"
+            >
+              {{ t("feedback.offer") }}
+            </button>
+          </DeviceActions>
           <OutputControls :device="device" />
           <ValueList :device-uid="device.uid" />
           <ProfileFeedback
@@ -270,7 +280,8 @@ function stateText(device: DeviceView): string {
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(15rem, 1.2fr) minmax(0, 1.4fr);
   gap: 12px;
-  align-items: center;
+  /* the cells of the first line begin at the same height, however many values there are */
+  align-items: start;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
@@ -287,14 +298,19 @@ function stateText(device: DeviceView): string {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.name .check {
-  display: block;
-  margin-top: 2px;
+/* under the whole row: sentences about the profile, side by side as far as there is room */
+.profile {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  overflow-wrap: anywhere;
 }
-.name .check.bad {
+.profile .check.bad {
   color: var(--bad);
 }
 .name span,
+.profile span,
 .conn {
   font-size: 12.5px;
   color: var(--fg-dim);
@@ -346,7 +362,6 @@ function stateText(device: DeviceView): string {
 /* under the whole row: a reason is a sentence and may wrap */
 .reasons {
   grid-column: 1 / -1;
-  order: 1;
   margin: 0;
   padding: 0;
   list-style: none;

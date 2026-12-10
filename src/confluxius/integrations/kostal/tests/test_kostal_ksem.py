@@ -48,14 +48,23 @@ def test_energy_comes_in_kwh():
 
 @pytest.mark.parametrize(
     ("raw", "version"),
-    [(0x0206, "2.6"), (0x0103, "1.3"), (0x030A, "3.10"), (0x0215, "2.21"), (0x0563, "5.99")],
+    [
+        (0x0206, "2.6"),
+        (0x0103, "1.3"),
+        (0x030A, "3.10"),
+        (0x0215, "2.21"),
+        (0x0563, "5.99"),
+        (0x0603, "6.3"),
+        (0x0264, "2.100"),
+        (0x09FF, "9.255"),
+    ],
 )
 def test_the_firmware_is_a_version_text(raw, version):
     assert evaluate("ksem", {"firmware": u16(raw)})["firmware"] == (Quality.VALID, version)
 
 
 def test_a_firmware_nobody_listed_is_unavailable_and_the_rest_stays():
-    found = evaluate("ksem", {"firmware": u16(0x0900), "product_name": text("KSEM", 16)})
+    found = evaluate("ksem", {"firmware": u16(0x0A00), "product_name": text("KSEM", 16)})
     assert found["firmware"][0] is not Quality.VALID
     assert found["product_name"] == (Quality.VALID, "KSEM")
 

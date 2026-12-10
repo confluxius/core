@@ -101,6 +101,7 @@ def test_the_direction_of_the_battery_comes_from_the_power_flow(raw):
         ("grid_power", u32le(0x7FFFFFFF)),
         ("battery_soc", u16(0xFFFF)),
         ("temperature", u16(0x7FFF)),
+        ("status", u16(0xFFFF)),  # no unmapped number that keeps the last state
     ],
 )
 def test_what_the_device_does_not_have_is_unavailable(point, words):

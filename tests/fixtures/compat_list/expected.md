@@ -1,5 +1,13 @@
 # Kompatibilitätsliste
 
+## Daly Smart BMS
+
+Daly Smart BMS für Lithium-Akkus über die UART-Schnittstelle (USB-UART-Adapter oder UART-WLAN-Brücke). Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| Daly | Smart BMS |  |  | ungeprüft | serial (daly), tcp (daly) | Das BMS spricht 9600 Baud, 8 Datenbits, keine Parität, 1 Stoppbit, mit 3,3 V-Pegel (TTL), nicht RS232: Verbinden Sie es über einen USB-UART-Adapter (TX, RX, GND) mit dem Rechner. Pro Schnittstelle ein BMS.; Bei einer UART-WLAN-Brücke oder einem seriellen Netzwerkadapter stellen Sie dort 9600 Baud, 8 Datenbits, keine Parität und 1 Stoppbit ein. |
+
 ## Eastron-Zähler (SDM)
 
 Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.
@@ -11,6 +19,16 @@ Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Noch an
 | Eastron | SDM230 |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
 | Eastron | SDM320C |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
 | Eastron | SDM630 |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
+
+## Emlog
+
+Emlog-Datenlogger (Electronic Meter Log) über seine HTTP-Schnittstelle: ein Zähler des Loggers je Gerät. Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| EMLOG | Zähler 1 |  |  | ungeprüft | http |  |
+| EMLOG | Zähler 2 |  |  | ungeprüft | http |  |
+| EMLOG | Zähler 3 |  |  | ungeprüft | http |  |
 
 ## Beispielgerät
 
@@ -80,13 +98,22 @@ Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lese
 | --- | --- | --- | --- | --- | --- | --- |
 | erkennt Geräte selbst |  |  |  |  |  |  |
 
-## Schüco-Wechselrichter
+## Peacefair PZEM-Module
 
-Schüco-Wechselrichter über RS485.
+Peacefair-Messmodule PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) über Modbus (serielle Schnittstelle oder Netzwerk). Noch an keinem Gerät geprüft.
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |
-| Schüco | SGI 3502 |  |  | im Feld getestet | serial (schueco), tcp (schueco) | Adresse am Gerät einstellen (1 bis 99); jedes Gerät am Bus braucht eine eigene.; Der Bus braucht einen Abschluss am letzten Gerät.; Der Wechselrichter ist nachts stromlos: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; An der tcp-Ressource des Netzwerkadapters serial_bus: true setzen. |
+| Peacefair | PZEM-003 / PZEM-017 |  |  | ungeprüft | modbus | Das Modul arbeitet mit 9600 Baud, 8 Datenbits, keine Parität und 2 Stoppbits. Die Geräteadresse hat es ab Werk auf 1; ändern lässt sie sich nur mit einem anderen Programm über Modbus, denn das Modul hat weder Taster noch Anzeige und confluxius schreibt nicht ins Gerät. Bei einem Netzwerkadapter stellen Sie diese Werte am Adapter selbst ein. Mehrere Module an einem RS485-Bus brauchen jedes eine eigene Adresse. |
+| Peacefair | PZEM-004T V3 |  |  | ungeprüft | modbus | Das Modul arbeitet mit 9600 Baud, 8 Datenbits, keine Parität und einem Stoppbit. Die Geräteadresse hat es ab Werk auf 1; ändern lässt sie sich nur mit einem anderen Programm über Modbus, denn das Modul hat weder Taster noch Anzeige und confluxius schreibt nicht ins Gerät. Eine TTL-Leitung ist kein Bus: Nehmen Sie für jedes Modul einen eigenen USB-TTL-Adapter.; Das Wechselstrom-Modul braucht 5 V an seiner TTL-Schnittstelle: Verbinden Sie 5 V, RX, TX und GND mit dem USB-TTL-Adapter. Es hängt am Netz (bis 260 V): Der Einbau gehört in die Hand einer Elektrofachkraft. |
+
+## Schüco-Wechselrichter
+
+Schüco-Wechselrichter über RS485, direkt oder über einen seriellen Netzwerkadapter.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| Schüco | SGI 3502 |  |  | im Feld getestet | serial (schueco), tcp (schueco) | Adresse am Gerät einstellen (1 bis 99); jedes Gerät am Bus braucht eine eigene.; Der Bus braucht einen Abschluss am letzten Gerät.; Der Wechselrichter ist nachts stromlos: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Stellen Sie am Netzwerkadapter 9600 Baud, 8 Datenbits, keine Parität und 1 Stoppbit ein und hängen Sie ihn an den RS485-Bus der Wechselrichter. |
 
 ## Shelly
 
@@ -124,7 +151,7 @@ Sungrow-Hybridwechselrichter der Reihe SH für Häuser (RS, RT, T, RL, TA, SA) �
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sungrow | SH (Hybrid, Haus) |  |  | ungeprüft | modbus | Im Netzwerk verbinden Sie sich mit dem LAN-Anschluss des Wechselrichters oder mit dem Stick WiNet-S (Port 502). Über den iHomeManager geht es nicht.; Alternativ schließen Sie den RS485-Anschluss an (9600 Baud, 8N1).; Tragen Sie als Adresse 1 ein, die Werkseinstellung.; Netz- und Verbrauchswerte gibt es nur mit einem Smart Meter, der direkt am Wechselrichter angeschlossen ist. |
+| Sungrow | SH (Hybrid) |  |  | ungeprüft | modbus | Im Netzwerk verbinden Sie sich mit dem LAN-Anschluss des Wechselrichters oder mit dem Stick WiNet-S (Port 502). Über den iHomeManager geht es nicht.; Alternativ schließen Sie den RS485-Anschluss an (9600 Baud, 8N1).; Tragen Sie als Adresse 1 ein, die Werkseinstellung.; Netz- und Verbrauchswerte gibt es nur mit einem Smart Meter, der direkt am Wechselrichter angeschlossen ist. |
 
 ## Tasmota
 

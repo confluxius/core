@@ -134,3 +134,12 @@ def test_the_roles(name):
         "grid_import_energy": "grid_import",
         "grid_export_energy": "grid_export",
     }
+
+
+@pytest.mark.parametrize("name", PROFILES)
+def test_a_battery_status_of_ffff_is_no_value_and_no_old_state_stays(name):
+    """0xFFFF is "no value": unavailable, not an unmapped number that keeps the last state."""
+    assert evaluate(name, {"battery_status": u16(0xFFFF)})["battery_status"] == (
+        Quality.UNAVAILABLE,
+        None,
+    )

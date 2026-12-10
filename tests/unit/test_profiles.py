@@ -518,3 +518,34 @@ def test_register_point_beyond_the_last_register(tmp_path):
         tmp_path, mini(addr="{address: 65534, length: 4}", stages="{decode: {type: string}}")
     )
     assert p.params["reason"] == "beyond_last_register"
+
+
+BYTES = """manufacturer: Example
+model: EX-2000
+verification: unverified
+points:
+  cycles:
+    entity: {name: entity.cycles, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+variants:
+  uart:
+    transport: uart
+    addressing: ADDRESSING
+    points:
+      cycles: ADDRESS
+"""
+
+
+def test_a_byte_type_is_valid_at_an_offset(tmp_path):
+    text = BYTES.replace("ADDRESSING", "offset").replace("ADDRESS", "{command: '93', offset: 3}")
+    profile, problems = load(tmp_path, text, allow=True)
+    assert problems == [] and profile.points["cycles"].stages["decode"]["type"] == "u8"
+
+
+def test_a_byte_type_is_refused_at_a_register(tmp_path):
+    text = BYTES.replace("ADDRESSING", "register").replace("ADDRESS", "{address: 3}")
+    profile, problems = load(tmp_path, text, allow=True)
+    assert profile is None
+    assert [(p.code, p.params.get("reason")) for p in problems] == [
+        ("address_invalid", "byte_type_needs_offset")
+    ]

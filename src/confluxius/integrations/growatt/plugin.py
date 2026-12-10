@@ -14,6 +14,10 @@ from confluxius.plugin_api import (
     discovery_from_profile,
 )
 
+# a cycle is two requests with 0.85 s pause and about 100 registers at 9600 baud, near 2 s;
+# a shorter interval would keep a shared RS485 bus busy for the other devices
+MIN_INTERVAL_SECONDS = 5
+
 
 class Growatt(DeviceIntegration):
     wizard = Setup(
@@ -34,7 +38,7 @@ class Growatt(DeviceIntegration):
         fields={
             "interval_seconds": Field(
                 kind="number",
-                minimum=1,
+                minimum=MIN_INTERVAL_SECONDS,
                 maximum=86400,
                 default=10,
                 label_key="settings.interval_seconds.label",

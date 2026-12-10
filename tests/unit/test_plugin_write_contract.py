@@ -39,7 +39,7 @@ class Writer(Plain):
 
 
 def test_the_api_version_is_0_12():
-    assert API_VERSION == "0.30.0"
+    assert API_VERSION == "0.31.0"
 
 
 def test_the_default_write_is_not_supported():

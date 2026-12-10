@@ -550,6 +550,37 @@ def test_refused_subscription_does_not_end_the_export():
     asyncio.run(scenario())
 
 
+def test_a_refusing_broker_is_warned_about_once_per_streak(caplog):
+    async def scenario():
+        context = FakeContext(infos=[info("a")], snapshot=[view("a")])
+        context.sweep_end.set()  # the pause before subscribing again is as long as the sweep
+        connection = context.connection()
+        _plugin, task = await running(context)
+
+        async def refuse():
+            connection.subscriptions["homeassistant/status"].queue.put_nowait(
+                CommunicationError("subscription_refused")
+            )
+            await settle()
+
+        with caplog.at_level(logging.WARNING, logger="test.homeassistant_mqtt"):
+            for _ in range(3):
+                await refuse()
+            first = len(caplog.records)
+            connection.subscriptions["homeassistant/status"].queue.put_nowait(
+                Message("homeassistant/status", b"online", 0, False)
+            )
+            await settle()
+            await refuse()
+            second = len(caplog.records)
+        await finish(task)
+        return first, second
+
+    first, second = asyncio.run(scenario())
+    assert first == 1  # three refusals, one warning
+    assert second == 2  # after a message a refusal is news again
+
+
 def test_counters():
     async def scenario():
         context = FakeContext(infos=[info("a"), info("b")], snapshot=[view("a")])

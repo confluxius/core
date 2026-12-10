@@ -308,14 +308,21 @@ def profile_check_block(
     profile: DeviceProfile, variant: ProfileVariant, body: Mapping[str, Any]
 ) -> dict[str, object]:
     """The `profile_check` block of a connection test: one row per measurement of the variant
-    (points with an entity), with the verdict and whether it can be compared with a display."""
+    (points with an entity), with the verdict and whether it can be compared with a display.
+    `read_points` of the body, when the probe tells it, are the points the device was asked for:
+    a plugin that reports fewer points than its profile has (the cells of a pack) shows no row
+    for the rest."""
     outcomes: dict[str, Mapping[str, Any]] = {}
     for item in body.get("items") or []:
         outcomes.update(item.get("points") or {})
+    asked = body.get("read_points")
     wanted = [
         (name, point.entity.unit)
         for name, point in profile.points.items()
-        if point.entity is not None and name in variant.points and name not in variant.unsupported
+        if point.entity is not None
+        and name in variant.points
+        and name not in variant.unsupported
+        and (asked is None or name in asked)
     ]
     points = [_row(name, unit, outcomes.get(name)) for name, unit in wanted]
     read_any = any(row["verdict"] != VERDICT_NOT_READ for row in points)

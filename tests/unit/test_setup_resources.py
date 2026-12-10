@@ -125,3 +125,47 @@ def test_the_route_needs_an_operator(token, status):
 
 def test_the_route_answers_with_the_items():
     assert call(OPERATOR).json() == {"items": FakeSetup().resources()}
+
+
+# --- the http resources: a second meter of the same data logger uses the resource that is there --
+
+
+def test_only_http_resources_are_listed_without_any_secret(tmp_path):
+    secret = {
+        "id": "logger",
+        "kind": "http",
+        "host": "192.168.1.7",
+        "adapter": "http",
+        "password": "x",
+        "username": "u",
+    }
+    service = service_of(tmp_path, lambda: [*OTHERS[:1], secret, BUS, DONGLE])
+    assert service.http_resources() == [
+        {"id": "logger", "host": "192.168.1.7", "port": 80, "adapter": "http", "tls": False}
+    ]
+
+
+def test_the_default_port_of_an_http_resource_follows_tls(tmp_path):
+    secure = {"id": "s", "kind": "http", "host": "h", "adapter": "http", "tls": True}
+    (item,) = service_of(tmp_path, lambda: [secure]).http_resources()
+    assert (item["port"], item["tls"]) == (443, True)
+
+
+def test_no_resources_given_no_http_resources(tmp_path):
+    assert service_of(tmp_path).http_resources() == []
+
+
+def test_the_route_lists_the_http_resources_with_kind_http():
+    class WithHttp(FakeSetup):
+        def http_resources(self):
+            return [{"id": "logger", "host": "h", "port": 80, "adapter": "http", "tls": False}]
+
+    translator = Translator()
+    translator.load_namespace("core", CORE_LOCALES)
+    app = create_app(
+        FakeProvider(), translator, auth=FakeGate(), setup=WithHttp(), language=lambda: "de"
+    )
+    headers = {"Authorization": f"Bearer {OPERATOR}"}
+    answer = asyncio.run(request(app, URL + "?kind=http", method="GET", headers=headers))
+    assert answer.json() == {"items": WithHttp().http_resources()}
+    assert call(OPERATOR).json() == {"items": FakeSetup().resources()}  # without kind: still tcp

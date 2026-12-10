@@ -256,6 +256,8 @@ export interface SetupProfile {
   group?: string;
   /** verified_document, field_tested or unverified: an unverified profile is checked at the device. */
   verification?: string;
+  /** The profile has a point with the role pv_production: such a device may be silent at night. */
+  produces_pv?: boolean;
   variants: { name: string; defaults: Record<string, unknown> }[];
 }
 
@@ -286,6 +288,15 @@ export interface TcpResourceInfo {
   serial_bus: boolean;
 }
 
+/** An http resource of the configuration, as far as the wizard compares it. */
+export interface HttpResourceInfo {
+  id: string;
+  host: string;
+  port: number;
+  adapter: string;
+  tls: boolean;
+}
+
 export interface SetupAttachment {
   kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp")[];
   tcp_modes?: TcpModeInfo[];
@@ -308,6 +319,8 @@ export interface SetupPlugin {
   id: string;
   name: string;
   kind?: "device" | "service";
+  /** The section of the first step of the wizard (manifest `category`); empty: none named. */
+  category?: string;
   description?: string;
   setup?: SetupDeclaration;
   form: SetupStep[];

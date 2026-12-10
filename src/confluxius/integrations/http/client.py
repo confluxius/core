@@ -6,7 +6,10 @@ message: every h11 error is turned into a flag and raised outside of its `except
 from __future__ import annotations
 
 import secrets
+import time
 from collections.abc import Mapping, Sequence
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
 
 import h11
@@ -47,19 +50,36 @@ class _Session:
             if not separator or not name:
                 continue
             self.cookies.pop(name, None)  # an update moves the cookie to the newest position
-            if any(_expires_now(attribute) for attribute in attributes):
+            if _expires_now(attributes):
                 continue
             self.cookies[name] = value.strip()
             while len(self.cookies) > MAX_COOKIES:
                 del self.cookies[next(iter(self.cookies))]
 
 
-def _expires_now(attribute: str) -> bool:
-    name, _, value = attribute.partition("=")
-    if name.strip().lower() != "max-age":
+def _expires_now(attributes: Sequence[str]) -> bool:
+    """Whether the cookie is deleted: `Max-Age` of 0 or less, else (Max-Age comes first) an
+    `Expires` that has passed, as a device sends at a logout (01 Jan 1970)."""
+    found: dict[str, str] = {}
+    for attribute in attributes:
+        name, _, value = attribute.partition("=")
+        found.setdefault(name.strip().lower(), value.strip())
+    max_age = found.get("max-age")
+    if max_age is not None and max_age.lstrip("-").isdigit():
+        return int(max_age) <= 0
+    expires = found.get("expires")
+    return expires is not None and _passed(expires)
+
+
+def _passed(date: str) -> bool:
+    """Whether an HTTP date lies in the past; an unreadable one keeps the cookie."""
+    try:
+        when = parsedate_to_datetime(date.replace("-", " "))
+    except (TypeError, ValueError, IndexError, OverflowError):
         return False
-    text = value.strip()
-    return text.lstrip("-").isdigit() and int(text) <= 0
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.timestamp() <= time.time()
 
 
 def _frame_error(reason: str) -> CommunicationError:

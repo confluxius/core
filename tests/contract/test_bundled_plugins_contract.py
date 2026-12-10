@@ -81,3 +81,19 @@ def test_bundled_huawei_plugin_passes_the_contract_kit():
 def test_bundled_solaredge_plugin_passes_the_contract_kit():
     findings = check_plugin(BUILTIN_ROOT / "solaredge")
     assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_peacefair_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "peacefair")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_daly_plugins_pass_the_contract_kit():
+    for plugin in ("daly", "daly_bms"):
+        findings = check_plugin(BUILTIN_ROOT / plugin)
+        assert [f for f in findings if f.severity != "info"] == [], plugin
+
+
+def test_bundled_emlog_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "emlog")
+    assert [f for f in findings if f.severity != "info"] == []

@@ -171,6 +171,38 @@ def test_exception_in_merged_block_splits_into_single_point_requests():
     assert result == {"a": (7,), "b": (9,)}
 
 
+def test_a_split_keeps_a_read_together_set_in_one_request():
+    # 13 is missing: the device refuses the block from 10 to 14
+    slave = ModbusSlave(1, holding={10: 1, 11: 2, 12: 3, 14: 4})
+    reader = ModbusReader()
+    points = [addr("a", 10), addr("v", 11), addr("i", 12), addr("b", 14)]
+    (request,) = reader.plan(points, {"read_together": [["v", "i"]]})
+    client = ModbusClient(SlaveLink(slave), tcp=True, transaction_ids=iter(range(1, 100)))
+    with pytest.raises(ReadSplit) as caught:
+        asyncio.run(reader.read(client, request))
+    parts = caught.value.requests
+    assert [(p.key, p.points) for p in parts] == [
+        ("holding:10", ("a",)),
+        ("holding:11", ("v", "i")),  # one request, one moment
+        ("holding:14", ("b",)),
+    ]
+    assert (
+        parts[1] == reader.plan([addr("v", 11), addr("i", 12)], {"read_together": [["v", "i"]]})[0]
+    )
+    result = {}
+    for part in parts:
+        result.update(asyncio.run(reader.read(client, part)))
+    assert result == {"a": (1,), "v": (2,), "i": (3,), "b": (4,)}
+
+
+def test_a_refused_read_together_set_alone_is_not_split():
+    slave = ModbusSlave(1, holding={10: 1})  # 11 is missing: the device refuses 10 to 11
+    reader = ModbusReader()
+    (request,) = reader.plan([addr("v", 10), addr("i", 11)], {"read_together": [["v", "i"]]})
+    client = ModbusClient(SlaveLink(slave), tcp=True, transaction_ids=iter(range(1, 100)))
+    assert asyncio.run(reader.read(client, request)) == {}
+
+
 def test_exception_for_a_single_point_block_omits_it():
     slave = ModbusSlave(1, holding={10: 7})
     assert read_all(slave, [addr("missing", 99)]) == {}

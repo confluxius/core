@@ -13,6 +13,9 @@ const profile = computed(() => {
   const plugin = wizard.plugins.find((p) => p.id === wizard.pluginId);
   return plugin?.profiles?.find((p) => p.key === wizard.profile);
 });
+/** Only an inverter (solar power) is expected to be silent at night; a network device always
+ * answers, and its test failing has another reason. */
+const quietAtNight = computed(() => wizard.attachmentKind !== "network" && profile.value?.produces_pv === true);
 const identity = computed(() => (result.value?.identity ?? null) as Record<string, string | null> | null);
 /** What does not fit between the device and the chosen class. A firmware the profile cannot read
  * is no reason to warn: most devices give it in a form no profile knows. */
@@ -31,18 +34,17 @@ async function run(): Promise<void> {
 
 onMounted(() => {
   if (!skipped.value && !wizard.testResult) void run();
-  if (!wizard.name) {
-    wizard.name =
-      wizard.attachmentKind === "network"
-        ? wizard.plugin?.name ?? ""
-        : t("wizard.test.default_name", { address: String(wizard.address ?? "") }).trim();
-  }
+  // the name of the kind of device, and on a bus its address: "Eastron-Zähler (SDM) 2"
+  if (!wizard.name) wizard.name = `${wizard.plugin?.name ?? ""} ${wizard.address ?? ""}`.trim();
 });
 </script>
 
 <template>
   <div>
     <h2>{{ t("wizard.test.title") }}</h2>
+    <p v-if="wizard.httpShared" class="note" data-test="http-shared">
+      {{ t("wizard.network.shared", { id: wizard.httpShared }) }}
+    </p>
     <p v-if="wizard.checkImpossible" class="note bad" role="alert" data-test="test-unverified-busy">
       {{ t("wizard.test.unverified_busy") }}
     </p>
@@ -89,7 +91,7 @@ onMounted(() => {
       <p v-if="result.problem" class="note bad" role="alert" data-test="test-problem">
         {{ t(`wizard.test.problem.${result.problem}`) }}
       </p>
-      <p v-if="wizard.attachmentKind !== 'network'" class="help">{{ t("wizard.test.night") }}</p>
+      <p v-if="quietAtNight" class="help" data-test="test-night">{{ t("wizard.test.night") }}</p>
       <div class="row">
         <button class="btn" type="button" data-test="retry-test" @click="run()">{{ t("wizard.test.retry") }}</button>
         <button

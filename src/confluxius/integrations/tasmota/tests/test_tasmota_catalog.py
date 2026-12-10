@@ -168,3 +168,59 @@ def test_texts_exist_in_both_languages(name: str, language: str) -> None:
     texts = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))
     for entity in _built(name).discovery.entities:
         assert entity.name in texts
+
+
+def _plug(energy: dict[str, Any]) -> dict[str, Any]:
+    document = _load("sonoff_basic_status0")
+    document["StatusSNS"]["ENERGY"] = energy
+    return document
+
+
+def test_the_energy_monitor_of_a_plug_gives_its_points() -> None:
+    energy = {
+        "TotalStartTime": "2026-01-01T00:00:00",
+        "Total": 12.345,
+        "Today": 0.5,
+        "Power": 230,
+        "Voltage": 229,
+        "Current": 1.004,
+    }
+    document = _plug(energy)
+    built = _built("plug", document=document)
+    assert {"energy_power", "energy_voltage", "energy_current", "energy_total"} <= _points(built)
+    entities = {e.point: e for e in built.discovery.entities}
+    total = entities["energy_total"]
+    assert (total.measurement_class, total.unit, total.value_behavior) == (
+        "energy",
+        "kWh",
+        "total_increasing",
+    )
+    assert entities["energy_power"].unit == "W"
+    assert built.unknown == ()
+    variant = built.profile.variants["http"]
+    assert variant.points["energy_total"] == {
+        "path": "StatusSNS.ENERGY.Total",
+        "request": STATUS_10,
+    }
+    sensors = next(g for g in built.discovery.read_groups if g.name == "sensors")
+    assert "energy_power" in sensors.points
+    outcomes = evaluate_group(built.profile, variant, _raw(built, document), last_valid={})
+    assert outcomes["energy_total"].value == Decimal("12.345")
+    assert outcomes["energy_power"].quality is Quality.VALID
+
+
+def test_a_multi_phase_energy_monitor_keeps_only_its_single_numbers() -> None:
+    built = _built(
+        "plug", document=_plug({"Total": 3.0, "Power": [100, 200], "Voltage": [230, 231]})
+    )
+    points = _points(built)
+    assert "energy_total" in points
+    assert "energy_power" not in points and "energy_voltage" not in points
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_the_energy_texts_exist(language: str) -> None:
+    texts = json.loads((LOCALES / f"{language}.json").read_text(encoding="utf-8"))
+    built = _built("plug", document=_plug({"Total": 1.0, "Power": 1, "Voltage": 1, "Current": 1}))
+    for entity in built.discovery.entities:
+        assert entity.name in texts

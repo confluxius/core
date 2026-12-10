@@ -4,9 +4,11 @@ Der Assistent legt ein Gerät an, **ohne dass die Plattform neu gestartet werden
 
 Welche Arten von Geräten der Assistent anbietet und welche Angaben er verlangt, bestimmt das jeweilige Plugin; der Assistent selbst liefert nur die gemeinsamen Schritte (Anschluss, Erkennen, Test, Name). Mitgeliefert sind der **Stromzähler** (eHZ mit einem per USB angeschlossenen optischen Lesekopf, SML oder D0), die **Eastron-SDM-Zähler** über Modbus, der **Schüco-Wechselrichter** am RS485-Bus und der **Shelly** im Netzwerk (eigene Seite: `geraet-einrichten-netzwerk.md`).
 
+Im ersten Schritt wählen Sie das Gerät. Die Kacheln stehen in den Abschnitten *Wechselrichter und Speicher*, *Stromzähler und Messmodule*, *Schalter und Netzwerkgeräte* und *Dienste und Berechnungen*, bei Plugins ohne Angabe auch unter *Weitere*. Das Suchfeld darüber blendet alle anderen aus; es findet den Hersteller und, wo das Plugin sie kennt, auch das Modell vom Typenschild (zum Beispiel „SDM630“). Fehlt Ihr Gerät, hilft die Kachel „Mein Gerät fehlt“ am Ende.
+
 ## Stromzähler
 
-**Dieses Plugin liest nur einen Infrarot-Lesekopf, der per USB (seriell) am Gerät steckt.** Es hört dem Zähler über die serielle Schnittstelle zu. Leseköpfe mit WLAN (zum Beispiel der Hichi-Lesekopf oder der WattWächter, die meist Tasmota-Firmware tragen) gehören **nicht** dazu: Sie sind keine serielle Schnittstelle, sondern Geräte im Netzwerk, die ihre Werte selbst entschlüsseln. Das Plugin Tasmota liest von solchen Geräten nur Temperatur, Luftfeuchte und Luftdruck, **nicht** die Zählerwerte (Bezug, Einspeisung, Leistung): Ein Lesekopf mit WLAN wird von confluxius **noch nicht** unterstützt.
+**Dieses Plugin liest nur einen Infrarot-Lesekopf, der per USB (seriell) am Gerät steckt.** Es hört dem Zähler über die serielle Schnittstelle zu. Leseköpfe mit WLAN (zum Beispiel der Hichi-Lesekopf oder der WattWächter, die meist Tasmota-Firmware tragen) gehören **nicht** dazu: Sie sind keine serielle Schnittstelle, sondern Geräte im Netzwerk, die ihre Werte selbst entschlüsseln. Das Plugin Tasmota liest von solchen Geräten nur Temperatur, Luftfeuchte, Luftdruck und den Energiemesser einer Steckdose, **nicht** die Zählerwerte eines Lesekopfs (Bezug, Einspeisung, Leistung): Ein Lesekopf mit WLAN wird von confluxius **noch nicht** unterstützt.
 
 1. **Gerätetyp** „Stromzähler (eHZ)“.
 2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes.
@@ -46,7 +48,7 @@ Energierollen gehören nur auf „Energie Bezug“ und „Energie Einspeisung“
 ## Schüco-Wechselrichter
 
 1. **Gerätetyp** „Schüco-Wechselrichter“.
-2. **Anschluss.** Der RS485-Adapter. Hängt schon ein Wechselrichter an diesem Bus, steht dort „Vorhanden, wird mitbenutzt“: Der zweite und jeder weitere Wechselrichter benutzt die vorhandene Ressource, es entsteht kein zweiter Eintrag. Die Übertragungseinstellungen (9600 8N1) kommen aus dem Geräteprofil.
+2. **Anschluss.** Der RS485-Adapter, oder im Netzwerk ein serieller Netzwerkadapter am RS485-Bus („RS485 über Netzwerk“; dort 9600 Baud, 8 Datenbits, keine Parität, 1 Stoppbit einstellen). Hängt schon ein Wechselrichter an diesem Bus, steht dort „Vorhanden, wird mitbenutzt“: Der zweite und jeder weitere Wechselrichter benutzt die vorhandene Ressource, es entsteht kein zweiter Eintrag. Die Übertragungseinstellungen (9600 8N1) kommen aus dem Geräteprofil.
 3. **Adresse.** Jeder Wechselrichter hat eine eigene Busadresse (am Gerät oder in der Anleitung). „Bus abfragen“ fragt die Adressen 1 bis 8 nacheinander ab. **Dabei wird auf dem Bus gesendet**; die Seite warnt davor, und es passiert nur auf Ihren Klick. Nachts schweigen die Wechselrichter, dann bleibt die Eingabe von Hand.
 4. **Test.** Das Gerät wird einmal abgefragt, auf einer Wegwerf-Konfiguration (siehe „Was der Test berührt“). Die Seite zeigt Modell, Firmware, Seriennummer (soweit das Gerät sie liefert), das passende Profil und die gelesenen Werte. Antwortet das Gerät nicht, kann man es mit **„Trotzdem anlegen“** anlegen: Nachts ist das normal, confluxius sucht das Gerät am Tag wieder. Ein Anschluss, den schon ein laufendes Gerät benutzt, lässt sich nicht testen; der Schritt wird dann übersprungen.
 5. **Name und Rollen.** Die Erzeugung (PV) ist schon vom Profil vorgegeben.
@@ -81,7 +83,7 @@ Der Wechselrichter wird nur gelesen, nie beschrieben, und sein Profil stammt aus
 5. **Test.** Das Gerät wird einmal abgefragt. Die Seite zeigt die gelesenen Werte und die Kennung (DTC, Firmware, Seriennummer). Passt der DTC nicht zur gewählten Klasse (MIC/MIN TL-X: 5200 oder 5201; MAX/MID/MAC TL3-X: 5000, 5001, 5003 oder 5500 bis 5502; SPH/MIX: 3501 bis 3504; MIN TL-XH: 5100; MOD TL3-X: 5002; MOD/MID TL3-XH: 5400 oder 5401; SPA: 3701, 3715, 3716 oder 3735; SPF/SPE Off-Grid: 3400 bis 3403, 20105 oder 64541), erscheint eine **Warnung**, die den Test nicht abbricht.
 6. **Prüfung** (ungeprüftes Profil), **Name** und **Anlegen.**
 
-Der Wechselrichter braucht zwischen zwei Anfragen mindestens 0,85 Sekunden; das Profil sorgt dafür. Je Klasse liest confluxius etwa 25 bis 35 Werte (bei den dreiphasigen Klassen mit Spannung und Strom je Phase L1 bis L3); wie viele Anfragen das sind, zeigt die Tabelle oben. **Nachts** schläft das Gerät und antwortet nicht: Setzen Sie an der Instanz `availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30}` und in der Konfiguration einen Standort, dann wird das nicht als Fehler gezählt.
+Der Wechselrichter braucht zwischen zwei Anfragen mindestens 0,85 Sekunden; das Profil sorgt dafür. Der Takt ist deshalb mindestens 5 Sekunden (Vorgabe 10), damit ein Durchlauf hineinpasst und andere Geräte am selben Bus zum Zug kommen. Je Klasse liest confluxius etwa 25 bis 35 Werte (bei den dreiphasigen Klassen mit Spannung und Strom je Phase L1 bis L3); wie viele Anfragen das sind, zeigt die Tabelle oben. **Nachts** schläft das Gerät und antwortet nicht: Setzen Sie an der Instanz `availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30}` und in der Konfiguration einen Standort, dann wird das nicht als Fehler gezählt.
 
 ## SMA-Wechselrichter
 
@@ -399,8 +401,8 @@ SolarEdge-Wechselrichter werden über **Modbus** (SunSpec) gelesen und **nie bes
 
 | Anlage | Profil | Werte |
 | --- | --- | --- |
-| **ohne** Batterie am Wechselrichter | SE (ohne Batterie) | PV, Wechselrichter, Netz |
-| **mit** Batterie am Wechselrichter | SE (mit Batterie) | PV (berechnet), Batterie, Wechselrichter, Netz |
+| **ohne** Batterie am Wechselrichter | SolarEdge SE (ohne Batterie) | PV, Wechselrichter, Netz |
+| **mit** Batterie am Wechselrichter | SolarEdge SE (mit Batterie) | PV (berechnet), Batterie, Wechselrichter, Netz |
 
 Gedacht sind die Profile für Wechselrichter bis etwa 33 kW. Große Anlagen mit mehreren Leistungsteilen werden nicht unterstützt.
 
@@ -428,6 +430,61 @@ Wie die Zahlen der Batterie abgelegt sind und dass positive Leistung Laden bedeu
 Netzwerte gibt es nur mit einem Stromzähler am Wechselrichter. Gelesen wird der **erste** Zähler. **Er muss Bezug und Einspeisung messen.** Misst er nur die Erzeugung oder den Verbrauch, nehmen Sie den Netzwerten die Rolle; welcher Art er ist, zeigt der Wert „Art des Zählers“.
 
 Der Zähler zählt die Einspeisung positiv; confluxius dreht das Vorzeichen um (positiv = Bezug). Diese Richtung stammt aus anderen quelloffenen Programmen, nicht aus der Unterlage von SolarEdge: **Prüfen Sie beim ersten Mal, ob das Vorzeichen stimmt.**
+
+## Peacefair-Module (PZEM)
+
+Die Messmodule **PZEM-003/017** (Gleichstrom) und **PZEM-004T V3** (Wechselstrom) von Peacefair werden über **Modbus RTU** gelesen und **nie beschrieben**: Alarmschwellen, Adresse, Zurücksetzen der Energie und Kalibrierung bleiben unangetastet. Die Profile stammen allein aus den Unterlagen des Herstellers und sind **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Gerät (siehe „Geräte mit einem ungeprüften Profil“).
+
+### Welches Profil
+
+| Modul | Strom | Anschluss | Einstellung ab Werk |
+| --- | --- | --- | --- |
+| **PZEM-003** (Profil „PZEM-003 / PZEM-017“) | Gleichstrom bis 300 V, 10 A mit eingebautem Shunt | RS485 | 9600 Baud, 8 Datenbits, keine Parität, **2 Stoppbits** |
+| **PZEM-017** (dasselbe Profil) | Gleichstrom bis 300 V, 50 bis 300 A mit externem Shunt | RS485 | wie oben |
+| **PZEM-004T V3** (Profil „PZEM-004T V3“) | Wechselstrom 80 bis 260 V, 10 A (oder 100 A mit Wandler) | **TTL**, 5 V | 9600 Baud, 8 Datenbits, keine Parität, **1 Stoppbit** |
+
+Ältere Fassungen des PZEM-004T (V1 und V2) arbeiten mit einem anderen Protokoll und werden nicht unterstützt.
+
+### Anschließen und anlegen
+
+1. **Gerätetyp** „Peacefair PZEM-Module“, dann das **Profil**. Der Test kann das Modell nicht erkennen: Wählen Sie das Profil nach dem Modul.
+2. **Anschluss.** Die DC-Module sprechen RS485: ein RS485-Adapter an den Klemmen des Moduls, oder ein Netzwerkadapter im Modus „Modbus TCP“ oder „RTU über TCP“ (wie beim Eastron-Zähler). **Die RS485-Seite ist passiv: Das Modul braucht von außen 5 V (100 mA).** Misst es weniger als 7 V, versorgt ein 5-V-Netzteil am Micro-USB-Anschluss das Modul; nehmen Sie dafür nicht den USB-Anschluss eines PCs, der Hersteller warnt vor Schäden. Ohne diese Versorgung antwortet das Modul nicht.
+3. **PZEM-004T V3: TTL statt RS485.** Das Modul hat eine passive TTL-Schnittstelle: Es braucht 5 V am Anschluss, sonst antwortet es nicht. Verbinden Sie **5 V, RX, TX und GND** mit einem **USB-TTL-Adapter**; der erscheint als serielle Schnittstelle und wird im Assistenten wie ein RS485-Adapter gewählt. (Die Unterlage nennt an einer Stelle „RS485“, beschreibt aber die TTL-Schnittstelle; maßgeblich ist TTL.) **Das Modul hängt am Netz (bis 260 V): Der Einbau gehört in die Hand einer Elektrofachkraft.**
+4. **Adresse** (Unit-ID), ab Werk 1 (erlaubt sind 1 bis 247). Die Module haben weder Taster noch Anzeige: Eine andere Adresse lässt sich nur mit einem anderen Programm über Modbus einstellen (confluxius schreibt nicht ins Gerät), dabei darf nur ein Modul am Bus hängen. Die Vorgaben des Assistenten sind die Werkseinstellungen; achten Sie auf die **Stoppbits** (2 beim Gleichstrom-, 1 beim Wechselstrom-Modul). **Mehrere DC-Module an einem RS485-Bus** brauchen jedes eine eigene Adresse. Beim PZEM-004T gibt es keinen Bus: Eine TTL-Leitung führt zu einem Modul, nehmen Sie für jedes Modul einen eigenen USB-TTL-Adapter. Bei einem **Netzwerkadapter** gelten die Vorgaben des Assistenten nicht von selbst: Stellen Sie 9600 Baud, 8 Datenbits, keine Parität und 2 Stoppbits am Adapter selbst ein.
+5. **Test**, **Prüfung** (ungeprüftes Profil), **Name** und **Anlegen.** Vergleichen Sie einen Wert, der nicht 0 ist, wirklich mit einem Messgerät.
+
+### Welche Werte es gibt
+
+| Wert | Bedeutung | Modul |
+| --- | --- | --- |
+| Spannung | in V | beide |
+| Strom | in A | beide |
+| Leistung | in W | beide |
+| Energie | in kWh, steigender Zähler (die Unterlage nennt als Bereich 0 bis 9999 kWh) | beide |
+| Netzfrequenz | in Hz | nur PZEM-004T |
+| Leistungsfaktor | 0 bis 1 | nur PZEM-004T |
+
+Die Alarmzustände der Module liest confluxius nicht: Sie sind Einstellungen des Geräts. Die Module messen nur eine Richtung; es gibt keine negativen Werte.
+
+### Rollen in der Energiebilanz
+
+Der Assistent vergibt **keine Rolle**, denn nur Sie wissen, wo das Modul sitzt (Batterie, Solarfeld, ein einzelner Verbraucher). Meist braucht ein Gleichstrom-Modul keine Rolle. Vergeben Sie bei Bedarf eine nach dem Einrichten in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“.
+
+### Noch offen
+
+Weil kein Gerät zum Vergleich vorlag, ist unbekannt, ob die Energie nach 9999 kWh wieder bei 0 beginnt und ob jeder RS485-Netzwerkadapter zwei Stoppbits verträgt. Rückmeldungen sind willkommen (siehe „Rückmeldung zum Profil“).
+
+## Emlog (Datenlogger)
+
+Der **Emlog** (Electronic Meter Log) sammelt die Werte von bis zu drei Stromzählern und zeigt sie auf einer Weboberfläche. confluxius fragt den Logger im Heimnetz über seine HTTP-Schnittstelle ab und **schreibt nie**. Das Profil stammt allein aus der Unterlage des Herstellers und ist **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Gerät (siehe „Geräte mit einem ungeprüften Profil“).
+
+1. **Gerätetyp** „Emlog“, dann das **Profil**: „Zähler 1“, „Zähler 2“ oder „Zähler 3“, je nachdem, welchen Zähler des Loggers Sie anlegen. **Ein Emlog mit mehreren Zählern:** Legen Sie jeden Zähler als eigenes Gerät an, mit der **gleichen Adresse** und je dem Profil „Zähler 1“, „Zähler 2“ oder „Zähler 3“. confluxius verwendet dabei die vorhandene Verbindung weiter und trägt die Nummer des Zählers als Adresse des Geräts ein; Benutzer und Passwort gelten dann vom ersten Gerät. Der Assistent weist beim Test darauf hin.
+2. **Verbindung:** die Adresse des Loggers im Heimnetz (Voreinstellung Port 80). Hat Ihr Emlog ein Passwort für die Weboberfläche, tragen Sie die Zugangsdaten ein.
+3. **Test:** Der Assistent liest den Zähler einmal. Er kann das Modell nicht erkennen.
+
+Angezeigt werden die Zählerstände für Bezug und Lieferung (gesamt und je Tarif, in kWh), die Leistungen für Bezug und Lieferung (gesamt und je Phase, in W) und die **Netzleistung** (Bezug minus Lieferung, Bezug positiv). Sie können ihr im Assistenten die Rolle „Netzleistung“ geben, damit sie in die Bilanz eingeht. Abgefragt wird alle 20 Sekunden (einstellbar). Beträge, Währung, Tages-, Monats- und Jahreswerte und die Firmware des Loggers werden nicht gelesen.
+
+**Noch offen:** Ob Ihr Emlog die Werte so liefert, wie die Unterlage sie zeigt (als Zahlen), und ob es ein Passwort verlangt, steht erst nach einem Versuch am echten Gerät fest. Fehlt ein Wert (zum Beispiel die Tarife bei einem Zähler ohne Tarifumschaltung), bleibt dieser Wert aus und die übrigen werden gelesen; die zugehörige Anzeige bleibt dann leer. Fehlt die Lieferung ganz, gibt es auch keine Netzleistung.
 
 ## MQTT-Gerät
 
@@ -536,6 +593,22 @@ Beachten Sie die Grenzen Ihres Geräts. Ein Eastron-Zähler liest nur ab geraden
 - **Zurück zum Plugin:** Datei löschen (oder umbenennen) und neu starten; confluxius legt sie neu aus dem heutigen Plugin an. Hat sich das Profil des Plugins inzwischen geändert und ist es ungeprüft, entfernen Sie das Gerät und legen es neu an, damit Sie es bestätigen können.
 - Beim Entfernen eines Geräts wird die Datei umbenannt (`….removed-<Zeitpunkt>`), nicht gelöscht. Ein neu angelegtes Gerät bekommt eine frische; Ihre Änderungen übertragen Sie bei Bedarf von Hand.
 - Die Dateien gehören zur [Sicherung](betrieb-aus-quellen.md).
+
+## Daly Smart BMS (Akku-Management)
+
+Das **Daly Smart BMS** überwacht einen Lithium-Akku. confluxius liest über dessen UART-Schnittstelle Gesamtspannung, Strom, Ladezustand, Zellspannungen, Temperaturen, Zustand, Zyklen, Alarme und Fehlercode und **schreibt nie**. Das Profil stammt allein aus dem Protokolldokument des Herstellers (V1.2) und ist **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Gerät (siehe „Geräte mit einem ungeprüften Profil“).
+
+1. **Gerätetyp** „Daly Smart BMS“. Es gibt nur ein Profil, Sie wählen keines aus.
+2. **Verbindung:** entweder **seriell** (USB-UART-Adapter mit 3,3-V-Pegel an den UART-Anschluss des BMS: TX, RX, GND; der TX-Ausgang des BMS ist laut Hersteller ein offener Kollektor, bei Lesefehlern hilft ein Pull-up am Adapter) oder **im Netzwerk** über eine UART-WLAN-Brücke. Die Leitung ist fest 9600 Baud, 8 Datenbits, keine Parität, 1 Stoppbit. Ein BMS je Schnittstelle.
+3. **Test:** confluxius fragt das BMS, auf wie viele Zellen es eingestellt ist (3 bis 32), und legt genau diese Zellspannungen an; die Zahl steht als „Zellen laut BMS“ unter den Werten. Danach folgt der Vergleich eines Werts (ungeprüftes Profil).
+4. **Akku:** Die **Anzahl der Zellen** lassen Sie normalerweise leer. Eintragen (3 bis 32) müssen Sie sie nur, wenn das BMS keine gültige Zahl meldet; dann liest confluxius alle 32 Zellen, die fehlenden bleiben leer, und das Protokoll meldet `daly_cell_count_invalid`. Eine eingetragene Zahl hat Vorrang; weicht das BMS davon ab, steht `daly_cell_count_differs` im Protokoll. Eine eingetragene Zahl legt die Zellen beim Start auch dann an, wenn das BMS noch nicht antwortet; ohne sie erscheinen die Werte erst nach der ersten Antwort. Der Schritt fragt außerdem den Takt ab.
+5. **Name** wie bei den anderen Geräten.
+
+confluxius fragt die Zellzahl beim Start und danach einmal in der Stunde. Stellen Sie das BMS auf eine andere Zellzahl um, übernimmt confluxius sie spätestens nach einer Stunde (oder sofort nach einem Neustart). Die Zahl ändern oder löschen Sie unter Geräte → Bearbeiten → Einstellungen; sinkt sie, verschwinden die überzähligen Zellen aus der Anzeige (ihre Daten bleiben), und sie kommen zurück, wenn die Zahl wieder steigt.
+
+Der Strom ist positiv beim Laden und negativ beim Entladen, die Leistung ist Spannung mal Strom. Die Restkapazität steht in Amperestunden im Namen.
+
+Die Alarme meldet das BMS als Bits in sieben Bytes; confluxius zeigt jedes Byte als Zahl, 0 heißt kein Alarm: **Alarme Spannung** (Zell- und Gesamtspannung zu hoch oder zu niedrig), **Alarme Temperatur** (beim Laden und Entladen), **Alarme Strom und Ladezustand**, **Alarme Abweichung** (zwischen Zellen), **Fehler MOSFET**, **Fehler Elektronik** und **Fehler Messung und Schutz** (unter anderem der Kurzschlussschutz). Welches Bit was bedeutet, steht im Protokolldokument des Herstellers bei Data ID 0x98. Der **Fehlercode** ist ein eigenes Byte dahinter.
 
 ## Ein fehlendes Gerät einreichen
 

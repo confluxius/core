@@ -22,7 +22,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: "geraete/neu",
             name: "add-device",
-            meta: { operator: true, list: "devices" },
+            meta: { operator: true, list: "devices", wide: true },
             component: () => import("./views/AddDeviceView.vue"),
           },
           {

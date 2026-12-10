@@ -1,6 +1,8 @@
 """SolarEdge inverters (SunSpec): addresses, scale factors, the meter and the roles."""
 
+import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from solaredge_helpers import evaluate, f32, profile, report, roles, u16, u32, u64
@@ -211,3 +213,14 @@ def test_both_codes_for_an_idle_battery(code):
     """The technical note names 7, a widely used library 6."""
     found = evaluate("se_with_battery", battery_plant() | {"battery_status": u32(code, "cdab")})
     assert found["battery_status"] == (Quality.VALID, "idle")
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_both_profiles_have_their_own_name_and_hint_in_each_language(language):
+    folder = Path(__file__).resolve().parents[1]
+    texts = json.loads((folder / "locales" / f"{language}.json").read_text(encoding="utf-8"))
+    names = {texts[f"profile.{key}.name"] for key in ("se_with_battery", "se_without_battery")}
+    assert len(names) == 2
+    assert all(texts[f"profile.{key}.hint"] for key in ("se_with_battery", "se_without_battery"))
+    # the model is the default name of the device: no text of one language in it
+    assert {profile(key).model for key in ("se_with_battery", "se_without_battery")} == {"SE"}

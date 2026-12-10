@@ -12,6 +12,7 @@ from confluxius.integrations.openweathermap.plugin import (
     PATH,
     BadResponse,
     OpenWeatherMap,
+    failure_pause,
     parse_forecast,
 )
 from confluxius.plugin_api import (
@@ -405,6 +406,58 @@ def test_after_a_failure_the_next_try_comes_in_five_minutes_else_at_the_next_gri
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(main())
     assert context.slept == [expected]
+
+
+def test_failures_in_a_row_double_the_pause_up_to_the_interval():
+    context = FakeContext({"interval_hours": 1}, [response({"cod": 401}, 401)], sleeps=5)
+    plugin = OpenWeatherMap()
+
+    async def main():
+        await plugin.setup(context)
+        await plugin.run()
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main())
+    # the fifth pause ends early at the 3-hour grid boundary, where the value of now changes
+    assert context.slept[:4] == [300.0, 600.0, 1200.0, 2400.0]
+    assert failure_pause(5, 3600.0, None) == failure_pause(50, 3600.0, None) == 3600.0
+
+
+def test_a_success_starts_the_pause_again_at_five_minutes():
+    context = FakeContext(
+        {"interval_hours": 3},
+        [response({}, 500), response({}, 500), response(document()), response({}, 500)],
+    )
+    plugin = OpenWeatherMap()
+
+    async def main():
+        await plugin.setup(context)
+        streaks = []
+        for _ in range(4):
+            await plugin._round()
+            streaks.append(plugin._streak)
+        return streaks
+
+    assert asyncio.run(main()) == [1, 2, 0, 1]
+    assert failure_pause(1, 3 * 3600.0, None) == 300.0
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"), [("1800", 1800.0), ("99999", 3600.0), ("x", 300.0)]
+)
+def test_a_rate_limit_waits_as_long_as_the_server_asks(header, expected):
+    limited = HttpResponse(429, "x", (("retry-after", header),), b"{}")
+    context = FakeContext({"interval_hours": 3}, [limited])
+    plugin = OpenWeatherMap()
+
+    async def main():
+        await plugin.setup(context)
+        await plugin.run()
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main())
+    assert context.slept == [expected]
+    assert plugin.describe()["last_error"] == "status_429"
 
 
 def test_a_one_hour_interval_is_not_stretched_to_the_retry_pause():

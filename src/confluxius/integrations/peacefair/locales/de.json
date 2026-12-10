@@ -1,0 +1,23 @@
+{
+  "name": "Peacefair PZEM-Module",
+  "description": "Peacefair-Messmodule PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) über Modbus (serielle Schnittstelle oder Netzwerk). Noch an keinem Gerät geprüft.",
+  "settings.interval_seconds.label": "Takt",
+  "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Moduls.",
+  "mode.modbus_tcp": "Modbus TCP (Gateway im Modus Modbus TCP)",
+  "mode.rtu_over_tcp": "RTU über TCP (transparenter RS485-Adapter)",
+  "entity.voltage": "Spannung",
+  "entity.current": "Strom",
+  "entity.power": "Leistung",
+  "entity.energy": "Energie",
+  "entity.frequency": "Netzfrequenz",
+  "entity.power_factor": "Leistungsfaktor",
+  "profile.pzem_003_017.name": "PZEM-003 / PZEM-017",
+  "profile.pzem_003_017.hint": "Gleichstrom, 10 A (003) oder mit externem Shunt bis 300 A (017). Die RS485-Seite ist passiv: Das Modul braucht von außen 5 V (100 mA), unter 7 V Messspannung ein 5-V-Netzteil am Micro-USB-Anschluss (nicht den USB-Anschluss eines PCs). Der Test kann das Modell nicht erkennen.",
+  "profile.pzem_003_017.group": "Gleichstrom",
+  "profile.pzem_004t_v3.name": "PZEM-004T V3",
+  "profile.pzem_004t_v3.hint": "Wechselstrom bis 260 V. Das Modul hat eine TTL-Schnittstelle (5 V): Sie brauchen einen USB-TTL-Adapter. Der Test kann das Modell nicht erkennen.",
+  "profile.pzem_004t_v3.group": "Wechselstrom",
+  "setup.serial_line_dc": "Das Modul arbeitet mit 9600 Baud, 8 Datenbits, keine Parität und 2 Stoppbits. Die Geräteadresse hat es ab Werk auf 1; ändern lässt sie sich nur mit einem anderen Programm über Modbus, denn das Modul hat weder Taster noch Anzeige und confluxius schreibt nicht ins Gerät. Bei einem Netzwerkadapter stellen Sie diese Werte am Adapter selbst ein. Mehrere Module an einem RS485-Bus brauchen jedes eine eigene Adresse.",
+  "setup.serial_line_ac": "Das Modul arbeitet mit 9600 Baud, 8 Datenbits, keine Parität und einem Stoppbit. Die Geräteadresse hat es ab Werk auf 1; ändern lässt sie sich nur mit einem anderen Programm über Modbus, denn das Modul hat weder Taster noch Anzeige und confluxius schreibt nicht ins Gerät. Eine TTL-Leitung ist kein Bus: Nehmen Sie für jedes Modul einen eigenen USB-TTL-Adapter.",
+  "setup.ttl": "Das Wechselstrom-Modul braucht 5 V an seiner TTL-Schnittstelle: Verbinden Sie 5 V, RX, TX und GND mit dem USB-TTL-Adapter. Es hängt am Netz (bis 260 V): Der Einbau gehört in die Hand einer Elektrofachkraft."
+}

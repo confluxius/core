@@ -1,0 +1,23 @@
+{
+  "name": "Peacefair PZEM modules",
+  "description": "Peacefair PZEM-003/017 (DC) and PZEM-004T V3 (AC) measuring modules over Modbus (serial line or network). Not yet tested on any device.",
+  "settings.interval_seconds.label": "Interval",
+  "settings.interval_seconds.help": "Seconds between two reads of the module.",
+  "mode.modbus_tcp": "Modbus TCP (gateway in Modbus TCP mode)",
+  "mode.rtu_over_tcp": "RTU over TCP (transparent RS485 adapter)",
+  "entity.voltage": "Voltage",
+  "entity.current": "Current",
+  "entity.power": "Power",
+  "entity.energy": "Energy",
+  "entity.frequency": "Grid frequency",
+  "entity.power_factor": "Power factor",
+  "profile.pzem_003_017.name": "PZEM-003 / PZEM-017",
+  "profile.pzem_003_017.hint": "DC, 10 A (003) or up to 300 A with an external shunt (017). The RS485 side is passive: the module needs 5 V from outside (100 mA), below 7 V measured voltage a 5 V supply at the Micro-USB port (not the USB port of a PC). The test cannot recognise the model.",
+  "profile.pzem_003_017.group": "DC",
+  "profile.pzem_004t_v3.name": "PZEM-004T V3",
+  "profile.pzem_004t_v3.hint": "AC up to 260 V. The module has a TTL interface (5 V): you need a USB-TTL adapter. The test cannot recognise the model.",
+  "profile.pzem_004t_v3.group": "AC",
+  "setup.serial_line_dc": "The module uses 9600 baud, 8 data bits, no parity and 2 stop bits. It has the device address 1 from the factory; it can only be changed with another program over Modbus, because the module has neither buttons nor a display and confluxius does not write to the device. With a network adapter you set these values at the adapter itself. Several modules on one RS485 bus each need their own address.",
+  "setup.serial_line_ac": "The module uses 9600 baud, 8 data bits, no parity and one stop bit. It has the device address 1 from the factory; it can only be changed with another program over Modbus, because the module has neither buttons nor a display and confluxius does not write to the device. A TTL line is no bus: use a USB-TTL adapter of its own for each module.",
+  "setup.ttl": "The AC module needs 5 V at its TTL interface: connect 5 V, RX, TX and GND to the USB-TTL adapter. It is connected to the mains (up to 260 V): the installation belongs in the hands of a qualified electrician."
+}

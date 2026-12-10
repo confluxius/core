@@ -502,7 +502,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
         {{ t("devices.remove") }}
       </button>
     </template>
-    <span v-else-if="device.editable" />
+    <template v-else-if="device.editable" />
     <span v-else-if="!device.instance" class="locked" :data-test="`unknown-${device.uid}`" :title="t('devices.unknown.help')">
       {{ t("devices.unknown") }}
     </span>
@@ -531,6 +531,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
     >
       {{ t("outputs.open") }}
     </button>
+    <slot />
     <BusySpinner v-if="busy && mode === 'none'" small />
   </div>
 
@@ -672,13 +673,16 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
 </template>
 
 <style scoped>
+/* one bar for all buttons of the device, under the whole row */
 .actions {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
-.btn {
+.btn,
+:slotted(.btn) {
   font-size: 13px;
   padding: 3px 10px;
 }

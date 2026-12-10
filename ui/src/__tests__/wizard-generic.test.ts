@@ -181,6 +181,7 @@ describe("a network device", () => {
   it("sends the test as an http resource, the password only to the test and to create", async () => {
     const { wrapper, api, wizard } = await open({
       "POST /api/v1/setup/test": reply(200, GOOD),
+      "GET /api/v1/setup/resources?kind=http": reply(200, { items: [] }),
       "POST /api/v1/integrations": CREATED,
     });
     await toNetwork(wrapper);

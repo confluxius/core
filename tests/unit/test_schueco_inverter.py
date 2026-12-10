@@ -124,3 +124,10 @@ def test_discover_without_profile_reads_nothing():
     discovery = discovered("sgi_b", None, None)
     assert discovery.device_key == "sgi_b"
     assert discovery.read_groups == ()
+
+
+def test_the_wizard_offers_the_bus_directly_and_behind_a_network_adapter():
+    attachment = SchuecoInverter.wizard.attachment
+    assert attachment.adapter == "schueco" and tuple(attachment.kinds) == ("serial", "tcp")
+    (mode,) = attachment.tcp_modes
+    assert (mode.adapter, mode.serial_bus) == ("schueco", True)

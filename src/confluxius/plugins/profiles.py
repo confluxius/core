@@ -23,7 +23,7 @@ from confluxius.core.processing import (
     references,
     width,
 )
-from confluxius.core.processing.specs import TYPE_WIDTH
+from confluxius.core.processing.specs import BYTE_TYPES, TYPE_WIDTH
 from confluxius.plugin_api.checks import from_hex_text
 from confluxius.plugin_api.contracts import WritePoint
 from confluxius.plugin_api.firmware import compare_firmware, firmware_numbers
@@ -41,7 +41,20 @@ from confluxius.plugin_api.profile import (
 from confluxius.plugin_api.schema import Field, Issue, validate
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType
 
-DECODE_TYPES = ("u16", "s16", "u32", "s32", "u64", "s64", "f32", "f64", "string", "bool")
+DECODE_TYPES = (
+    "u8",
+    "s8",
+    "u16",
+    "s16",
+    "u32",
+    "s32",
+    "u64",
+    "s64",
+    "f32",
+    "f64",
+    "string",
+    "bool",
+)
 
 _ENTITY_SCHEMA = Field(
     kind="object",
@@ -810,6 +823,9 @@ def _check_address_content(
 ) -> None:
     """Rules that join an address with the decode type of its point."""
     kind = decode.get("type")
+    if kind in BYTE_TYPES and addressing != "offset":
+        out.add(path, "address_invalid", {"reason": "byte_type_needs_offset"})
+        return
     if addressing == "path":
         _check_path_address(path, address, out)
         return

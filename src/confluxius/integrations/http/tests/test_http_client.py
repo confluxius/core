@@ -521,6 +521,28 @@ def test_cookies_are_stored_sent_and_deleted_with_max_age_zero():
     assert header_of(link.sent[3], "Cookie") == "sid=abc2"
 
 
+def test_a_cookie_with_a_passed_expires_is_deleted():
+    link = FakeLink(
+        [response(headers=["Set-Cookie: sid=abc", "Set-Cookie: keep=1"])],
+        [response(headers=["Set-Cookie: sid=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"])],
+        [response(headers=["Set-Cookie: keep=2; Expires=Wed, 21 Oct 2099 07:28:00 GMT"])],
+        [response(headers=["Set-Cookie: odd=1; Expires=someday"])],
+        [
+            response(
+                headers=["Set-Cookie: keep=3; Max-Age=60; Expires=Thu, 01-Jan-1970 00:00:01 GMT"]
+            )
+        ],
+        [response()],
+    )
+    client = HttpClient(link)
+    for _ in range(6):
+        run(client.get("/"))
+    assert header_of(link.sent[2], "Cookie") == "keep=1"
+    assert header_of(link.sent[3], "Cookie") == "keep=2"  # a future date keeps it
+    assert header_of(link.sent[4], "Cookie") == "keep=2; odd=1"  # an unreadable date too
+    assert header_of(link.sent[5], "Cookie") == "odd=1; keep=3"  # Max-Age comes first
+
+
 def test_cookie_jar_keeps_at_most_the_newest_cookies():
     cookies = [f"Set-Cookie: c{i}=v" for i in range(MAX_COOKIES + 1)]
     link = FakeLink([response(headers=cookies)], [response()])

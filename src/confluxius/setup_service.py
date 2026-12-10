@@ -142,7 +142,11 @@ def _problem(body: Mapping[str, Any], candidate: Candidate) -> str:
     if candidate.manifest.kind == PluginKind.SERVICE.value:
         # an internet service: the texts about an address, a port or a device do not fit
         return SERVICE_PROBLEMS.get(str(last), "service_unavailable")
-    return PROBLEMS.get(str(last), "unreachable" if not body.get("items") else "not_a_device")
+    items = body.get("items") or []
+    if last is None:
+        # a plugin with a profile tells nothing itself: its read groups carry the error code
+        last = next((item["error"] for item in items if item.get("error")), None)
+    return PROBLEMS.get(str(last), "unreachable" if not items else "not_a_device")
 
 
 def _add_choices(draft: Mapping[str, Any], extras: dict[str, Any]) -> None:
@@ -264,6 +268,23 @@ class SetupService:
             if entry.get("kind") == "tcp"
         ]
 
+    def http_resources(self) -> list[dict[str, Any]]:
+        """The http resources, as far as the wizard compares them: a second device of the same
+        address (a second meter of one data logger) uses the resource that is there. No login."""
+        if self._resources is None:
+            return []
+        return [
+            {
+                "id": entry["id"],
+                "host": entry["host"],
+                "port": entry.get("port") or default_port("http", bool(entry.get("tls"))),
+                "adapter": entry["adapter"],
+                "tls": bool(entry.get("tls")),
+            }
+            for entry in self._resources()
+            if entry.get("kind") == "http"
+        ]
+
     # --- the forms ---------------------------------------------------------------------------
 
     def plugins(self, language: str, kind: str = "") -> list[dict[str, Any]]:
@@ -294,6 +315,7 @@ class SetupService:
                 {
                     "id": manifest.id,
                     "kind": manifest.kind,
+                    "category": manifest.category,
                     "description": self._text(namespace, manifest.description_key, language),
                     "setup": self._setup(wizard, namespace, language),
                     "name": self._text(namespace, manifest.name_key, language),
@@ -389,6 +411,11 @@ class SetupService:
             "manufacturer": profile.manufacturer,
             "model": profile.model,
             "verification": profile.verification.value,
+            # a device that produces solar power (an inverter) may be silent at night
+            "produces_pv": any(
+                point.entity is not None and point.entity.role == "pv_production"
+                for point in profile.points.values()
+            ),
             "variants": [
                 {"name": name, "defaults": dict(variant.setup.defaults)}
                 for name, variant in profile.variants.items()

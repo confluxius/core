@@ -29,5 +29,9 @@
   "entity.battery_status": "Batteriestatus",
   "entity.battery_charge_energy": "Batterie geladen",
   "entity.battery_discharge_energy": "Batterie entladen",
-  "entity.battery_temperature": "Batterietemperatur"
+  "entity.battery_temperature": "Batterietemperatur",
+  "profile.se_without_battery.name": "SolarEdge SE (ohne Batterie)",
+  "profile.se_without_battery.hint": "Keine Batterie am Wechselrichter.",
+  "profile.se_with_battery.name": "SolarEdge SE (mit Batterie)",
+  "profile.se_with_battery.hint": "Eine Batterie am Wechselrichter; die PV-Leistung wird berechnet."
 }

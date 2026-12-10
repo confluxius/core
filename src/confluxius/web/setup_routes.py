@@ -232,6 +232,8 @@ class SetupApi(Protocol):
 
     def resources(self) -> list[dict[str, Any]]: ...
 
+    def http_resources(self) -> list[dict[str, Any]]: ...
+
     def confirm_profile(
         self,
         plugin: str,
@@ -299,6 +301,8 @@ def build_setup_routes(
         return JSONResponse(await service.broker_topics(await draft_of(request)))
 
     async def resources(request: Request, service: SetupApi) -> Response:
+        if request.query_params.get("kind") == "http":
+            return JSONResponse({"items": service.http_resources()})
         return JSONResponse({"items": service.resources()})
 
     async def confirm(request: Request, service: SetupApi) -> Response:

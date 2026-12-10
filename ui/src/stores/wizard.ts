@@ -10,6 +10,7 @@ import type {
   SerialPortInfo,
   SetupProfile,
   TcpModeInfo,
+  HttpResourceInfo,
   TcpResourceInfo,
   SetupAttachment,
   SetupDeclaration,
@@ -78,6 +79,8 @@ export const useWizard = defineStore("wizard", () => {
   const plugins = ref<SetupPlugin[]>([]);
   const ports = ref<SerialPortInfo[]>([]);
   const step = ref(0);
+  /** The search of the first step: kept here, so that going back finds it again. */
+  const kindQuery = ref("");
   const pluginId = ref("");
   const attachmentKind = ref<AttachmentKind | "">("");
   const preset = ref("");
@@ -85,6 +88,8 @@ export const useWizard = defineStore("wizard", () => {
    * resource at the same host and port that works another way. */
   const tcpMode = ref("");
   const tcpConflict = ref("");
+  // the http connection that is at this address already, for a plugin that shares it
+  const httpShared = ref("");
   const host = ref("");
   const port = ref("");
   const username = ref("");
@@ -184,13 +189,20 @@ export const useWizard = defineStore("wizard", () => {
     const untouched = address.value === null || address.value === "" || address.value === suggestedAddress.value;
     if (!untouched) return;
     const found = variantDefaults.value.address;
-    const wanted = attachmentKind.value === "tcp" && (typeof found === "number" || typeof found === "string") ? found : null;
+    // a tcp device has its unit id; a network device that shares its connection has the number of
+    // its meter (the address of a data logger with several meters)
+    const addressed = attachmentKind.value === "tcp" || (attachmentKind.value === "network" && attachment.value?.shared === true);
+    const wanted = addressed && (typeof found === "number" || typeof found === "string") ? found : null;
     if (wanted === null && suggestedAddress.value === null) return;
     address.value = wanted;
     suggestedAddress.value = wanted;
   });
 
   // A resource found for another host, port or mode is no longer the one meant.
+  watch([host, port], () => {
+    httpShared.value = "";
+  });
+
   watch([host, tcpPort, tcpMode], () => {
     if (attachmentKind.value === "tcp") {
       existingResource.value = "";
@@ -338,6 +350,24 @@ export const useWizard = defineStore("wizard", () => {
     else tcpConflict.value = same.id;
   }
 
+  /** Is the http connection of this address there already? Only a plugin that shares its connection
+   * (a second meter of one data logger) uses it, because two connections must not share an
+   * endpoint; the login of the first device stays, it is the same logger. Another plugin gets
+   * a connection of its own, as before. */
+  async function matchHttpResource(): Promise<void> {
+    httpShared.value = "";
+    const wanted = portNumber.value;
+    if (attachmentKind.value !== "network" || attachment.value?.shared !== true || chosenPreset.value) return;
+    if (wanted === null || host.value.trim() === "") return;
+    const reply = await guard(() => session.api.get<{ items: HttpResourceInfo[] }>("/api/v1/setup/resources?kind=http"));
+    if (!reply) return;
+    const bare = (text: string) => text.trim().toLowerCase().replace(/\.$/, "");
+    const name = bare(host.value);
+    const adapter = attachment.value?.adapter || "http";
+    const same = reply.items.find((item) => bare(item.host) === name && item.port === wanted && item.adapter === adapter);
+    if (same) httpShared.value = same.id;
+  }
+
   function testBody(): Record<string, unknown> {
     const body: Record<string, unknown> = { plugin: pluginId.value, settings: settings.value };
     if (preset.value) body.preset = preset.value;
@@ -433,7 +463,8 @@ export const useWizard = defineStore("wizard", () => {
       for (let n = 2; taken.has(id); n += 1) id = `${wanted}_${n}`;
       const network = attachmentKind.value === "network" || preset.value !== "";
       const tcp = attachmentKind.value === "tcp";
-      const resourceId = existingResource.value || (tcp ? `${id}_tcp` : network ? `${id}_net` : `${id}_port`);
+      const shared = existingResource.value === "" ? httpShared.value : "";
+      const resourceId = existingResource.value || shared || (tcp ? `${id}_tcp` : network ? `${id}_net` : `${id}_port`);
       const integration: Record<string, unknown> = {
         id,
         plugin: pluginId.value,
@@ -452,7 +483,7 @@ export const useWizard = defineStore("wizard", () => {
       if (variant.value) integration.variant = variant.value;
       if (profileCheckRecord.value) integration.profile_check = profileCheckRecord.value;
       const body: Record<string, unknown> = { base_revision: master.revision, integration };
-      if (!bare && !existingResource.value) {
+      if (!bare && !existingResource.value && !shared) {
         const wanted = attachment.value?.adapter || "http";
         if (chosenPreset.value) {
           const given = chosenPreset.value;
@@ -540,11 +571,13 @@ export const useWizard = defineStore("wizard", () => {
 
   function reset(): void {
     step.value = 0;
+    kindQuery.value = "";
     pluginId.value = "";
     attachmentKind.value = "";
     preset.value = "";
     tcpMode.value = "";
     tcpConflict.value = "";
+    httpShared.value = "";
     host.value = "";
     port.value = "";
     username.value = "";
@@ -569,6 +602,7 @@ export const useWizard = defineStore("wizard", () => {
     plugins,
     ports,
     step,
+    kindQuery,
     steps,
     checkImpossible,
     pluginId,
@@ -584,6 +618,8 @@ export const useWizard = defineStore("wizard", () => {
     suggestedPort,
     tcpReady,
     tcpConflict,
+    httpShared,
+    matchHttpResource,
     tcpResource,
     selectDefaultMode,
     matchTcpResource,

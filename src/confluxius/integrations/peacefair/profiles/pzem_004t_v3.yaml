@@ -1,0 +1,58 @@
+# Peacefair PZEM-004T V3.0 AC communication module, written by hand from the document
+# "PZEM-004T-V3.0 Datasheet / User Manual". Input registers 0 to 9: 16-bit words for voltage,
+# frequency and power factor, two words (low word first) for current, power and energy.
+# The module has a passive TTL interface (5 V, RX, TX, GND): it is reached through a USB-TTL
+# adapter. Read only: the alarm threshold, the address, the reset of the energy and the
+# calibration are never touched.
+manufacturer: Peacefair
+model: PZEM-004T V3.0
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: little
+points:
+  voltage:
+    entity: {name: entity.voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 300}}
+  current:
+    entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: u32}, scale: {divisor: 1000}, plausible: {min: 0, max: 110}}
+  power:
+    entity: {name: entity.power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u32}, scale: {divisor: 10}, plausible: {min: 0, max: 25000}}
+  energy:
+    entity: {name: entity.energy, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: u32}, scale: {divisor: 1000}, plausible: {min: 0}}
+  frequency:
+    entity: {name: entity.frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 40, max: 70}}
+  power_factor:
+    entity: {name: entity.power_factor, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 1}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # only registers that follow each other: nothing undocumented is read
+    setup:
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+      hints: [setup.serial_line_ac, setup.ttl]
+    read_together:
+      - [voltage, current, power, energy, frequency, power_factor]
+    points:
+      voltage: {address: 0, table: input}
+      current: {address: 1, table: input}
+      power: {address: 3, table: input}
+      energy: {address: 5, table: input}
+      frequency: {address: 7, table: input}
+      power_factor: {address: 8, table: input}
+test_cases:
+  # the example of the document: 220.0 V, 1.000 A, 220.0 W, 0 Wh, 50.0 Hz, power factor 1.00
+  - {variant: modbus, point: voltage, raw: {voltage: [2200]}, expected: "220"}
+  - {variant: modbus, point: current, raw: {current: [1000, 0]}, expected: "1"}
+  - {variant: modbus, point: power, raw: {power: [2200, 0]}, expected: "220"}
+  - {variant: modbus, point: energy, raw: {energy: [0, 0]}, expected: "0"}
+  - {variant: modbus, point: frequency, raw: {frequency: [500]}, expected: "50"}
+  - {variant: modbus, point: power_factor, raw: {power_factor: [100]}, expected: "1"}

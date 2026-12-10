@@ -9,10 +9,10 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
-from confluxius.core.processing.specs import TYPE_WIDTH
+from confluxius.core.processing.specs import BYTE_TYPES, TYPE_WIDTH
 from confluxius.plugin_api.reading import Raw, StageFailure
 
-_INT_BITS = {"u16": 16, "s16": 16, "u32": 32, "s32": 32, "u64": 64, "s64": 64}
+_INT_BITS = {"u8": 8, "s8": 8, "u16": 16, "s16": 16, "u32": 32, "s32": 32, "u64": 64, "s64": 64}
 _INT_TEXT = re.compile(r"[+-]?\d{1,20}", re.ASCII)
 # linear: every digit run has exactly one way to be matched (no nested optional quantifiers)
 _DECIMAL_TEXT = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
@@ -39,7 +39,7 @@ def width(addressing: str, decode: Mapping[str, Any], address: Mapping[str, Any]
     if addressing == "register":
         return TYPE_WIDTH[kind]
     if addressing == "offset":
-        return 1 if kind == "bool" else 2 * TYPE_WIDTH[kind]
+        return 1 if kind == "bool" or kind in BYTE_TYPES else 2 * TYPE_WIDTH[kind]
     return 1
 
 
@@ -95,7 +95,7 @@ def _from_words(
         return item != 0
     if kind == "string":  # profile defaults do not apply to text, only the point's own setting
         return _text(_to_bytes(words, spec, {}), spec)
-    if len(words) != TYPE_WIDTH[kind]:
+    if kind in BYTE_TYPES or len(words) != TYPE_WIDTH[kind]:  # a byte is no register
         raise StageFailure("undecodable")
     return _from_data(_to_bytes(words, spec, defaults), kind)
 
@@ -114,7 +114,7 @@ def _from_bytes(
                 raise StageFailure("undecodable")
             return bool((raw[0] >> spec["bit"]) & 1)
         return raw[0] != 0
-    if len(raw) != 2 * TYPE_WIDTH[kind]:
+    if len(raw) != (1 if kind in BYTE_TYPES else 2 * TYPE_WIDTH[kind]):
         raise StageFailure("undecodable")
     data = raw[::-1] if _order(spec, defaults, "byte_order") == "little" else raw
     return _from_data(data, kind)

@@ -2,8 +2,9 @@
 
 Pure functions, no I/O. A relay is a text `ON`/`OFF` under `StatusSTS` (`POWER` for a single
 relay, `POWER1` to `POWERn` for several); a sensor is an object under `StatusSNS` whose numbers
-`Temperature`, `Humidity` and `Pressure` become points. A point exists only for a value the
-device reports. The cyclic reading asks `Status 11` (states) and `Status 10` (sensors).
+`Temperature`, `Humidity` and `Pressure` become points; the energy monitor of a plug
+(`StatusSNS.ENERGY`) gives power, voltage, current and the energy total. A point exists only
+for a value the device reports. The cyclic reading asks `Status 11` (states) and `Status 10` (sensors).
 """
 
 from __future__ import annotations
@@ -43,6 +44,15 @@ _SENSOR_FIELDS = (
     ("Temperature", "temperature", "temperature", _DEGREE_C),
     ("Humidity", "humidity", "humidity", "%"),
     ("Pressure", "pressure", "pressure", "hPa"),
+)
+_ENERGY = "ENERGY"
+# the energy monitor: (field, point, measurement class, unit, value behavior); a field that is a
+# list (one value per phase of a multi-phase monitor) is no single number and is left out
+_ENERGY_FIELDS = (
+    ("Power", "energy_power", "power", "W", "measurement"),
+    ("Voltage", "energy_voltage", "voltage", "V", "measurement"),
+    ("Current", "energy_current", "current", "A", "measurement"),
+    ("Total", "energy_total", "energy", "kWh", "total_increasing"),
 )
 
 
@@ -129,14 +139,23 @@ class _Points:
         self.addresses[point] = MappingProxyType({"path": path, "request": STATUS_STATES})
         self.states.append(point)
 
-    def sensor(self, point: str, kind: str, sensor: str, path: str, cls: str, unit: str) -> None:
+    def sensor(
+        self,
+        point: str,
+        kind: str,
+        sensor: str,
+        path: str,
+        cls: str,
+        unit: str,
+        behavior: str = "measurement",
+    ) -> None:
         description = EntityDescription(
             point=point,
             name=f"tasmota.point.{kind}",
             entity_type=EntityType.SENSOR,
             measurement_class=cls,
             unit=unit,
-            value_behavior="measurement",
+            value_behavior=behavior,
             name_params={"sensor": sensor},
         )
         self.profile_points[point] = ProfilePoint(
@@ -169,9 +188,19 @@ def _sensors(status0: Mapping[str, Any], points: _Points) -> tuple[str, ...]:
     }
     unknown: list[str] = []
     for name, node in readings.items():
-        if isinstance(node, Mapping) and _sensor(name, node, allowed, points):
+        if name == _ENERGY:
+            _energy(_mapping(node), points)
+        elif isinstance(node, Mapping) and _sensor(name, node, allowed, points):
             unknown.append(name)
     return tuple(unknown)
+
+
+def _energy(node: Mapping[str, Any], points: _Points) -> None:
+    """The points of the energy monitor that reports single numbers."""
+    for field, point, cls, unit, behavior in _ENERGY_FIELDS:
+        if _number(node.get(field)):
+            path = f"StatusSNS.{_ENERGY}.{field}"
+            points.sensor(point, point, _ENERGY, path, cls, unit, behavior)
 
 
 def _sensor(

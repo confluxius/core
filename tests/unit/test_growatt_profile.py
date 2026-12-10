@@ -6,6 +6,8 @@ import pytest
 import yaml
 
 from confluxius.core.catalog import default_catalog
+from confluxius.integrations.growatt.plugin import Growatt
+from confluxius.plugin_api.schema import validate
 from confluxius.plugins.discovery import BUILTIN_ROOT
 from confluxius.plugins.identity import Identity, profile_checks
 from confluxius.plugins.profiles import load_profile
@@ -98,3 +100,9 @@ def test_the_profile_is_what_the_selection_builds_it_from(profile):
         assert point.entity.measurement_class == item["entity"]["class"]
         assert point.entity.unit == item["entity"].get("unit")
     assert {item["name"] for item in selection["points"]} == profile.entity_points()
+
+
+@pytest.mark.parametrize(("seconds", "valid"), [(4, False), (5, True), (10, True)])
+def test_the_interval_is_at_least_five_seconds(seconds, valid):
+    _values, issues = validate(Growatt.settings_schema, {"interval_seconds": seconds})
+    assert (issues == []) is valid

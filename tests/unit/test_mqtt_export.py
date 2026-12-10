@@ -4,6 +4,7 @@ the broker simulator."""
 import asyncio
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -574,6 +575,24 @@ def test_a_removed_value_keeps_its_topic():
         context.change()
         await settle()
         assert connection.published == []
+        await finish(task)
+
+    asyncio.run(scenario())
+
+
+def test_a_renamed_value_clears_its_old_topic():
+    async def scenario():
+        context = two_values()
+        connection = context.connection()
+        task = await exporting(context)
+        del connection.published[:]
+        context.infos[0] = replace(context.infos[0], entity_id="sensor.renamed")
+        context.change()
+        await settle()
+        assert connection.published == [("confluxius/sensor.a", b"", 0, True)]
+        context.change()  # a later change does not clear it again
+        await settle()
+        assert len(connection.published) == 1
         await finish(task)
 
     asyncio.run(scenario())

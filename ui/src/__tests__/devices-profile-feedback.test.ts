@@ -85,3 +85,18 @@ describe("the feedback on a profile in the list of devices", () => {
     expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("growatt");
   });
 });
+
+describe("the layout of a device row", () => {
+  it("has all buttons in one bar and the profile notes outside the narrow name column", async () => {
+    const wrapper = await open("confirmed", RECORD);
+    const row = wrapper.get("[data-device=d1]");
+    expect(row.find(".actions [data-test=profile-feedback-d1]").exists()).toBe(true);
+    expect(row.find(".profile [data-test=profile-check-d1]").exists()).toBe(true);
+    expect(row.find(".name [data-test=profile-check-d1]").exists()).toBe(false);
+  });
+
+  it("has no profile line for a device without a profile check", async () => {
+    const wrapper = await open("not_required", null);
+    expect(wrapper.find("[data-device=d1] .profile").exists()).toBe(false);
+  });
+});

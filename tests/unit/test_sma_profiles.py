@@ -239,7 +239,7 @@ def test_the_plugin_offers_tcp_only_with_a_unit_id_step():
     assert "address" in SMA.wizard.steps
 
 
-def test_the_interval_is_30_seconds_and_at_least_10():
+def test_the_interval_is_30_seconds_and_at_least_20():
     interval = SMA.settings_schema.fields["interval_seconds"]
     assert (interval.default, interval.minimum, interval.maximum) == (30, 20, 86400)
 

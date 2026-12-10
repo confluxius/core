@@ -1,6 +1,6 @@
 {
   "name": "Schüco-Wechselrichter",
-  "description": "Schüco-Wechselrichter über RS485.",
+  "description": "Schüco-Wechselrichter über RS485, direkt oder über einen seriellen Netzwerkadapter.",
   "settings.interval_seconds.label": "Takt",
   "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Wechselrichters.",
   "entity.status_code": "Statuscode",
@@ -15,6 +15,7 @@
   "entity.energy_today": "Tagesertrag",
   "setup.address": "Adresse am Gerät einstellen (1 bis 99); jedes Gerät am Bus braucht eine eigene.",
   "setup.termination": "Der Bus braucht einen Abschluss am letzten Gerät.",
-  "setup.serial_bus": "An der tcp-Ressource des Netzwerkadapters serial_bus: true setzen.",
-  "setup.night": "Der Wechselrichter ist nachts stromlos: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen."
+  "setup.serial_bus": "Stellen Sie am Netzwerkadapter 9600 Baud, 8 Datenbits, keine Parität und 1 Stoppbit ein und hängen Sie ihn an den RS485-Bus der Wechselrichter.",
+  "setup.night": "Der Wechselrichter ist nachts stromlos: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.",
+  "mode.rs485_over_tcp": "RS485 über Netzwerk (serieller Netzwerkadapter)"
 }

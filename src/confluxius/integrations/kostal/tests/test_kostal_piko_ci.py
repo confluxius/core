@@ -9,7 +9,7 @@ from kostal_helpers import (
     profile,
     report,
     roles,
-    u16,
+    u32,
     uncovered_registers,
 )
 
@@ -24,7 +24,7 @@ def test_values_of_a_plant():
             "home_from_grid": f32(200.0, "cdab"),
             "home_from_pv_helper": f32(300.0, "cdab"),
             "house_consumption": f32(200.0, "cdab"),
-            "status": u16(6),
+            "status": u32(6, "cdab"),
         },
     )
     assert found["pv_power"] == (Quality.VALID, Decimal(5000))

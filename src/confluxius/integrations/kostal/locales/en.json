@@ -27,5 +27,6 @@
   "entity.meter_power": "Power at the inverter's meter",
   "entity.energy_total": "Yield total",
   "entity.energy_today": "Yield today",
-  "entity.energy_year": "Yield this year"
+  "entity.energy_year": "Yield this year",
+  "profile.plenticore_sunspec.name": "Kostal PIKO IQ / PLENTICORE (SunSpec order)"
 }

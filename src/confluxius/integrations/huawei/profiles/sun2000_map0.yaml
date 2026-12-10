@@ -168,6 +168,8 @@ points:
     stages:
       decode:
         type: u16
+      invalid:
+      - 65535
       map:
         values:
           0: offline

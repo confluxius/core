@@ -1,0 +1,46 @@
+# Peacefair PZEM-003 / PZEM-017 DC communication module, written by hand from the document
+# "PZEM-003/017 DC communication module". Input registers 0 to 5, one 16-bit word for voltage and
+# current, two for power and energy with the low word first. Read only: the alarm thresholds, the
+# address, the reset of the energy and the calibration are never touched.
+manufacturer: Peacefair
+model: PZEM-003/017
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: little
+points:
+  voltage:
+    entity: {name: entity.voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 350}}
+  current:
+    entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 310}}
+  power:
+    entity: {name: entity.power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u32}, scale: {divisor: 10}, plausible: {min: 0, max: 100000}}
+  energy:
+    entity: {name: entity.energy, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: u32}, scale: {divisor: 1000}, plausible: {min: 0}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # only registers that follow each other: nothing undocumented is read
+    setup:
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 2}
+      hints: [setup.serial_line_dc]
+    read_together:
+      - [voltage, current, power, energy]
+    points:
+      voltage: {address: 0, table: input}
+      current: {address: 1, table: input}
+      power: {address: 2, table: input}
+      energy: {address: 4, table: input}
+test_cases:
+  # the example of the document: 0x2710 = 100.00 V, 0x0064 = 1.00 A, 0x03E8 (low word first) = 100.0 W
+  - {variant: modbus, point: voltage, raw: {voltage: [10000]}, expected: "100"}
+  - {variant: modbus, point: current, raw: {current: [100]}, expected: "1"}
+  - {variant: modbus, point: power, raw: {power: [1000, 0]}, expected: "100"}
+  - {variant: modbus, point: energy, raw: {energy: [0, 0]}, expected: "0"}

@@ -131,13 +131,18 @@ class MqttExport(ExportIntegration):
                 self._runner.push([Message(topic, b"", self._qos, True) for topic in cleared])
 
     def _follow_selection(self) -> list[str]:
-        """The topics of the values deselected since the last call; learns the new ones. A
-        removed value is not deselected, so its topic stays."""
+        """The topics of the values deselected or renamed since the last call; learns the new
+        ones. A removed value is not deselected, so its topic stays. A deselection while the
+        instance is stopped cannot be seen: the platform shows it no deselected value."""
         dropped = [uid for uid in self._topics if not self._context.is_exported(uid)]
         cleared = [self._topics.pop(uid) for uid in dropped]
         for info in self._context.describe_entities():
             if not self._selection.owner_needed(info) and self._selection.selects(info):
-                self._topics[info.entity_uid] = topic_for(self._base, info.entity_id)
+                topic = topic_for(self._base, info.entity_id)
+                old = self._topics.get(info.entity_uid, topic)
+                if old != topic:  # renamed: the old topic would keep the last value
+                    cleared.append(old)
+                self._topics[info.entity_uid] = topic
         return cleared
 
     def _encode(self, view: StateView) -> Message | None:

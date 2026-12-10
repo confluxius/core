@@ -56,6 +56,7 @@ def read_manifest(directory: Path) -> ManifestResult:
     }
     values["entity_types"] = tuple(EntityType(t) for t in data["entity_types"] or ())
     values["kind"] = PluginKind(data["kind"])
+    values["category"] = data["category"] or ""
     return ManifestResult(Manifest(**values), ())
 
 

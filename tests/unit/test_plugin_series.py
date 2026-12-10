@@ -240,4 +240,4 @@ def test_a_stopped_instance_cannot_publish_or_read(tmp_path):
 
 
 def test_the_api_version_is_0_14_0():
-    assert API_VERSION == "0.30.0"
+    assert API_VERSION == "0.31.0"

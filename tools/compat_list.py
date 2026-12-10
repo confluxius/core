@@ -101,10 +101,13 @@ def _rows(plugin: Plugin) -> list[tuple[str, ...]]:
                 plugin.texts.get(h, h) for v in p.variants.values() for h in v.setup.hints
             )
         )
+        # the name the wizard shows, if the plugin has one (without the manufacturer, who has a
+        # column of his own): two profiles of one model stay apart
+        shown = plugin.texts.get(f"profile.{p.key}.name", "").removeprefix(p.manufacturer + " ")
         rows.append(
             (
                 p.manufacturer,
-                p.model,
+                shown or p.model,
                 p.firmware_from or "",
                 p.firmware_to or "",
                 VERIFICATION.get(p.verification.value, p.verification.value),

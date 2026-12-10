@@ -54,6 +54,7 @@ _METER_FIELDS = (
     (("voltage",), "voltage", "voltage", "voltage"),
     (("current",), "current", "current", "current"),
     (("aenergy", "total"), "energy", "energy", "energy"),
+    (("ret_aenergy", "total"), "returned_energy", "returned_energy", "energy"),  # fed back
 )
 _PHASES = (("a", "L1"), ("b", "L2"), ("c", "L3"), ("total", _SIGMA))
 # em:N: (field template, measurement); `{p}` is the phase prefix
@@ -401,6 +402,31 @@ def _gen1_meters(info: ShellyInfo, status: Mapping[str, Any], points: _Points) -
             )
 
 
+# a meter of the EM and 3EM (`emeters`): (field, point suffix, art suffix, measurement);
+# the energies are in Wh there, unlike the watt-minutes of `meters`
+_GEN1_EMETER_FIELDS = (
+    ("power", "power", "power", "power"),
+    ("voltage", "voltage", "voltage", "voltage"),
+    ("current", "current", "current", "current"),
+    ("total", "energy", "energy", "energy"),
+    ("total_returned", "returned_energy", "returned_energy", "energy"),
+)
+
+
+def _gen1_emeters(status: Mapping[str, Any], points: _Points) -> None:
+    """The meters of the EM and 3EM; a meter has a channel, the 3EM one per phase."""
+    for i, meter in enumerate(_items(status, "emeters")):
+        for field, suffix, art, measurement in _GEN1_EMETER_FIELDS:
+            if _present(meter, field):
+                points.measure(
+                    measurement,
+                    f"emeter_{i}_{suffix}",
+                    f"emeters.{i}.{field}",
+                    f"emeter_{art}",
+                    _channel(i),
+                )
+
+
 def _gen1_roller(i: int, roller: Mapping[str, Any], points: _Points) -> None:
     base = f"rollers.{i}"
     if _present(roller, "current_pos"):
@@ -439,6 +465,7 @@ def _gen1(info: ShellyInfo, status: Mapping[str, Any], points: _Points) -> None:
         if _present(relay, "ison"):
             points.switch(f"relay_{i}", f"relays.{i}.ison", "relay", _channel(i))
     _gen1_meters(info, status, points)
+    _gen1_emeters(status, points)
     for i, roller in enumerate(_items(status, "rollers")):
         _gen1_roller(i, roller, points)
     if info.model.upper().startswith(_GEN1_LIGHT_MODELS):  # their endpoint is `/light/N`
@@ -523,17 +550,37 @@ def _gen2_em(key: str, kind: str, n: int, data: Mapping[str, Any], points: _Poin
                 )
 
 
+# emdata:N: (field of the total, field template of a phase, point and art suffix)
+_EMDATA_FIELDS = (
+    ("total_act", "{p}_total_act_energy", "energy"),
+    ("total_act_ret", "{p}_total_act_ret_energy", "returned_energy"),  # fed back
+)
+# em1data:N: (field, point and art suffix)
+_EM1DATA_FIELDS = (
+    ("total_act_energy", "energy"),
+    ("total_act_ret_energy", "returned_energy"),  # fed back
+)
+
+
 def _gen2_emdata(key: str, kind: str, n: int, data: Mapping[str, Any], points: _Points) -> None:
     """Energy totals (Wh) of `emdata:N`; they belong to the entities of `em:N`."""
     for prefix, label in _PHASES:
-        field = "total_act" if prefix == "total" else f"{prefix}_total_act_energy"
+        for total, template, suffix in _EMDATA_FIELDS:
+            field = total if prefix == "total" else template.format(p=prefix)
+            if _present(data, field):
+                points.energy(
+                    f"em_{n}_{prefix}_{suffix}",
+                    f"{key}.{field}",
+                    f"em_{suffix}",
+                    {**_channel(n), "phase": label},
+                )
+
+
+def _gen2_em1data(key: str, kind: str, n: int, data: Mapping[str, Any], points: _Points) -> None:
+    """Energy totals (Wh) of `em1data:N`; they belong to the entities of `em1:N`."""
+    for field, suffix in _EM1DATA_FIELDS:
         if _present(data, field):
-            points.energy(
-                f"em_{n}_{prefix}_energy",
-                f"{key}.{field}",
-                "em_energy",
-                {**_channel(n), "phase": label},
-            )
+            points.energy(f"em1_{n}_{suffix}", f"{key}.{field}", f"em1_{suffix}", _channel(n))
 
 
 _GEN2_HANDLERS: Mapping[str, Callable[[str, str, int, Mapping[str, Any], _Points], None]] = {
@@ -545,6 +592,7 @@ _GEN2_HANDLERS: Mapping[str, Callable[[str, str, int, Mapping[str, Any], _Points
     "em1": _gen2_measuring,
     "em": _gen2_em,
     "emdata": _gen2_emdata,
+    "em1data": _gen2_em1data,
 }
 
 

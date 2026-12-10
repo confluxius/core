@@ -36,7 +36,7 @@ Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Was | Anschluss |
 | --- | --- |
 | Stromzähler mit optischer Schnittstelle (SML) | USB-Infrarot-Lesekopf |
-| Schüco-Wechselrichter (erprobt: SGI 3502) | RS485 |
+| Schüco-Wechselrichter (erprobt: SGI 3502) | RS485 (über einen Netzwerkadapter noch ungeprüft) |
 | Shelly, Generationen 1 und 2 | Netzwerk |
 | Tasmota-Schalter und -Sensoren | Netzwerk |
 | aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter) | Internet |
@@ -46,6 +46,8 @@ Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Was | Anschluss |
 | --- | --- |
 | Stromzähler, die D0 sprechen (bisher nur gegen den Simulator) | USB-Infrarot-Lesekopf |
+| Shelly: eingespeiste Energie (Pro 3EM, Pro EM, Plus PM) und EM/3EM der Generation 1 | Netzwerk |
+| Tasmota-Steckdosen mit Energiemessung | Netzwerk |
 | SMA-Wechselrichter und Batterie-Wechselrichter | Modbus TCP |
 | Fronius-Anlagen (Solar API) | Netzwerk |
 | Kostal-Wechselrichter und Smart Energy Meter | Modbus TCP |
@@ -55,6 +57,9 @@ Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | SolarEdge-Wechselrichter für Häuser | Modbus (Netzwerk oder RS485) |
 | Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
 | Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
+| Peacefair PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) | Modbus (RS485 oder USB-TTL-Adapter, auch Netzwerk) |
+| Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
+| Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |
 | Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |
 
 Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).

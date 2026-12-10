@@ -417,6 +417,26 @@ def test_connection_must_name_a_known_resource_and_a_free_address(tmp_path):
     }
 
 
+def test_two_devices_at_one_http_resource_need_their_own_address(tmp_path):
+    # the second meter of one data logger has the number of the meter as its address; the same
+    # device twice (a Shelly at the same host) stays refused, it would share its device identity
+    text = (
+        "resources:\n"
+        "  - {id: logger, kind: http, host: 192.168.1.9, adapter: http}\n"
+        "integrations:\n"
+        "  - {id: a, plugin: x, connection: {resource: logger, address: 1}}\n"
+        "  - {id: b, plugin: x, connection: {resource: logger, address: 2}}\n"
+        "  - {id: c, plugin: x, connection: {resource: logger, address: 2}}\n"
+        "  - {id: d, plugin: x, connection: {resource: logger}}\n"
+        "  - {id: e, plugin: x, connection: {resource: logger}}\n"
+    )
+    result = load_config(write(tmp_path, text), cross_checks=CORE_CROSS_CHECKS)
+    assert {(i.path, i.code) for i in result.issues} == {
+        (("integrations", 2, "connection", "address"), "duplicate_address"),
+        (("integrations", 4, "connection", "address"), "duplicate_address"),
+    }
+
+
 def test_numeric_addresses_with_leading_zeros_are_the_same_address(tmp_path):
     text = RESOURCES + (
         "integrations:\n"

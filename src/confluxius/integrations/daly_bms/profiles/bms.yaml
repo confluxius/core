@@ -1,0 +1,272 @@
+# Daly Smart BMS (adapter "daly") from the document "Daly UART/485 Communications Protocol"
+# V1.2. Data ID 0x90 to 0x94 and 0x98, the cells in 0x95 (three cells in a frame). In 0x98 the
+# bytes 0 to 6 are alarm bits (bit set = alarm), one point per byte; byte 7 is the fault code. The profile
+# has all 32 cells; the plugin reports only as many as the person typed in (setting `cells`).
+# Read only: the document describes no writing.
+manufacturer: Daly
+model: Smart BMS
+verification: unverified
+points:
+  voltage:
+    entity: {name: entity.voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 300}}
+  current:
+    entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A, sign_convention: positive_charge}
+    stages: {decode: {type: u16}, scale: {divisor: 10, offset: -3000}, plausible: {min: -1000, max: 1000}}
+  soc:
+    entity: {name: entity.soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 100}}
+  power:
+    entity: {name: entity.power, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_charge}
+    stages: {decode: {type: u16}, formula: {expr: voltage * current}, plausible: {min: -300000, max: 300000}}
+  cell_voltage_max:
+    entity: {name: entity.cell_voltage_max, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_voltage_max_no:
+    entity: {name: entity.cell_voltage_max_no, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}, plausible: {min: 1, max: 48}}
+  cell_voltage_min:
+    entity: {name: entity.cell_voltage_min, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_voltage_min_no:
+    entity: {name: entity.cell_voltage_min_no, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}, plausible: {min: 1, max: 48}}
+  temperature_max:
+    entity: {name: entity.temperature_max, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: u8}, scale: {offset: -40}, plausible: {min: -40, max: 215}}
+  temperature_min:
+    entity: {name: entity.temperature_min, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: u8}, scale: {offset: -40}, plausible: {min: -40, max: 215}}
+  state:
+    entity: {name: entity.state, entity_type: text, measurement_class: other}
+    stages: {decode: {type: u8}, map: {values: {0: "idle", 1: "charging", 2: "discharging"}}}
+  charge_mos:
+    entity: {name: entity.charge_mos, entity_type: text, measurement_class: other}
+    stages: {decode: {type: u8}, map: {values: {0: "off", 1: "on"}}}
+  discharge_mos:
+    entity: {name: entity.discharge_mos, entity_type: text, measurement_class: other}
+    stages: {decode: {type: u8}, map: {values: {0: "off", 1: "on"}}}
+  cycles:
+    entity: {name: entity.cycles, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  cell_count:
+    entity: {name: entity.cell_count, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}, plausible: {min: 1, max: 48}}
+  sensor_count:
+    entity: {name: entity.sensor_count, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}, plausible: {min: 0, max: 16}}
+  capacity_remaining:
+    entity: {name: entity.capacity_remaining, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u32}, scale: {divisor: 1000}, plausible: {min: 0}}
+  charger_connected:
+    entity: {name: entity.charger_connected, entity_type: text, measurement_class: other}
+    stages: {decode: {type: u8}, map: {values: {0: "disconnected", 1: "connected"}}}
+  load_connected:
+    entity: {name: entity.load_connected, entity_type: text, measurement_class: other}
+    stages: {decode: {type: u8}, map: {values: {0: "disconnected", 1: "connected"}}}
+  fault_code:
+    entity: {name: entity.fault_code, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  alarms_voltage:
+    entity: {name: entity.alarms_voltage, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  alarms_temperature:
+    entity: {name: entity.alarms_temperature, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  alarms_current_soc:
+    entity: {name: entity.alarms_current_soc, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  alarms_difference:
+    entity: {name: entity.alarms_difference, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  faults_mos:
+    entity: {name: entity.faults_mos, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  faults_electronics:
+    entity: {name: entity.faults_electronics, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  faults_protection:
+    entity: {name: entity.faults_protection, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u8}}
+  cell_1:
+    entity: {name: entity.cell_1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_2:
+    entity: {name: entity.cell_2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_3:
+    entity: {name: entity.cell_3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_4:
+    entity: {name: entity.cell_4, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_5:
+    entity: {name: entity.cell_5, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_6:
+    entity: {name: entity.cell_6, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_7:
+    entity: {name: entity.cell_7, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_8:
+    entity: {name: entity.cell_8, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_9:
+    entity: {name: entity.cell_9, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_10:
+    entity: {name: entity.cell_10, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_11:
+    entity: {name: entity.cell_11, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_12:
+    entity: {name: entity.cell_12, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_13:
+    entity: {name: entity.cell_13, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_14:
+    entity: {name: entity.cell_14, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_15:
+    entity: {name: entity.cell_15, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_16:
+    entity: {name: entity.cell_16, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_17:
+    entity: {name: entity.cell_17, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_18:
+    entity: {name: entity.cell_18, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_19:
+    entity: {name: entity.cell_19, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_20:
+    entity: {name: entity.cell_20, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_21:
+    entity: {name: entity.cell_21, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_22:
+    entity: {name: entity.cell_22, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_23:
+    entity: {name: entity.cell_23, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_24:
+    entity: {name: entity.cell_24, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_25:
+    entity: {name: entity.cell_25, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_26:
+    entity: {name: entity.cell_26, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_27:
+    entity: {name: entity.cell_27, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_28:
+    entity: {name: entity.cell_28, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_29:
+    entity: {name: entity.cell_29, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_30:
+    entity: {name: entity.cell_30, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_31:
+    entity: {name: entity.cell_31, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+  cell_32:
+    entity: {name: entity.cell_32, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 0, max: 5}}
+variants:
+  serial:
+    transport: daly
+    addressing: offset
+    setup:
+      hints: [setup.uart]
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    points: &fields
+      voltage: {command: "90", offset: 0}
+      current: {command: "90", offset: 4}
+      soc: {command: "90", offset: 6}
+      power: {command: "90", offset: 0}
+      cell_voltage_max: {command: "91", offset: 0}
+      cell_voltage_max_no: {command: "91", offset: 2}
+      cell_voltage_min: {command: "91", offset: 3}
+      cell_voltage_min_no: {command: "91", offset: 5}
+      temperature_max: {command: "92", offset: 0}
+      temperature_min: {command: "92", offset: 2}
+      state: {command: "93", offset: 0}
+      charge_mos: {command: "93", offset: 1}
+      discharge_mos: {command: "93", offset: 2}
+      cycles: {command: "93", offset: 3}
+      capacity_remaining: {command: "93", offset: 4}
+      cell_count: {command: "94", offset: 0}
+      sensor_count: {command: "94", offset: 1}
+      charger_connected: {command: "94", offset: 2}
+      load_connected: {command: "94", offset: 3}
+      alarms_voltage: {command: "98", offset: 0}
+      alarms_temperature: {command: "98", offset: 1}
+      alarms_current_soc: {command: "98", offset: 2}
+      alarms_difference: {command: "98", offset: 3}
+      faults_mos: {command: "98", offset: 4}
+      faults_electronics: {command: "98", offset: 5}
+      faults_protection: {command: "98", offset: 6}
+      fault_code: {command: "98", offset: 7}
+      cell_1: {command: "95", offset: 0}
+      cell_2: {command: "95", offset: 2}
+      cell_3: {command: "95", offset: 4}
+      cell_4: {command: "95", offset: 6}
+      cell_5: {command: "95", offset: 8}
+      cell_6: {command: "95", offset: 10}
+      cell_7: {command: "95", offset: 12}
+      cell_8: {command: "95", offset: 14}
+      cell_9: {command: "95", offset: 16}
+      cell_10: {command: "95", offset: 18}
+      cell_11: {command: "95", offset: 20}
+      cell_12: {command: "95", offset: 22}
+      cell_13: {command: "95", offset: 24}
+      cell_14: {command: "95", offset: 26}
+      cell_15: {command: "95", offset: 28}
+      cell_16: {command: "95", offset: 30}
+      cell_17: {command: "95", offset: 32}
+      cell_18: {command: "95", offset: 34}
+      cell_19: {command: "95", offset: 36}
+      cell_20: {command: "95", offset: 38}
+      cell_21: {command: "95", offset: 40}
+      cell_22: {command: "95", offset: 42}
+      cell_23: {command: "95", offset: 44}
+      cell_24: {command: "95", offset: 46}
+      cell_25: {command: "95", offset: 48}
+      cell_26: {command: "95", offset: 50}
+      cell_27: {command: "95", offset: 52}
+      cell_28: {command: "95", offset: 54}
+      cell_29: {command: "95", offset: 56}
+      cell_30: {command: "95", offset: 58}
+      cell_31: {command: "95", offset: 60}
+      cell_32: {command: "95", offset: 62}
+  tcp:
+    transport: daly
+    addressing: offset
+    setup:
+      hints: [setup.uart, setup.serial_bus]
+    points: *fields
+test_cases:
+  # the layout of the document, values chosen for the check (not taken from a device)
+  - {variant: serial, point: voltage, raw: {voltage: "0100"}, expected: "25.6"}
+  - {variant: serial, point: current, raw: {current: "7530"}, expected: "0"}
+  - {variant: serial, point: current, raw: {current: "7594"}, expected: "10"}
+  - {variant: serial, point: current, raw: {current: "74CC"}, expected: "-10"}
+  - {variant: serial, point: soc, raw: {soc: "0384"}, expected: "90"}
+  - {variant: serial, point: cell_voltage_max, raw: {cell_voltage_max: "0D34"}, expected: "3.38"}
+  - {variant: serial, point: temperature_max, raw: {temperature_max: "41"}, expected: "25"}
+  - {variant: serial, point: temperature_min, raw: {temperature_min: "23"}, expected: "-5"}
+  - {variant: serial, point: state, raw: {state: "01"}, expected: charging}
+  - {variant: serial, point: capacity_remaining, raw: {capacity_remaining: "00013880"}, expected: "80"}
+  - {variant: serial, point: cell_1, raw: {cell_1: "0D34"}, expected: "3.38"}

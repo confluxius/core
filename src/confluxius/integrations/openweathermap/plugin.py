@@ -34,6 +34,7 @@ PATH = "/data/2.5/forecast"
 DEVICE_KEY = "weather"
 STEP = timedelta(hours=3)
 RETRY_SECONDS = 300.0  # after a failed round; a shorter pause than the interval
+MAX_RETRY_AFTER = 3600.0  # a longer `Retry-After` of the server counts as an hour
 HUNDRED = Decimal(100)
 MAX_VALUE = Decimal(10**6)  # no weather quantity comes near; keeps the stored text short
 MAX_PLACE = 100
@@ -84,6 +85,23 @@ def _next_boundary(now: datetime) -> datetime:
     """The next full 3 hours UTC after `now`."""
     step = int(STEP.total_seconds())
     return datetime.fromtimestamp((int(now.timestamp()) // step + 1) * step, UTC)
+
+
+def failure_pause(streak: int, interval: float, retry_after: float | None) -> float:
+    """The pause after the `streak`-th failed round in a row: five minutes, doubled each time,
+    never longer than the interval; at least as long as the server asked with `Retry-After`."""
+    backoff = min(RETRY_SECONDS * 2 ** max(0, min(streak - 1, 16)), interval)
+    return max(backoff, retry_after or 0.0)
+
+
+def _retry_after(response: object) -> float | None:
+    """The `Retry-After` seconds of an answer (a whole number from 1; more than an hour counts
+    as an hour), else None. A date instead of seconds is not read."""
+    text = getattr(response, "header", lambda _name: None)("retry-after")
+    if not isinstance(text, str) or not text.isascii() or not text.isdigit():
+        return None
+    seconds = int(text)
+    return float(min(seconds, MAX_RETRY_AFTER)) if seconds >= 1 else None
 
 
 def _period_of(entry: object, previous: int) -> tuple[int, datetime]:
@@ -255,6 +273,8 @@ class OpenWeatherMap(ServiceIntegration):
         self._fetched_at: float | None = None  # monotonic seconds of the last good fetch
         self._counters = {"requests": 0, "published": 0, "unchanged": 0, "errors": 0}
         self._reported: set[str] = set()
+        self._streak = 0  # failed rounds in a row
+        self._retry_after: float | None = None  # seconds the server asked us to wait
         # registered even if the first fetch fails: the device exists, its values wait
         context.register_device(
             Discovery(
@@ -297,7 +317,11 @@ class OpenWeatherMap(ServiceIntegration):
         while True:  # the wall clock (a Pi without RTC) must neither delay nor stale the forecast
             if context.monotonic() >= due:
                 failed = await self._round()
-                pause = min(RETRY_SECONDS, self.interval) if failed else self.interval
+                pause = (
+                    failure_pause(self._streak, self.interval, self._retry_after)
+                    if failed
+                    else self.interval
+                )
                 due = context.monotonic() + pause
             self._publish_now()
             boundary = _next_boundary(context.utc_now())  # the wall clock only picks the period
@@ -337,6 +361,7 @@ class OpenWeatherMap(ServiceIntegration):
         except (BadResponse, CommunicationError, PluginError) as error:
             code = error.args[0] if isinstance(error, BadResponse) else error.code
             self._last_error = code
+            self._streak += 1
             self._counters["errors"] += 1
             if code not in self._reported:
                 self._reported.add(code)
@@ -345,13 +370,17 @@ class OpenWeatherMap(ServiceIntegration):
                 self.context.log.debug("openweathermap failed: %s", code)
             return True
         self._last_error = None
+        self._streak = 0
         self._reported.clear()  # a later failure is news again
         return False
 
     async def _fetch(self) -> Forecast:
         self._counters["requests"] += 1
+        self._retry_after = None
         async with self.context.connection().transaction(Priority.SCHEDULED) as http:
             response = await http.get(PATH, query=self.query)
+        if response.status in (429, 503):
+            self._retry_after = _retry_after(response)
         if response.status == 401:
             raise BadResponse("unauthorized")
         if response.status == 404:

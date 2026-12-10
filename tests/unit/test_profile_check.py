@@ -377,3 +377,20 @@ def test_one_failed_group_does_not_block_when_a_point_was_read(tmp_path):
     assert block["problem"] is None
     rows = {row["point"]: row for row in block["points"]}
     assert rows["ac_power"]["comparable"] is True and rows["charge_limit"]["verdict"] == "not_read"
+
+
+def test_a_point_the_probe_did_not_ask_for_is_not_listed_as_not_read(tmp_path):
+    # a plugin that reports fewer points than its profile has (the cells of a pack)
+    profile, variant = make(tmp_path)
+    body = body_of({"ac_power": point_outcome()})
+    body["read_points"] = ["ac_power"]
+    shown = [row["point"] for row in profile_check_block(profile, variant, body)["points"]]
+    assert shown == ["ac_power"]
+
+
+def test_a_requested_point_that_gave_nothing_is_still_listed_as_not_read(tmp_path):
+    profile, variant = make(tmp_path)
+    body = body_of({"ac_power": point_outcome()})
+    body["read_points"] = ["ac_power", "charge_limit"]
+    rows = {row["point"]: row for row in profile_check_block(profile, variant, body)["points"]}
+    assert rows["charge_limit"]["verdict"] == "not_read"

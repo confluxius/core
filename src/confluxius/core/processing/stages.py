@@ -14,7 +14,7 @@ from decimal import (
 from typing import Any
 
 from confluxius.core.processing.decode import StageFailure, int_in_range
-from confluxius.core.processing.specs import TYPE_WIDTH, UNIT_FACTORS
+from confluxius.core.processing.specs import BYTE_TYPES, TYPE_WIDTH, UNIT_FACTORS
 from confluxius.plugin_api.contracts import Value
 from confluxius.plugin_api.formula import arithmetic
 from confluxius.plugin_api.reading import Raw
@@ -131,7 +131,7 @@ def reverse(
     """Turn a physical value back into raw data (normalize, scale and decode reversed)."""
     spec = stages["decode"]
     kind = spec["type"]
-    if addressing not in ("register", "offset") or kind in ("string", "bool"):
+    if addressing not in ("register", "offset") or kind in ("string", "bool", *BYTE_TYPES):
         raise StageFailure("undecodable")
     if not value.is_finite():
         raise StageFailure("out_of_range")

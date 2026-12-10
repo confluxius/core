@@ -104,7 +104,7 @@ async function logout(): Promise<void> {
         </div>
       </header>
       <RestartBar />
-      <main class="page"><slot /></main>
+      <main class="page" :class="{ wide: route.meta.wide }"><slot /></main>
     </div>
   </div>
 </template>
@@ -216,6 +216,10 @@ async function logout(): Promise<void> {
   padding: 28px 24px 36px;
   width: 100%;
   max-width: 1000px;
+}
+/* a page with many tiles (the choice of the device type) may use more of a wide screen */
+.page.wide {
+  max-width: 1500px;
 }
 
 /* tablet: the rail shrinks to its icons */

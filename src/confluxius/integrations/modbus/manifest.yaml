@@ -2,6 +2,6 @@ id: modbus
 version: 0.1.0
 kind: protocol
 entry: plugin:ModbusAdapter
-api: ">=0.30,<0.31"
+api: ">=0.31,<0.32"
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
 provides_adapters: [modbus_rtu, modbus_tcp]

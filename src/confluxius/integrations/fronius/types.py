@@ -195,4 +195,5 @@ def model_name(device_type: int) -> str:
     """The model behind `DT`. A GEN24 reports 1 whatever the model is."""
     if device_type == 1:
         return "GEN24"
-    return DEVICE_TYPES.get(device_type, f"Typ {device_type}")
+    # unknown: the number as the API names it (`DT`), the same in every language
+    return DEVICE_TYPES.get(device_type, f"DT {device_type}")

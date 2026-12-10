@@ -7,6 +7,7 @@ from confluxius.plugin_api import (
     Field,
     PluginContext,
     Setup,
+    TcpMode,
     discovery_from_profile,
 )
 
@@ -14,7 +15,13 @@ from confluxius.plugin_api import (
 class SchuecoInverter(DeviceIntegration):
     # the line settings (baud rate, parity ...) come from the variant of the profile
     wizard = Setup(
-        Attachment(kinds=("serial",), adapter="schueco", shared=True),
+        Attachment(
+            kinds=("serial", "tcp"),
+            adapter="schueco",
+            shared=True,
+            # an RS485 bus behind a network adapter: the frames go through it unchanged
+            tcp_modes=(TcpMode("rs485_over_tcp", "schueco", True, "mode.rs485_over_tcp", 8899),),
+        ),
         ("connection", "address", "test", "name"),
     )
 

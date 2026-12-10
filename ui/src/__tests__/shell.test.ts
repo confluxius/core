@@ -122,3 +122,13 @@ describe("the order of the menu", () => {
     ]);
   });
 });
+
+describe("the width of the page", () => {
+  it("is wider only where many tiles stand side by side (the choice of the device type)", async () => {
+    const { wrapper, router } = await open(reply(200, HEALTH));
+    expect(wrapper.get("main.page").classes()).not.toContain("wide");
+    await router.push("/geraete/neu");
+    await flushPromises();
+    expect(wrapper.get("main.page").classes()).toContain("wide");
+  });
+});

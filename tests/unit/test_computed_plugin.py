@@ -449,6 +449,22 @@ def test_each_problem_is_logged_once(caplog):
     assert "a +" not in said[0].getMessage()
 
 
+def test_a_problem_that_comes_back_after_the_value_was_fine_is_logged_again(caplog):
+    async def body(world):
+        await world.start([value("v", "a + b", {"a": source("a"), "b": source("b")})])
+        naive = datetime(2026, 11, 25, 12, 0)  # cannot be compared with a time with a zone
+        await world.send("b", 2, measured_at=T0)
+        await world.send("a", 1, measured_at=naive)
+        await world.send("a", 2, measured_at=naive)  # the same problem again: no news
+        await world.send("a", 1, measured_at=T0)
+        assert world.result("v") == D(3)
+        await world.send("a", 1, measured_at=naive)
+
+    play(body)
+    said = [r for r in caplog.records if "v: failed" in r.getMessage()]
+    assert len(said) == 2
+
+
 def test_an_unused_input_is_no_error_and_is_not_watched():
     async def body(world):
         await world.send("a", 1)

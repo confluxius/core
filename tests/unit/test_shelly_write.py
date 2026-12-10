@@ -97,6 +97,24 @@ def test_a_moving_roller_is_followed_and_its_position_published():
     assert quiet  # it stops asking once the roller stands
 
 
+def test_a_roller_that_stops_answering_ends_the_following_quietly():
+    async def scenario():
+        rig = await started(gen1("gen1_25roller"), arrives=False)
+        rig.device.routes["/status"]["rollers"][0]["state"] = "open"
+        await rig.plugin.write("roller_0_position", Decimal(40))
+        follower = rig.plugin._followers["roller_0"]
+        rig.device.down = True  # the device does not answer the following
+        await rig.tick(2)
+        done = follower.done() and not follower.cancelled()
+        failure = follower.exception() if done else None
+        await rig.stop()
+        return done, failure
+
+    done, failure = run(scenario)
+    assert done
+    assert failure is None  # no "Task exception was never retrieved" in the log
+
+
 def test_writes_switch_gen2_and_reads_back():
     async def scenario():
         rig = await started(gen2())

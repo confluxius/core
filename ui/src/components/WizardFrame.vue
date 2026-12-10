@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { t } from "../text";
 
-defineProps<{ steps: string[]; current: number; busy?: boolean; canNext?: boolean; labels?: string[] }>();
+defineProps<{ steps: string[]; current: number; busy?: boolean; canNext?: boolean; labels?: string[]; wide?: boolean }>();
 defineEmits<{ back: []; next: []; cancel: [] }>();
 </script>
 
 <template>
-  <section class="wizard">
+  <section class="wizard" :class="{ wide }">
     <ol class="steps" :aria-label="t('wizard.steps')">
       <li
         v-for="(key, index) in steps"
@@ -44,6 +44,9 @@ defineEmits<{ back: []; next: []; cancel: [] }>();
 <style scoped>
 .wizard {
   max-width: 720px;
+}
+.wizard.wide {
+  max-width: none;
 }
 .steps {
   display: flex;

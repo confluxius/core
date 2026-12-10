@@ -1,0 +1,91 @@
+# Emlog data logger, meter 2: the JSON export `getinformation.php?export&meterindex=2`, written by
+# hand from "Emlog Datenschnittstelle fuer externe Anwendungen" (V1.1). One GET per cycle reads all
+# points. Read only. Energy in kWh, power in W; `grid_power` is import minus export.
+manufacturer: EMLOG
+model: Emlog meter 2
+verification: unverified
+points:
+  energy_import:
+    entity: {name: entity.energy_import, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  energy_import_t1:
+    entity: {name: entity.energy_import_t1, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  energy_import_t2:
+    entity: {name: entity.energy_import_t2, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  energy_export:
+    entity: {name: entity.energy_export, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  energy_export_t1:
+    entity: {name: entity.energy_export_t1, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  energy_export_t2:
+    entity: {name: entity.energy_export_t2, entity_type: sensor, measurement_class: energy, unit: kWh,
+             value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}}
+  power_import:
+    entity: {name: entity.power_import, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_import_l1:
+    entity: {name: entity.power_import_l1, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_import_l2:
+    entity: {name: entity.power_import_l2, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_import_l3:
+    entity: {name: entity.power_import_l3, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_export:
+    entity: {name: entity.power_export, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_export_l1:
+    entity: {name: entity.power_export_l1, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_export_l2:
+    entity: {name: entity.power_export_l2, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  power_export_l3:
+    entity: {name: entity.power_export_l3, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: -1000000, max: 1000000}}
+  grid_power:
+    entity: {name: entity.grid_power, entity_type: sensor, measurement_class: power, unit: W,
+             sign_convention: positive_import}
+    stages:
+      decode: {type: f64}
+      formula: {expr: power_import - power_export}
+      plausible: {min: -1000000, max: 1000000}
+variants:
+  http:
+    transport: http
+    addressing: path
+    setup:
+      defaults: {address: 2} # the meter number: tells the meters of one logger apart
+    options:
+      request: /pages/getinformation.php?export&meterindex=2
+    points:
+      energy_import: {path: Zaehlerstand_Bezug.Stand180}
+      energy_import_t1: {path: Zaehlerstand_Bezug.Stand181}
+      energy_import_t2: {path: Zaehlerstand_Bezug.Stand182}
+      energy_export: {path: Zaehlerstand_Lieferung.Stand280}
+      energy_export_t1: {path: Zaehlerstand_Lieferung.Stand281}
+      energy_export_t2: {path: Zaehlerstand_Lieferung.Stand282}
+      power_import: {path: Wirkleistung_Bezug.Leistung170}
+      power_import_l1: {path: Wirkleistung_Bezug.Leistung171}
+      power_import_l2: {path: Wirkleistung_Bezug.Leistung172}
+      power_import_l3: {path: Wirkleistung_Bezug.Leistung173}
+      power_export: {path: Wirkleistung_Lieferung.Leistung270}
+      power_export_l1: {path: Wirkleistung_Lieferung.Leistung271}
+      power_export_l2: {path: Wirkleistung_Lieferung.Leistung272}
+      power_export_l3: {path: Wirkleistung_Lieferung.Leistung273}
+      # computed from the two totals; the platform wants an address for every entity point, so it
+      # names the path of the import total (its own value is replaced by the formula)
+      grid_power: {path: Wirkleistung_Bezug.Leistung170}
+test_cases:
+  - {variant: http, point: energy_import, raw: {energy_import: 8206.0674551}, expected: "8206.0674551"}
+  - {variant: http, point: power_import, raw: {power_import: 419.9999}, expected: "419.9999"}

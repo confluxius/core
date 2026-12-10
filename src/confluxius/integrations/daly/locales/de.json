@@ -1,0 +1,4 @@
+{
+  "name": "Daly UART",
+  "description": "Protokoll der Daly-BMS: Anfragen über UART, Antworten von 13 Byte mit Prüfsumme, mehrere Rahmen für die Zellen."
+}

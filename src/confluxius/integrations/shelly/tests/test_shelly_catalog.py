@@ -583,3 +583,88 @@ def test_the_new_button_names_exist_in_both_languages() -> None:
             "cover_stop",
         ):
             assert f"shelly.point.{art}" in table
+
+
+def _named_in_both_languages(built: Built) -> None:
+    catalog = default_catalog()
+    for lang in ("de", "en"):
+        table = json.loads((LOCALES / f"{lang}.json").read_text(encoding="utf-8"))
+        for entity in built.discovery.entities:
+            catalog.check(entity)
+            assert entity.name in table
+
+
+def test_three_phase_meter_has_the_returned_energy() -> None:
+    status = {
+        "em:0": {"total_act_power": -500.0},
+        "emdata:0": {
+            "a_total_act_energy": 1000.0,
+            "a_total_act_ret_energy": 400.0,
+            "total_act": 3000.0,
+            "total_act_ret": 1200.0,
+        },
+    }
+    built = _gen2(status)
+    assert {"em_0_a_returned_energy", "em_0_total_returned_energy"} <= _points(built)
+    entities = {e.point: e for e in built.discovery.entities}
+    returned = entities["em_0_total_returned_energy"]
+    assert (returned.unit, returned.value_behavior) == ("Wh", "total_increasing")
+    assert returned.name == "shelly.point.em_returned_energy"
+    assert built.profile.variants["http"].points["em_0_total_returned_energy"] == {
+        "path": "emdata:0.total_act_ret"
+    }
+    _named_in_both_languages(built)
+
+
+def test_single_phase_meter_has_its_energies_from_em1data() -> None:
+    status = {
+        "em1:0": {"act_power": 100.0, "voltage": 230.0, "current": 0.5},
+        "em1data:0": {"total_act_energy": 5000.0, "total_act_ret_energy": 700.0},
+    }
+    built = _gen2(status)
+    assert {"em1_0_energy", "em1_0_returned_energy"} <= _points(built)
+    assert built.profile.variants["http"].points["em1_0_returned_energy"] == {
+        "path": "em1data:0.total_act_ret_energy"
+    }
+    assert built.unknown == ()
+    _named_in_both_languages(built)
+
+
+def test_a_measuring_component_has_the_returned_energy() -> None:
+    status = {"pm1:0": {"apower": -80.0, "aenergy": {"total": 10.0}, "ret_aenergy": {"total": 4.5}}}
+    built = _gen2(status)
+    assert _points(built) == {"pm1_0_power", "pm1_0_energy", "pm1_0_returned_energy"}
+    variant = built.profile.variants["http"]
+    assert variant.points["pm1_0_returned_energy"] == {"path": "pm1:0.ret_aenergy.total"}
+    outcomes = evaluate_group(built.profile, variant, {"pm1_0_returned_energy": 4.5}, last_valid={})
+    assert outcomes["pm1_0_returned_energy"].value == Decimal("4.5")
+    _named_in_both_languages(built)
+
+
+def test_gen1_energy_meter_has_its_meters_in_wh() -> None:
+    gen1 = {
+        "relays": [{"ison": False}],
+        "emeters": [
+            {
+                "power": -1200.5,
+                "voltage": 231.2,
+                "current": 5.2,
+                "total": 1000.5,
+                "total_returned": 300.0,
+            },
+            {"power": 10.0, "voltage": 230.0, "current": 0.1, "total": 20.0, "total_returned": 0.0},
+        ],
+    }
+    built = build(parse_info({"type": "SHEM-3", "mac": "AABBCCDDEEFF"}, {}), gen1, 10.0)
+    points = _points(built)
+    assert {
+        "emeter_0_power",
+        "emeter_0_energy",
+        "emeter_0_returned_energy",
+        "emeter_1_voltage",
+    } <= points
+    variant = built.profile.variants["http"]
+    assert variant.points["emeter_0_returned_energy"] == {"path": "emeters.0.total_returned"}
+    outcomes = evaluate_group(built.profile, variant, {"emeter_0_energy": 1000.5}, last_valid={})
+    assert outcomes["emeter_0_energy"].value == Decimal("1000.5")  # Wh already, no divisor
+    _named_in_both_languages(built)

@@ -29,5 +29,9 @@
   "entity.battery_status": "Battery status",
   "entity.battery_charge_energy": "Battery charged",
   "entity.battery_discharge_energy": "Battery discharged",
-  "entity.battery_temperature": "Battery temperature"
+  "entity.battery_temperature": "Battery temperature",
+  "profile.se_without_battery.name": "SolarEdge SE (without battery)",
+  "profile.se_without_battery.hint": "No battery at the inverter.",
+  "profile.se_with_battery.name": "SolarEdge SE (with battery)",
+  "profile.se_with_battery.hint": "One battery at the inverter; the PV power is calculated."
 }

@@ -45,13 +45,15 @@ points:
       decode:
         type: string
   status:
+    # the document names 0x38 "U16, N = 2": two registers, read in the word order of the
+    # profile like the u32 of the PIKO IQ, so the state is found whichever word carries it
     entity:
       name: entity.status
       entity_type: text
       measurement_class: other
     stages:
       decode:
-        type: u16
+        type: u32
       map:
         values:
           1: init

@@ -252,3 +252,26 @@ def test_decoding_hostile_text_is_linear_and_bounded(kind):
 def test_decoding_text_numbers_up_to_the_bound():
     assert decode("0" * 60 + "12.5", "field", {"type": "f64"}, BIG) == Decimal("12.5")
     assert decode("-12.5e3", "field", {"type": "f32"}, BIG) == Decimal(-12500)
+
+
+def test_a_byte_type_is_one_byte_at_an_offset():
+    # a device that sends single bytes (counts, states, temperatures with an offset)
+    assert width("offset", {"type": "u8"}, {"command": "x", "offset": 0}) == 1
+    assert width("offset", {"type": "s8"}, {"command": "x", "offset": 0}) == 1
+    assert decode(b"\x07", "offset", {"type": "u8"}, BIG) == 7
+    assert decode(b"\xff", "offset", {"type": "u8"}, BIG) == 255
+    assert decode(b"\xff", "offset", {"type": "s8"}, BIG) == -1
+    assert decode(b"\x80", "offset", {"type": "s8"}, BIG) == -128
+
+
+@pytest.mark.parametrize("raw", [b"", b"\x00\x07"])
+def test_a_byte_type_refuses_any_other_length(raw):
+    with pytest.raises(StageFailure):
+        decode(raw, "offset", {"type": "u8"}, BIG)
+
+
+def test_a_byte_type_has_no_register_and_cannot_be_written_back():
+    with pytest.raises(StageFailure):
+        decode((7,), "register", {"type": "u8"}, BIG)
+    with pytest.raises(StageFailure):
+        reverse(Decimal(7), {"decode": {"type": "u8"}}, "offset", BIG, None)

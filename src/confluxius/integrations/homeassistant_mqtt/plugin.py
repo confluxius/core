@@ -276,14 +276,21 @@ class HomeAssistantMqtt(ExportIntegration):
 
     async def _subscribed(self, topic_filter: str, handle: Callable[[Message], None]) -> None:
         """Feed every message of `topic_filter` to `handle`; subscribe again after a pause
-        when the subscription is refused or ends."""
+        when the subscription is refused or ends. The same code again is no news (a refusing
+        broker would otherwise write a warning every pause); a message in between makes it news."""
+        logged: str | None = None
         while True:
             try:
                 async with self._connection.subscribe(topic_filter) as messages:
                     async for message in messages:
+                        logged = None
                         handle(message)
             except CommunicationError as error:
-                self._context.log.warning("subscription to %s ended: %s", topic_filter, error.code)
+                if error.code != logged:
+                    logged = error.code
+                    self._context.log.warning(
+                        "subscription to %s ended: %s", topic_filter, error.code
+                    )
             await self._context.sleep(RESUBSCRIBE_PAUSE)
 
     def _settle_deferred(self) -> list[str]:

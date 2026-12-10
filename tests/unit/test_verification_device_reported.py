@@ -52,4 +52,4 @@ def test_a_yaml_profile_cannot_claim_device_reported(tmp_path, allow):
 
 
 def test_api_version_is_0_13_0():
-    assert API_VERSION == "0.30.0"
+    assert API_VERSION == "0.31.0"

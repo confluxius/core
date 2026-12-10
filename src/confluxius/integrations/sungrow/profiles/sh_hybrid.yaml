@@ -1,7 +1,7 @@
 # Register numbers from Sungrow's protocol for residential hybrid inverters V1.1.18.
 # Not tested on any device.
 manufacturer: Sungrow
-model: SH (Hybrid, Haus)
+model: SH (Hybrid)
 verification: unverified
 defaults:
   byte_order: big
@@ -397,6 +397,8 @@ points:
     stages:
       decode:
         type: u16
+      invalid:
+      - 65535
       map:
         values:
           0: feed_in

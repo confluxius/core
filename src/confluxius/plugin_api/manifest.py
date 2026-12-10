@@ -10,6 +10,7 @@ from confluxius.plugin_api.vocabulary import EntityType
 
 PLATFORMS = ("linux-armv7", "linux-aarch64", "linux-x86_64", "windows-x86", "windows-x86_64")
 PLUGIN_ID = r"[a-z][a-z0-9_]{0,63}"
+CATEGORIES = ("inverter", "meter", "switch", "service")
 
 
 def _text_list() -> Field:
@@ -29,6 +30,7 @@ MANIFEST_SCHEMA = Field(
         ),
         "name_key": Field(kind="string", default="name"),
         "description_key": Field(kind="string", default="description"),
+        "category": Field(kind="choice", choices=CATEGORIES),
         "python": Field(kind="string", default=">=3.11"),
         "requires": _text_list(),
         "adapters": _text_list(),
@@ -54,6 +56,7 @@ class Manifest:
     platforms: tuple[str, ...]  # subset of PLATFORMS, not empty
     name_key: str = "name"
     description_key: str = "description"
+    category: str = ""  # one of CATEGORIES: the section of the setup wizard; empty: "other"
     python: str = ">=3.11"
     requires: tuple[str, ...] = ()  # PEP 508 requirements
     adapters: tuple[str, ...] = ()  # protocol adapters this plugin needs

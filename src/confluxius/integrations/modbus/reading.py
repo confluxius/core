@@ -124,7 +124,15 @@ class ModbusReader:
                 ReadRequest(
                     key=f"{table}:{start}",
                     points=tuple(name for name, _, _ in members),
-                    data={"table": table, "start": start, "count": end - start, "members": members},
+                    data={
+                        "table": table,
+                        "start": start,
+                        "count": end - start,
+                        "members": members,
+                        # how many members, in order, form each unit (one point or a
+                        # `read_together` set): a split keeps a unit in one request
+                        "units": tuple(len(unit.members) for unit in block),
+                    },
                 )
             )
         return requests
@@ -138,26 +146,46 @@ class ModbusReader:
         except CommunicationError as error:
             if error.code != "device_exception":
                 raise
-            if len(members) < 2:
+            units = _split_units(members, request.data.get("units"))
+            if len(units) < 2:
                 return {}
-            # the device refuses the block: hand back one request per point, so that every
-            # telegram runs inside the budget of a transaction
-            raise ReadSplit(
-                [
-                    ReadRequest(
-                        key=f"{table}:{start + offset}",
-                        points=(name,),
-                        data={
-                            "table": table,
-                            "start": start + offset,
-                            "count": width,
-                            "members": ((name, 0, width),),
-                        },
-                    )
-                    for name, offset, width in members
-                ]
-            ) from None
+            # the device refuses the block: hand back one request per unit (a point, or a
+            # `read_together` set that must stay one request), so that every telegram runs
+            # inside the budget of a transaction
+            raise ReadSplit([_unit_request(table, start, unit) for unit in units]) from None
         return {name: words[offset : offset + width] for name, offset, width in members}
+
+
+def _split_units(
+    members: Sequence[tuple[str, int, int]], sizes: Sequence[int] | None
+) -> list[Sequence[tuple[str, int, int]]]:
+    """The members grouped by unit; without sizes every member is its own unit."""
+    if sizes is None or sum(sizes) != len(members):
+        return [(member,) for member in members]
+    units = []
+    first = 0
+    for size in sizes:
+        units.append(members[first : first + size])
+        first += size
+    return units
+
+
+def _unit_request(table: str, start: int, unit: Sequence[tuple[str, int, int]]) -> ReadRequest:
+    """A request for one unit of a block, in the shape `plan` gives it alone."""
+    low = min(offset for _, offset, _ in unit)
+    high = max(offset + width for _, offset, width in unit)
+    members = tuple((name, offset - low, width) for name, offset, width in unit)
+    return ReadRequest(
+        key=f"{table}:{start + low}",
+        points=tuple(name for name, _, _ in unit),
+        data={
+            "table": table,
+            "start": start + low,
+            "count": high - low,
+            "members": members,
+            "units": (len(unit),),
+        },
+    )
 
 
 def _fits(

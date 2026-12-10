@@ -25,6 +25,7 @@ const PLUGINS = {
           key: "sgi_3502",
           manufacturer: "Schüco",
           model: "SGI 3502",
+          produces_pv: true,
           variants: [{ name: "serial", defaults: { baudrate: 9600, bytesize: 8, parity: "N", stopbits: 1 } }, { name: "tcp", defaults: {} }],
         },
       ],
@@ -132,13 +133,27 @@ describe("wizard, Schüco inverter", () => {
     });
   });
 
+  it("the suggested name is the kind of device and its address on the bus", async () => {
+    await open({ "POST /api/v1/setup/test": reply(200, GOOD) }).then(({ wrapper }) => toTest(wrapper));
+    expect(useWizard().name).toBe("Schüco 1");
+  });
+
   it("a failed test allows create anyway with a night hint", async () => {
     const { wrapper } = await open({ "POST /api/v1/setup/test": reply(200, BAD) });
     await toTest(wrapper);
-    expect(wrapper.get("[data-test=test-failed]").text()).toContain("Nacht");
+    expect(wrapper.get("[data-test=test-night]").text()).toContain("Nacht");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
     await click(wrapper, "[data-test=create-anyway]");
     expect(wrapper.find("#wizard-name").exists()).toBe(true);
+  });
+
+  it("a device without solar power gets no night hint when its test fails", async () => {
+    const { wrapper } = await open({ "POST /api/v1/setup/test": reply(200, BAD) });
+    const plugin = useWizard().plugins.find((p) => p.id === "schueco_inverter")!;
+    plugin.profiles![0].produces_pv = false;
+    await toTest(wrapper);
+    expect(wrapper.find("[data-test=test-failed]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=test-night]").exists()).toBe(false);
   });
 
   it("a port that a meter holds cannot be chosen, and ports are named for people", async () => {

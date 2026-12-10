@@ -2,42 +2,80 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useWizard } from "../../stores/wizard";
-import { t } from "../../text";
+import { language, t } from "../../text";
+import { kindSections, type KindCard } from "./kindSections";
 
 const wizard = useWizard();
 const router = useRouter();
 
+interface Card extends KindCard {
+  open: () => void;
+}
+
+/** A device that has a page of its own and not the steps of the wizard. */
+const ownPage = (id: string, text: string, category: string, route: string): Card => ({
+  id,
+  name: t(`${text}.title`),
+  description: t(`${text}.help`),
+  category,
+  search: "",
+  open: () => void router.push({ name: route }),
+});
+
 /** Only plugins that declare how they are set up are offered. */
-const offered = computed(() => wizard.plugins.filter((p) => p.setup !== undefined));
+const cards = computed<Card[]>(() => [
+  ...wizard.plugins
+    .filter((plugin) => plugin.setup !== undefined)
+    .map((plugin) => ({
+      id: plugin.id,
+      name: plugin.name,
+      description: plugin.description ?? "",
+      category: plugin.category ?? "",
+      search: (plugin.profiles ?? []).map((p) => `${p.title ?? ""} ${p.manufacturer} ${p.model}`).join(" "),
+      open: () => wizard.choosePlugin(plugin.id),
+    })),
+  // the values of an MQTT device are chosen from what arrives
+  ownPage("mqtt", "mqtt.kind", "switch", "mqtt-new"),
+  // computed values need no connection
+  ownPage("computed", "computed.kind", "service", "computed-new"),
+]);
+
+const sections = computed(() => kindSections(cards.value, wizard.kindQuery, language.value));
+const open = (card: KindCard) => (card as Card).open();
 </script>
 
 <template>
   <div>
     <h2>{{ t("wizard.kind.title") }}</h2>
     <p class="help">{{ t("wizard.kind.lead") }}</p>
-    <div class="cards">
-      <button
-        v-for="plugin in offered"
-        :key="plugin.id"
-        class="card"
-        type="button"
-        :data-test="`kind-${plugin.id}`"
-        @click="wizard.choosePlugin(plugin.id)"
-      >
-        <b>{{ plugin.name }}</b>
-        <span v-if="plugin.description">{{ plugin.description }}</span>
-      </button>
-      <!-- the values of an MQTT device are chosen from what arrives: a page of its own -->
-      <button class="card" type="button" data-test="kind-mqtt" @click="router.push({ name: 'mqtt-new' })">
-        <b>{{ t("mqtt.kind.title") }}</b>
-        <span>{{ t("mqtt.kind.help") }}</span>
-      </button>
-      <!-- computed values need no connection: they have a page of their own -->
-      <button class="card" type="button" data-test="kind-computed" @click="router.push({ name: 'computed-new' })">
-        <b>{{ t("computed.kind.title") }}</b>
-        <span>{{ t("computed.kind.help") }}</span>
-      </button>
-      <!-- not among the offered ones: capture it and send it in, so that it can be added -->
+    <input
+      v-model="wizard.kindQuery"
+      class="search"
+      type="search"
+      autocomplete="off"
+      :placeholder="t('wizard.kind.search')"
+      :aria-label="t('wizard.kind.search')"
+      data-test="wizard-search"
+    />
+    <section v-for="section in sections" :key="section.key">
+      <h3>{{ t(`wizard.kind.section.${section.key}`) }}</h3>
+      <div class="cards">
+        <button
+          v-for="card in section.cards"
+          :key="card.id"
+          class="card"
+          type="button"
+          :data-test="`kind-${card.id}`"
+          @click="open(card)"
+        >
+          <b>{{ card.name }}</b>
+          <span v-if="card.description">{{ card.description }}</span>
+        </button>
+      </div>
+    </section>
+    <p class="help nohit" role="status" data-test="wizard-no-hit">{{ sections.length === 0 ? t("wizard.kind.none") : "" }}</p>
+    <!-- not among the offered ones: capture it and send it in, so that it can be added -->
+    <div class="cards missing">
       <button class="card" type="button" data-test="kind-missing" @click="router.push({ name: 'missing-device' })">
         <b>{{ t("missing.card.title") }}</b>
         <span>{{ t("missing.card.help") }}</span>
@@ -47,11 +85,28 @@ const offered = computed(() => wizard.plugins.filter((p) => p.setup !== undefine
 </template>
 
 <style scoped>
+.search {
+  width: 100%;
+  max-width: 26rem;
+  margin-top: 14px;
+}
+h3 {
+  margin: 20px 0 0;
+  font-size: 14px;
+  color: var(--fg-dim);
+}
+/* auto-fill: a section with one card keeps the width the others have */
 .cards {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  margin-top: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  margin-top: 10px;
+}
+.nohit:empty {
+  margin: 0;
+}
+.missing {
+  margin-top: 24px;
 }
 .card {
   display: flex;

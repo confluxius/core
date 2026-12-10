@@ -2,7 +2,7 @@
   "name": "Growatt-Wechselrichter",
   "description": "Growatt-Wechselrichter über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.",
   "settings.interval_seconds.label": "Takt",
-  "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Wechselrichters.",
+  "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Wechselrichters, mindestens 5.",
   "mode.modbus_tcp": "Modbus TCP (Shine-Dongle oder Adapter im Modus Modbus TCP)",
   "mode.rtu_over_tcp": "RTU über TCP (transparenter RS485-Adapter)",
   "entity.inverter_status": "Status",

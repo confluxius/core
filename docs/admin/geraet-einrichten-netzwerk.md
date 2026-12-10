@@ -16,9 +16,11 @@ Der Assistent richtet auch Geräte ein, die über das Heimnetz erreichbar sind. 
    Ein Netzwerkgerät lässt sich nur anlegen, wenn der Test gelingt („Trotzdem anlegen“ gibt es nur bei Geräten, die nachts schweigen, etwa den Wechselrichtern).
 5. **Name**, **Zusammenfassung**, **Gerät anlegen.** Das Gerät läuft danach ohne Neustart.
 
+Misst der Shelly Energie, liest confluxius auch die **eingespeiste Energie**, sobald das Gerät sie meldet (Pro 3EM und Pro EM je Phase und gesamt, Plus PM und Schalter mit Leistungsmessung). Der EM und der 3EM der Generation 1 erscheinen mit Leistung, Spannung, Strom, Energie und eingespeister Energie je Zähler.
+
 ## Tasmota
 
-Geräte mit Tasmota-Firmware (zum Beispiel ein Sonoff Basic oder ein Sonoff mit Temperaturfühler) richten Sie genauso ein wie einen Shelly: Gerätetyp „Tasmota“, Adresse des Geräts, Port (leer lassen für 80), ein Web-Passwort am Gerät ist bisher **nicht an einem echten Gerät geprüft** (Tasmota erwartet es womöglich als Teil der Adresse statt als Anmeldung); ohne Web-Passwort läuft es. confluxius liest die Relais (ein Schalter je Relais) und alle Fühler, die das Gerät meldet (Temperatur, Luftfeuchte, Luftdruck). Die Relais lassen sich schalten. Nicht dabei sind Leistungsmessung, Dimmer, Rollläden und Farbe.
+Geräte mit Tasmota-Firmware (zum Beispiel ein Sonoff Basic oder ein Sonoff mit Temperaturfühler) richten Sie genauso ein wie einen Shelly: Gerätetyp „Tasmota“, Adresse des Geräts, Port (leer lassen für 80), ein Web-Passwort am Gerät ist bisher **nicht an einem echten Gerät geprüft** (Tasmota erwartet es womöglich als Teil der Adresse statt als Anmeldung); ohne Web-Passwort läuft es. confluxius liest die Relais (ein Schalter je Relais) und alle Fühler, die das Gerät meldet (Temperatur, Luftfeuchte, Luftdruck). Eine Steckdose mit Energiemesser liefert dazu Leistung, Spannung, Strom und die Energie gesamt (in kWh); ein Energiemesser mit mehreren Phasen liefert nur die Energie gesamt. Die Relais lassen sich schalten. Nicht dabei sind Dimmer, Rollläden und Farbe.
 
 ## Nur Adressen im Heimnetz
 

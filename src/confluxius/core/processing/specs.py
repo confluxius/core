@@ -7,7 +7,9 @@ from decimal import Decimal
 
 from confluxius.plugin_api.schema import Field
 
-TYPES = ("u16", "s16", "u32", "s32", "u64", "s64", "f32", "f64", "string", "bool")
+TYPES = ("u8", "s8", "u16", "s16", "u32", "s32", "u64", "s64", "f32", "f64", "string", "bool")
+# one byte wide: only at a byte `offset` (a register is two bytes), never written back
+BYTE_TYPES = frozenset({"u8", "s8"})
 ORDERS = ("big", "little")
 
 # width of a type in registers; a byte address needs twice as many bytes

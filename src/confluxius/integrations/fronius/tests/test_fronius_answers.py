@@ -94,7 +94,7 @@ def test_model_serial_and_status_of_the_inverters():
         )
     )
     assert [i.number for i in parsed] == ["1", "2", "10"]
-    assert [i.model for i in parsed] == ["GEN24", "Fronius Primo 8.2-1", "Typ 5000"]
+    assert [i.model for i in parsed] == ["GEN24", "Fronius Primo 8.2-1", "DT 5000"]
     assert parsed[0].serial == "ab" + "x" * 98
     assert (parsed[0].status, parsed[1].status) == ("7", "Running")
 

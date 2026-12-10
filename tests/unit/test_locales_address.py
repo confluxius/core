@@ -22,8 +22,10 @@ _COMMANDS = (
 )
 INFORMAL = re.compile(
     r"\b(?:[Dd]u|[Dd]ich|[Dd]ir|[Dd]ein(?:e[mnrs]?)?)\b"
-    rf"|(?:^|(?<=[.!?:…] ))(?:{_COMMANDS})\b(?! Sie)"
-    rf"|\b(?:oder|und) (?:{_COMMANDS.lower()})\b(?! Sie)"
+    rf"|(?:^|(?<=[.!?:…;] )|(?<=\bBitte ))(?:{_COMMANDS})\b(?! Sie)"
+    rf"|(?<![\wäöüß-])(?:{_COMMANDS.lower()}|übernimm)(?![\wäöüß-])(?! Sie)"
+    # nouns in German are capitals, so these two need what follows them
+    r"|\bÜbernimm\b|\bGrenze (?:die|den|das)\b"
 )
 
 
