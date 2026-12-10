@@ -98,6 +98,15 @@ Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lese
 | --- | --- | --- | --- | --- | --- | --- |
 | erkennt Geräte selbst |  |  |  |  |  |  |
 
+## MPP Solar / Voltronic (PI30)
+
+Hybrid- und Inselwechselrichter mit dem Protokoll PI30 (MPP Solar, Voltronic Axpert, PIP und baugleiche) über RS232, direkt oder über einen seriellen Netzwerkadapter. Nur lesen. Noch an keinem Gerät geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| MPP Solar / Voltronic | PI30 (Axpert, MPP Solar, PIP, MAX …) |  |  | ungeprüft | serial (pi30), tcp (pi30) | Der Wechselrichter spricht RS232 mit 2400 Baud, 8 Datenbits, keine Parität, 1 Stoppbit. Verbinden Sie seine RS232-Buchse (RJ45 oder DB9) mit dem Rechner, bei Bedarf über einen USB-Seriell-Wandler. Das mitgelieferte USB-Kabel (USB-HID) wird noch nicht unterstützt. Pro Schnittstelle ein Wechselrichter.; Stellen Sie am seriellen Netzwerkadapter 2400 Baud, 8 Datenbits, keine Parität und 1 Stoppbit ein und verbinden Sie ihn mit der RS232-Buchse des Wechselrichters. |
+| MPP Solar / Voltronic | PI30 Revo (Sorotec Revo und baugleiche) |  |  | ungeprüft | serial (pi30), tcp (pi30) | Nur wählen, wenn der Hersteller ‚Revo‘ nennt; im Zweifel das Profil PI30.; Der Wechselrichter spricht RS232 mit 2400 Baud, 8 Datenbits, keine Parität, 1 Stoppbit. Verbinden Sie seine RS232-Buchse (RJ45 oder DB9) mit dem Rechner, bei Bedarf über einen USB-Seriell-Wandler. Das mitgelieferte USB-Kabel (USB-HID) wird noch nicht unterstützt. Pro Schnittstelle ein Wechselrichter.; Stellen Sie am seriellen Netzwerkadapter 2400 Baud, 8 Datenbits, keine Parität und 1 Stoppbit ein und verbinden Sie ihn mit der RS232-Buchse des Wechselrichters. |
+
 ## Peacefair PZEM-Module
 
 Peacefair-Messmodule PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) über Modbus (serielle Schnittstelle oder Netzwerk). Noch an keinem Gerät geprüft.

@@ -33,7 +33,8 @@ class SourceSelector:
     def reload(self, entities: Iterable[EntityRecord], states: Iterable[State]) -> None:
         """Rebuild the candidate lists but keep selection and validity of remaining candidates.
 
-        Ids that are no longer candidates are dropped (a removed active source frees its role).
+        Ids that are no longer candidates are dropped (a removed active source frees its role,
+        and so does one that now carries another role).
         New candidates with a valid state count as valid since now; then every role is
         evaluated once, so the hold time still applies and an unchanged selection is silent.
         """
@@ -53,7 +54,8 @@ class SourceSelector:
                 del self._active[role]
                 if active is not None:
                     self._bus.publish(ActiveSourceChanged(role=role, entity_uid=None))
-            elif active is not None and active not in self._role_of:
+            elif active is not None and self._role_of.get(active) != role:
+                # removed, or it now carries another role (the user changed it)
                 self._active[role] = None
                 self._bus.publish(ActiveSourceChanged(role=role, entity_uid=None))
         self.reevaluate()
@@ -99,6 +101,8 @@ class SourceSelector:
     def _evaluate(self, role: str) -> None:
         candidates = self._candidates[role]
         current = self._active.get(role)
+        if current not in candidates:
+            current = None  # no candidate of this role any more: choose anew
         if current is None or current not in self._valid_since:
             chosen = next((uid for uid in candidates if uid in self._valid_since), None)
             if chosen is None:

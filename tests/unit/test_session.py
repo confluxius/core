@@ -1046,3 +1046,19 @@ def test_without_the_flag_a_longer_device_timeout_does_not_lengthen_the_transact
 def test_max_seconds_takes_the_longer_of_both_response_timeouts():
     assert LIMITS.max_seconds(2, 0.0, 10.0) == pytest.approx(20.0)
     assert LIMITS.max_seconds(2, 0.0, 0.1) == LIMITS.max_seconds(2, 0.0)
+
+
+@pytest.mark.parametrize("call", ["receive", "receive_some"])
+def test_closed_session_refuses_to_receive(call):
+    async def scenario():
+        clock = FakeClock()
+        session, peer = setup(clock)
+        async with session.transaction("1", Priority.SCHEDULED) as link:
+            await link.send(b"1")
+            await peer.write(b"2")
+            session.close()
+            with pytest.raises(CommunicationError) as raised:
+                await (link.receive(1) if call == "receive" else link.receive_some())
+            assert raised.value.code == "closed"
+
+    asyncio.run(scenario())

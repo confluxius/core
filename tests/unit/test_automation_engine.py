@@ -92,7 +92,7 @@ def make_rule(rule_id="r", triggers=(NOON,), actions=DEFAULT_ACTIONS, condition=
 
 
 class Rig:
-    def __init__(self, *, control=True, readings=None):
+    def __init__(self, *, control=True, readings=None, run_id="t"):
         self.clock = FakeClock(START)
         self.bus = EventBus()
         self.readings = readings or Readings()
@@ -109,6 +109,7 @@ class Rig:
             zone=lambda: ZONE,
             control_active=lambda: self.control,
             night=lambda: None,
+            run_id=run_id,
         )
         self.task = None
 
@@ -166,7 +167,7 @@ def test_time_trigger_runs_its_actions_in_order():
         return rig.submitter.calls, rig.status()
 
     calls, status = go(scenario)
-    assert calls == [("switch.a", D(1), "auto:r:1:1"), ("switch.b", D(0), "auto:r:1:2")]
+    assert calls == [("switch.a", D(1), "auto:r:t-1:1"), ("switch.b", D(0), "auto:r:t-1:2")]
     assert (status.result, status.reason, status.fired) == ("ok", None, 1)
     assert status.last_fired is not None
 
@@ -481,6 +482,23 @@ def test_a_load_while_a_rule_is_firing_does_not_lock_the_rule():
     assert second.fired == 2  # and the rule is not locked
 
 
+def test_a_trigger_while_the_rule_runs_is_skipped_as_running():
+    # still running and too soon both hold: the more telling reason is that it still runs
+    async def scenario(rig):
+        rig.submitter = rig.engine._submitter = GateSubmitter()
+        triggers = (NOON, TimeTrigger(time(13, 1), frozenset()))
+        await rig.start(make_rule(triggers=triggers, min_interval_seconds=600))
+        await rig.clock.advance(31)  # fires, waits in submit
+        await rig.clock.advance(60)  # the second trigger
+        status = rig.status()
+        rig.submitter.gate.set()
+        await rig.clock.advance(1)
+        return status
+
+    status = go(scenario)
+    assert (status.result, status.reason, status.fired) == ("skipped", "running", 1)
+
+
 def test_a_forward_jump_of_the_clock_drops_the_missed_time():
     async def scenario(rig):
         await rig.start(make_rule())
@@ -499,7 +517,34 @@ def test_every_firing_has_its_own_key():
         await rig.clock.advance(150)
         return [call[2] for call in rig.submitter.calls]
 
-    assert go(scenario) == ["auto:r:1:1", "auto:r:2:1"]
+    assert go(scenario) == ["auto:r:t-1:1", "auto:r:t-2:1"]
+
+
+def test_a_new_engine_does_not_repeat_the_keys_of_the_last_one():
+    # after a restart the command log still holds the keys of the last process
+    async def scenario(rig):
+        await rig.start(make_rule())
+        await rig.clock.advance(31)
+        return [call[2] for call in rig.submitter.calls]
+
+    first = go_with(lambda: Rig(run_id=None), scenario)
+    second = go_with(lambda: Rig(run_id=None), scenario)
+    assert len(first) == len(second) == 1
+    assert first != second
+
+
+def test_a_rule_loaded_again_does_not_repeat_its_keys():
+    async def scenario(rig):
+        triggers = (NOON, TimeTrigger(time(13, 2), frozenset()))
+        rule = make_rule(triggers=triggers, min_interval_seconds=10)
+        await rig.start(rule)
+        await rig.clock.advance(31)
+        rig.engine.load([])  # removed: its counters go
+        rig.engine.load([rule])
+        await rig.clock.advance(150)
+        return [call[2] for call in rig.submitter.calls]
+
+    assert go(scenario) == ["auto:r:t-1:1", "auto:r:t-2:1"]
 
 
 def test_replan_works_out_the_timers_for_the_new_place():

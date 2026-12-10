@@ -97,3 +97,9 @@ def test_bundled_daly_plugins_pass_the_contract_kit():
 def test_bundled_emlog_plugin_passes_the_contract_kit():
     findings = check_plugin(BUILTIN_ROOT / "emlog")
     assert [f for f in findings if f.severity != "info"] == []
+
+
+def test_bundled_pi30_plugins_pass_the_contract_kit():
+    for plugin in ("pi30", "mppsolar"):
+        findings = check_plugin(BUILTIN_ROOT / plugin)
+        assert [f for f in findings if f.severity != "info"] == [], plugin

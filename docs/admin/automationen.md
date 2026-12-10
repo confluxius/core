@@ -85,6 +85,6 @@ Lesen darf jeder angemeldete Benutzer, ändern nur ein Bediener. Eine veraltete 
 
 ## Fehlersuche
 
-* Die Seite „Automationen“ zeigt je Regel das letzte Ergebnis und den Grund (`disabled`, `control_off`, `incomplete`, `too_soon`, `running`, `condition_false`, `value_unavailable`).
-* Die Befehle einer Regel stehen im Befehlsprotokoll (Protokoll → Befehle) mit der Herkunft `automation` und dem Schlüssel `auto:<Kennung>:<Nr der Auslösung seit dem Start>:<Nr der Aktion>` (jede Auslösung hat ihren eigenen, damit die Doppelbefehlsabwehr einen späteren Befehl nicht für einen Wiederholer hält).
+* Die Seite „Automationen“ zeigt je Regel das letzte Ergebnis und den Grund (`disabled`, `control_off`, `incomplete`, `too_soon`, `running`, `condition_false`, `value_unavailable`). Löst eine Regel aus, während ihre Aktionen noch laufen, heißt der Grund `running`, auch wenn zugleich der Mindestabstand nicht erreicht ist.
+* Die Befehle einer Regel stehen im Befehlsprotokoll (Protokoll → Befehle) mit der Herkunft `automation` und dem Schlüssel `auto:<Kennung>:<Laufkennung>-<Nr der Auslösung>:<Nr der Aktion>`. Die Laufkennung wird bei jedem Start neu ausgelost, die Nummer zählt alle Auslösungen seit dem Start. So hat jede Auslösung einen eigenen Schlüssel, auch nach einem Neustart, und die Doppelbefehlsabwehr hält einen späteren Befehl nicht für einen Wiederholer.
 * Der Status steht nur im Speicher: nach einem Neustart beginnen Zähler und „zuletzt ausgelöst“ von vorn.

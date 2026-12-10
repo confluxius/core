@@ -129,10 +129,10 @@ def test_loopback_is_only_allowed_when_a_test_asks_for_it():
         check("8.8.8.8", allow_loopback=True)  # nothing else changes
 
 
-def test_the_own_addresses_include_the_one_used_to_reach_the_home_network():
+def test_an_address_of_this_machine_is_found_by_binding_to_it():
     import socket
 
-    from confluxius.core.netguard import _own_addresses
+    from confluxius.core.netguard import _bindable
 
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
@@ -140,7 +140,24 @@ def test_the_own_addresses_include_the_one_used_to_reach_the_home_network():
         except OSError:
             pytest.skip("no route to a private network")
         mine = probe.getsockname()[0]
-    assert mine in _own_addresses()
+    assert _bindable(mine)
+    assert _bindable("127.0.0.1")
+    assert not _bindable("192.0.2.1")  # TEST-NET-1: never an address of this machine
+
+
+def test_without_a_list_the_own_port_check_asks_the_machine(monkeypatch):
+    # an IPv6 address of this machine (ULA, another interface) is found as well
+    from confluxius.core import netguard
+
+    asked = []
+    monkeypatch.setattr(netguard, "_bindable", lambda text: asked.append(text) or True)
+    with pytest.raises(ToolError) as refused:
+        check("fd00::20", 8470, own_ports={8470})
+    assert refused.value.code == "own_port"
+    assert asked == ["fd00::20"]
+    asked.clear()
+    assert check("fd00::20", 80, own_ports={8470}) == "fd00::20"
+    assert asked == []  # another port needs no question
 
 
 def test_a_name_that_does_not_resolve_in_time_is_unreachable():

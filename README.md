@@ -60,6 +60,7 @@ Stand: frühe Fassung (0.3). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Peacefair PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) | Modbus (RS485 oder USB-TTL-Adapter, auch Netzwerk) |
 | Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
 | Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |
+| MPP Solar / Voltronic mit Protokoll PI30 (Axpert, PIP, MAX, Sorotec Revo), nur lesen | RS232 (USB-Seriell-Adapter oder Netzwerk-Wandler) |
 | Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |
 
 Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).

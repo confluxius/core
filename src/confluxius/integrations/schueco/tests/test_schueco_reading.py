@@ -80,3 +80,17 @@ def test_communication_error_passes_through():
     request = SchuecoReader().plan([addr("a", "0", 0)], {})[0]
     with pytest.raises(CommunicationError):
         read(FakeClient({}), request)
+
+
+def test_char_picks_one_character():
+    client = FakeClient({"0": "4 00010110"})
+    address = PointAddress("p", {"command": "0", "field": 1, "char": 2}, 1, "string")
+    request = SchuecoReader().plan([address], {})[0]
+    assert read(client, request) == {"p": "0"}
+
+
+def test_char_beyond_the_field_leaves_the_point_out():
+    client = FakeClient({"0": "4 00010110"})
+    address = PointAddress("p", {"command": "0", "field": 1, "char": 8}, 1, "string")
+    request = SchuecoReader().plan([address], {})[0]
+    assert read(client, request) == {}

@@ -143,7 +143,11 @@ _ADDRESS_SCHEMAS = {
     ),
     "field": Field(
         kind="object",
-        fields={"command": _COMMAND, "field": Field(kind="integer", required=True, minimum=0)},
+        fields={
+            "command": _COMMAND,
+            "field": Field(kind="integer", required=True, minimum=0),
+            "char": Field(kind="integer", minimum=0),
+        },
     ),
     "offset": Field(
         kind="object",

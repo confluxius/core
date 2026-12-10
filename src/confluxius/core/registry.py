@@ -12,7 +12,7 @@ from urllib.parse import quote
 from confluxius.core.catalog import Catalog
 from confluxius.plugin_api.vocabulary import EntityDescription
 
-_ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+_ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")  # with fullmatch: `$` lets "\n" pass
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
 
@@ -252,7 +252,7 @@ class Registry:
     def rename(self, uid: str, entity_id: str) -> EntityRecord:
         record = self.entity(uid)
         prefix = record.description.entity_type.value
-        if not _ENTITY_ID.match(entity_id) or entity_id.split(".", 1)[0] != prefix:
+        if not _ENTITY_ID.fullmatch(entity_id) or entity_id.split(".", 1)[0] != prefix:
             raise RegistryError("invalid_entity_id", entity_id=entity_id)
         if entity_id == record.entity_id:
             return record

@@ -755,3 +755,17 @@ def test_two_broker_resources_may_share_an_endpoint():
         spec = ResourceSpec(id=name, kind=ResourceKind.MQTT, adapter="mqtt", limits=LIMITS)
         manager.register(spec, ours, broker=ScriptedProtocol)
     assert [info.id for info in manager.info()] == ["a", "b"]
+
+
+def test_a_late_io_error_after_remove_is_ignored():
+    # a task that was abandoned on `remove` may still report its failure afterwards
+    async def scenario():
+        clock = FakeClock()
+        manager, *_ = manager_with(clock)
+        await manager.open_all()
+        session = manager.session("bus1")
+        await manager.remove("bus1", timeout=1.0)
+        session._on_io_error("OSError")
+        return [info.id for info in manager.info()]
+
+    assert asyncio.run(scenario()) == []

@@ -272,6 +272,19 @@ def test_field_address(tmp_path):
     assert (p.code, p.path) == ("required", ("variants", "v", "points", "p", "field"))
 
 
+def test_field_char_must_not_be_negative(tmp_path):
+    _, p = first(tmp_path, mini(addressing="field", addr="{command: QPIGS, field: 1, char: -1}"))
+    assert (p.code, p.path) == ("too_small", ("variants", "v", "points", "p", "char"))
+
+
+def test_field_char_is_accepted(tmp_path):
+    profile, problems = load(
+        tmp_path, mini(addressing="field", addr="{command: QPIGS, field: 1, char: 3}")
+    )
+    assert not problems
+    assert profile.variants["v"].points["p"]["char"] == 3
+
+
 def test_offset_address(tmp_path):
     text = mini(addressing="offset", addr='{command: "42", offset: -1}')
     _, p = first(tmp_path, text)

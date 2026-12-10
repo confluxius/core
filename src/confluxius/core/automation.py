@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import secrets
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
@@ -139,6 +140,7 @@ class AutomationEngine:
         zone: Callable[[], tzinfo],
         control_active: Callable[[], bool],
         night: Callable[[], bool | None],
+        run_id: str | None = None,
     ) -> None:
         self._clock = clock
         self._bus = bus
@@ -153,6 +155,10 @@ class AutomationEngine:
         self._by_entity: dict[str, list[tuple[_State, ValueTracker]]] = {}
         self._changed = asyncio.Event()
         self._tasks: set[asyncio.Task] = set()
+        # The command identifiers of the firings: the command log keeps them over a restart,
+        # so they carry a mark of this engine and a number no rule of it repeats
+        self._run_id = run_id if run_id is not None else secrets.token_hex(4)
+        self._firings = 0
 
     # -- the rules --------------------------------------------------------------------
 
@@ -359,14 +365,14 @@ class AutomationEngine:
             return self._skip(state, "control_off")
         if self._incomplete(rule):
             return self._skip(state, "incomplete")
+        if state.stats.running:
+            return self._skip(state, "running")
         now = self._clock.monotonic()
         if (
             state.stats.last_started is not None
             and now - state.stats.last_started < rule.min_interval_seconds
         ):
             return self._skip(state, "too_soon")
-        if state.stats.running:
-            return self._skip(state, "running")
         truth = evaluate(rule.condition, _Context(self))
         if truth is None:
             return self._skip(state, "value_unavailable")
@@ -376,16 +382,18 @@ class AutomationEngine:
         state.stats.last_started = now
         state.stats.last_fired = self._clock.utc_now()
         state.stats.fired += 1
+        self._firings += 1
+        firing = f"{self._run_id}-{self._firings}"
         try:
-            await self._run_actions(state)
+            await self._run_actions(state, firing)
         finally:
             state.stats.running = False
 
-    async def _run_actions(self, state: _State) -> None:
+    async def _run_actions(self, state: _State, firing: str) -> None:
         rule = state.rule
         rejected: list[str] = []
         for number, action in enumerate(rule.actions, start=1):
-            reason = await self._one_action(rule.id, state.stats.fired, number, action)
+            reason = await self._one_action(rule.id, firing, number, action)
             if reason is not None:
                 rejected.append(reason)
         if not rejected:
@@ -395,7 +403,7 @@ class AutomationEngine:
         else:
             state.stats.result, state.stats.reason = "failed", rejected[0]
 
-    async def _one_action(self, rule_id: str, fired: int, number: int, action) -> str | None:
+    async def _one_action(self, rule_id: str, firing: str, number: int, action) -> str | None:
         """None if the command was accepted, else the reason it was not."""
         target = self._resolver.resolve(action.device, action.output, action.do, action.value)
         if target is None:
@@ -403,7 +411,7 @@ class AutomationEngine:
         entity_id, setpoint = target
         try:
             submission = await self._submitter.submit(
-                entity_id, setpoint, key=f"auto:{rule_id}:{fired}:{number}"
+                entity_id, setpoint, key=f"auto:{rule_id}:{firing}:{number}"
             )
         except Exception as error:  # noqa: BLE001
             log.warning("automation %s: submit failed: %s", rule_id, type(error).__name__)

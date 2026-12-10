@@ -53,8 +53,9 @@ SPREAD_WITHOUT_EVERY = 60.0  # the spread of groups with only clock or sun trigg
 WALL_TOLERANCE = timedelta(seconds=0.5)
 LAST_CLOCK_SLACK = timedelta(hours=12)  # a jump back beyond this forgets the last clock run
 RATE_MINUTES = 10  # pushed values: the rate is the mean over this many minutes
-DURATION_ALPHA = 0.2
-ENTITY_GRACE = 300.0  # seconds after the start before a never published entity is reported  # weight of the newest run in the moving mean of the duration
+DURATION_ALPHA = 0.2  # weight of the newest run in the moving mean of the duration
+ENTITY_GRACE = 300.0  # seconds after the start before a never published entity is reported
+SERVE_RETRY = 60.0  # seconds a group pauses after a failure around its run
 
 READER_FAILED = "reader_failed"  # a reader raised something other than CommunicationError
 PROCESSING_FAILED = "processing_failed"  # evaluation or publishing failed (a bug, not a device)
@@ -420,6 +421,7 @@ class _Task:
         self.failed_in_a_row = 0
         self.logged_errors: set[str] = set()
         self.logged_points: set[str] = set()
+        self.serve_failures: set[str] = set()  # types of failures around a run, logged once
         self.active = True
         self.task: asyncio.Task[None] | None = None
         self.condition_skipped = 0
@@ -824,28 +826,48 @@ class Scheduler:
             entry.last_clock = at if entry.last_clock is None else max(entry.last_clock, at)
 
     async def _serve(self, entry: _Task) -> None:
+        """Serve one group until it ends. The run itself contains its failures; a failure
+        around it (planning, conditions, counting) must not end the group either: it is logged
+        once per type, and the group tries again after a pause."""
         while entry.active:
-            generation = entry.generation
-            planned = self._plan(entry)
-            if planned is None:
+            try:
+                await self._serve_once(entry)
+            except Exception as error:  # noqa: BLE001 - nothing may end a group
+                name = type(error).__name__
+                if name not in entry.serve_failures:
+                    entry.serve_failures.add(name)
+                    log.warning(
+                        "read %s/%s: scheduling failed: %s",
+                        entry.job.instance,
+                        entry.job.group.name,
+                        name,
+                    )
                 entry.next_run = None
-                await self._wait(entry, self._clock.monotonic() + IDLE_RECHECK, generation)
-                continue
-            due, at, at_mono = planned
-            self._count_missed(entry, due)
-            entry.next_run = at
-            if not await self._wait(entry, at_mono, generation):
-                continue
-            if at - self._clock.utc_now() > WALL_TOLERANCE:
-                continue  # the wall clock went back unnoticed: not due yet
-            self._mark_due(entry, due, at, at_mono)
-            if not self._conditions_hold(entry, due.schedule):
-                entry.condition_skipped += 1
-                continue
-            entry.active_schedule = due.schedule
-            entry.runs += 1
-            await self._execute(entry)
-            self._follow_device(entry)
+                await self._wait(entry, self._clock.monotonic() + SERVE_RETRY, entry.generation)
+
+    async def _serve_once(self, entry: _Task) -> None:
+        """Plan, wait for and run the next due run of a group (or give up on it)."""
+        generation = entry.generation
+        planned = self._plan(entry)
+        if planned is None:
+            entry.next_run = None
+            await self._wait(entry, self._clock.monotonic() + IDLE_RECHECK, generation)
+            return
+        due, at, at_mono = planned
+        self._count_missed(entry, due)
+        entry.next_run = at
+        if not await self._wait(entry, at_mono, generation):
+            return
+        if at - self._clock.utc_now() > WALL_TOLERANCE:
+            return  # the wall clock went back unnoticed: not due yet
+        self._mark_due(entry, due, at, at_mono)
+        if not self._conditions_hold(entry, due.schedule):
+            entry.condition_skipped += 1
+            return
+        entry.active_schedule = due.schedule
+        entry.runs += 1
+        await self._execute(entry)
+        self._follow_device(entry)
 
     def _conditions_hold(self, entry: _Task, schedule: Schedule) -> bool:
         for condition in schedule.when:
@@ -1036,10 +1058,12 @@ def _matches(state: Any, condition: EntityIs) -> bool:
         if not isinstance(value, Decimal):
             return False
         limit = condition.value
-        assert isinstance(limit, Decimal)
+        if not isinstance(limit, Decimal):
+            return False  # the parser gives a number; anything else holds never
         return value > limit if condition.op == "above" else value < limit
     wanted = condition.value if condition.op == "in" else (condition.value,)
-    assert isinstance(wanted, tuple)
+    if not isinstance(wanted, tuple):
+        return False
     return any(
         isinstance(value, bool) == isinstance(item, bool) and value == item for item in wanted
     )

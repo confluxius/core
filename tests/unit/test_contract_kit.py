@@ -631,3 +631,32 @@ def test_the_profile_step_needs_two_profiles_in_the_directory(tmp_path):
 def test_the_profile_step_is_accepted_with_two_profiles(tmp_path):
     found = check_plugin(make_wizard_device(tmp_path, ["ex_1000", "ex_2000"]))
     assert [f for f in found if f.code == "setup"] == []
+
+
+def field_variant(transport, command):
+    return EXAMPLE.replace(
+        "    transport: http\n    addressing: path\n    options: {request: /status}\n"
+        "    points:\n      ac_power: {path: data.ac.power}\n      power_scale: {path: data.ac.scale}\n",
+        f"    transport: {transport}\n    addressing: field\n    points:\n"
+        f"      ac_power: {{command: {command}, field: 0}}\n"
+        f"      power_scale: {{command: {command}, field: 1}}\n",
+    )
+
+
+def test_field_profile_is_planned_by_the_reader_of_its_own_adapter(tmp_path):
+    # the Schueco reader would accept the single character "P", the pi30 reader must not
+    bad = make_device(tmp_path / "a", profile=field_variant("pi30", "P"))
+    assert summary(errors(check_plugin(bad))) == [
+        ("read_plan_failed", "ex_1000.yaml: variant http")
+    ]
+    good = make_device(tmp_path / "b", profile=field_variant("pi30", "QPIGS"))
+    assert errors(check_plugin(good)) == []
+    schueco = make_device(tmp_path / "c", profile=field_variant("schueco", "P"))
+    assert errors(check_plugin(schueco)) == []
+
+
+def test_field_profile_of_an_unknown_adapter_is_not_planned_by_a_guessed_reader(tmp_path):
+    # two bundled readers (schueco, pi30) have the addressing "field": none may be picked for a
+    # third-party adapter, whose commands "P" would fail the pi30 rule
+    other = make_device(tmp_path, profile=field_variant("thirdparty", "P"))
+    assert [f for f in check_plugin(other) if f.code == "read_plan_failed"] == []

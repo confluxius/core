@@ -152,3 +152,25 @@ def test_switch_back_happens_after_hold_without_new_observation():
         assert selector.active("grid_power") == meter
 
     asyncio.run(scenario())
+
+
+def test_reload_frees_a_role_whose_active_source_took_another_role():
+    # the user gave the active source another role: it must not stay active for the old one
+    import dataclasses
+
+    _, _, registry, selector, states, meter, cloud = setup()
+    states.update(meter, Decimal(5))
+    states.update(cloud, Decimal(6))
+    assert selector.active("grid_power") == meter
+    records = [
+        dataclasses.replace(
+            record, description=dataclasses.replace(record.description, role="battery_power")
+        )
+        if record.uid == meter
+        else record
+        for record in registry.entities()
+    ]
+    selector.reload(records, states.all())
+    selector.reevaluate()  # what the run loop does every few seconds
+    assert selector.active("grid_power") == cloud
+    assert selector.active("battery_power") == meter

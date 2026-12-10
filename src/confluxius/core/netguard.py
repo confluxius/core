@@ -50,22 +50,22 @@ async def system_resolver(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(item[4][0] for item in found))
 
 
-def _own_addresses() -> set[str]:
-    """The addresses of this machine: what its name resolves to (on Debian only 127.0.1.1) and
-    the addresses a connection to a private network leaves from (the LAN address)."""
-    found: set[str] = {"127.0.0.1", "::1"}
+def _bindable(text: str) -> bool:
+    """Whether `text` is an address of this machine: only an own address can be bound to.
+    Covers every interface and family (a second network card, a container bridge, IPv6)."""
+    family = socket.AF_INET6 if ":" in text else socket.AF_INET
     try:
-        found |= {item[4][0] for item in socket.getaddrinfo(socket.gethostname(), None)}
+        with socket.socket(family, socket.SOCK_DGRAM) as probe:
+            probe.bind((text, 0))
     except OSError:
-        pass
-    for target in ("192.168.255.254", "10.255.255.254", "172.31.255.254"):
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-                probe.connect((target, 9))  # a datagram socket: nothing is sent
-                found.add(probe.getsockname()[0])
-        except OSError:
-            continue
-    return found
+        return False
+    return True
+
+
+def _own(address: str, local_addresses: Callable[[], Collection[str]] | None) -> bool:
+    if local_addresses is not None:
+        return address in set(local_addresses())
+    return _bindable(address)
 
 
 def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -128,14 +128,15 @@ async def check_target(
     *,
     own_ports: Collection[int] = (),
     resolver: Resolver = system_resolver,
-    local_addresses: Callable[[], Collection[str]] = _own_addresses,
+    local_addresses: Callable[[], Collection[str]] | None = None,
     allow_loopback: bool = False,
     resolve_seconds: float = RESOLVE_SECONDS,
 ) -> str:
     """The checked address of `host` as text, or `ToolError` (`unsupported_host`,
     `address_not_allowed`, `own_port`, `unreachable`). `allow_loopback` is for tests and for
     `confluxius capture`, run at the machine itself; it is never set for an address typed in the
-    web interface."""
+    web interface. `local_addresses` replaces the question to the machine which addresses
+    are its own (tests)."""
     if not _supported(host, port):
         raise ToolError("unsupported_host")
     literal = _address(host.strip("[]"))
@@ -144,6 +145,6 @@ async def check_target(
     else:
         found = await _resolved(host, port, resolver, resolve_seconds)
     checked = [_checked(text, allow_loopback) for text in found]
-    if port in own_ports and any(address in set(local_addresses()) for address in checked):
+    if port in own_ports and any(_own(address, local_addresses) for address in checked):
         raise ToolError("own_port")
     return checked[0]

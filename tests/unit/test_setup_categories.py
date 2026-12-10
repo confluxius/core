@@ -12,6 +12,7 @@ SECTIONS = {
         "growatt",
         "huawei",
         "kostal",
+        "mppsolar",
         "schueco_inverter",
         "sma",
         "solaredge",

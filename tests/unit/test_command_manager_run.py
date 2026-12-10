@@ -1,9 +1,11 @@
 import asyncio
+from decimal import Decimal
 
 from command_fixtures import Targets, all_rows, number, running, stamp
 
 from confluxius.commands import NoWritePoints
 from confluxius.core.commands import CommandState as S
+from confluxius.core.commands import Origin
 from confluxius.storage.commands import NewCommand, insert_command, set_state
 
 
@@ -83,6 +85,23 @@ def test_run_keeps_open_and_unknown_commands(tmp_path):
             return [(row.key, row.state) for row in await all_rows(db)]
 
     assert asyncio.run(scenario(tmp_path)) == [("open", "queued")]
+
+
+def test_prune_forgets_identifiers_whose_window_has_ended(tmp_path):
+    async def scenario(path):
+        async with running(path, Targets(number())) as (manager, _, clock):
+            await manager.submit(
+                entity_id="number.dimmer", setpoint=Decimal(50), origin=Origin.USER, key="once"
+            )
+            await manager.prune()
+            kept = set(manager._book._first)
+            await clock.advance(61)  # past dedup_seconds
+            await manager.prune()
+            return kept, set(manager._book._first)
+
+    kept, after = asyncio.run(scenario(tmp_path))
+    assert kept == {"once"}
+    assert after == set()
 
 
 def test_the_manager_is_available_only_with_a_log(tmp_path):

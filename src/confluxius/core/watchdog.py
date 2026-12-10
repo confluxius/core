@@ -25,6 +25,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 STALL_EXIT_CODE = 70
+EXIT_DEADLINE = 5.0  # seconds the stall handler may take before the process exits anyway
 
 
 class LoopLagMonitor:
@@ -123,15 +124,26 @@ class RestartGuard:
 
 
 def exit_on_stall(guard: RestartGuard) -> Callable[[float], None]:
-    """Production stall handler: record, dump all stacks, exit for the OS to restart us."""
+    """Production stall handler: record, dump all stacks, exit for the OS to restart us.
+
+    The exit is armed first: the stalled loop may hold the lock of a log handler (a disk or
+    a pipe that hangs), and then logging would block this thread too. The stall is recorded
+    before anything is logged, so the restart guard counts it either way."""
 
     def handler(silent: float) -> None:
-        log.critical("event loop blocked for %.1f s, exiting for restart", silent)
+        deadline = threading.Timer(EXIT_DEADLINE, lambda: os._exit(STALL_EXIT_CODE))
+        deadline.daemon = True
+        deadline.start()
+        failure: str | None = None
         try:
             guard.record_stall(time.time())
         except OSError as error:
-            log.error("cannot record the stall: %s", error)
+            failure = type(error).__name__  # the text names paths
+        log.critical("event loop blocked for %.1f s, exiting for restart", silent)
+        if failure is not None:
+            log.error("cannot record the stall: %s", failure)
         faulthandler.dump_traceback(all_threads=True)
         os._exit(STALL_EXIT_CODE)
+        deadline.cancel()  # reached only where `os._exit` is replaced (tests)
 
     return handler

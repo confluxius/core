@@ -1,6 +1,8 @@
 import asyncio
 import json
+import logging
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -167,3 +169,45 @@ def test_heartbeat_survives_a_failing_notification():
     thread.stop()
     thread.join(1)
     assert len(calls) >= 3
+
+
+class BlockingHandler(logging.Handler):
+    """A log handler that hangs, as one writing to a stalled disk or pipe would."""
+
+    def __init__(self):
+        super().__init__()
+        self.release = threading.Event()
+
+    def emit(self, record):
+        self.release.wait(5)
+
+
+def test_stall_handler_exits_and_records_even_if_logging_hangs(tmp_path, monkeypatch):
+    exited = threading.Event()
+    monkeypatch.setattr(watchdog.os, "_exit", lambda code: exited.set())
+    monkeypatch.setattr(watchdog.faulthandler, "dump_traceback", lambda **_: None)
+    monkeypatch.setattr(watchdog, "EXIT_DEADLINE", 0.2)
+    blocking = BlockingHandler()
+    logging.getLogger("confluxius.core.watchdog").addHandler(blocking)
+    path = tmp_path / "watchdog.json"
+    try:
+        thread = threading.Thread(target=exit_on_stall(RestartGuard(path)), args=(12.5,))
+        thread.start()
+        assert exited.wait(2)
+        assert path.exists()  # recorded before the log could hang
+    finally:
+        blocking.release.set()
+        logging.getLogger("confluxius.core.watchdog").removeHandler(blocking)
+        thread.join(2)
+
+
+def test_stall_handler_logs_only_the_type_of_a_recording_failure(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(watchdog.os, "_exit", lambda code: None)
+    monkeypatch.setattr(watchdog.faulthandler, "dump_traceback", lambda **_: None)
+    guard = RestartGuard(tmp_path / "secret-dir-4711" / "watchdog.json")
+    caplog.set_level(logging.ERROR)
+
+    exit_on_stall(guard)(12.5)
+
+    assert "FileNotFoundError" in caplog.text
+    assert "4711" not in caplog.text

@@ -275,3 +275,10 @@ def test_a_byte_type_has_no_register_and_cannot_be_written_back():
         decode((7,), "register", {"type": "u8"}, BIG)
     with pytest.raises(StageFailure):
         reverse(Decimal(7), {"decode": {"type": "u8"}}, "offset", BIG, None)
+
+
+def test_field_text_has_the_same_bound_as_a_path_text():
+    assert decode("x" * 256, "field", {"type": "string"}, BIG) == "x" * 256
+    with pytest.raises(StageFailure) as caught:
+        decode("x" * 257, "field", {"type": "string"}, BIG)
+    assert caught.value.reason == "undecodable"

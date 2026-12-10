@@ -1,0 +1,4 @@
+{
+  "name": "Voltronic PI30",
+  "description": "Protokoll PI30 der Voltronic-Wechselrichter (MPP Solar und Baugleiche): Abfragen mit Prüfsumme CRC-16, Antworten als Text in Klammern."
+}

@@ -323,6 +323,12 @@ class BrokerSession:
                 self._apply_grants(filters, future.result())
             if self._status is not None:
                 await self._send_status(proto, self._status[1])
+            self._connected = not self._closed
+            if self._connected:
+                self.connections += 1
+                self._notify()
+                # plugin code (`matches`): a failure here fails the start like any other
+                self._hand_out_held()
         except BaseException:
             self._connected = False
             self._link = False
@@ -330,11 +336,6 @@ class BrokerSession:
             self._health.set_availability("", Availability.OFFLINE)
             self._notify()
             raise
-        self._connected = not self._closed
-        if self._connected:
-            self.connections += 1
-            self._notify()
-            self._hand_out_held()
         self._kick.set()  # filters that arrived during the handshake go out first
 
     async def _send_status(self, proto: BrokerProtocol, text: str) -> None:

@@ -990,7 +990,9 @@ class CommandManager:
         return self._available
 
     async def prune(self) -> int:
-        """Delete finished commands older than `keep_days` (at most 500 rows)."""
+        """Delete finished commands older than `keep_days` (at most 500 rows), and forget the
+        identifiers whose deduplication window has ended."""
+        self._book.prune(self._clock.monotonic())
         if self._db is None:
             return 0
         cutoff = iso(self._clock.utc_now() - timedelta(days=self._settings.keep_days))

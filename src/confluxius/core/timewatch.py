@@ -108,5 +108,5 @@ class TimeWatch:
         for callback in self._callbacks:
             try:
                 callback(delta)
-            except Exception:
-                log.exception("time watch subscriber failed")
+            except Exception as error:  # noqa: BLE001 - one subscriber must not stop the others
+                log.error("time watch subscriber failed: %s", type(error).__name__)

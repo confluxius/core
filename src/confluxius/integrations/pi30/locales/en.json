@@ -1,0 +1,4 @@
+{
+  "name": "Voltronic PI30",
+  "description": "Protocol PI30 of the Voltronic inverters (MPP Solar and look-alikes): queries with a CRC-16 check, answers as text in brackets."
+}

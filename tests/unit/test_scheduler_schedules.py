@@ -349,3 +349,31 @@ def test_without_a_place_again_a_sun_group_is_no_longer_planned(profile, caplog)
     caplog.set_level(logging.WARNING)
     asyncio.run(scenario())
     assert "not scheduled" in caplog.text
+
+
+def test_a_failure_outside_the_run_does_not_end_the_group(profile, caplog):
+    # code around the run (conditions, planning, counting) may fail: the group goes on
+    async def scenario():
+        clock = FakeClock(local(2026, 11, 20, 12, 0))
+        calls = []
+
+        def state_of(uid):
+            calls.append(uid)
+            if len(calls) <= 2:
+                raise RuntimeError("secret 4711")
+            return SimpleNamespace(value="on", quality=Quality.VALID)
+
+        reader = FakeReader(clock)
+        schedules = sets({"every": 10, "when": [{"entity": "shelly:abc:switch", "is": "on"}]})
+        _, task = serve(clock, job_with(profile, reader, schedules), state_of=state_of)
+        await clock.advance(200)
+        done = task.done()
+        await stop(task)
+        return done, reader.starts
+
+    caplog.set_level(logging.WARNING)
+    done, starts = asyncio.run(scenario())
+    assert not done
+    assert starts  # it reads again after the pause
+    assert caplog.text.count("read dev/main: scheduling failed: RuntimeError") == 1
+    assert "4711" not in caplog.text

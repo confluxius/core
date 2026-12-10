@@ -1098,3 +1098,28 @@ def test_wait_disconnected_raises_closed_when_the_session_ends():
         assert raised.value.code == "closed"
 
     asyncio.run(main())
+
+
+class FailingMatch(ScriptedProtocol):
+    def matches(self, topic_filter, topic):
+        raise RuntimeError("plugin bug")
+
+
+def test_a_failure_while_handing_out_held_messages_leaves_the_session_not_connected():
+    async def main():
+        clock = FakeClock()
+        session, broker, _ = bench(clock, protocol_factory=FailingMatch)
+        sub = session.subscribe("a")
+        starting = asyncio.ensure_future(session.start())
+        await settle()
+        await broker.write(b"c;")
+        await settle()
+        await broker.write(b"ma;a1;")  # a message during the handshake, then the SUBACK
+        with pytest.raises(RuntimeError):
+            await starting
+        connected = session.connected
+        session.close()
+        await sub.aclose()
+        return connected
+
+    assert asyncio.run(main()) is False

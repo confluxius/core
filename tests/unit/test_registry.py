@@ -78,7 +78,9 @@ def test_rename_keeps_the_uid(registry):
         registry.entity_by_id("sensor.sn_123_ac_power")
 
 
-@pytest.mark.parametrize("bad", ["Sensor.pv", "sensor.", "switch.pv", "sensor.pv-1", "pv"])
+@pytest.mark.parametrize(
+    "bad", ["Sensor.pv", "sensor.", "switch.pv", "sensor.pv-1", "pv", "sensor.pv\n"]
+)
 def test_rename_rejects_invalid_ids(registry, bad):
     record = registry.add_entity(DEV, power())
     with pytest.raises(RegistryError) as caught:

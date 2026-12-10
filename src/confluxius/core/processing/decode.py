@@ -18,7 +18,7 @@ _INT_TEXT = re.compile(r"[+-]?\d{1,20}", re.ASCII)
 _DECIMAL_TEXT = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
 _MAX_NUMBER_TEXT = 64  # characters; longer device text is no plausible number
 MAX_SIGNIFICANT_DIGITS = 28  # of a number decoded from a JSON path
-MAX_TEXT_CHARS = 256  # of a text decoded from a JSON path, and of a postprocess text
+MAX_TEXT_CHARS = 256  # of a text decoded from a JSON path or a field, and of a postprocess text
 # an exponent this large, with a mantissa of at most 64 characters, is far beyond the 28-digit bound
 _HUGE_EXPONENT = 1000
 
@@ -184,7 +184,7 @@ def _checked_int(number: int, kind: str) -> Decimal:
 
 def _from_text(text: str, kind: str) -> Decimal | bool | str:
     if kind == "string":
-        return text.rstrip("\x00 ")
+        return _scalar_text(text)  # the same bound as a text from a JSON path
     if kind == "bool":
         if text in ("0", "1"):
             return text == "1"

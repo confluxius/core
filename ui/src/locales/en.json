@@ -421,6 +421,7 @@
   "devices.group.peacefair": "Peacefair",
   "devices.group.emlog": "Emlog",
   "devices.group.daly_bms": "Daly BMS",
+  "devices.group.mppsolar": "MPP Solar / Voltronic",
   "devices.group.solaredge": "SolarEdge",
   "devices.group.sungrow": "Sungrow",
   "devices.group.sma": "SMA",

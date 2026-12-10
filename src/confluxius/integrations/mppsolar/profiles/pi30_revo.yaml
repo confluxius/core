@@ -1,0 +1,241 @@
+# Sorotec Revo and relabelled twins with the protocol PI30 in the Revo flavour, adapter "pi30".
+# Read only; not yet checked on a device.
+#
+# identify.model is "PI30" in this profile and in pi30, so the device cannot tell the two apart:
+# the choice rests on the user and the hint of the profile.
+#
+# Source: "Revo RS232 Communication Protocol" V02 (file name V03, PI30REVO, 2020-11-12, machine
+# translated). It
+# names its fields with letters ("(" is "a" in QPIGS, "A" in QPIRI); the fields here are 0-based
+# after the "(" (QPIGS "b" Grid voltage is field 0, "r" is field 12, "w" is field 15).
+#
+# - QPI, QID, QVFW: not in the Revo document. They are kept as in the profile pi30 because the
+#   test of the plugin asks QPI; a Revo that does not answer them has an unknown model and
+#   firmware, which costs nothing (no point is limited to a firmware). Open without a device.
+# - QPIGS, from the table of section 1.2:
+#   - fields 0-3, 5-10, 13, 14 have the meaning of the profile pi30 (b, C, D, E, G, H, I, j, k,
+#     o, t, u). Field 13 "PV Input voltage 1" is pv1_voltage.
+#   - field 4 (F, AC output apparent power) "Reserved": left out.
+#   - field 11 (P, heat sink temperature) "Temperature reserved": left out.
+#   - field 12 (r, EEEE): "PV current generating power, 0622 means 622W"; the change log
+#     (01 -> 01new B) says it was changed from "PV current" to "PV power": pv_power in W.
+#   - field 15 (w, PPPPP): "changed to the amount of power generated on the day. The unit is
+#     WH": energy_today, reset every day (total_resetting, no monotonic, no max_step).
+#   - field 16 (x, b7..b0): only b2b1b0 are documented: 110 MPPT charging, 101 mains charging,
+#     111 both, 000 not charging. So b2 (char 5) is charging, b1 (char 6) charging from PV and
+#     b0 (char 7) charging from the mains, as in pi30. b4 (load on, char 3) is not documented
+#     here: left out.
+#   - fields 17, 18, 20 "Reserved": left out.
+#   - field 19 (ddddd) "PV power unit W": left out. It is not in the answer layout of the
+#     document (that ends at b7..b0), has no example and the same name as field 12, so it is
+#     unclear whether it is the same value; pv1_power ("PV charging power" in pi30) would be a
+#     wrong name for it.
+#   - battery_charge_power: the QPIGS of the Revo has no discharge current (field 15 is the
+#     energy of the day); the discharge current is only in QALL, which frames with a sum (CHK)
+#     instead of the CRC of the adapter. So there is no signed battery_power as in pi30 (it would
+#     lose every discharge in the balance), only the unsigned charging power
+#     battery_voltage * battery_charge_current under its own name.
+# - QMOD (section 1.3): P S L B F H only, the characters the Revo document lists.
+# - QPIRI (section 1.1), letters B..T:
+#   - field 6 (I, AC output rating active power) rated_power, 7 (J) battery_rated_voltage.
+#   - field 8 (K, "Bat Low Vol alarm", low voltage alarm point) is not the recharge voltage of
+#     pi30: left out.
+#   - field 9 (l, "Bat Cut Vol", low voltage shutdown point) battery_under_voltage, the same as
+#     field 9 of pi30 (battery under voltage, the cut-off).
+#   - field 10 (M, "Buck Vol", battery equalization voltage) battery_bulk_voltage: PQSE and PSET
+#     call the same setting "BAT Bulk voltage".
+#   - field 11 (N, "Flood Vol", battery float voltage) battery_float_voltage.
+#   - field 12 (O, battery type) with 0 AGM, 1 Flooded, 2 User Define only.
+#   - field 13 (P0, "Max charging current it can be configured") is not the maximum grid
+#     charging current of pi30 and unclear (limit or setting): left out. Fields 14 to 17
+#     (current max charging current, input voltage range, output source priority, charger
+#     source priority) are "Reserved": left out.
+# - QPIWS, QPIGS2, QET: not in the Revo document, left out (so there is no fault_active).
+manufacturer: MPP Solar / Voltronic
+model: PI30 Revo
+verification: unverified
+identify:
+  model: {point: protocol_id, pattern: "PI30"}
+  firmware: {point: firmware_text, pattern: "(\\d+)\\.(\\d+)"}
+  serial: {point: serial_text}
+points:
+  protocol_id:
+    helper: true
+    stages: {decode: {type: string}}
+  firmware_text:
+    helper: true
+    stages: {decode: {type: string}}
+  serial_text:
+    helper: true
+    stages: {decode: {type: string}}
+  # QPIGS
+  grid_voltage:
+    entity: {name: entity.grid_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 300}}
+  grid_frequency:
+    entity: {name: entity.grid_frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 70}}
+  output_voltage:
+    entity: {name: entity.output_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 300}}
+  output_frequency:
+    entity: {name: entity.output_frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 70}}
+  output_power:
+    entity: {name: entity.output_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  output_load:
+    entity: {name: entity.output_load, entity_type: sensor, measurement_class: other, unit: '%'}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100}}
+  bus_voltage:
+    entity: {name: entity.bus_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 600}}
+  battery_voltage:
+    entity: {name: entity.battery_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_charge_current:
+    entity: {name: entity.battery_charge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  battery_soc:
+    entity: {name: entity.battery_soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100}}
+  pv_power:
+    entity: {name: entity.pv_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  pv1_voltage:
+    entity: {name: entity.pv1_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 600}}
+  battery_voltage_scc:
+    entity: {name: entity.battery_voltage_scc, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  energy_today:
+    # resets every day; the first answer of a day may still carry the yield of the day before
+    # and is passed on unchanged, so no monotonic and no max_step (five digits: up to 99999 Wh)
+    entity: {name: entity.energy_today, entity_type: sensor, measurement_class: energy,
+             unit: Wh, value_behavior: total_resetting}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100000}}
+  charging:
+    entity: {name: entity.charging, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  charging_solar:
+    entity: {name: entity.charging_solar, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  charging_grid:
+    entity: {name: entity.charging_grid, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  battery_charge_power:
+    # charging only, unsigned (no discharge current in the Revo QPIGS, see above); read at the
+    # place of the battery voltage, the value is the formula's
+    entity: {name: entity.battery_charge_power, entity_type: sensor, measurement_class: power,
+             unit: W}
+    stages:
+      decode: {type: f64}
+      formula: {expr: "battery_voltage * battery_charge_current"}
+      plausible: {min: 0, max: 40000}
+  # QMOD
+  mode:
+    entity: {name: entity.mode, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: string}
+      map:
+        values:
+          P: power_on
+          S: standby
+          L: line
+          B: battery
+          F: fault
+          H: power_saving
+  # QPIRI
+  rated_power:
+    entity: {name: entity.rated_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  battery_rated_voltage:
+    entity: {name: entity.battery_rated_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_under_voltage:
+    entity: {name: entity.battery_under_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_bulk_voltage:
+    entity: {name: entity.battery_bulk_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_float_voltage:
+    entity: {name: entity.battery_float_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_type:
+    entity: {name: entity.battery_type, entity_type: text, measurement_class: other}
+    stages: {decode: {type: f64}, map: {values: {"0": agm, "1": flooded, "2": user}}}
+variants:
+  serial:
+    transport: pi30
+    addressing: field
+    setup:
+      hints: [setup.revo, setup.rs232]
+      defaults: {baudrate: 2400, bytesize: 8, parity: N, stopbits: 1}
+    points: &fields
+      protocol_id: {command: QPI, field: 0}
+      serial_text: {command: QID, field: 0}
+      firmware_text: {command: QVFW, field: 0}
+      grid_voltage: {command: QPIGS, field: 0}
+      grid_frequency: {command: QPIGS, field: 1}
+      output_voltage: {command: QPIGS, field: 2}
+      output_frequency: {command: QPIGS, field: 3}
+      output_power: {command: QPIGS, field: 5}
+      output_load: {command: QPIGS, field: 6}
+      bus_voltage: {command: QPIGS, field: 7}
+      battery_voltage: {command: QPIGS, field: 8}
+      battery_charge_power: {command: QPIGS, field: 8}
+      battery_charge_current: {command: QPIGS, field: 9}
+      battery_soc: {command: QPIGS, field: 10}
+      pv_power: {command: QPIGS, field: 12}
+      pv1_voltage: {command: QPIGS, field: 13}
+      battery_voltage_scc: {command: QPIGS, field: 14}
+      energy_today: {command: QPIGS, field: 15}
+      charging: {command: QPIGS, field: 16, char: 5}
+      charging_solar: {command: QPIGS, field: 16, char: 6}
+      charging_grid: {command: QPIGS, field: 16, char: 7}
+      mode: {command: QMOD, field: 0}
+      rated_power: {command: QPIRI, field: 6}
+      battery_rated_voltage: {command: QPIRI, field: 7}
+      battery_under_voltage: {command: QPIRI, field: 9}
+      battery_bulk_voltage: {command: QPIRI, field: 10}
+      battery_float_voltage: {command: QPIRI, field: 11}
+      battery_type: {command: QPIRI, field: 12}
+  tcp:
+    transport: pi30
+    addressing: field
+    setup:
+      hints: [setup.revo, setup.rs232, setup.serial_bus]
+    points: *fields
+test_cases:
+  # QPIGS, the example line of the Revo document:
+  # "234.0 50.0 230.0 49.9 0000 0736 013 401 50.00 010 081 0026 0622 311.0 53.00 00000 ..."
+  - {variant: serial, point: grid_voltage, raw: {grid_voltage: "234.0"}, expected: "234"}
+  - {variant: serial, point: output_power, raw: {output_power: "0736"}, expected: "736"}
+  - {variant: serial, point: battery_soc, raw: {battery_soc: "081"}, expected: "81"}
+  - {variant: serial, point: pv_power, raw: {pv_power: "0622"}, expected: "622"}
+  - {variant: serial, point: pv1_voltage, raw: {pv1_voltage: "311.0"}, expected: "311"}
+  - {variant: serial, point: energy_today, raw: {energy_today: "00000"}, expected: "0"}
+  - {variant: tcp, point: energy_today, raw: {energy_today: "01685"}, expected: "1685"}
+  # status bits b2b1b0 = 110: MPPT charging
+  - {variant: serial, point: charging_solar, raw: {charging_solar: "1"}, expected: "on"}
+  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "off"}
+  # charging only: 50.00 V * 10 A
+  - {variant: serial, point: battery_charge_power, expected: "500",
+     raw: {battery_charge_power: "50.00", battery_voltage: "50.00", battery_charge_current: "010"}}
+  - {variant: serial, point: battery_voltage, raw: {battery_voltage: "99.9"},
+     expected: "implausible:out_of_range"}
+  # QMOD, the example of the Revo document: "(L"
+  - {variant: serial, point: mode, raw: {mode: "L"}, expected: line}
+  - {variant: serial, point: mode, raw: {mode: "H"}, expected: power_saving}
+  # a mode only other documents list
+  - {variant: serial, point: mode, raw: {mode: "Y"}, expected: "implausible:unmapped"}
+  # QPIRI, the example values of the Revo document: "230.0 20.0 230.0 50.0 20.0 5500 5500 48.0
+  # 44.0 40.0 56.0 54.0 1 60 06 ..." (the document gives no battery type; 1 is the simulator's)
+  - {variant: serial, point: rated_power, raw: {rated_power: "5500"}, expected: "5500"}
+  - {variant: serial, point: battery_under_voltage, raw: {battery_under_voltage: "40.0"},
+     expected: "40"}
+  - {variant: serial, point: battery_bulk_voltage, raw: {battery_bulk_voltage: "56.0"},
+     expected: "56"}
+  - {variant: serial, point: battery_type, raw: {battery_type: "1"}, expected: flooded}
+  # a battery type only the MAX document lists
+  - {variant: serial, point: battery_type, raw: {battery_type: "3"}, expected: "implausible:unmapped"}

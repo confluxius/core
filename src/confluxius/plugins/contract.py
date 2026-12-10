@@ -41,7 +41,12 @@ from confluxius.i18n import Translator, missing_keys
 from confluxius.plugin_api.contracts import Plugin, PluginKind, Value
 from confluxius.plugin_api.forms import check_form
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
-from confluxius.plugin_api.profile import DeviceProfile, ProfilePoint, ProfileTestCase
+from confluxius.plugin_api.profile import (
+    DeviceProfile,
+    ProfilePoint,
+    ProfileTestCase,
+    ProfileVariant,
+)
 from confluxius.plugin_api.reading import PointReader
 from confluxius.plugin_api.schema import Field
 from confluxius.plugin_api.setup import check_setup
@@ -445,11 +450,38 @@ def _variant_findings(profiles: list[DeviceProfile]) -> list[Finding]:
 _READ_PLAN_CODES = frozenset({"read_together_too_far"})
 
 
+def _readers_by_adapter(candidates: list) -> dict[str, PointReader]:
+    """The point reader of every adapter the loaded protocol plugins provide."""
+    by_adapter: dict[str, PointReader] = {}
+    for candidate in candidates:
+        if candidate.manifest is None or candidate.plugin_class is None:
+            continue
+        with contextlib.suppress(Exception):  # a broken bundled adapter has no reader here
+            adapter = candidate.plugin_class()
+            for name in candidate.manifest.provides_adapters:
+                reader = adapter.reader(name)
+                if reader is not None:
+                    by_adapter[name] = reader
+    return by_adapter
+
+
+def _readers_by_addressing(readers: list[PointReader]) -> dict[str, PointReader]:
+    """The reader of each addressing that exactly one distinct reader has (two adapters may
+    share one reader instance, as modbus_rtu and modbus_tcp do)."""
+    by_addressing: dict[str, PointReader] = {}
+    ambiguous: set[str] = set()
+    for reader in readers:
+        if by_addressing.setdefault(reader.addressing, reader) is not reader:
+            ambiguous.add(reader.addressing)
+    return {key: reader for key, reader in by_addressing.items() if key not in ambiguous}
+
+
 @functools.cache
-def _bundled_readers() -> dict[str, PointReader]:
-    """Point readers of the bundled protocol plugins by addressing, loaded the way the app
-    loads them (the kit must not import `integrations`). Modules the load adds to
-    `sys.modules` are dropped again, like those of the plugin under test."""
+def _bundled_readers() -> tuple[dict[str, PointReader], dict[str, PointReader]]:
+    """Point readers of the bundled protocol plugins, by adapter name and by addressing (only
+    the addressings that exactly one reader has), loaded the way the app loads them (the kit
+    must not import `integrations`). Modules the load adds to `sys.modules` are dropped
+    again, like those of the plugin under test."""
     before = set(sys.modules)
     candidates = [
         c
@@ -457,22 +489,24 @@ def _bundled_readers() -> dict[str, PointReader]:
         if c.manifest is not None and c.manifest.kind is PluginKind.PROTOCOL
     ]
     load_plugins(candidates, Translator(), default_catalog(), allow_unverified=True)
-    readers: dict[str, PointReader] = {}
     try:
-        for candidate in candidates:
-            if candidate.manifest is None or candidate.plugin_class is None:
-                continue
-            with contextlib.suppress(Exception):  # a broken bundled adapter has no reader here
-                adapter = candidate.plugin_class()
-                for name in candidate.manifest.provides_adapters:
-                    reader = adapter.reader(name)
-                    if reader is not None:
-                        readers.setdefault(reader.addressing, reader)
+        by_adapter = _readers_by_adapter(candidates)
     finally:
         added = [k for k in sys.modules if k not in before and k.startswith(_PLUGIN_PACKAGE)]
         for key in added:
             del sys.modules[key]
-    return readers
+    return by_adapter, _readers_by_addressing(list(by_adapter.values()))
+
+
+def _reader_of(variant: ProfileVariant) -> PointReader | None:
+    """The reader of the adapter the variant names (its transport) when that has the variant's
+    addressing, else the bundled reader of the addressing when exactly one has it (a transport
+    such as `modbus` is no adapter name); with several there is no way to tell, no planning."""
+    by_adapter, by_addressing = _bundled_readers()
+    reader = by_adapter.get(variant.transport)
+    if reader is not None and reader.addressing == variant.addressing:
+        return reader
+    return by_addressing.get(variant.addressing)
 
 
 def _plan_finding(profile: DeviceProfile, name: str, reader: PointReader) -> Finding | None:
@@ -491,10 +525,9 @@ def _read_plan_findings(profiles: list[DeviceProfile]) -> list[Finding]:
     """Plan every variant that has a reader for its addressing with all its readable points:
     a set that plans with all points plans with any subset."""
     findings = []
-    readers = _bundled_readers()
     for profile in profiles:
         for name in sorted(profile.variants):
-            reader = readers.get(profile.variants[name].addressing)
+            reader = _reader_of(profile.variants[name])
             if reader is None:
                 continue
             finding = _plan_finding(profile, name, reader)

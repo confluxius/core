@@ -116,6 +116,8 @@ systemctl enable --now confluxius
 Der äußere systemd-Wächter ergänzt den inneren Wächter der Plattform; zwei Werte der Unit müssen zu `confluxius.yaml` passen:
 
 - `WatchdogSec` muss größer sein als `watchdog.stall_seconds`.
+
+Erkennt der innere Wächter eine Blockade, hält er sie zuerst in `watchdog.json` fest, schreibt dann die Meldung und die Aufrufstapel ins Log und beendet den Prozess mit dem Rückgabewert 70. Hängt dabei das Log selbst (etwa weil der Datenträger nicht antwortet), endet der Prozess spätestens 5 Sekunden nach dem Erkennen trotzdem; die Blockade ist dann schon gezählt.
 - `TimeoutStopSec` muss größer sein als `lifecycle.stop_timeout_seconds` (Vorgabe 20 Sekunden; die Unit setzt 30), sonst beendet systemd die Plattform mitten im geordneten Stoppen.
 
 ## Diagnosemodus
@@ -275,7 +277,7 @@ storage:
 ```
 
 - `state.stale_factor` (Vorgabe 3): Ein gültiger Wert gilt als veraltet, wenn er länger als `stale_factor` mal das Abfrageintervall (Vorgabe: das Dreifache) nicht erneuert wurde. Das gilt nur für Entitäten mit bekanntem Abfrageintervall.
-- `state.source_hold_seconds` (Vorgabe 60): Ein Wechsel zurück zu einer besser eingestuften Quelle erfolgt erst, nachdem sie so viele Sekunden lang gültig war. Die Haltezeit gilt auch, wenn sich die Registry ändert (zum Beispiel durch ein neu angemeldetes Gerät), und der Rückwechsel geschieht nach ihrem Ablauf auch ohne neuen Messwert: Die Plattform prüft die Quellenwahl alle 5 Sekunden neu.
+- `state.source_hold_seconds` (Vorgabe 60): Ein Wechsel zurück zu einer besser eingestuften Quelle erfolgt erst, nachdem sie so viele Sekunden lang gültig war. Die Haltezeit gilt auch, wenn sich die Registry ändert (zum Beispiel durch ein neu angemeldetes Gerät), und der Rückwechsel geschieht nach ihrem Ablauf auch ohne neuen Messwert: Die Plattform prüft die Quellenwahl alle 5 Sekunden neu. Bekommt die aktive Quelle eine andere Rolle, gibt sie ihre bisherige sofort frei; für die alte Rolle wird dann die beste gültige übrige Quelle gewählt.
 - `storage.state_save_minutes` (Vorgabe 15): Abstand der regelmäßigen Sicherung der letzten Zustände in Minuten.
 
 ## Historie (Rohwerte)
@@ -1070,6 +1072,7 @@ Punkte mit demselben wirksamen Zeitplan werden zusammen gelesen; ein Punkt mit e
 - Feste Uhrzeiten laufen in der doppelten Stunde der Zeitumstellung einmal, in der übersprungenen Stunde gleich nach dem Sprung. Eine Uhrzeit, die schon gelaufen ist, läuft nach einem Rücksprung der Uhr nicht noch einmal.
 - Dauert ein Lauf länger als das Intervall, entfallen die versäumten Termine und werden als `skipped` gezählt; es läuft nie dieselbe Gruppe doppelt.
 - Ist eine Entitätsbedingung zum Termin falsch, fällt der Lauf aus und zählt als `condition_skipped`. Ein Zustand mit einer anderen Qualität als `valid` (auch ein veralteter) erfüllt keine Bedingung. Hängt eine Gruppe von einem Wert ab, den sie selbst liest, warnt die Plattform mit `schedule_self_condition`. Hat fünf Minuten nach dem Start noch niemand einen Wert für die genannte Entität gemeldet, steht einmal `schedule_entity_unknown` im Log.
+- Scheitert eine Lesegruppe nicht beim Lesen selbst, sondern beim Planen, Prüfen der Bedingungen oder Zählen (ein Programmfehler), bleibt sie bestehen: Im Log steht einmal je Fehlerart `read <instanz>/<gruppe>: scheduling failed: <Fehlertyp>`, und die Gruppe versucht es nach 60 Sekunden erneut.
 - Zeitpläne mit `at` oder `window` brauchen `location.timezone`, Zeitpläne mit `sun` den vollständigen Standort. Die Zeitzone bestimmt der Anwender; die Plattform nimmt nie die Zeitzone des Systems. Fehlt die Angabe, meldet die Prüfung `requires_timezone` bzw. `requires_location`, und die Gruppe wird nicht gelesen.
 
 **Zeitstatus.** Ein Raspberry Pi hat keine Uhr mit Batterie: Bis NTP die Zeit gestellt hat, kann sie weit falsch sein. Die Plattform wartet höchstens `scheduler.time_sync_grace_seconds` (Vorgabe 300, 0 bis 3600) darauf, dass das System die Uhr als synchron meldet. Bis dahin laufen Intervalle weiter; Zeitfenster und Sonnenbedingungen gelten als erfüllt, feste Uhrzeiten und Sonnenauslöser (`at`, `sun`) warten, die Nachtregel gilt nicht, und gelesene Werte tragen das Merkmal `time_uncertain`. Sprünge der Uhr um mehr als 2 s stehen im Log (`time jump of +3600 s`). `GET /api/v1/health` zeigt den Zustand unter `time`: `state` (`synchronized`, `waiting`, `grace_expired`) und `last_jump` (`at`, `seconds`).

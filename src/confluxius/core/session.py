@@ -211,12 +211,7 @@ class Exchange:
     async def receive(self, size: int) -> bytes:
         session = self._session
         slot = self._slot
-        if self._epoch != session._epoch:
-            raise CommunicationError("resource_unavailable")
-        if self._expired:
-            raise CommunicationError("transaction_limit")
-        if self._ended:
-            raise CommunicationError("closed")
+        self._check_usable()
         timeout = self._response_timeout() + size * slot.transport.byte_seconds
         try:
             return await session._call(
@@ -231,12 +226,7 @@ class Exchange:
     async def receive_some(self) -> bytes:
         session = self._session
         slot = self._slot
-        if self._epoch != session._epoch:
-            raise CommunicationError("resource_unavailable")
-        if self._expired:
-            raise CommunicationError("transaction_limit")
-        if self._ended:
-            raise CommunicationError("closed")
+        self._check_usable()
         timeout = self._response_timeout()
 
         async def first_bytes() -> bytes:

@@ -1,6 +1,7 @@
 """The automations inside the platform: the adapters on a simulated Shelly, and the app."""
 
 import asyncio
+import re
 from datetime import time
 from zoneinfo import ZoneInfo
 
@@ -78,7 +79,8 @@ def test_a_rule_switches_the_simulated_relay_as_origin_automation(tmp_path):
                 await asyncio.gather(task, return_exceptions=True)
 
     rows, status = go(tmp_path, scenario)
-    assert [(r[1], r[4]) for r in rows] == [(Origin.AUTOMATION, "auto:r:1:1")]
+    assert [r[1] for r in rows] == [Origin.AUTOMATION]
+    assert re.fullmatch(r"auto:r:[0-9a-f]{8}-1:1", rows[0][4])
     assert status.result == "ok"
 
 

@@ -610,6 +610,28 @@ Der Strom ist positiv beim Laden und negativ beim Entladen, die Leistung ist Spa
 
 Die Alarme meldet das BMS als Bits in sieben Bytes; confluxius zeigt jedes Byte als Zahl, 0 heißt kein Alarm: **Alarme Spannung** (Zell- und Gesamtspannung zu hoch oder zu niedrig), **Alarme Temperatur** (beim Laden und Entladen), **Alarme Strom und Ladezustand**, **Alarme Abweichung** (zwischen Zellen), **Fehler MOSFET**, **Fehler Elektronik** und **Fehler Messung und Schutz** (unter anderem der Kurzschlussschutz). Welches Bit was bedeutet, steht im Protokolldokument des Herstellers bei Data ID 0x98. Der **Fehlercode** ist ein eigenes Byte dahinter.
 
+## MPP Solar / Voltronic (PI30)
+
+Wechselrichter von **MPP Solar** und **Voltronic** mit dem Protokoll **PI30** (Axpert KS/MKS/MAX, PIP-GK/MK, HS/MS/MSX und baugleiche Geräte anderer Marken) liest confluxius über die serielle Schnittstelle: Netz, Ausgang, Batterie, Solarfeld, Betriebsart, Warnungen, Nennwerte und den Ertragszähler. Es wird **nur gelesen**, confluxius schreibt nie in das Gerät. Die Profile stammen allein aus den Protokolldokumenten des Herstellers und sind **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Gerät (siehe „Geräte mit einem ungeprüften Profil“).
+
+1. **Gerätetyp** „MPP Solar / Voltronic (PI30)“, dann das **Profil**: **PI30** für fast alle Geräte; **PI30 Revo** nur, wenn der Hersteller „Revo“ nennt (Sorotec Revo und baugleiche). Im Zweifel nehmen Sie PI30.
+2. **Anschluss:** entweder **seriell** (RS232-Buchse des Wechselrichters, RJ45 oder DB9, am Rechner, bei Bedarf über einen USB-Seriell-Wandler) oder **im Netzwerk** über einen seriellen Netzwerkadapter im Modus „Seriell über TCP“. Die Leitung ist fest **2400 Baud**, 8 Datenbits, keine Parität, 1 Stoppbit. Ein Wechselrichter je Schnittstelle.
+3. **Test:** confluxius fragt Protokoll, Seriennummer und Firmware ab und zeigt sie an. Meldet das Gerät ein anderes Protokoll als PI30 (zum Beispiel PI16), warnt der Test.
+4. **Name** wie bei den anderen Geräten.
+
+**Noch nicht unterstützt:**
+
+- Das **USB-Kabel mit HID-Schnittstelle**, das manche Geräte mitbringen, ist noch nicht unterstützt. Nutzen Sie die serielle Schnittstelle (RS232) oder einen Adapter.
+- **Parallelbetrieb:** Mehrere parallel geschaltete Wechselrichter werden nicht unterstützt.
+
+**Was Sie wissen sollten:**
+
+- Antwortet das Gerät auf eine Abfrage mit `NAK` (es kennt den Befehl nicht), bleiben genau die Werte dieser Abfrage leer; die übrigen Werte werden weiter gelesen. Das betrifft zum Beispiel den zweiten Solareingang und den PV-Gesamtertrag, die nicht jedes Modell hat.
+- **Störung aktiv** zählt nur die Fehlerbits, in denen sich alle PI30-Dokumente einig sind. Die einzelnen Warnungen (Netzausfall, Übertemperatur, Lüfter blockiert, Batterie hoch oder niedrig, Überlast) stehen als eigene Werte da und lösen „Störung aktiv“ nicht aus. Das Profil „PI30 Revo“ kennt diese Abfrage nicht und hat deshalb keine „Störung aktiv“.
+- Das Revo meldet nur eine **Batterie-Ladeleistung**, keine Entladung. Deshalb geht es nicht als Batterieleistung in die Energiebilanz ein. Beim Profil PI30 ist die Batterieleistung vorzeichenbehaftet (Laden positiv).
+- Der **PV-Gesamtertrag** wird nur alle fünf Minuten gelesen, die Nennwerte stündlich; die übrigen Werte im eingestellten Takt.
+- Antwortet das Gerät auf die Firmware-Abfrage mit einem Leerzeichen (`VERFW: 00123.01`), zeigt der Verbindungstest die Firmware als unbekannt an; das ist harmlos.
+
 ## Ein fehlendes Gerät einreichen
 
 Kennt confluxius Ihr Gerät nicht, können Sie eine **Einreichungsdatei** erzeugen: Angaben zum Gerät, eine Aufnahme seiner Rohdaten und die Werte, die Sie gleichzeitig am Gerät abgelesen haben. Daraus lässt sich die Unterstützung bauen. Es wird nur gelesen, nichts wird automatisch gesendet.

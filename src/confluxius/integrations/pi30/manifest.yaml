@@ -1,0 +1,7 @@
+id: pi30
+version: 0.1.0
+kind: protocol
+entry: plugin:Pi30Adapter
+api: ">=0.31,<0.32"
+platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
+provides_adapters: [pi30]

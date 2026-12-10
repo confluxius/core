@@ -1,0 +1,335 @@
+# Voltronic inverters with the protocol PI30 (MPP Solar, Axpert KS/MKS/MAX, PIP-GK/MK, HS/MS/MSX
+# and their relabelled twins), adapter "pi30". Read only; not yet checked on a device.
+#
+# Sources: the base document "PI30 Communication Protocol 2015-09-24" and the variants HS/MS/MSX
+# (2014-08-22), PIP-GK/MK and MAX (2021-02-17). Only what all of them agree on is here.
+# Field numbers: the documents count "(" as number 1; the fields here are 0-based after the "(",
+# that is document number - 2 (QPIGS 2 "Grid voltage" is field 0, 21 "PV Charging power" is 19).
+#
+# - QVFW: field 0 with the version searched in it. HS/MS, GK/MK and MAX write "(VERFW:00123.01"
+#   without a space, and the base document numbers the first digit N7, right after "VERFW:";
+#   only its example shows a space. A device that sends the space has an unknown firmware, which
+#   costs nothing here: no point is limited to a firmware.
+# - QPIGS: fields 0 to 16 and 19 are the same in base, GK/MK and MAX; HS/MS ends at field 16, so
+#   there pv1_power is simply missing. Field 16 (status bits b7..b0): char 3 load on, 5 charging,
+#   6 charging from the charge controller (PV), 7 charging from the grid, the same in all four.
+#   Field 20 (b10 floating, b9 switch on) is left out: HS/MS does not have it.
+# - QPIGS2 (optional, NAK without it): fields 0 (PV 2 current) and 1 (PV 2 voltage) only. Field 2
+#   is the battery voltage of SCC 2 in the base document but the PV 2 power in MAX.
+# - QPIWS: one field of 32 to 38 bits. The base document counts b1, b2 ...; the others a0, a1 ...
+#   (b(n) is char n - 1, a(n) is char n). Inverter fault 1, line fail 5, over temperature 9, fan
+#   locked 10, battery high 11, battery low 12, overload 16, battery open 22 mean the same in
+#   all four. Char 0 is reserved or "PV loss", so it is no point of its own. If a device puts
+#   spaces into the bits (the base document's layout shows some after b32), warnings_raw and
+#   fault_active see the first 32 only. fault_active counts only the characters all four call
+#   "Fault" (1-4, 7, 8, 18-21, 23; see FAULT_CHARS in plugin.py), never char 0 or a warning.
+# - QMOD: P S L B F H from the base document, D from MAX and GK/MK, C and Y from GK/MK. A
+#   character without a meaning is implausible (reason unmapped), as with every map.
+# - QPIRI: fields 6 to 14, 16 and 17 have the same place in all four. Battery types 3 to 9 only
+#   from MAX (the others end at 2 and number 0 to 2 the same). MAX has no charger priority 0.
+# - QET (MAX only, optional): eight digits in Wh, shown in kWh.
+manufacturer: MPP Solar / Voltronic
+model: PI30
+verification: unverified
+identify:
+  model: {point: protocol_id, pattern: "PI30"}
+  firmware: {point: firmware_text, pattern: "(\\d+)\\.(\\d+)"}
+  serial: {point: serial_text}
+points:
+  protocol_id:
+    helper: true
+    stages: {decode: {type: string}}
+  firmware_text:
+    helper: true
+    stages: {decode: {type: string}}
+  serial_text:
+    helper: true
+    stages: {decode: {type: string}}
+  # QPIGS
+  grid_voltage:
+    entity: {name: entity.grid_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 300}}
+  grid_frequency:
+    entity: {name: entity.grid_frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 70}}
+  output_voltage:
+    entity: {name: entity.output_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 300}}
+  output_frequency:
+    entity: {name: entity.output_frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 70}}
+  output_apparent_power:
+    entity: {name: entity.output_apparent_power, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  output_power:
+    entity: {name: entity.output_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  output_load:
+    entity: {name: entity.output_load, entity_type: sensor, measurement_class: other, unit: '%'}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100}}
+  bus_voltage:
+    entity: {name: entity.bus_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 600}}
+  battery_voltage:
+    entity: {name: entity.battery_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_charge_current:
+    entity: {name: entity.battery_charge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  battery_soc:
+    entity: {name: entity.battery_soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 100}}
+  heatsink_temperature:
+    entity: {name: entity.heatsink_temperature, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: f64}, plausible: {min: -40, max: 150}}
+  pv1_current:
+    entity: {name: entity.pv1_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  pv1_voltage:
+    entity: {name: entity.pv1_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 600}}
+  battery_voltage_scc:
+    entity: {name: entity.battery_voltage_scc, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_discharge_current:
+    entity: {name: entity.battery_discharge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  load_on:
+    entity: {name: entity.load_on, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  charging:
+    entity: {name: entity.charging, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  charging_solar:
+    entity: {name: entity.charging_solar, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  charging_grid:
+    entity: {name: entity.charging_grid, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  pv1_power:
+    entity: {name: entity.pv1_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  battery_power:
+    # charging is positive; read at the place of the battery voltage, the value is the formula's
+    entity: {name: entity.battery_power, entity_type: sensor, measurement_class: power, unit: W,
+             sign_convention: positive_charge}
+    stages:
+      decode: {type: f64}
+      formula: {expr: "battery_voltage * (battery_charge_current - battery_discharge_current)"}
+      plausible: {min: -40000, max: 40000}
+  # QMOD
+  mode:
+    entity: {name: entity.mode, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: string}
+      map:
+        values:
+          P: power_on
+          S: standby
+          L: line
+          B: battery
+          F: fault
+          H: power_saving
+          D: shutdown
+          C: charging
+          Y: bypass
+  # QPIWS
+  fault_inverter:
+    entity: {name: entity.fault_inverter, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_line_fail:
+    entity: {name: entity.warning_line_fail, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_over_temperature:
+    entity: {name: entity.warning_over_temperature, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_fan_locked:
+    entity: {name: entity.warning_fan_locked, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_battery_high:
+    entity: {name: entity.warning_battery_high, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_battery_low:
+    entity: {name: entity.warning_battery_low, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warning_overload:
+    entity: {name: entity.warning_overload, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  fault_battery_open:
+    entity: {name: entity.fault_battery_open, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+  warnings_raw:
+    entity: {name: entity.warnings_raw, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}}
+  fault_active:
+    # "on" when a bit of warnings_raw is set that all four documents call a fault (plugin code)
+    entity: {name: entity.fault_active, entity_type: text, measurement_class: other}
+    stages: {decode: {type: string}, postprocess: true}
+  # QPIGS2
+  pv2_current:
+    entity: {name: entity.pv2_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  pv2_voltage:
+    entity: {name: entity.pv2_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 600}}
+  # QPIRI
+  rated_power:
+    entity: {name: entity.rated_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
+  battery_rated_voltage:
+    entity: {name: entity.battery_rated_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_recharge_voltage:
+    entity: {name: entity.battery_recharge_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_under_voltage:
+    entity: {name: entity.battery_under_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_bulk_voltage:
+    entity: {name: entity.battery_bulk_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_float_voltage:
+    entity: {name: entity.battery_float_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 80}}
+  battery_type:
+    entity: {name: entity.battery_type, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: f64}
+      map:
+        values: {"0": agm, "1": flooded, "2": user, "3": pylon, "5": weco, "6": soltaro,
+                 "8": lib, "9": lic}
+  max_grid_charge_current:
+    entity: {name: entity.max_grid_charge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  max_charge_current:
+    entity: {name: entity.max_charge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
+  output_priority:
+    entity: {name: entity.output_priority, entity_type: text, measurement_class: other}
+    stages: {decode: {type: f64}, map: {values: {"0": utility, "1": solar, "2": sbu}}}
+  charger_priority:
+    entity: {name: entity.charger_priority, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: f64}
+      map: {values: {"0": utility, "1": solar, "2": solar_and_utility, "3": solar_only}}
+  # QET
+  pv_energy_total:
+    entity: {name: entity.pv_energy_total, entity_type: sensor, measurement_class: energy,
+             unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: f64}, plausible: {min: 0}, normalize: {from_unit: Wh}}
+variants:
+  serial:
+    transport: pi30
+    addressing: field
+    setup:
+      hints: [setup.rs232]
+      defaults: {baudrate: 2400, bytesize: 8, parity: N, stopbits: 1}
+    points: &fields
+      protocol_id: {command: QPI, field: 0}
+      serial_text: {command: QID, field: 0}
+      firmware_text: {command: QVFW, field: 0}
+      grid_voltage: {command: QPIGS, field: 0}
+      grid_frequency: {command: QPIGS, field: 1}
+      output_voltage: {command: QPIGS, field: 2}
+      output_frequency: {command: QPIGS, field: 3}
+      output_apparent_power: {command: QPIGS, field: 4}
+      output_power: {command: QPIGS, field: 5}
+      output_load: {command: QPIGS, field: 6}
+      bus_voltage: {command: QPIGS, field: 7}
+      battery_voltage: {command: QPIGS, field: 8}
+      battery_power: {command: QPIGS, field: 8}
+      battery_charge_current: {command: QPIGS, field: 9}
+      battery_soc: {command: QPIGS, field: 10}
+      heatsink_temperature: {command: QPIGS, field: 11}
+      pv1_current: {command: QPIGS, field: 12}
+      pv1_voltage: {command: QPIGS, field: 13}
+      battery_voltage_scc: {command: QPIGS, field: 14}
+      battery_discharge_current: {command: QPIGS, field: 15}
+      load_on: {command: QPIGS, field: 16, char: 3}
+      charging: {command: QPIGS, field: 16, char: 5}
+      charging_solar: {command: QPIGS, field: 16, char: 6}
+      charging_grid: {command: QPIGS, field: 16, char: 7}
+      pv1_power: {command: QPIGS, field: 19}
+      pv2_current: {command: QPIGS2, field: 0}
+      pv2_voltage: {command: QPIGS2, field: 1}
+      mode: {command: QMOD, field: 0}
+      fault_inverter: {command: QPIWS, field: 0, char: 1}
+      warning_line_fail: {command: QPIWS, field: 0, char: 5}
+      warning_over_temperature: {command: QPIWS, field: 0, char: 9}
+      warning_fan_locked: {command: QPIWS, field: 0, char: 10}
+      warning_battery_high: {command: QPIWS, field: 0, char: 11}
+      warning_battery_low: {command: QPIWS, field: 0, char: 12}
+      warning_overload: {command: QPIWS, field: 0, char: 16}
+      fault_battery_open: {command: QPIWS, field: 0, char: 22}
+      warnings_raw: {command: QPIWS, field: 0}
+      fault_active: {command: QPIWS, field: 0}
+      rated_power: {command: QPIRI, field: 6}
+      battery_rated_voltage: {command: QPIRI, field: 7}
+      battery_recharge_voltage: {command: QPIRI, field: 8}
+      battery_under_voltage: {command: QPIRI, field: 9}
+      battery_bulk_voltage: {command: QPIRI, field: 10}
+      battery_float_voltage: {command: QPIRI, field: 11}
+      battery_type: {command: QPIRI, field: 12}
+      max_grid_charge_current: {command: QPIRI, field: 13}
+      max_charge_current: {command: QPIRI, field: 14}
+      output_priority: {command: QPIRI, field: 16}
+      charger_priority: {command: QPIRI, field: 17}
+      pv_energy_total: {command: QET, field: 0}
+  tcp:
+    transport: pi30
+    addressing: field
+    setup:
+      hints: [setup.rs232, setup.serial_bus]
+    points: *fields
+test_cases:
+  # QPIGS in the layout of the documents (values of the simulator, not of a device):
+  # "230.0 50.0 230.0 50.0 0460 0400 010 380 52.10 010 085 0035 0003.5 350.0 52.20 00000
+  #  00110110 00 00 00180 010"
+  - {variant: serial, point: grid_voltage, raw: {grid_voltage: "230.0"}, expected: "230"}
+  - {variant: serial, point: output_power, raw: {output_power: "0400"}, expected: "400"}
+  - {variant: serial, point: battery_soc, raw: {battery_soc: "085"}, expected: "85"}
+  - {variant: serial, point: pv1_current, raw: {pv1_current: "0003.5"}, expected: "3.5"}
+  - {variant: serial, point: pv1_power, raw: {pv1_power: "00180"}, expected: "180"}
+  - {variant: serial, point: load_on, raw: {load_on: "1"}, expected: "on"}
+  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "off"}
+  - {variant: serial, point: battery_power, expected: "521",
+     raw: {battery_power: "52.10", battery_voltage: "52.10", battery_charge_current: "010",
+           battery_discharge_current: "00000"}}
+  # discharging is negative
+  - {variant: tcp, point: battery_power, expected: "-582",
+     raw: {battery_power: "48.50", battery_voltage: "48.50", battery_charge_current: "000",
+           battery_discharge_current: "00012"}}
+  # an answer without field 19 (HS/MS) has no pv1_power: the reader leaves the point out, so
+  # there is no outcome for it, while the other points of the answer are valid
+  - {variant: serial, point: pv1_power, raw: {grid_voltage: "230.0"}, expected: no_outcome}
+  - {variant: serial, point: battery_voltage, raw: {battery_voltage: "99.9"},
+     expected: "implausible:out_of_range"}
+  # QPIGS2 in the layout of the base document: "0003 350.0 52.20 00180 ..."
+  - {variant: serial, point: pv2_voltage, raw: {pv2_voltage: "350.0"}, expected: "350"}
+  # QMOD, the example of the base document: "(L"
+  - {variant: serial, point: mode, raw: {mode: "L"}, expected: line}
+  - {variant: serial, point: mode, raw: {mode: "Y"}, expected: bypass}
+  # a mode no document lists
+  - {variant: serial, point: mode, raw: {mode: "X"}, expected: "implausible:unmapped"}
+  # QPIWS: inverter fault (b2 / a1) set
+  - {variant: serial, point: fault_inverter, raw: {fault_inverter: "1"}, expected: "on"}
+  - {variant: serial, point: fault_active, expected: "on",
+     raw: {fault_active: "010000000000000000000000000000000000",
+           warnings_raw: "010000000000000000000000000000000000"}}
+  - {variant: serial, point: fault_active, expected: "off",
+     raw: {fault_active: "000000000000000000000000000000000000",
+           warnings_raw: "000000000000000000000000000000000000"}}
+  # PV loss (a0 of GK/MK and MAX) and line fail are no fault
+  - {variant: serial, point: fault_active, expected: "off",
+     raw: {fault_active: "100001000000000000000000000000000000",
+           warnings_raw: "100001000000000000000000000000000000"}}
+  # QPIRI in the layout of the documents: "230.0 21.7 230.0 50.0 21.7 5000 5000 48.0 48.0 46.0
+  # 56.4 54.0 0 10 010 1 1 0 ..."
+  - {variant: serial, point: rated_power, raw: {rated_power: "5000"}, expected: "5000"}
+  - {variant: serial, point: battery_type, raw: {battery_type: "0"}, expected: agm}
+  - {variant: serial, point: battery_type, raw: {battery_type: "3"}, expected: pylon}
+  - {variant: serial, point: max_charge_current, raw: {max_charge_current: "010"}, expected: "10"}
+  - {variant: serial, point: output_priority, raw: {output_priority: "2"}, expected: sbu}
+  - {variant: serial, point: charger_priority, raw: {charger_priority: "3"}, expected: solar_only}
+  # QET (MAX): eight digits in Wh
+  - {variant: serial, point: pv_energy_total, raw: {pv_energy_total: "00123456"}, expected: "123.456"}

@@ -360,7 +360,9 @@ class ResourceManager:
         self._bus.publish(ResourceStateChanged(resource.spec.id, status.value))
 
     def _failed(self, resource_id: str, kind: str) -> None:
-        resource = self._resources[resource_id]
+        resource = self._resources.get(resource_id)
+        if resource is None:
+            return  # removed: a task abandoned on the way out may still report
         if self._closed or resource.status is not ResourceStatus.OPEN:
             return  # shutting down, already failed or closed: effective once per failure
         if resource.queue is not None:

@@ -116,3 +116,22 @@ def test_a_synchronization_after_the_grace_time_is_still_noticed():
         assert seen == [0.0, 0.0]
 
     asyncio.run(scenario())
+
+
+def test_a_failing_subscriber_is_logged_by_type_only(caplog):
+    clock = FakeClock(START)
+    watch = TimeWatch(clock, grace_seconds=300, synced=lambda: True)
+
+    def failing(_delta):
+        raise RuntimeError("secret 4711")
+
+    seen = []
+    watch.subscribe(failing)
+    watch.subscribe(seen.append)
+    caplog.set_level(logging.WARNING)
+    clock.set_utc(clock.utc_now() + timedelta(hours=1))
+    watch.check()
+    assert seen == [3600.0]  # the next subscriber is still told
+    assert "time watch subscriber failed: RuntimeError" in caplog.text
+    assert "4711" not in caplog.text
+    assert "Traceback" not in caplog.text
