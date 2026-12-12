@@ -55,6 +55,9 @@ def split_groups(
         command = variant.points.get(point, {}).get("command")
         name = RARE_COMMANDS.get(command, (MAIN, interval))[0]
         by_group.setdefault(name, []).append(point)
+        if point == FAULT_POINT and WARNING_BITS in variant.points:
+            # the helper fault_active is computed from: read along, never published
+            by_group[name].append(WARNING_BITS)
     intervals = dict(RARE_COMMANDS.values()) | {MAIN: interval, PV2: interval}
     return tuple(
         ReadGroup(name=name, points=tuple(points), interval_seconds=intervals[name])
@@ -115,10 +118,10 @@ class MppSolar(DeviceIntegration):
         return replace(found, read_groups=groups)
 
     def postprocess(self, point: str, values: Mapping[str, Value]) -> Value:
-        """`fault_active`: "on" when one of the fault characters of the QPIWS answer is "1",
-        else "off" (a character beyond the end counts as not set). No value without the bits
+        """`fault_active`: True when one of the fault characters of the QPIWS answer is "1",
+        else False (a character beyond the end counts as not set). No value without the bits
         and for any other point (the point is then unavailable)."""
         bits = values.get(WARNING_BITS)
         if point != FAULT_POINT or not isinstance(bits, str):
             return None
-        return "on" if any(bits[i : i + 1] == "1" for i in FAULT_CHARS) else "off"
+        return any(bits[i : i + 1] == "1" for i in FAULT_CHARS)

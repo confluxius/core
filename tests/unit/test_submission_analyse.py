@@ -1,6 +1,8 @@
 """The developer side: find the typed values in the registers, and read a foreign file safely."""
 
+import sys
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -153,3 +155,17 @@ def test_a_single_point_before_three_digits_may_group_thousands():
 def test_a_comma_before_three_digits_is_a_decimal_sign():
     values = {m.value for m in analyse.find_value(_snap((0, [1234])), "1,234", "counter")}
     assert values == {Decimal("1.234")}
+
+
+def test_the_tool_writes_utf8_into_a_pipe_whatever_the_system_encoding(tmp_path):
+    import os
+    import subprocess
+
+    path = _file(tmp_path, snaps=[_snap((0, [1, 2]))])
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    env["PYTHONIOENCODING"] = "cp1252"  # what a pipe gets on a German Windows
+    tool = Path(read_submission.__file__)
+    done = subprocess.run(
+        [sys.executable, str(tool), path], capture_output=True, env=env, check=True
+    )
+    assert "Gerät:" in done.stdout.decode("utf-8")

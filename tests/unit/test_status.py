@@ -2,10 +2,13 @@ import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
+
 from confluxius.app import App, Mode
 from confluxius.config import ConfigIssue, ConfigVersions
 from confluxius.core.clock import FakeClock
 from confluxius.core.registry import Registry
+from confluxius.core.scheduler import JobStats
 from confluxius.core.supervisor import GroupState, SupervisedGroup
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api.schema import Issue
@@ -45,6 +48,8 @@ def host(statuses=(), candidates=()):
         profile_check_state=lambda instance: "not_required",
         profile_file=lambda instance: ("", False),
         profile_check_record=lambda instance: None,
+        feedback_kind=lambda instance: None,
+        resource=lambda instance: None,
     )
 
 
@@ -271,3 +276,48 @@ def test_health_reads_no_database_for_the_version(tmp_path):
     before, after, seen = asyncio.run(scenario())
     assert after == before
     assert seen[0] == ConfigVersionStatus(1, "2026-11-21T12:00:00Z", None, 1, True)
+
+
+def test_raw_values_of_a_device(tmp_path):
+    from confluxius.core.scheduler import LastRun, ProfileRuns
+    from confluxius.plugin_api.profile import Verification
+
+    app = make_app(tmp_path)
+    app.registry = Registry(app.catalog)
+    app.registry.add_device("sim", "1", name="Sim")
+    status = AppStatus(app)
+
+    assert status.raw_values("sim:nope") is None
+    assert status.raw_values("sim:1") == {"kind": "none"}
+
+    variant = SimpleNamespace(name="v", points={}, addressing="register", options={})
+    profile = SimpleNamespace(
+        key="p", points={}, identify=None, defaults={}, verification=Verification.UNVERIFIED
+    )
+    run = LastRun("main", datetime(2026, 1, 1, tzinfo=UTC), 0.1, None, {})
+    stats = JobStats(
+        runs=1, skipped=0, errors=0, postprocess_errors=0, last_duration=0.1, last_error=None
+    )
+    runs = ProfileRuns("i1", profile, variant, ((run, stats),), ("daily",))
+    app.scheduler = SimpleNamespace(profile_runs_for_device=lambda uid: [runs])
+
+    answer = status.raw_values("sim:1")
+
+    assert answer["kind"] == "profile"
+    (block,) = answer["blocks"]
+    assert [group["group"] for group in block["groups"]] == ["main", "daily"]
+
+
+@pytest.mark.parametrize("message", [{"format": "sml"}, None])
+def test_raw_values_of_a_meter(tmp_path, message):
+    app = make_app(tmp_path)
+    app.registry = Registry(app.catalog)
+    app.registry.add_device("sim", "1", name="Sim")
+    app.plugins = SimpleNamespace(
+        status=lambda: [instance(InstanceState.RUNNING)],
+        devices_of=lambda instance_id: ("sim:1",),
+        feedback_kind=lambda instance_id: "message",
+        feedback_message=lambda instance_id: message,
+    )
+
+    assert AppStatus(app).raw_values("sim:1") == {"kind": "message", "message": message}

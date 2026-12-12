@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from confluxius.i18n import CORE_LOCALES, Translator, missing_keys
+from confluxius.i18n import CORE_LOCALES, Translator, missing_keys, value_texts
 
 
 def write(directory, language, entries):
@@ -80,3 +80,59 @@ def test_missing_reference_file_is_an_error(tmp_path):
     (tmp_path / "de.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileNotFoundError):
         missing_keys(tmp_path)
+
+
+def value_translator(tmp_path):
+    locales = tmp_path / "values"
+    locales.mkdir()
+    english = {
+        "value.mode.battery": "Battery",
+        "value.mode.line": "Line",
+        "value.off": "Off",
+        "value.mode.off": "Switched off",
+    }
+    german = {
+        "value.mode.battery": "Batterie",
+        "value.off": "Aus",
+        "value.mode.off": "Abgeschaltet",
+    }
+    (locales / "en.json").write_text(json.dumps(english), encoding="utf-8")
+    (locales / "de.json").write_text(json.dumps(german), encoding="utf-8")
+    translator = Translator()
+    translator.load_namespace("plugin.x", locales)
+    return translator
+
+
+def test_texts_under_falls_back_per_key(tmp_path):
+    translator = value_translator(tmp_path)
+    assert translator.texts_under("plugin.x.value.mode.", "de") == {
+        "battery": "Batterie",
+        "line": "Line",  # only in English
+        "off": "Abgeschaltet",
+    }
+
+
+def test_point_text_wins_over_plugin_text(tmp_path):
+    translator = value_translator(tmp_path)
+    assert value_texts(translator, "x", "mode", "de")["off"] == "Abgeschaltet"
+    assert value_texts(translator, "x", "status", "de") == {"off": "Aus"}
+
+
+def test_plugin_texts_do_not_leak_point_keys(tmp_path):
+    translator = value_translator(tmp_path)
+    assert "mode.battery" not in value_texts(translator, "x", "status", "de")
+
+
+def test_no_plugin_or_point_no_texts(tmp_path):
+    translator = value_translator(tmp_path)
+    assert value_texts(translator, "", "mode", "de") == {}
+    assert value_texts(translator, "x", "", "de") == {}
+
+
+def test_texts_under_sees_a_namespace_loaded_later(tmp_path):
+    translator = value_translator(tmp_path)
+    assert translator.texts_under("plugin.y.value.", "en") == {}
+    later = tmp_path / "later"
+    write(later, "en", {"value.on": "On"})
+    translator.load_namespace("plugin.y", later)
+    assert translator.texts_under("plugin.y.value.", "en") == {"on": "On"}

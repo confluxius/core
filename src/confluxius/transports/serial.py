@@ -15,6 +15,7 @@ import logging
 import os
 import queue
 import re
+import struct
 import sys
 import threading
 from collections.abc import Callable
@@ -168,6 +169,28 @@ def _lock_exclusive(port: SerialPortLike) -> None:
     import termios
 
     fcntl.ioctl(port.fileno(), termios.TIOCEXCL)
+
+
+# TIOCGICOUNT fills struct serial_icounter_struct: cts, dsr, rng, dcd, rx, tx, frame, overrun,
+# parity, brk, buf_overrun and nine reserved ints
+_TIOCGICOUNT = 0x545D
+_ICOUNT_INTS = 20
+_COUNTED = {"frame": 6, "parity": 8, "break": 9}
+
+
+def _line_counts(port: SerialPortLike) -> dict[str, int] | None:
+    """The frame, parity and break errors the Linux driver counted on this port so far; None
+    elsewhere, and where the driver keeps no counters (a pseudo terminal, some USB adapters)."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import fcntl
+
+        raw = fcntl.ioctl(port.fileno(), _TIOCGICOUNT, bytes(4 * _ICOUNT_INTS))
+        fields = struct.unpack(f"{_ICOUNT_INTS}i", raw)
+    except (ImportError, OSError, ValueError, struct.error):
+        return None
+    return {name: fields[index] for name, index in _COUNTED.items()}
 
 
 def _release_exclusive(port: SerialPortLike) -> None:
@@ -405,6 +428,11 @@ class SerialTransport:
         if not data and run.closing:
             raise OSError(_CLOSED)
         return data
+
+    def line_errors(self) -> dict[str, int] | None:
+        """The line errors counted on the open port so far, if the system tells them."""
+        run = self._run
+        return None if run is None else _line_counts(run.port)
 
     async def discard_input(self) -> None:
         run = self._need_run()

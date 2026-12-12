@@ -13,5 +13,7 @@ const store = useSubmission();
       {{ t("missing.capture.no_readings") }}
     </p>
     <p>{{ t("missing.save.how", { address: FEEDBACK_ADDRESS }) }}</p>
+    <p v-if="store.copied === 'yes'" class="help" role="status" data-test="copied">{{ t("missing.save.copied") }}</p>
+    <p v-if="store.copied === 'no'" class="note bad" role="alert" data-test="copy-failed">{{ t("missing.save.copy_failed") }}</p>
   </div>
 </template>

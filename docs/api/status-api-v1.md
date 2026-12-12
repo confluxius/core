@@ -296,16 +296,62 @@ Der letzte Lauf jeder Lesegruppe eines Geräts, `{"items": [...]}`; `uid` wie ob
           "quality": "valid",
           "reason": null
         }
-      }
+      },
+      "requests": [{ "key": "holding:40", "points": ["ac_power"], "result": "ok" }]
     }
   ]
 }
 ```
 
+- `requests`: die Abfragen des Laufs in der Reihenfolge des Lesens, je mit Schlüssel des Lesers, erfragten Punkten und Ergebnis: `ok`, `empty` (nichts zu diesen Punkten), `split` (geteilt, die Teile folgen), der Code des Kommunikationsfehlers, `reader_failed` oder `not_tried` (Lauf vorher abgebrochen). Leer bei Werten, die ein Plugin selbst empfängt.
 - `error`: Code des Fehlers, der den Lauf beendet hat (zum Beispiel `response_timeout` oder `reader_failed`), sonst `null`. Ausnahmetext steht nie in der Antwort.
 - `stats`: Zähler der Gruppe seit dem Start; `last_duration` und `last_error` gehören zum letzten Lauf.
 - `raw`: der Rohwert, wie ihn der Adapter lieferte: Liste (Register oder Bits), Hex-Text (Bytes), Text, Zahl als Zeichenkette oder `null` (nicht gelesen). Höchstens 256 Zeichen oder Elemente; ist er länger, wird er gekürzt und `truncated` ist `true`.
 - `steps`: Wert nach jeder durchlaufenen Stufe, in der Reihenfolge der Kette (im Beispiel `decode`, `invalid`, `combine`, `plausible`, `normalize` für ein Profil mit Hilfspunkt und Skalierung); `value` und `value_type` wie bei Zuständen. Zwischenwerte stehen in der Schreibweise der Dezimalrechnung, etwa `5.00E+3` nach `combine`; nur der Endwert ist ohne Exponent. `value`, `quality` und `reason` sind das Ergebnis der Kette.
+
+### `GET /api/v1/devices/{uid}/raw-values`
+
+Die Rohwerte des letzten Lesedurchlaufs für die Rückmeldung zum Geräteprofil, ohne das, was nicht hinausgehen soll. Unbekanntes Gerät: 404 `unknown_device`. Liest das Gerät keine Instanz mit Profil, ist die Antwort `{"kind": "none"}` oder, bei einem Gerät, das von selbst sendet (mitgelieferter Stromzähler), `{"kind": "message", "message": …}`; `message` ist `null`, solange seit dem Start kein gültiges Telegramm kam. Läuft die Instanz nicht, gehört ihr das Gerät nicht mehr und die Antwort ist `{"kind": "none"}`:
+
+```json
+{
+  "kind": "message",
+  "message": {
+    "format": "sml", "telegram": "1b1b1b1b01010101…", "telegram_encoding": "hex", "size": 396,
+    "values": [{ "code": "1-0:1.8.0*255", "raw": "123456", "scaler": -1, "unit": 30,
+                 "point": "obis_1_0_1_8_0_255", "text": false, "sent": null }],
+    "received_at": "2026-12-12T09:00:05Z", "dropped": 0, "failed": 0, "plugin_version": "1.0.0"
+  }
+}
+```
+
+Die Zählernummer fehlt: Einträge `0.0.x` und `96.1.x` sind nicht in `values`, im `telegram` sind sie und jeder andere Text außer der Firmware maskiert (gleiche Länge, gültige Prüfsummen). `raw` ist die gesendete Ganzzahl (Wert = `raw` × 10^`scaler`), bei Text `null` mit `text: true`; bei D0 nennt `sent` Zahl und Einheit, wie der Zähler sie geschrieben hat. Fremde Plugins liefern nie eine `message`. Liest das Gerät eine Instanz mit Profil, gibt es einen Block je Instanz:
+
+```json
+{
+  "kind": "profile",
+  "blocks": [
+    {
+      "profile": "sunny_boy", "variant": "tcp", "addressing": "register",
+      "defaults": { "byte_order": "big", "word_order": "big" },
+      "groups": [{ "group": "main", "started_at": "2026-12-12T09:00:05Z", "error": null,
+                   "requests": [{ "request": "holding:30775", "points": ["ac_power"], "result": "ok" }] }],
+      "points": [{ "point": "ac_power", "group": "main", "role": "measured",
+                   "address": { "table": "holding", "address": 30775, "width": 2 }, "decode": "s32",
+                   "raw": [0, 4320], "raw_kind": "words", "truncated": false,
+                   "decoded": "4320", "value": "4320", "unit": "W",
+                   "quality": "valid", "reason": null, "refs": [] }],
+      "withheld": 1
+    }
+  ]
+}
+```
+
+- `role`: `measured`, `helper` (nur, wenn ein gezeigter Punkt darauf verweist), `computed` (Formel, ohne Rohwert) oder `postprocess` (vom Plugin nachbearbeitet).
+- `raw_kind`: `words`, `bits`, `bytes`, `number`, `text`, `text_withheld` (Textpunkt, der Inhalt bleibt zu Hause) oder `none` (nicht gelesen).
+- Der Seriennummer-Punkt des Profils fehlt ganz und zählt nur in `withheld`. Bei HTTP steht die Anfrage ohne Query und ohne Rechnernamen.
+- `value`: der Endwert; bei einem unplausiblen Wert der Wert nach der letzten Stufe, nicht der alte gültige.
+- Eine Gruppe, die seit dem Start noch nicht gelaufen ist, steht mit `started_at: null` da.
 
 ### `GET /api/v1/entities`
 
@@ -333,7 +379,8 @@ Eine Entität. Unbekannt: 404 `unknown_entity`.
   "role_source": "profile",
   "source_rank": 1,
   "orphaned": false,
-  "enabled": true
+  "enabled": true,
+  "value_texts": {}
 }
 ```
 
@@ -342,6 +389,7 @@ Eine Entität. Unbekannt: 404 `unknown_entity`.
 - `orphaned`: das Gerät meldet die Entität nicht mehr; `enabled`: vom Benutzer nicht abgeschaltet.
 - `unit` ist `null` bei Entitäten ohne Einheit.
 - `role` ist die wirksame Rolle, `role_source` ihre Herkunft: `profile` (Vorgabe des Plugins oder Profils) oder `config` (gesetzt in der Konfiguration, auch `none`).
+- `value_texts`: Texte für die Codes eines Auswahlwerts (Code → Text) in der Sprache der Anfrage, aus den Sprachdateien des Plugins (`value.<punkt>.<code>`, sonst `value.<code>`); leer, wenn das Plugin keine hat. Gespeichert und exportiert wird immer der Code.
 
 ### `GET /api/v1/states`
 
@@ -623,13 +671,16 @@ Alle konfigurierten Instanzen, `{"items": [...]}`.
   "issues": [],
   "counters": {},
   "editable": true,
+  "feedback": null,
+  "attachment": "unknown",
   "profile_file": "",
   "profile_newer": false,
+  "profile_check_state": "not_required",
   "value_problems": []
 }
 ```
 
-`profile_file` nennt die Profildatei des Geräts unterhalb des Konfigurationsverzeichnisses (leer: das Gerät hat keine), `profile_newer` ist `true`, wenn sich das Profil des Plugins seit dem Anlegen der Datei geändert hat. `profile_check_state` ist `not_required`, `confirmed`, `firmware_changed`, `unconfirmed` oder `modified` (die Datei wurde geändert: gelesen ohne Bestätigung, nie geschrieben).
+`feedback` sagt, worüber eine Rückmeldung zu dieser Instanz berichtet: `profile` (ein Profil, das am Gerät geprüft wird), `message` (ein mitgeliefertes Plugin, das sein Gerät selbst empfängt) oder `null`. `attachment` sagt, wie das Gerät angeschlossen ist: `serial` (Ressource `serial` oder `serial_stream`), `network` (`tcp`, `http`, `mqtt`) oder `unknown` (ohne Ressource). `profile_file` nennt die Profildatei des Geräts unterhalb des Konfigurationsverzeichnisses (leer: das Gerät hat keine), `profile_newer` ist `true`, wenn sich das Profil des Plugins seit dem Anlegen der Datei geändert hat. `profile_check_state` ist `not_required`, `confirmed`, `firmware_changed`, `unconfirmed` oder `modified` (die Datei wurde geändert: gelesen ohne Bestätigung, nie geschrieben).
 
 `value_problems` ist nur bei berechneten Werten (Plugin `computed`) gefüllt, auch für Geräte aus der YAML-Datei: je betroffenem Wert `{point, code, message}` (Meldung in der Sprache der Plattform), warum er kein Ergebnis hat oder nie eines haben wird: `source_missing` (eine Quelle gibt es nicht (mehr); auch wenn der Wert mit Ersatzwert oder `sum()` weiter ein Ergebnis liefert), `cycle`, `resetting_inputs`, `counter_replacement` (der Ersatzwert wird nicht verwendet), `formula_invalid`, `unknown_name`, `duplicate_input`, `no_inputs`, `unknown_entry`, `unit_not_allowed`, `behavior_needs_counter`, `failed`. Eine Quelle, die nur gerade keinen Wert hat, steht nicht darin. Die Kennzeichnung eines unvollständigen Ergebnisses ist das Flag `substituted` des Zustands.
 
@@ -770,9 +821,9 @@ Mit `?kind=export` liefert dieselbe Anfrage statt dessen die **Exportziele**, di
 
 ### `POST /api/v1/setup/test`
 
-Rolle `operator`. Der Verbindungstest des Gerätewizards. Körper `{plugin, resource: {kind, device, adapter?, baudrate?, bytesize?, parity?, stopbits?}, settings, profile?, variant?, address?}` für lokale serielle Anschlüsse oder `{plugin, resource: {kind: "http", host, port?, username?, password?}, settings}` für ein Netzwerkgerät, oder `{plugin, preset, settings}` für die Voreinstellung eines Dienstes (dann ohne `resource`). Eine getippte Netzwerkadresse muss im Heimnetz liegen (private IPv4-Bereiche, link-local, unique-local IPv6); Loopback, öffentliche Adressen, `localhost`, Zonen (`%`) und der eigene Webport der Plattform auf einer ihrer eigenen Adressen (jeder Netzwerkschnittstelle, IPv4 wie IPv6) werden abgelehnt (422 `address_not_allowed`, `unsupported_host`, `own_port`; `unreachable`, wenn der Name nicht auflösbar ist), die Verbindung geht an die eine geprüfte Adresse. Voreinstellungen des Plugins werden nicht geprüft. Bei Netzwerkgeräten nennt die Antwort `problem` (`auth_required`, `auth_failed`, `timeout`, `unreachable`, `not_a_device` oder `null`). Serielle Anschlüsse: (`kind` `serial` oder `serial_stream`), `device` muss ein von `GET /system/ports` gemeldeter Anschluss sein. Der Test liest das Gerät einmal wie `--probe`, aber auf einer Wegwerf-Konfiguration mit leerem Datenverzeichnis: nichts davon gelangt in die Konfiguration, die Datenbank oder die Historie der Plattform. Antwort `{ok, problem, state, exit_code, device, identity, entities, items}`; `entities` nennt je Messpunkt `{point, value, quality, role_default, role_suggested}`. Fehler: 409 `setup_busy` (es läuft schon ein Test oder Mitlesen; beide teilen sich die Anschlüsse), 409 `port_busy` (eine laufende Ressource benutzt den Anschluss), 422 `unknown_port`, `unknown_plugin`, `invalid_parameter`, 502 `test_failed`, 504 `timeout`. Ein Gerät, das nicht antwortet, ist **kein** Fehler des Aufrufs: Die Antwort hat dann `ok: false`.
+Rolle `operator`. Der Verbindungstest des Gerätewizards. Körper `{plugin, resource: {kind, device, adapter?, baudrate?, bytesize?, parity?, stopbits?}, settings, profile?, variant?, address?}` für lokale serielle Anschlüsse oder `{plugin, resource: {kind: "http", host, port?, username?, password?}, settings}` für ein Netzwerkgerät, oder `{plugin, preset, settings}` für die Voreinstellung eines Dienstes (dann ohne `resource`). Eine getippte Netzwerkadresse muss im Heimnetz liegen (private IPv4-Bereiche, link-local, unique-local IPv6); Loopback, öffentliche Adressen, `localhost`, Zonen (`%`) und der eigene Webport der Plattform auf einer ihrer eigenen Adressen (jeder Netzwerkschnittstelle, IPv4 wie IPv6) werden abgelehnt (422 `address_not_allowed`, `unsupported_host`, `own_port`; `unreachable`, wenn der Name nicht auflösbar ist), die Verbindung geht an die eine geprüfte Adresse. Voreinstellungen des Plugins werden nicht geprüft. Bei Netzwerkgeräten nennt die Antwort `problem` (`auth_required`, `auth_failed`, `timeout`, `unreachable`, `not_a_device` oder `null`). Serielle Anschlüsse: (`kind` `serial` oder `serial_stream`), `device` muss ein von `GET /system/ports` gemeldeter Anschluss sein. Der Test liest das Gerät einmal wie `--probe`, aber auf einer Wegwerf-Konfiguration mit leerem Datenverzeichnis: nichts davon gelangt in die Konfiguration, die Datenbank oder die Historie der Plattform. Antwort `{ok, problem, state, exit_code, device, identity, entities, items}`; `entities` nennt je Messpunkt `{point, value, quality, unit, entity_type, name_text, value_texts, role_default, role_suggested}`; `name_text` und `value_texts` (Code → Text) sind in der Sprache des Benutzers, ein Punkt ohne Beschreibung im Profil heißt nach seinem Schlüssel und hat keine Texte. Die Zeilen eines `profile_check` tragen dieselben `name_text` und `value_texts`. Fehler: 409 `setup_busy` (es läuft schon ein Test oder Mitlesen; beide teilen sich die Anschlüsse), 409 `port_busy` (eine laufende Ressource benutzt den Anschluss), 422 `unknown_port`, `unknown_plugin`, `invalid_parameter`, 502 `test_failed`, 504 `timeout`. Ein Gerät, das nicht antwortet, ist **kein** Fehler des Aufrufs: Die Antwort hat dann `ok: false`.
 
-**Broker eines Exportziels.** Körper `{plugin, resource: {kind: "mqtt", host, port?, username?, password?}}` und sonst nichts; `port` fehlt: 1883. Für die Adresse gelten dieselben Regeln wie oben (`localhost` und `127.0.0.1` werden abgelehnt, die Netzadresse desselben Rechners ist erlaubt, nur nicht der Webport der Plattform). Die Plattform verbindet, meldet sich an und meldet sich wieder ab; **sie veröffentlicht nichts** und setzt keinen Last Will. TLS gibt es noch nicht. Antwort `{ok, problem}`; `problem` ist `null` oder `unreachable` (keine Verbindung), `auth_required` (der Broker verlangt eine Anmeldung, es wurde keine angegeben), `auth_failed` (die Anmeldung wurde abgelehnt), `refused` (der Broker lehnt aus einem anderen Grund ab) oder `not_a_broker` (unter der Adresse antwortet kein MQTT-Broker). Ein Passwort ohne Benutzername und jeder weitere Schlüssel sind 422 `invalid_parameter`; 409 `setup_busy` wie beim Gerätetest, 502 `test_failed` (kein Protokolladapter). Benutzername und Passwort werden weder gespeichert noch zurückgegeben oder protokolliert.
+**Broker eines Exportziels.** Körper `{plugin, resource: {kind: "mqtt", host, port?, username?, password?}}` und sonst nichts; `port` fehlt: 1883. Für die Adresse gelten dieselben Regeln wie oben, mit einer Ausnahme für jeden Broker (Exportziel wie Empfangen): `localhost` und `127.0.0.1` sind erlaubt, nur nicht der Webport der Plattform. Die Plattform verbindet, meldet sich an und meldet sich wieder ab; **sie veröffentlicht nichts** und setzt keinen Last Will. TLS gibt es noch nicht. Antwort `{ok, problem}`; `problem` ist `null` oder `unreachable` (keine Verbindung), `auth_required` (der Broker verlangt eine Anmeldung, es wurde keine angegeben), `auth_failed` (die Anmeldung wurde abgelehnt), `refused` (der Broker lehnt aus einem anderen Grund ab) oder `not_a_broker` (unter der Adresse antwortet kein MQTT-Broker). Ein Passwort ohne Benutzername und jeder weitere Schlüssel sind 422 `invalid_parameter`; 409 `setup_busy` wie beim Gerätetest, 502 `test_failed` (kein Protokolladapter). Benutzername und Passwort werden weder gespeichert noch zurückgegeben oder protokolliert.
 
 **Server eines Exportziels (InfluxDB).** Für ein Plugin mit der Anschlussart `server` ist der Körper genau `{plugin, resource: {kind: "http", host, port?}, settings}`; `port` fehlt: die Vorgabe des Plugins (InfluxDB: 8086). Für die Adresse gelten dieselben Regeln wie oben, und die Verbindung geht an die eine geprüfte Adresse (der `Host`-Kopf nennt den eingetippten Namen). Zugangsdaten stehen in `settings`, nie in `resource`; TLS gibt es noch nicht. `include`, `exclude` und jeder weitere Schlüssel sind 422 `invalid_parameter`. Von Einstellungen, die wegen `visible_when` nicht gelten (die Felder der anderen InfluxDB-Version), wird nichts benutzt. Den Test führt das Plugin aus; **es werden keine Werte geschrieben** (InfluxDB: eine leere Schreibanfrage). Antwort `{ok, problem}`; `problem` ist `null`, `unreachable` (keine oder keine rechtzeitige Antwort), `auth_required` (der Server verlangt eine Anmeldung, es wurde keine angegeben), `auth_failed` (die Anmeldung wurde abgelehnt; auch, wenn die falsche InfluxDB-Version gewählt ist), `not_allowed` (angemeldet, aber ohne Recht zu schreiben), `unknown_target` (Datenbank, Aufbewahrungsregel, Organisation oder Bucket gibt es nicht) oder `not_recognized` (die Antwort lässt sich keiner InfluxDB-Antwort zuordnen; eine Ursache wird nur genannt, wenn die Antwort einen Kopf `X-Influxdb-…` trägt). Passen die Einstellungen nicht zum Schema, wird nichts gesendet: `{ok: false, problem: "invalid_settings", issues}`, `issues` wie beim Anlegen (`path` `["integrations", 0, "settings", feld]`, `code`, `params`, `message`, `hint`; ohne eingegebene Werte). Fehler wie beim Broker; 503 `setup_unavailable`, wenn kein HTTP-Adapter geladen ist. Passwort und Token werden weder gespeichert noch zurückgegeben oder protokolliert.
 
@@ -1000,10 +1051,14 @@ Rolle `operator`. Entwürfe liegen nur im Arbeitsspeicher (höchstens vier, zwei
 
 | Route | Zweck |
 | --- | --- |
-| `POST …/capture` `{draft, connection, label, readings, params}` | liest das Gerät einmal und legt die Aufnahme in einem Entwurf ab (`draft` `null` für einen neuen). `connection` ist `serial_listen`, `modbus_tcp`, `modbus_rtu`, `http` oder `other`; bei `serial_listen` mit `params.settings` hört confluxius mit festen Leitungseinstellungen statt mit der Baudsuche. Antwort `{draft, snapshots, state, replaced}`; bis zu drei Aufnahmen je Entwurf (`too_many_snapshots`), eine Aufnahme dauert höchstens drei Minuten (`timeout`) |
-| `POST …/check` `{connection, params}` | liest das Gerät einmal und behält nichts; Antwort `{ok: true}`. Für `serial_listen` und `other` wird nichts gefragt |
+| `POST …/capture` `{draft, connection, label, readings, params}` | liest das Gerät einmal und legt die Aufnahme in einem Entwurf ab (`draft` `null` für einen neuen). `connection` ist `serial_listen`, `modbus_tcp`, `modbus_rtu`, `http`, `pi_query` oder `other`; bei `serial_listen` mit `params.settings` hört confluxius mit festen Leitungseinstellungen statt mit der Baudsuche. `pi_query` (Gerät mit PI-Protokoll) nimmt `params` `{device, baudrate}` (serielle Schnittstelle, 8N1) oder `{host, port}` (Netzwerkadapter, der die serielle Leitung durchreicht) und sendet nur eine feste Liste von Abfragebefehlen (PI30/PI16 `Q…`, PI17/PI18 `^P…`); jede Antwort steht als Hex in der Datei, Seriennummern unkenntlich. Antwort `{draft, snapshots, state, replaced}`; bis zu drei Aufnahmen je Entwurf (`too_many_snapshots`), eine Aufnahme dauert höchstens drei Minuten (`timeout`) |
+| `POST …/check` `{connection, params}` | liest das Gerät einmal und behält nichts; Antwort `{ok: true}`. Für `serial_listen` und `other` wird nichts gefragt; bei `pi_query` nur die Protokollabfragen (`QPI`, `^P003PI`, `^P005PI`) |
 | `POST …/preview` `{draft, facts, edits}` | baut den Text der Datei aus Entwurf und Angaben (`facts`: Hersteller, Modell, Firmware, Link, Anmerkung); die Oberfläche schickt leere `edits` und lässt die Person den Text ändern. Antwort `{filename, text, …}` |
 | `DELETE …/{draft}` | verwirft den Entwurf (204) |
+
+Die Antwort von `capture` ist `{draft, snapshots, state, replaced, suspect}`; `suspect` ist `true`, wenn eine serielle Aufnahme nach falschen Leitungseinstellungen aussieht: viele Rahmen- oder Paritätsfehler (mindestens 3 und mindestens 2 % der Bytes) oder großteils die Bytes 00 oder FF. Hört confluxius mit festen Leitungseinstellungen zu, enthält die Aufnahme in der Datei statt `hex` die Liste `pieces` (Zeichenketten `Sekunden: Bytes in Hex`, getrennt an Pausen von mindestens 3,5 Zeichen, mindestens 5 ms, bis zu 64 KB) dazu unter Linux `line_errors` (`frame`, `parity`, `break`: vom Treiber während der Aufnahme gezählt, fehlt, wo er nicht zählt) und gegebenenfalls `suspect` (`line_errors`, `zero_bytes` oder `ff_bytes`).
+
+Bei Modbus enthält eine Aufnahme in der Datei `blocks` (gelesene Register zehn je Zeile; Fehlschläge mit `error` und `exception`, nach einem Verstummen des Geräts `error: "not_read"`), `sunspec_base` (Startadresse oder `null`) und `sunspec_search` (`found`, `not_found`, `no_room`, `stopped` oder `off`). Register werden nicht nach Seriennummern durchsucht; geleert werden nur Seriennummer und Netzwerkmodelle einer gefundenen SunSpec-Tabelle. Bereiche mit zusammen mehr als 2000 Registern lehnt `capture` mit `too_many_registers` ab; die SunSpec-Suche nutzt nur, was die Bereiche von den 2000 übrig lassen.
 
 Fehler: `setup_busy` und `port_busy` (409, es läuft schon etwas oder die Schnittstelle ist belegt), `unknown_draft` (404), `connection_differs` (409), dazu die Gründe, aus denen sich ein Gerät nicht lesen ließ (422): `unreachable`, `no_answer`, `all_rejected` (das Gerät lehnt alle Anfragen ab), `login_refused` (Zugangsdaten abgelehnt) und `timeout` (504).
 

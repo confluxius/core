@@ -138,7 +138,7 @@ class FakeSetup:
     def plugins(self, language, kind=""):
         return []
 
-    async def test(self, draft):
+    async def test(self, draft, language="en"):
         return {}
 
     def confirm_profile(self, *args):
@@ -227,3 +227,25 @@ def test_the_listing_of_a_profile_names_its_verification(tmp_path):
     candidate = next(c for c in candidates if c.manifest.id == "example_device")
     listed = SetupService._profile(candidate.profiles[0])
     assert (listed["key"], listed["verification"]) == ("ex_1000", "unverified")
+
+
+# --- the raw values of the connection test --------------------------------------------------------
+
+
+def _tested(tmp_path, verification):
+    service, candidates = service_of(tmp_path, verification)
+    candidate = next(c for c in candidates if c.manifest.id == "example_device")
+    body = {"items": [], "device": {}}
+    return service._answer(0, body, candidate, "ex_1000", "modbus")
+
+
+def test_raw_values_come_with_the_profile_check(tmp_path):
+    answer = _tested(tmp_path, "unverified")
+    assert answer["raw_values"]["kind"] == "profile"
+    (block,) = answer["raw_values"]["blocks"]
+    assert (block["profile"], block["variant"]) == ("ex_1000", "modbus")
+
+
+def test_no_raw_values_for_a_verified_profile(tmp_path):
+    answer = _tested(tmp_path, "field_tested")
+    assert "profile_check" not in answer and "raw_values" not in answer

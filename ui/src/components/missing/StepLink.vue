@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { emptyRange, sentConnection, useSubmission, type ConnectionChoice } from "../../stores/submission";
+import {
+  emptyRange,
+  MAX_REGISTERS,
+  sentConnection,
+  SUNSPEC_LEAST,
+  typedRegisters,
+  useSubmission,
+  type ConnectionChoice,
+} from "../../stores/submission";
 import { t } from "../../text";
 import BusySpinner from "../BusySpinner.vue";
 import ConfirmDialog from "../ConfirmDialog.vue";
 
 const store = useSubmission();
-const choices = ["serial_listen", "serial_request", "modbus_tcp", "modbus_rtu", "http", "other", "unknown"] as const;
+const choices = ["serial_listen", "serial_request", "pi_query", "modbus_tcp", "modbus_rtu", "http", "other", "unknown"] as const;
 const plate = ["plate_type", "plate_ports", "plate_manual", "plate_private"] as const;
 const MAX_URLS = 5;
 const MAX_RANGES = 20;
@@ -14,9 +22,18 @@ const MAX_RANGES = 20;
 /** A change that would throw captures away waits here for the answer. */
 const pending = ref<ConnectionChoice>("");
 
-const serial = computed(() => ["serial_listen", "serial_request", "modbus_rtu"].includes(store.connection));
+const piSerial = computed(() => store.connection === "pi_query" && store.params.piVia === "serial");
+const piNetwork = computed(() => store.connection === "pi_query" && store.params.piVia === "network");
+const serial = computed(() => ["serial_listen", "serial_request", "modbus_rtu"].includes(store.connection) || piSerial.value);
 const modbus = computed(() => store.connection === "modbus_tcp" || store.connection === "modbus_rtu");
-const network = computed(() => store.connection === "modbus_tcp" || store.connection === "http");
+const network = computed(() => store.connection === "modbus_tcp" || store.connection === "http" || piNetwork.value);
+
+/** What the typed ranges leave for the search for SunSpec; null when it says nothing new. */
+const sunspecLeft = computed(() => {
+  const typed = typedRegisters(store.params.ranges);
+  if (!store.params.sunspec || !typed || typed > MAX_REGISTERS) return null;
+  return MAX_REGISTERS - typed;
+});
 
 function choose(choice: ConnectionChoice): void {
   if (store.draft && sentConnection(choice) !== sentConnection(store.connection)) {
@@ -77,6 +94,20 @@ function change(): void {
     <p v-if="store.connection === 'serial_listen'" class="help" data-test="listen-help">{{ t("missing.link.listen_help") }}</p>
     <p v-if="store.connection === 'serial_request'" class="help" data-test="request-help">{{ t("missing.link.request_help") }}</p>
 
+    <template v-if="store.connection === 'pi_query'">
+      <p class="help" data-test="pi-help">{{ t("missing.link.pi_help") }}</p>
+      <div role="radiogroup" class="choices" :aria-label="t('missing.link.pi_via')">
+        <label class="choice">
+          <input v-model="store.params.piVia" type="radio" name="missing-pi-via" value="serial" data-test="pi-via-serial" />
+          {{ t("missing.link.pi_serial") }}
+        </label>
+        <label class="choice">
+          <input v-model="store.params.piVia" type="radio" name="missing-pi-via" value="network" data-test="pi-via-network" />
+          {{ t("missing.link.pi_network") }}
+        </label>
+      </div>
+    </template>
+
     <fieldset v-if="serial" class="group">
       <legend>{{ t("missing.link.ports") }}</legend>
       <label v-for="port in store.ports" :key="port.device" class="choice">
@@ -100,6 +131,21 @@ function change(): void {
         </button>
       </div>
     </fieldset>
+
+    <div v-if="piSerial" class="field">
+      <label for="missing-pi-baudrate">{{ t("missing.link.baudrate") }}</label>
+      <input id="missing-pi-baudrate" v-model="store.params.piBaudrate" class="data" inputmode="numeric" data-test="pi-baudrate" />
+    </div>
+    <template v-if="piNetwork">
+      <div class="field">
+        <label for="missing-pi-host">{{ t("missing.link.pi_host") }}</label>
+        <input id="missing-pi-host" v-model="store.params.host" class="data" maxlength="300" data-test="pi-host" />
+      </div>
+      <div class="field">
+        <label for="missing-pi-port">{{ t("missing.link.port") }}</label>
+        <input id="missing-pi-port" v-model="store.params.piPort" class="data" inputmode="numeric" data-test="pi-port" />
+      </div>
+    </template>
 
     <template v-if="store.connection === 'modbus_tcp'">
       <div class="field">
@@ -186,6 +232,12 @@ function change(): void {
           {{ t("missing.link.sunspec") }}
         </label>
         <p class="help" data-test="sunspec-help">{{ t("missing.link.sunspec_help") }}</p>
+        <p v-if="sunspecLeft !== null && sunspecLeft < SUNSPEC_LEAST" class="note" data-test="sunspec-none">
+          {{ t("missing.link.sunspec_none", { max: MAX_REGISTERS }) }}
+        </p>
+        <p v-else-if="sunspecLeft !== null" class="help" data-test="sunspec-left">
+          {{ t("missing.link.sunspec_left", { max: MAX_REGISTERS, left: sunspecLeft }) }}
+        </p>
       </fieldset>
     </template>
 

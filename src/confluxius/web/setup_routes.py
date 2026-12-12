@@ -224,7 +224,7 @@ def _check_network_resource(resource: dict[str, Any]) -> None:
 class SetupApi(Protocol):
     def plugins(self, language: str, kind: str = "") -> list[dict[str, Any]]: ...
 
-    async def test(self, draft: dict[str, Any]) -> dict[str, Any]: ...
+    async def test(self, draft: dict[str, Any], language: str = "en") -> dict[str, Any]: ...
 
     async def broker_test(self, draft: dict[str, Any]) -> dict[str, Any]: ...
 
@@ -292,7 +292,7 @@ def build_setup_routes(
         return body
 
     async def test(request: Request, service: SetupApi) -> Response:
-        return JSONResponse(await service.test(await draft_of(request)))
+        return JSONResponse(await service.test(await draft_of(request), language()))
 
     async def broker_test(request: Request, service: SetupApi) -> Response:
         return JSONResponse(await service.broker_test(await draft_of(request)))

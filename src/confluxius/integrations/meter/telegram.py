@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 
@@ -12,6 +12,8 @@ class ObisValue:
     value: Decimal | str  # number = int * 10**scaler; text (octet string as hex) for identifiers
     unit: int | None  # DLMS unit code (30 Wh, 27 W, 35 V, 33 A, 44 Hz, 8 deg)
     scaler: int
+    # D0: the number and unit as the meter wrote them; the value is in the base unit
+    sent: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True, slots=True)

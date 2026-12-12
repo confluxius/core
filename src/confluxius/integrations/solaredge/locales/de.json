@@ -33,5 +33,16 @@
   "profile.se_without_battery.name": "SolarEdge SE (ohne Batterie)",
   "profile.se_without_battery.hint": "Keine Batterie am Wechselrichter.",
   "profile.se_with_battery.name": "SolarEdge SE (mit Batterie)",
-  "profile.se_with_battery.hint": "Eine Batterie am Wechselrichter; die PV-Leistung wird berechnet."
+  "profile.se_with_battery.hint": "Eine Batterie am Wechselrichter; die PV-Leistung wird berechnet.",
+  "value.charging": "Laden",
+  "value.discharging": "Entladen",
+  "value.fault": "Störung",
+  "value.idle": "Leerlauf",
+  "value.off": "Aus",
+  "value.standby": "Bereitschaft",
+  "value.starting": "Startet",
+  "value.producing": "In Betrieb",
+  "value.shutting_down": "Fährt herunter",
+  "value.sleeping": "Ruhezustand",
+  "value.throttled": "Leistung begrenzt"
 }

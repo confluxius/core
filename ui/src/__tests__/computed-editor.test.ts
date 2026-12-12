@@ -256,6 +256,7 @@ describe("a new computed device", () => {
     const { api, editor } = await open("/geraete/berechnet/neu");
     await part("editor-title").setValue("Leer");
     await inCard(cards()[0]!, "value-remove").trigger("click");
+    await part("confirm-ok").trigger("click");
     await save();
     expect(part("editor-failure").text()).toContain("mindestens einen Wert");
     expect(calls(api, "POST /api/v1/integrations")).toEqual([]);
@@ -393,6 +394,7 @@ describe("changing a computed device", () => {
     await part("display-down-old").trigger("click");
     await openCard("gone");
     await inCard("gone", "value-remove").trigger("click");
+    await part("confirm-ok").trigger("click");
     await save();
     expect(patches(api)[0].changes).toEqual({ settings: { values: [VALUES[0]] }, display: { calc: ["old"] } });
   });
@@ -473,12 +475,17 @@ describe("changing a computed device", () => {
     const values = [VALUES[0], stored("gone", "Weg", { inputs: [{ name: "a", source: "computed:calc:old" }] })];
     await open("/geraete/berechnet/calc", { "GET /api/v1/integrations/calc": reply(200, { ...DETAILS, settings: { values } }) });
     await openCard("old");
-    confirm.mockReturnValueOnce(false);
-    await inCard("old", "value-remove").trigger("click");
+    const remove = () => inCard("old", "value-remove").trigger("click");
+    await remove();
+    const question = part("confirm-dialog");
+    expect(question.text()).toContain("Alt");
+    expect(question.text()).toContain("Weg");
+    expect(question.classes()).toContain("danger-question");
+    await part("confirm-cancel").trigger("click");
     expect(cards()).toEqual(["old", "gone"]);
-    expect(confirm.mock.calls[0]![0]).toContain("Alt");
-    expect(confirm.mock.calls[0]![0]).toContain("Weg");
-    await inCard("old", "value-remove").trigger("click");
+    expect(has("confirm-dialog")).toBe(false);
+    await remove();
+    await part("confirm-ok").trigger("click");
     expect(cards()).toEqual(["gone"]);
   });
 
@@ -828,6 +835,7 @@ describe("removed values and removed rows", () => {
     });
     await openCard("old");
     await inCard("old", "value-remove").trigger("click");
+    await part("confirm-ok").trigger("click");
     await save();
     expect(calls(api, "PATCH /api/v1/integrations/calc")[0].changes).toEqual({
       settings: { values: [VALUES[1]] },
@@ -842,6 +850,7 @@ describe("removed values and removed rows", () => {
     });
     await openCard("old");
     await inCard("old", "value-remove").trigger("click");
+    await part("confirm-ok").trigger("click");
     await save();
     expect(calls(api, "PATCH /api/v1/integrations/calc")[0].changes).toEqual({ settings: { values: [VALUES[1]] } });
   });
@@ -880,12 +889,16 @@ describe("leaving the page", () => {
     await router.push("/geraete/berechnet/calc");
     await flushPromises();
     await part("editor-title").setValue("Neu");
-    confirm.mockReturnValueOnce(false);
     await router.push("/geraete");
     expect(router.currentRoute.value.path).toBe("/geraete/berechnet/calc");
+    expect(part("confirm-dialog").classes()).not.toContain("danger-question");
+    await part("confirm-cancel").trigger("click");
     await router.push("/geraete");
+    expect(router.currentRoute.value.path).toBe("/geraete/berechnet/calc");
+    await part("confirm-ok").trigger("click");
+    await flushPromises();
     expect(router.currentRoute.value.path).toBe("/geraete");
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("does not ask after a successful save", async () => {

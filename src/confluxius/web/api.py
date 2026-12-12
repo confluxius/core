@@ -356,6 +356,13 @@ class _StatusApi:
             return self.error("unknown_device", 404, uid=uid)
         return self.items([diagnostics_json(group) for group in groups])
 
+    async def raw_values(self, request: Request) -> JSONResponse:
+        uid = request.path_params["uid"]
+        found = self.provider.raw_values(uid)
+        if found is None:
+            return self.error("unknown_device", 404, uid=uid)
+        return JSONResponse(found)
+
     def _plugin_of(self, record: EntityRecord) -> str:
         device = self.provider.device(record.device_uid)
         return device.integration if device is not None else ""
@@ -697,6 +704,7 @@ def create_app(
         Route(f"{API_PREFIX}/devices", api.devices, methods=["GET"]),
         Route(f"{API_PREFIX}/devices/{{uid}}", api.device, methods=["GET"]),
         Route(f"{API_PREFIX}/devices/{{uid}}/diagnostics", api.diagnostics, methods=["GET"]),
+        Route(f"{API_PREFIX}/devices/{{uid}}/raw-values", api.raw_values, methods=["GET"]),
         Route(f"{API_PREFIX}/entities", api.entities, methods=["GET"]),
         Route(f"{API_PREFIX}/entities/{{entity_id}}", api.entity, methods=["GET"]),
         Route(f"{API_PREFIX}/states", api.states, methods=["GET"]),

@@ -22,10 +22,18 @@ SHOWN = 20  # hits per reading
 CHANGES = 100
 
 
+def _utf8() -> None:
+    """UTF-8 on both streams: a pipe on Windows otherwise gets the ANSI code page, and a
+    terminal that reads UTF-8 (Git Bash, an AI tool) shows its umlauts broken."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def _print(text: str, *, error: bool = False) -> None:
     stream = sys.stderr if error else sys.stdout
-    encoding = stream.encoding or "utf-8"
-    print(clean_controls(text).encode(encoding, "replace").decode(encoding), file=stream)
+    print(clean_controls(text), file=stream)
 
 
 def _one_line(text: str) -> str:
@@ -82,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pick", type=int, help="number of a hit: print its test case")
     parser.add_argument("--point", help="point name for the test case")
     args = parser.parse_args(argv)
+    _utf8()
     try:
         with args.file.open("rb") as handle:
             doc = loads(handle.read(MAX_FILE_BYTES + 1))

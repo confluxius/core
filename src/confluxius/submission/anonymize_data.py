@@ -1,5 +1,5 @@
-"""Takes names of places, addresses, credentials and serial numbers out of HTTP answers and
-Modbus registers."""
+"""Takes names of places, addresses, credentials and serial numbers out of HTTP answers, and
+the serial number and network data out of the SunSpec models of Modbus registers."""
 
 from __future__ import annotations
 
@@ -185,22 +185,6 @@ def _runs(values: dict[int, int]) -> list[list[int]]:
     return runs
 
 
-def _identifiers(values: dict[int, int]) -> dict[int, int]:
-    """Address -> new register, for every register that holds part of a long identifier
-    written as text, in either byte order."""
-    changed: dict[int, int] = {}
-    for run in _runs(values):
-        for order in ((8, 0), (0, 8)):  # the shifts of the first and the second character
-            text = "".join(chr(values[a] >> shift & 0xFF) for a in run for shift in order)
-            for pattern in (MAIL, MAC, IPV4, HOST, IDENTIFIER, LONG_NUMBER):
-                for match in pattern.finditer(text):
-                    for at in range(match.start(), match.end()):
-                        address, shift = run[at // 2], order[at % 2]
-                        register = changed.get(address, values[address])
-                        changed[address] = register & ~(0xFF << shift) | ord("X") << shift
-    return changed
-
-
 def _serial_field(values: dict[int, int], base: int) -> dict[int, int]:
     """The serial number of SunSpec model 1, however short it is."""
     if values.get(base + 2) != _SUNSPEC_COMMON:
@@ -246,7 +230,9 @@ def anonymize_registers(
     replaced: list[str] = []
     new: dict[str, dict[int, int]] = {}
     for table, values in _values(blocks).items():
-        changed = _identifiers(values)
+        # registers of an unknown device are not searched for serial numbers: nothing tells
+        # where they are, and the person checks the file before it goes anywhere
+        changed: dict[int, int] = {}
         if table == "holding" and sunspec_base is not None:
             changed |= _serial_field(values, sunspec_base)
             changed |= _network_fields(values, sunspec_base)

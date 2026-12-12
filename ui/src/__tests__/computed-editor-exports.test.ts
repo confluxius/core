@@ -284,9 +284,9 @@ describe("send the data of computed values", () => {
   it("leaving with only a changed choice asks, and loading again drops it", async () => {
     const { router, editor } = await open();
     await choose("keller", "none");
-    confirm.mockReturnValueOnce(false);
     await router.push("/geraete");
-    expect(confirm).toHaveBeenCalled();
+    expect(wrapper!.find("[data-test=confirm-dialog]").exists()).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("computed-edit");
     await editor.reload();
     await flushPromises();

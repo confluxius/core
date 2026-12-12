@@ -168,3 +168,23 @@ def test_a_name_that_does_not_resolve_in_time_is_unreachable():
     with pytest.raises(ToolError) as refused:
         check("langsam.example", resolver=slow, resolve_seconds=0.05)
     assert refused.value.code == "unreachable"
+
+
+def test_with_loopback_allowed_localhost_resolves_and_still_meets_the_rules():
+    resolver = resolver_of({"localhost": ["127.0.0.1", "::1"], "localhost.": ["8.8.8.8"]})
+    assert check("localhost", allow_loopback=True, resolver=resolver) == "127.0.0.1"
+    with pytest.raises(ToolError) as refused:
+        check("localhost.", allow_loopback=True, resolver=resolver)
+    assert refused.value.code == "address_not_allowed"
+
+
+def test_loopback_at_the_port_of_the_platform_is_its_own_port():
+    with pytest.raises(ToolError) as refused:
+        check(
+            "127.0.0.1",
+            8470,
+            allow_loopback=True,
+            own_ports={8470},
+            local_addresses=lambda: {"127.0.0.1"},
+        )
+    assert refused.value.code == "own_port"

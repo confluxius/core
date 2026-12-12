@@ -18,9 +18,14 @@ from confluxius.submission.link import CaptureError
 BLOCK = 125
 PAUSE_SECONDS = 0.2
 MAX_TIMEOUTS = 3
-MAX_SPLITS = 32  # extra requests spent on narrowing down a rejected block
+PIECES = (8, 4, 2)  # a rejected block is read again in pieces of these lengths
+# extra requests for the pieces: a device that rejects all of 2000 registers would need 1766 in
+# all, this keeps such a capture well within the three minutes a capture may take
+MAX_SPLITS = 500
 
 SUNSPEC_BASES = (40000, 50000, 0)
+# what the search for SunSpec needs at the least: the marker, a model head and model 1
+SUNSPEC_LEAST = 70
 _MARKER = (0x5375, 0x6E53)  # "SunS"
 _END_MODEL = 0xFFFF
 _TABLES = ("holding", "input")
@@ -97,24 +102,42 @@ async def _ranges(reading: _Reading, ranges: Sequence[Span]) -> list[dict]:
         try:
             blocks.append(_block(table, start, count, await reading.read(table, start, count)))
         except CommunicationError as error:
-            rejected = error.code == "device_exception"
-            if rejected and count > 2 and splits >= 2:
-                splits -= 2
-                # an even first half: many devices only answer from every second register
-                first = max(2, (count // 2) & ~1)
-                waiting.appendleft((table, start + first, count - first))
-                waiting.appendleft((table, start, first))
+            pieces = _pieces(table, start, count) if error.code == "device_exception" else []
+            if pieces and len(pieces) <= splits:
+                splits -= len(pieces)
+                waiting.extendleft(reversed(pieces))
                 continue
-            blocks.append(
-                {
-                    "table": table,
-                    "start": start,
-                    "count": count,
-                    "error": error.code,
-                    "exception": error.params.get("exception"),
-                }
-            )
-    return blocks
+            blocks.append(_failed(table, start, count, error.code, error.params.get("exception")))
+    blocks += [_failed(table, start, count, "not_read") for table, start, count in waiting]
+    return _joined(blocks)
+
+
+def _pieces(table: str, start: int, count: int) -> list[tuple[str, int, int]]:
+    """A rejected block read again in smaller pieces, so that a gap costs no register beside
+    it; nothing for a block that is as small as it gets."""
+    size = next((size for size in PIECES if size < count), None)
+    if size is None:
+        return []
+    return [(table, at, min(size, start + count - at)) for at in range(start, start + count, size)]
+
+
+def _failed(table: str, start: int, count: int, error: str, exception: object = None) -> dict:
+    return {"table": table, "start": start, "count": count, "error": error, "exception": exception}
+
+
+def _joined(blocks: list[dict]) -> list[dict]:
+    """Neighbouring blocks that failed alike become one: a gap is one line, and so is what was
+    not read when the device fell silent."""
+    joined: list[dict] = []
+    for block in blocks:
+        last = joined[-1] if joined else None
+        alike = last is not None and "registers" not in last and "registers" not in block
+        alike = alike and all(last[key] == block[key] for key in ("table", "error", "exception"))
+        if alike and last["start"] + last["count"] == block["start"]:
+            last["count"] += block["count"]
+        else:
+            joined.append(block)
+    return joined
 
 
 async def _models(reading: _Reading, base: int, budget: int, blocks: list[dict]) -> None:
@@ -137,20 +160,24 @@ async def _models(reading: _Reading, base: int, budget: int, blocks: list[dict])
         at += length
 
 
-async def _sunspec(reading: _Reading, budget: int) -> tuple[int | None, list[dict]]:
-    """The base of the SunSpec map and its blocks. A time-out ends the search: a device that
-    stays silent for an address it does not know shall not be asked again and again."""
+async def _sunspec(reading: _Reading, budget: int) -> tuple[int | None, list[dict], str]:
+    """The base of the SunSpec map, its blocks and how the search ended: `found`, `not_found`,
+    `no_room` (the typed ranges used up the registers of the capture) or `stopped` (the device
+    fell silent). A time-out ends the search: a device that stays silent for an address it does
+    not know shall not be asked again and again."""
     blocks: list[dict] = []
     for base in SUNSPEC_BASES:
-        if reading.silent >= MAX_TIMEOUTS or budget < len(_MARKER):
-            break
+        if reading.silent >= MAX_TIMEOUTS:
+            return None, blocks, "stopped"
+        if budget < len(_MARKER):
+            return None, blocks, "no_room"
         try:
             budget -= len(_MARKER)  # every look counts against the limit of the capture
             marker = await reading.read("holding", base, len(_MARKER))
         except CommunicationError as error:
             if error.code == "device_exception":
                 continue
-            break
+            return None, blocks, "stopped"
         if marker != _MARKER:
             continue
         blocks.append(_block("holding", base, len(_MARKER), marker))
@@ -158,8 +185,8 @@ async def _sunspec(reading: _Reading, budget: int) -> tuple[int | None, list[dic
             await _models(reading, base, budget, blocks)
         except CommunicationError:
             pass  # what was read up to here stays
-        return base, blocks
-    return None, blocks
+        return base, blocks, "found"
+    return None, blocks, "not_found"
 
 
 @dataclass(frozen=True)
@@ -171,6 +198,7 @@ class ModbusReading:
     blocks: tuple[dict, ...]
     sunspec_base: int | None
     ranges_typed: bool
+    sunspec_search: str = "off"  # or how the search ended, see `_sunspec`
 
 
 async def read_modbus(
@@ -181,15 +209,15 @@ async def read_modbus(
         raise CaptureError("too_many_registers")
     reading = _Reading(link, tcp=tcp, clock=clock)
     blocks = await _ranges(reading, ranges)
-    base = None
+    base, search = None, "off"
     if sunspec:
-        base, found = await _sunspec(reading, MAX_REGISTERS - total)
+        base, found, search = await _sunspec(reading, MAX_REGISTERS - total)
         blocks += found
     if not reading.answered:
         raise CaptureError("unreachable" if reading.unreachable else "no_answer")
     if not any("registers" in block for block in blocks):
         raise CaptureError("all_rejected" if blocks else "no_answer")
-    return ModbusReading(int(link.address), tuple(blocks), base, bool(ranges))
+    return ModbusReading(int(link.address), tuple(blocks), base, bool(ranges), search)
 
 
 def modbus_result(
@@ -205,7 +233,12 @@ def modbus_result(
     if keep:
         strict, _ = anonymize_registers(blocks, sunspec_base=base, blank=blank)
         checked = checked and strict == result
-    data = {"unit": reading.unit, "blocks": result, "sunspec_base": base}
+    data = {
+        "unit": reading.unit,
+        "blocks": result,
+        "sunspec_base": base,
+        "sunspec_search": reading.sunspec_search,
+    }
     return data, "checked" if checked else "unchecked", replaced
 
 

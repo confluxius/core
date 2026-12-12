@@ -4,8 +4,16 @@ import { computed, onMounted } from "vue";
 import { useWizard } from "../../stores/wizard";
 import { rolesFromTest } from "../roles";
 import { t } from "../../text";
+import type { TestEntity } from "../../api/types";
+import { testValue } from "../../stores/display";
+import { shownValue } from "../shownValue";
 
 const wizard = useWizard();
+/** A value of the test as the device page writes it: named codes, yes/no, number format. */
+function shownTest(entity: TestEntity): string {
+  const value = testValue(entity, t);
+  return value ? shownValue(value) : "–";
+}
 
 const skipped = computed(() => wizard.existingResource !== "");
 const result = computed(() => wizard.testResult);
@@ -81,8 +89,8 @@ onMounted(() => {
       </p>
       <ul class="values" data-test="test-values">
         <li v-for="entity in result.entities" :key="entity.point">
-          <span>{{ entity.point }}</span>
-          <b class="data">{{ entity.value }} {{ entity.unit ?? "" }}</b>
+          <span>{{ entity.name_text ?? entity.point }}</span>
+          <b class="data">{{ shownTest(entity) }}</b>
         </li>
       </ul>
     </template>

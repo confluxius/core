@@ -543,7 +543,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
   <div
     v-if="mode === 'remove'"
     ref="dialog"
-    class="dialog"
+    class="dialog danger-question"
     tabindex="-1"
     role="alertdialog"
     :aria-label="t('devices.remove.title', { name: device.name })"

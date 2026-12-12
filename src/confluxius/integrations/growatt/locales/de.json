@@ -68,5 +68,21 @@
   "entity.battery_net_power": "Akkuleistung (Entladen positiv, Laden negativ)",
   "setup.address": "Die Geräteadresse (Unit-ID) steht am Wechselrichter in der Anleitung unter „COM-Adresse“; ab Werk ist es meist 1, und jedes Gerät am selben Bus braucht eine eigene.",
   "setup.night": "Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.",
-  "setup.dongle": "Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“."
+  "setup.dongle": "Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“.",
+  "value.ac_charge": "Laden aus dem Netz",
+  "value.ac_charge_bypass": "Laden aus dem Netz, Bypass",
+  "value.bypass": "Netzdurchleitung (Bypass)",
+  "value.combined_charge": "Laden aus PV und Netz",
+  "value.combined_charge_bypass": "Laden aus PV und Netz, Bypass",
+  "value.discharge": "Entladen",
+  "value.fault": "Störung",
+  "value.flash": "Firmware-Aktualisierung",
+  "value.normal": "Normalbetrieb",
+  "value.off_grid": "Inselbetrieb",
+  "value.on_grid": "Netzbetrieb",
+  "value.pv_charge": "Laden aus PV",
+  "value.pv_charge_bypass": "Laden aus PV, Bypass",
+  "value.pv_charge_discharge": "Laden aus PV und Entladen",
+  "value.self_test": "Selbsttest",
+  "value.standby": "Bereitschaft"
 }

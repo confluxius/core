@@ -348,9 +348,13 @@ export interface ListenResult {
 
 export interface TestEntity {
   point: string;
-  value: string | null;
+  value: string | number | boolean | null;
   quality: string | null;
   unit?: string | null;
+  /** What the profile says: the kind of value, its name and the texts of its codes, in the language of the user. */
+  entity_type?: string | null;
+  name_text?: string;
+  value_texts?: Record<string, string>;
   role_default: string | null;
   role_suggested: string | null;
 }
@@ -359,8 +363,11 @@ export interface TestEntity {
 export interface ProfileCheckPoint {
   point: string;
   raw: string | null;
-  value: string | null;
+  value: string | boolean | null;
   unit: string | null;
+  /** The name of the point and the texts of its codes, in the language of the user. */
+  name_text?: string;
+  value_texts?: Record<string, string>;
   /** plausible, out_of_range, invalid_value, not_read or error. */
   verdict: string;
   /** Whether the value can be compared with the display: plausible and not zero. */
@@ -400,6 +407,8 @@ export interface TestResult {
   entities: TestEntity[];
   items: unknown[];
   profile_check?: ProfileCheckBlock;
+  /** The raw values of this test for the feedback report; only with a `profile_check`. */
+  raw_values?: RawValues;
 }
 
 export interface ResourceDraft {
@@ -591,7 +600,7 @@ export interface BackupDoc {
 }
 
 /** The capture for a missing device (`/setup/submission`). */
-export type SubmissionConnection = "serial_listen" | "modbus_tcp" | "modbus_rtu" | "http" | "other";
+export type SubmissionConnection = "serial_listen" | "modbus_tcp" | "modbus_rtu" | "http" | "pi_query" | "other";
 export type ReadingKind = "counter" | "power" | "other";
 
 /** A value read off the device; kind "" follows from the unit. */
@@ -607,6 +616,8 @@ export interface SubmissionCapture {
   snapshots: number;
   state: "checked" | "unchecked";
   replaced: string[];
+  /** A serial capture of mostly 0x00 or 0xFF bytes: the line settings are probably wrong. */
+  suspect: boolean;
 }
 
 export interface RegisterSpan {
@@ -624,3 +635,77 @@ export interface SubmissionPreview {
   has_readings: boolean;
   captures: { label: string; dropped: boolean; blocks: RegisterSpan[] }[];
 }
+
+/** The raw values of a device for the report on its profile, as the platform prepared them:
+ * without the serial number, the content of text points and the query of a request. */
+export interface RawRequest {
+  request: string;
+  points: string[];
+  /** `ok`, `empty`, `split`, `not_tried`, `reader_failed` or the code of a communication error. */
+  result: string;
+}
+
+export interface RawGroup {
+  group: string;
+  started_at: string | null;
+  error: string | null;
+  requests: RawRequest[];
+}
+
+export type RawKind = "words" | "bits" | "bytes" | "number" | "text" | "text_withheld" | "none";
+
+export interface RawPoint {
+  point: string;
+  group: string;
+  role: "measured" | "helper" | "computed" | "postprocess";
+  address: Record<string, unknown> | null;
+  decode: string | null;
+  raw: unknown;
+  raw_kind: RawKind;
+  truncated: boolean;
+  decoded: string | boolean | null;
+  value: string | boolean | null;
+  unit: string | null;
+  quality: string | null;
+  reason: string | null;
+  refs: string[];
+}
+
+export interface RawBlock {
+  profile: string;
+  variant: string;
+  addressing: string;
+  defaults: Record<string, string>;
+  groups: RawGroup[];
+  points: RawPoint[];
+  withheld: number;
+}
+
+/** The last telegram of an electricity meter, without the meter number. */
+export interface MeterValue {
+  code: string;
+  raw: string | null;
+  scaler: number;
+  unit: number | null;
+  point: string | null;
+  text: boolean;
+  /** D0: number and unit as the meter wrote them. */
+  sent?: string | null;
+}
+
+export interface MeterMessage {
+  format: "sml" | "d0";
+  telegram: string | null;
+  telegram_encoding: "hex" | "text";
+  size: number;
+  values: MeterValue[];
+  received_at: string;
+  dropped: number;
+  failed: number;
+  plugin_version?: string;
+}
+
+export type RawValues =
+  | { kind: "profile"; blocks: RawBlock[] }
+  | { kind: "message"; message: MeterMessage | null }
+  | { kind: "none" };

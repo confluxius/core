@@ -104,6 +104,12 @@ def test_interval_setting_sets_main_and_pv2_only():
     assert found["energy"].interval_seconds == 300
 
 
+def test_the_warning_bits_are_read_with_fault_active():
+    # a helper is read only when a group names it; fault_active is computed from it
+    found = groups(discover({"interval_seconds": 10}))
+    assert {"fault_active", "warnings_raw"} <= set(found["main"].points)
+
+
 def test_the_identity_points_are_read_by_the_platform_not_by_a_group():
     found = discover({"interval_seconds": 10})
     every = {point for group in found.read_groups for point in group.points}
@@ -118,16 +124,16 @@ def bits(*chars, length=36):
 @pytest.mark.parametrize(
     ("warnings", "expected"),
     [
-        (bits(), "off"),
-        (bits(0), "off"),  # PV loss (GK/MK, MAX) at night
-        (bits(5), "off"),  # line fail: a warning
-        (bits(9, 10, 11, 12, 16), "off"),  # "compile with a1" and battery low
-        (bits(22, 24, 35), "off"),  # not a fault in every document
-        (bits(1), "on"),  # inverter fault
-        (bits(23), "on"),  # current sensor fail
-        ("000", "off"),  # shorter than the fault positions
-        ("0000000001", "off"),
-        ("", "off"),
+        (bits(), False),
+        (bits(0), False),  # PV loss (GK/MK, MAX) at night
+        (bits(5), False),  # line fail: a warning
+        (bits(9, 10, 11, 12, 16), False),  # "compile with a1" and battery low
+        (bits(22, 24, 35), False),  # not a fault in every document
+        (bits(1), True),  # inverter fault
+        (bits(23), True),  # current sensor fail
+        ("000", False),  # shorter than the fault positions
+        ("0000000001", False),
+        ("", False),
     ],
 )
 def test_fault_active_only_on_a_fault_of_every_document(warnings, expected):
@@ -184,7 +190,7 @@ def test_a_short_qpigs_leaves_only_the_missing_points_out():
     assert "pv1_power" not in outcomes
     assert outcomes["grid_voltage"].quality is Quality.VALID
     assert outcomes["battery_discharge_current"].quality is Quality.VALID
-    assert outcomes["load_on"].value == "on"
+    assert outcomes["load_on"].value is True
     assert outcomes["battery_power"].value == 521  # 52.10 V * (10 A - 0 A)
 
 
@@ -257,7 +263,7 @@ def test_revo_has_no_pv_current_and_no_discharge_current(variant):
         "max_charge_current",
         "output_priority",
         "charger_priority",
-        "warnings_raw",
+        "warnings_raw",  # a helper in pi30 and not read at all here
         "fault_active",
     }
     assert not missing & set(points)
@@ -275,7 +281,10 @@ def test_revo_reads_the_qpigs_example_of_its_document():
     assert values["bus_voltage"] == 401
     assert values["battery_charge_power"] == 500  # 50.00 V * 10 A, charging only
     assert (values["charging"], values["charging_solar"], values["charging_grid"]) == (
-        "on", "on", "off")  # fmt: skip
+        True,
+        True,
+        False,
+    )
 
 
 def test_revo_reads_the_qpiri_example_of_its_document():
@@ -315,3 +324,33 @@ def test_role_suggestions_name_only_points_of_the_signed_profile():
     assert set(suggested) <= set(load("pi30").points)
     # the Revo has neither point: nothing of it is suggested, least of all its charge power
     assert not set(suggested) & set(load("pi30_revo").points)
+
+
+YES_NO_POINTS = {
+    "pi30": {"load_on", "charging", "charging_solar", "charging_grid", "fault_inverter",
+             "warning_line_fail", "warning_over_temperature", "warning_battery_high",
+             "warning_battery_low", "warning_overload", "warning_fan_locked",
+             "fault_battery_open"},
+    "pi30_revo": {"charging", "charging_solar", "charging_grid"},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(YES_NO_POINTS))
+def test_yes_no_points_are_bool(name):
+    # shown as on/off in the language of the interface, like Shelly's overtemperature
+    points = load(name).points
+    for point in YES_NO_POINTS[name]:
+        assert points[point].stages["decode"]["type"] == "bool", point
+        assert "map" not in points[point].stages, point
+        assert points[point].entity.entity_type.value == "sensor", point
+
+
+def test_no_point_maps_to_on_or_off_text():
+    for name in YES_NO_POINTS:
+        for point in load(name).points.values():
+            values = point.stages.get("map", {}).get("values", {})
+            assert not {"on", "off"} & set(values.values()), point.name
+
+
+def test_warning_bits_are_a_helper():
+    assert load().points["warnings_raw"].entity is None  # a helper point has no entity

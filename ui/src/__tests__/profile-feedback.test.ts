@@ -1,4 +1,5 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import type { RawValues } from "../api/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FEEDBACK_ADDRESS, buildReport, type ProfileReportInput } from "../profileReport";
 import ProfileFeedback from "../components/ProfileFeedback.vue";
@@ -88,5 +89,141 @@ describe("ProfileFeedback", () => {
     await w.get('[data-test="feedback-close"]').trigger("click");
     await w.get('[data-test="feedback-dialog"]').trigger("keydown.esc");
     expect(w.emitted("close")).toHaveLength(2);
+  });
+});
+
+describe("a report too long for a mail link", () => {
+  const many = {
+    ...INPUT,
+    points: Array.from({ length: 120 }, (_, n) => ({ point: `cell_voltage_${n}`, value: "3.301", unit: "V", verdict: "plausible", compared: n === 0 })),
+  };
+
+  it("says so before the mail opens and copies the whole report when it opens", async () => {
+    vi.mocked(copyText).mockResolvedValue(true);
+    const wrapper = mount(ProfileFeedback, { props: { input: many } });
+    expect(wrapper.get("[data-test=feedback-too-long]").text()).toContain("Zwischenablage");
+    await wrapper.get("[data-test=feedback-mail]").trigger("click");
+    expect(copyText).toHaveBeenCalledWith(buildReport({ ...many, verdict: "works", note: "" }));
+  });
+
+  it("says nothing and copies nothing when the report fits", async () => {
+    const wrapper = open();
+    expect(wrapper.find("[data-test=feedback-too-long]").exists()).toBe(false);
+    await wrapper.get("[data-test=feedback-mail]").trigger("click");
+    expect(copyText).not.toHaveBeenCalled();
+  });
+});
+
+const RAWS: RawValues = {
+  kind: "profile",
+  blocks: [
+    {
+      profile: "mod_tl3x",
+      variant: "rtu",
+      addressing: "register",
+      defaults: {},
+      groups: [{ group: "main", started_at: "2026-12-12T09:00:05Z", error: null, requests: [] }],
+      points: [
+        {
+          point: "ac_power",
+          group: "main",
+          role: "measured",
+          address: { table: "input", address: 35, width: 2 },
+          decode: "u32",
+          raw: [0, 4320],
+          raw_kind: "words",
+          truncated: false,
+          decoded: "4320",
+          value: "4320",
+          unit: "W",
+          quality: "valid",
+          reason: null,
+          refs: [],
+        },
+      ],
+      withheld: 0,
+    },
+  ],
+};
+
+function withLoader(initialVerdict: "works" | "partly" | "fails", loadRaws = vi.fn(() => Promise.resolve(RAWS))) {
+  const wrapper = mount(ProfileFeedback, { props: { input: INPUT, initialVerdict, loadRaws } });
+  return { wrapper, loadRaws };
+}
+
+const box = (w: ReturnType<typeof open>) => w.get('[data-test="feedback-raws"]').element as HTMLInputElement;
+const preview = (w: ReturnType<typeof open>) => w.get('[data-test="feedback-preview"]').text();
+
+describe("raw data in the feedback dialog", () => {
+  it("is ticked and loaded once when the device does not work", async () => {
+    const { wrapper, loadRaws } = withLoader("fails");
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(true);
+    expect(loadRaws).toHaveBeenCalledTimes(1);
+    expect(preview(wrapper)).toContain("ac_power = 4320 W");
+    expect(wrapper.find('[data-test="feedback-raws-privacy"]').exists()).toBe(true);
+  });
+
+  it("is not ticked and not loaded when the device works", async () => {
+    const { wrapper, loadRaws } = withLoader("works");
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(false);
+    expect(loadRaws).not.toHaveBeenCalled();
+    expect(preview(wrapper)).not.toContain("Rohdaten");
+    expect(wrapper.find('[data-test="feedback-raws-privacy"]').exists()).toBe(false);
+  });
+
+  it("follows the verdict until the person clicks", async () => {
+    const { wrapper, loadRaws } = withLoader("works");
+    await wrapper.get('[data-test="feedback-verdict-partly"]').setValue(true);
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(true);
+    expect(loadRaws).toHaveBeenCalledTimes(1);
+    await wrapper.get('[data-test="feedback-raws"]').setValue(false);
+    await wrapper.get('[data-test="feedback-verdict-fails"]').setValue(true);
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(false);
+    expect(preview(wrapper)).not.toContain("Rohdaten");
+  });
+
+  it("loads again when ticked again", async () => {
+    const { wrapper, loadRaws } = withLoader("fails");
+    await flushPromises();
+    await wrapper.get('[data-test="feedback-raws"]').setValue(false);
+    await wrapper.get('[data-test="feedback-raws"]').setValue(true);
+    await flushPromises();
+    expect(loadRaws).toHaveBeenCalledTimes(2);
+  });
+
+  it("says that it is loading", async () => {
+    const { wrapper } = withLoader("fails", vi.fn(() => new Promise<RawValues>(() => undefined)));
+    await flushPromises();
+    expect(wrapper.find('[data-test="feedback-raws-loading"]').exists()).toBe(true);
+  });
+
+  it("unticks and stays unticked when loading fails", async () => {
+    const { wrapper } = withLoader("fails", vi.fn(() => Promise.reject(new Error("no"))));
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(false);
+    expect(wrapper.find('[data-test="feedback-raws-failed"]').exists()).toBe(true);
+    await wrapper.get('[data-test="feedback-verdict-partly"]').setValue(true);
+    await flushPromises();
+    expect(box(wrapper).checked).toBe(false);
+    expect(preview(wrapper)).not.toContain("Rohdaten");
+  });
+
+  it("takes raw data that is already there", async () => {
+    const wrapper = mount(ProfileFeedback, { props: { input: INPUT, initialVerdict: "fails", raws: RAWS } });
+    await flushPromises();
+    expect(preview(wrapper)).toContain("ac_power = 4320 W");
+    expect(wrapper.find('[data-test="feedback-raws-loading"]').exists()).toBe(false);
+  });
+
+  it("has no box without raw data or when there is none", async () => {
+    expect(open("fails").find('[data-test="feedback-raws"]').exists()).toBe(false);
+    const { wrapper } = withLoader("fails", vi.fn(() => Promise.resolve<RawValues>({ kind: "none" })));
+    await flushPromises();
+    expect(wrapper.find('[data-test="feedback-raws"]').exists()).toBe(false);
+    expect(preview(wrapper)).not.toContain("Rohdaten");
   });
 });

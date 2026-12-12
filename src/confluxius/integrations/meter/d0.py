@@ -175,7 +175,7 @@ def _entry(match: re.Match[str]) -> ObisValue | None:
     value = number.scaleb(unit[1])
     exponent = value.as_tuple().exponent
     scaler = min(0, exponent) if isinstance(exponent, int) else 0
-    return ObisValue(code, value, unit[0], scaler)
+    return ObisValue(code, value, unit[0], scaler, sent=raw)
 
 
 def _telegram_lines(frame: bytes) -> tuple[str, list[str]]:

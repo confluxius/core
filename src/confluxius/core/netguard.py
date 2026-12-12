@@ -8,6 +8,10 @@ name as well. A name counts only if **every** address it resolves to is allowed,
 checked address is handed back so that the connection goes to exactly it (no second resolution
 between the check and the connect).
 
+An MQTT broker is the one exception for a typed address: it may run on this machine
+(`allow_loopback`), as a Mosquitto beside the platform often does. Talking to it sends nothing but
+an MQTT login, and the answer says no more than whether a broker answered.
+
 The `presets` of a plugin (a service on the internet) are not checked here: the plugin fixes
 them, the user never types them.
 """
@@ -96,10 +100,13 @@ def _supported(host: object, port: object) -> bool:
     )
 
 
-async def _resolved(host: str, port: int, resolver: Resolver, resolve_seconds: float) -> list[str]:
-    """The addresses of a host name; `ToolError` for a local name or none in time."""
+async def _resolved(
+    host: str, port: int, resolver: Resolver, resolve_seconds: float, allow_loopback: bool
+) -> list[str]:
+    """The addresses of a host name; `ToolError` for a local name (unless loopback is allowed)
+    or none in time."""
     name = host.lower().rstrip(".")
-    if name == "localhost" or name.endswith(".localhost"):
+    if not allow_loopback and (name == "localhost" or name.endswith(".localhost")):
         raise ToolError("address_not_allowed")
     try:
         found = await asyncio.wait_for(resolver(host, port), resolve_seconds)
@@ -133,9 +140,9 @@ async def check_target(
     resolve_seconds: float = RESOLVE_SECONDS,
 ) -> str:
     """The checked address of `host` as text, or `ToolError` (`unsupported_host`,
-    `address_not_allowed`, `own_port`, `unreachable`). `allow_loopback` is for tests and for
-    `confluxius capture`, run at the machine itself; it is never set for an address typed in the
-    web interface. `local_addresses` replaces the question to the machine which addresses
+    `address_not_allowed`, `own_port`, `unreachable`). `allow_loopback` is for an MQTT broker,
+    for tests and for `confluxius capture`, run at the machine itself; for any other address
+    typed in the web interface it is never set. `local_addresses` replaces the question to the machine which addresses
     are its own (tests)."""
     if not _supported(host, port):
         raise ToolError("unsupported_host")
@@ -143,7 +150,7 @@ async def check_target(
     if literal is not None:
         found = [str(literal) if literal.version == 4 else host.strip("[]")]
     else:
-        found = await _resolved(host, port, resolver, resolve_seconds)
+        found = await _resolved(host, port, resolver, resolve_seconds, allow_loopback)
     checked = [_checked(text, allow_loopback) for text in found]
     if port in own_ports and any(_own(address, local_addresses) for address in checked):
         raise ToolError("own_port")

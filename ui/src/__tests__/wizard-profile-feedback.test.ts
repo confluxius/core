@@ -140,7 +140,7 @@ describe("the feedback in the check step", () => {
     expect(text).toContain("Läuft");
     expect(text).not.toContain("Läuft nicht");
     expect(text).toContain("Mit Display oder App verglichen:");
-    expect(text).toContain("ac_power: 5000 W");
+    expect(text).toContain("ac_power=5000 W");
     expect(text).toContain("sgi");
     expect(text).not.toContain("192.168.1.9");
     expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
@@ -167,5 +167,35 @@ describe("compared and further values in the wizard report", () => {
     const further = text.indexOf("Weitere gelesene Werte:");
     expect(text.indexOf("ac_power")).toBeLessThan(further);
     expect(text.indexOf("grid_voltage")).toBeGreaterThan(further);
+  });
+});
+
+describe("raw data in the wizard report", () => {
+  const RAWS = {
+    kind: "profile",
+    blocks: [
+      {
+        profile: "sgi",
+        variant: "serial",
+        addressing: "field",
+        defaults: {},
+        groups: [{ group: "main", started_at: null, error: null, requests: [] }],
+        points: [],
+        withheld: 0,
+      },
+    ],
+  };
+
+  it("uses what the test brought, without asking again, and keeps the serial number out", async () => {
+    const result = {
+      ...tested(checkBlock([row("ac_power", { verdict: "not_read", comparable: false, raw: null, value: null })], "no_answer"), false),
+      identity: { model: "SGI 3502", firmware: "1.2", serial: "SN-77" },
+      raw_values: RAWS,
+    };
+    const { wrapper, api, wizard } = await atCheck(result);
+    expect(wizard.feedbackInput?.known).toContain("SN-77");
+    await click(wrapper, "[data-test=check-feedback]");
+    expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("Rohdaten (letzter Lesedurchlauf");
+    expect(api.calls.some((c) => c.key.includes("raw-values"))).toBe(false);
   });
 });

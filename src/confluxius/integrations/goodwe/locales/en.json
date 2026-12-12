@@ -26,5 +26,12 @@
   "entity.grid_power": "Grid power (as reported)",
   "entity.grid_export_energy": "Grid export total",
   "entity.grid_import_energy": "Grid import total",
-  "entity.house_consumption": "House consumption"
+  "entity.house_consumption": "House consumption",
+  "value.fault": "Fault",
+  "value.feed_in": "Feeding in",
+  "value.off_grid": "Off-grid",
+  "value.on_grid": "On-grid",
+  "value.self_check": "Self-test",
+  "value.update": "Update",
+  "value.waiting": "Waiting"
 }

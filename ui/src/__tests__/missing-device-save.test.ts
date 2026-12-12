@@ -231,7 +231,46 @@ describe("saving a submission", () => {
   it("still names the device when the edited text has no device", async () => {
     const { wrapper } = await saved({}, '{"a": 1}');
     const link = decodeURIComponent(wrapper.get("[data-test=mail]").attributes("href") ?? "");
-    expect(link).toBe("mailto:profile@confluxius.com?subject=Neues Gerät:");
+    expect(link.startsWith("mailto:profile@confluxius.com?subject=Neues Gerät:&body=")).toBe(true);
+    expect(link).toContain("ich möchte ein neues Gerät einreichen.");
+  });
+
+  it("asks in the mail to paste the copied report or to attach the file", async () => {
+    const { wrapper } = await saved();
+    const link = decodeURIComponent(wrapper.get("[data-test=mail]").attributes("href") ?? "");
+    const body = link.slice(link.indexOf("&body=") + "&body=".length);
+    expect(body).toContain("ich möchte ein neues Gerät einreichen: Acme Meter 5.");
+    expect(body).toContain("„Bericht kopieren“");
+    expect(body).toContain("Strg+V");
+    expect(body).toContain("geraet-Acme-Meter5.json");
+  });
+
+  describe("copying the report", () => {
+    function clipboard(write: (text: string) => Promise<void>) {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
+    }
+    afterEach(() => {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    });
+
+    it("puts exactly the text of the field into the clipboard and says so", async () => {
+      const copied: string[] = [];
+      clipboard(async (text) => void copied.push(text));
+      const edited = '{"device": {"model": "Meter 6"},\n "note": "ohne Namen"}';
+      const { wrapper } = await saved({}, edited);
+      await click(wrapper, "copy");
+      expect(copied).toEqual([edited]);
+      expect(wrapper.get("[data-test=copied]").text()).toContain("Zwischenablage");
+    });
+
+    it("says when nothing could be copied", async () => {
+      clipboard(async () => Promise.reject(new Error("refused")));
+      document.execCommand = vi.fn(() => false);
+      const { wrapper } = await saved();
+      await click(wrapper, "copy");
+      expect(wrapper.find("[data-test=copied]").exists()).toBe(false);
+      expect(wrapper.get("[data-test=copy-failed]").text()).toContain("Datei speichern");
+    });
   });
 
   it("repeats the warning about missing readings", async () => {
@@ -258,7 +297,7 @@ describe("the buttons of the last step", () => {
   it("stand in one row", async () => {
     const { wrapper } = await preview();
     await click(wrapper, "wizard-next");
-    for (const test of ["download", "mail", "done"]) {
+    for (const test of ["download", "copy", "mail", "done"]) {
       expect(wrapper.find(`.wizard .actions [data-test=${test}]`).exists()).toBe(true);
     }
   });

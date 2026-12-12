@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEEDBACK_ADDRESS, buildReport, mailtoLink, scrub, type ProfileReportInput } from "../profileReport";
+import { FEEDBACK_ADDRESS, buildReport, mailFits, mailtoLink, scrub, type ProfileReportInput } from "../profileReport";
 
 function input(patch: Partial<ProfileReportInput> = {}): ProfileReportInput {
   return {
@@ -76,10 +76,13 @@ describe("mailtoLink", () => {
     expect(subject).toBe("Profilrückmeldung: growatt mod_tl3x – Läuft");
   });
 
-  it("stays within 1500 characters with a long note full of special characters", () => {
+  it("asks to paste a report too long for a link, and names the profile", () => {
     const note = "a&b#c%d\n".repeat(700);
+    expect(mailFits(input({ note }))).toBe(false);
     const text = body(mailtoLink(input({ note })));
     expect(text.length).toBeLessThanOrEqual(1500);
+    expect(text).toContain("Strg+V");
+    expect(text).not.toContain("a&b#c%d");
     expect(text).toContain("growatt");
     expect(text).toContain("mod_tl3x");
     expect(text).toContain("abc123");
@@ -126,14 +129,50 @@ describe("compared and further values", () => {
     expect(text).not.toContain("verglichen:");
   });
 
-  it("keeps the compared values in the mail and drops the further ones first", () => {
+  it("never cuts a report: too many values make it a report to paste", () => {
     const points = [
       { point: "pv_power", value: "4200", unit: "W", verdict: "plausible", compared: true },
       ...Array.from({ length: 200 }, (_, n) => ({ point: `other_value_${n}`, value: "1", unit: "W", verdict: "plausible", compared: false })),
     ];
     const text = body(mailtoLink(input({ points })));
-    expect(text).toContain("Verglichen: pv_power=4200 W");
+    expect(text).toContain("Strg+V");
+    expect(text).not.toContain("other_value_0");
     expect(text.length).toBeLessThanOrEqual(1500);
+  });
+});
+
+const PI30 =
+  "grid_voltage=230 V; grid_frequency=50 Hz; output_voltage=230 V; output_frequency=50 Hz; output_apparent_power=460 VA; output_power=400 W; output_load=10 %; bus_voltage=380 V; battery_voltage=52.1 V; battery_charge_current=10 A; battery_soc=85 %; heatsink_temperature=35 °C; pv1_current=3.5 A; pv1_voltage=350 V; battery_voltage_scc=52.2 V; battery_discharge_current=0 A; load_on=true; charging=true; charging_solar=true; charging_grid=false; pv1_power=180 W; battery_power=521 W; mode=battery; fault_inverter=false; warning_line_fail=true; warning_over_temperature=false; warning_fan_locked=false; warning_battery_high=false; warning_battery_low=false; warning_overload=false; fault_battery_open=false; fault_active=false; pv2_current=3 A; pv2_voltage=350 V; battery_rated_voltage=48 V; battery_recharge_voltage=48 V; battery_under_voltage=46 V; battery_bulk_voltage=56.4 V; battery_float_voltage=54 V; battery_type=agm; max_grid_charge_current=10 A; max_charge_current=10 A; output_priority=solar; charger_priority=utility; pv_energy_total=123.456 kWh";
+
+function pi30Points(): ProfileReportInput["points"] {
+  return PI30.split("; ").map((pair, n) => {
+    const [point, shown] = pair.split("=");
+    const [value, unit] = shown.split(" ");
+    return { point, value, unit: unit ?? null, verdict: "plausible", compared: n === 0 };
+  });
+}
+
+describe("one report for mail, copy and file", () => {
+  const pi30 = (patch: Partial<ProfileReportInput> = {}) =>
+    input({ plugin: "mppsolar", profile: "pi30", variant: "tcp", contentHash: "ab".repeat(32), model: "PI30", points: pi30Points(), ...patch });
+
+  it("puts the whole report of a PI30 into the mail", () => {
+    expect(mailFits(pi30())).toBe(true);
+    expect(body(mailtoLink(pi30()))).toBe(buildReport(pi30()));
+    expect(mailtoLink(pi30()).length).toBeLessThan(2000);
+  });
+
+  it("writes one value a line and names its state only when it is not plausible", () => {
+    const points = [
+      { point: "pv_power", value: "4200", unit: "W", verdict: "plausible", compared: true },
+      { point: "battery_type", value: null, unit: null, verdict: "not_read", compared: false },
+      { point: "grid_voltage", value: "999", unit: "V", verdict: "out_of_range", compared: false },
+    ];
+    const text = buildReport(input({ points }));
+    expect(text).toContain("\npv_power=4200 W\n");
+    expect(text).toContain("\nbattery_type=– (not_read)\n");
+    expect(text).toContain("\ngrid_voltage=999 V (out_of_range)");
+    expect(text).not.toContain("plausible");
   });
 });
 

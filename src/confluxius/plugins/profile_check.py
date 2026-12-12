@@ -232,7 +232,7 @@ def verdict_for_point(outcome: Mapping[str, Any]) -> str:
     return VERDICT_ERROR
 
 
-def _step(outcome: Mapping[str, Any], stage: str | None) -> Any:
+def stage_value(outcome: Mapping[str, Any], stage: str | None) -> Any:
     """The value after `stage`, or after the last stage that ran (stage None)."""
     steps = outcome.get("steps") or []
     if stage is None:
@@ -276,10 +276,10 @@ def _row(point: str, unit: str | None, outcome: Mapping[str, Any] | None) -> dic
     verdict = verdict_for_point(outcome)
     value = outcome.get("value")
     if value is None and verdict == VERDICT_OUT_OF_RANGE:
-        value = _step(outcome, None)  # what the device sent, as far as the stages got
+        value = stage_value(outcome, None)  # what the device sent, as far as the stages got
     return {
         "point": point,
-        "raw": _step(outcome, "decode"),
+        "raw": stage_value(outcome, "decode"),
         "value": value,
         "unit": unit,
         "verdict": verdict,

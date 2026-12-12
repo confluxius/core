@@ -1,11 +1,14 @@
 import asyncio
 import dataclasses
+import json
 import logging
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+import confluxius.integrations.meter.anonymize as meter_anonymize
+import confluxius.integrations.meter.feedback as meter_feedback
 import confluxius.integrations.meter.plugin as meter_plugin
 from confluxius.core.bus import EventBus
 from confluxius.core.catalog import default_catalog
@@ -13,6 +16,7 @@ from confluxius.core.clock import FakeClock
 from confluxius.core.registry import Registry, entity_uid
 from confluxius.core.sources import SourceSelector
 from confluxius.core.state import StateManager
+from confluxius.integrations.meter.anonymize import anonymize_sml_frame
 from confluxius.integrations.meter.catalog import point_name
 from confluxius.integrations.meter.plugin import MeterIntegration
 from confluxius.integrations.meter.sml import SmlFramer, parse_sml
@@ -831,3 +835,117 @@ def test_a_telegram_without_a_number_from_another_meter_is_not_the_known_meter(c
     with caplog.at_level(logging.WARNING):
         run(scenario)
     assert len(meter_changed(caplog)) == 1
+
+
+# --- the last telegram for a feedback report -----------------------------------------------------
+
+
+def _message_after(*chunks, **rig_args):
+    found = {}
+
+    async def scenario():
+        rig = Rig(**rig_args)
+        await rig.start()
+        for chunk in chunks:
+            await rig.send(chunk)
+            await rig.tick(1)
+        found["message"] = rig.plugin.feedback_message()
+        await rig.stop()
+
+    run(scenario)
+    return found["message"]
+
+
+def test_no_feedback_message_before_a_telegram():
+    assert _message_after() is None
+
+
+def test_feedback_message_keeps_only_the_last_frame():
+    first = _message_after(FULL)
+    both = _message_after(FULL, BASIC)
+    assert both["size"] == len(SmlFramer().feed(BASIC)[0]) != first["size"]
+    assert both["received_at"] > first["received_at"]
+    assert both["received_at"].endswith("Z")
+
+
+NUMBER = b"\x0a\x01ISK\x00\x12\x34\x56\x78"  # the fixtures already hold the placeholder
+
+
+def _with_number(wire):
+    frame = SmlFramer().feed(wire)[0].replace(bytes.fromhex("0a015858580000000000"), NUMBER)
+    return anonymize_sml_frame(frame, keep=True)  # nothing replaced, checksums set anew
+
+
+@pytest.mark.parametrize(
+    "data", [_with_number(FULL), D0_TELEGRAM.replace(b"!", b"0.0.0(TEST0001)\r\n!")]
+)
+def test_feedback_message_has_no_meter_number(data):
+    message = _message_after(data)
+    text = json.dumps(message)
+    for secret in (NUMBER.hex(), NUMBER[2:].hex(), "TEST0001"):
+        assert secret not in text
+    assert set(message) == {
+        "format",
+        "telegram",
+        "telegram_encoding",
+        "size",
+        "values",
+        "received_at",
+        "dropped",
+        "failed",
+    }
+    for value in message["values"]:
+        assert not value["code"].split(":")[1].startswith(("0.0.", "96.1."))
+        if value["text"] and ":0.2.0" not in value["code"]:
+            assert value["raw"] is None
+    assert message["values"]
+
+
+def test_feedback_message_telegram_and_numbers():
+    message = _message_after(FULL)
+    assert (message["format"], message["telegram_encoding"]) == ("sml", "hex")
+    assert SmlFramer().feed(bytes.fromhex(message["telegram"]))
+    values = {value["code"]: value for value in message["values"]}
+    energy = values["1-0:1.8.0*255"]
+    frame = SmlFramer().feed(FULL)[0]
+    (read,) = [v.value for v in parse_sml(frame).values if v.code == "1-0:1.8.0*255"]
+    assert Decimal(energy["raw"]).scaleb(energy["scaler"]) == read
+    assert energy["point"] == P_IMPORT
+    assert values["1-0:0.2.0*0"] == {**values["1-0:0.2.0*0"], "raw": "5", "text": True}
+
+
+def test_feedback_message_of_a_d0_meter():
+    message = _message_after(D0_TELEGRAM)
+    assert (message["format"], message["telegram_encoding"]) == ("d0", "text")
+    assert "1-0:1.8.0*255(001234.5*kWh)" in message["telegram"]
+    (energy,) = [v for v in message["values"] if v["code"] == "1-0:1.8.0*255"]
+    assert (energy["raw"], energy["scaler"], energy["unit"]) == ("1234500", 0, 30)
+
+
+def test_a_frame_that_cannot_be_masked_is_not_attached(monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise ValueError
+
+    monkeypatch.setattr(meter_feedback, "anonymize_sml_frame", broken)
+    message = _message_after(FULL)
+    assert message["telegram"] is None and message["values"]
+
+
+def test_a_frame_with_a_text_left_readable_is_not_attached(monkeypatch):
+    monkeypatch.setattr(meter_anonymize, "_without_texts", lambda payload: None)
+    message = _message_after(FULL)
+    assert message["telegram"] is None and message["values"]
+
+
+def test_a_d0_value_keeps_what_the_meter_sent():
+    message = _message_after(D0_TELEGRAM)
+    (energy,) = [v for v in message["values"] if v["code"] == "1-0:1.8.0*255"]
+    assert energy["sent"] == "001234.5*kWh"
+    assert all(value["sent"] is None for value in _message_after(FULL)["values"])
+
+
+def test_a_telegram_beyond_the_size_limit_is_not_kept():
+    huge = b"/ISK5MT174-0001\r\n\r\n" + b"1-0:1.8.0*255(001234.5*kWh)\r\n" * 400 + b"!\r\n"
+    assert len(huge) > 8192
+    before, after = _message_after(D0_TELEGRAM), _message_after(D0_TELEGRAM, huge)
+    assert after["size"] == before["size"] and after["received_at"] == before["received_at"]

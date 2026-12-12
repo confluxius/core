@@ -264,11 +264,13 @@ describe("adding an MQTT device", () => {
   it("asks before it drops a draft", async () => {
     const { wrapper } = await open();
     await type(wrapper, "mqtt-title", "Neu");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await router.push("/geraete");
     await settle();
-    expect(confirm).toHaveBeenCalled();
+    expect(find(wrapper, "confirm-dialog").exists()).toBe(true);
     expect(router.currentRoute.value.name).toBe("mqtt-new");
+    await click(wrapper, "confirm-ok");
+    await settle();
+    expect(router.currentRoute.value.name).toBe("devices");
   });
 });
 
@@ -283,8 +285,9 @@ describe("changing the values of an MQTT device", () => {
     expect(sent(api, LISTEN)).toEqual([{ filter: "#", id: "wp" }]);
 
     await all(wrapper, "value-name")[1].setValue("Betriebsart");
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     await all(wrapper, "value-remove")[0].trigger("click");
+    expect(get(wrapper, "confirm-dialog").classes()).toContain("danger-question");
+    await click(wrapper, "confirm-ok");
     await click(wrapper, "mqtt-save");
 
     expect(sent(api, CHANGE)).toEqual([

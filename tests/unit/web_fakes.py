@@ -41,6 +41,7 @@ class FakeProvider:
     device_instance_map: dict[str, str] = field(default_factory=dict)
     log_entries: list[dict[str, str | int]] = field(default_factory=list)
     diagnostics_by_device: dict[str, list[GroupDiagnostics]] = field(default_factory=dict)
+    raw_values_by_device: dict[str, dict] = field(default_factory=dict)
     health_value: Health = field(default_factory=default_health)
     history_result: HistoryRead | None = None
     history_ready: bool = True
@@ -162,6 +163,11 @@ class FakeProvider:
         if self.device(device_uid) is None:
             return None
         return list(self.diagnostics_by_device.get(device_uid, []))
+
+    def raw_values(self, device_uid: str) -> dict | None:
+        if self.device(device_uid) is None:
+            return None
+        return self.raw_values_by_device.get(device_uid, {"kind": "none"})
 
 
 async def request(

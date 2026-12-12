@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, ClassVar
 
@@ -21,6 +22,7 @@ from confluxius.integrations.meter.catalog import (
 from confluxius.integrations.meter.d0 import D0Error, parse_d0
 from confluxius.integrations.meter.detect import StreamFramer
 from confluxius.integrations.meter.discovery import EntitySet
+from confluxius.integrations.meter.feedback import message
 from confluxius.integrations.meter.sml import SmlError, parse_sml
 from confluxius.integrations.meter.telegram import Telegram
 from confluxius.integrations.meter.throttle import Throttle
@@ -135,6 +137,7 @@ class MeterIntegration(DeviceIntegration):
         self._last_valid: float | None = None
         self._silent = False
         self._last: Telegram | None = None
+        self._last_frame: tuple[bytes, Telegram, datetime] | None = None  # for a feedback report
         self._dropped_total = 0  # telegrams lost so far, over all attachments
         self._dropped_logged = 0
         self._last_drop_log: float | None = None
@@ -195,6 +198,13 @@ class MeterIntegration(DeviceIntegration):
             "coarse_counters": props.coarse_counters,
             "hints": hints,
         }
+
+    def feedback_message(self) -> Mapping[str, Any] | None:
+        """The last telegram for a feedback report, without the meter number; None before
+        the first one."""
+        if self._last_frame is None:
+            return None
+        return message(*self._last_frame, dropped=self._dropped_total, failed=self._failed_total)
 
     # --- run -------------------------------------------------------------------------------
 
@@ -282,6 +292,7 @@ class MeterIntegration(DeviceIntegration):
             try:
                 telegram = parse(frame)
                 self._handle(telegram)
+                self._last_frame = (frame, telegram, self.context.utc_now())
                 stream.succeeded()
             except (SmlError, D0Error):
                 self._count_drop()

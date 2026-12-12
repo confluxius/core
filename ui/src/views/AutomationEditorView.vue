@@ -6,7 +6,7 @@ import ActionForm from "../components/rules/ActionForm.vue";
 import ConditionForm from "../components/rules/ConditionForm.vue";
 import TriggerForm from "../components/rules/TriggerForm.vue";
 import { actionText, conditionText, formTriggerText } from "../stores/automationText";
-import { valueName } from "../stores/ruleNames";
+import { valueName, valueText } from "../stores/ruleNames";
 import { useAutomationEditor, type Section } from "../stores/automationEditor";
 import { useAutomations } from "../stores/automations";
 import { limitValid, type FormAction, type FormCond, type FormTrigger } from "../stores/ruleForm";
@@ -165,6 +165,7 @@ async function toggleUnsupported(event: Event): Promise<void> {
   await automations.setEnabled(ruleId.value, (event.target as HTMLInputElement).checked);
 }
 const nameOf = (id: string): string => valueName(id, editor.entities, editor.devices);
+const valueOf = (id: string, code: string): string => valueText(id, code, editor.entities);
 </script>
 
 <template>
@@ -223,12 +224,12 @@ const nameOf = (id: string): string => valueName(id, editor.entities, editor.dev
             :data-bad="bad('trigger', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ formTriggerText(trigger, nameOf) }}</span>
+              <span class="text">{{ formTriggerText(trigger, nameOf, valueOf) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf, valueOf)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
                   {{ opened[`trigger-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf, valueOf)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -274,12 +275,12 @@ const nameOf = (id: string): string => valueName(id, editor.entities, editor.dev
             :data-bad="bad('condition', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ conditionText(cond, nameOf) }}</span>
+              <span class="text">{{ conditionText(cond, nameOf, valueOf) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf, valueOf)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
                   {{ opened[`condition-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf, valueOf)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -381,6 +382,7 @@ const nameOf = (id: string): string => valueName(id, editor.entities, editor.dev
 
     <ConfirmDialog
       v-if="ask"
+      :danger="ask === 'delete'"
       :text="ask === 'delete' ? t('automations.editor.delete_ask') : t('automations.editor.leave_ask')"
       :confirm-label="ask === 'delete' ? t('automations.editor.delete_confirm') : t('automations.editor.leave_confirm')"
       @confirm="confirmed"

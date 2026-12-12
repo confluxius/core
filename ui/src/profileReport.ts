@@ -1,6 +1,10 @@
 /** The report on an unverified device profile, as text. Pure: the dialog and the entry points
  * only hand over what they know. Nothing that names a device or a place goes in (see `scrub`). */
 
+import type { RawValues } from "./api/types";
+import { rawLines } from "./rawReport";
+import type { EntityRecord, StateRecord } from "./stores/devices";
+
 export const FEEDBACK_ADDRESS = "profile@confluxius.com";
 
 const MAIL_BODY_LIMIT = 1500;
@@ -31,9 +35,38 @@ export interface ProfileReportInput {
   verdict: Verdict;
   note: string;
   date: string;
+  /** The raw values the person chose to attach; without them the report has no such section. */
+  raws?: RawValues | null;
 }
 
-const VERDICT_WORD: Record<Verdict, string> = {
+type ReportPoint = ProfileReportInput["points"][number];
+
+/** Every value of a device for the report on its profile: the compared points first, then all
+ * others it has. A value stays its code (`battery`, `false`), as the profile reads it; the
+ * verdict is the quality of the last reading, `not_read` without one. */
+export function devicePoints(
+  compared: readonly string[],
+  own: readonly EntityRecord[],
+  states: Readonly<Record<string, StateRecord>>,
+): ReportPoint[] {
+  const row = (point: string, entity: EntityRecord | undefined, isCompared: boolean): ReportPoint => {
+    const state = entity ? states[entity.uid] : undefined;
+    const read = state !== undefined && state.value !== null && state.value !== undefined;
+    return {
+      point,
+      value: read ? String(state.value) : null,
+      unit: entity?.unit ?? null,
+      verdict: read ? (state.quality === "valid" ? "plausible" : state.quality) : "not_read",
+      compared: isCompared,
+    };
+  };
+  const byPoint = new Map(own.filter((e) => e.point && !e.orphaned && e.entity_type !== "button").map((e) => [e.point as string, e]));
+  const first = compared.map((point) => row(point, byPoint.get(point), true));
+  const rest = [...byPoint].filter(([point]) => !compared.includes(point)).map(([point, e]) => row(point, e, false));
+  return [...first, ...rest];
+}
+
+export const VERDICT_WORD: Record<Verdict, string> = {
   works: "Läuft",
   partly: "Läuft teilweise",
   fails: "Läuft nicht",
@@ -41,7 +74,7 @@ const VERDICT_WORD: Record<Verdict, string> = {
 const ATTACHMENT_WORD = { serial: "seriell", network: "Netzwerk", unknown: "unbekannt" };
 const REMOVED = "[entfernt]";
 const MIN_KNOWN = 3; // a shorter name would eat ordinary words
-const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
+export const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
 
 /** Every occurrence of `word`, in any case, replaced; plain text search, no pattern. */
 function removeWord(text: string, word: string): string {
@@ -105,6 +138,14 @@ function device(input: ProfileReportInput): string[] {
   ];
 }
 
+/** One value a line, `name=value unit`; its state only when it is not plausible. The form costs
+ * little in a mail link, where a line break takes three characters and `: ` six. */
+function valueLine(p: ProfileReportInput["points"][number], known: readonly string[]): string {
+  const state = p.verdict === "plausible" ? "" : ` (${p.verdict})`;
+  return `${p.point}=${valueText(p, known)}${state}`;
+}
+
+/** The report, the same for mail, clipboard and file: nothing is ever cut. */
 export function buildReport(input: ProfileReportInput): string {
   const lines = [...head(input), ...device(input)];
   const compared = input.points.filter((p) => p.compared);
@@ -112,51 +153,43 @@ export function buildReport(input: ProfileReportInput): string {
   const listed = (title: string, points: typeof compared): void => {
     if (!points.length) return;
     lines.push("", title);
-    for (const p of points) lines.push(`- ${p.point}: ${valueText(p, input.known ?? [])} (${p.verdict})`);
+    for (const p of points) lines.push(valueLine(p, input.known ?? []));
   };
   listed("Mit Display oder App verglichen:", compared);
   listed(compared.length ? "Weitere gelesene Werte:" : "Gelesene Werte:", further);
   if (input.warnings.length) lines.push("", `Warnungen der Identitätsprüfung: ${input.warnings.join(", ")}`);
+  if (input.raws) lines.push(...rawLines(input.raws, input.known ?? []));
   const note = scrub(input.note, false, input.known).trim();
   if (note) lines.push("", "Anmerkung:", note);
   return lines.join("\n");
 }
 
-/** The mail: the subject names plugin, profile and verdict; the body is kept under the limit by
- * cutting the note first and the values second, never the identification of the profile. */
+function encoded(text: string): string | null {
+  try {
+    return encodeURIComponent(text);
+  } catch {
+    return null; // a lone half of an emoji
+  }
+}
+
+/** Whether a whole text goes into a mail link. */
+export function fitsMail(text: string): boolean {
+  const inLink = encoded(text);
+  return text.length <= MAIL_BODY_LIMIT && inLink !== null && inLink.length <= MAIL_BODY_ENCODED_LIMIT;
+}
+
+/** Whether the whole report goes into a mail link. */
+export function mailFits(input: ProfileReportInput): boolean {
+  return fitsMail(buildReport(input));
+}
+
+export const PASTE_HINT =
+  "Der Bericht ist zu lang für einen E-Mail-Link. confluxius hat ihn beim Öffnen dieser E-Mail in die Zwischenablage gelegt: Bitte fügen Sie ihn hier ein (Strg+V).";
+
+/** The mail: the subject names plugin, profile and verdict; the body is the whole report, or,
+ * when it is too long for a link, the head of it and the request to paste the report. */
 export function mailtoLink(input: ProfileReportInput): string {
   const subject = `Profilrückmeldung: ${input.plugin} ${input.profile} – ${VERDICT_WORD[input.verdict]}`;
-  const fixed = [...head(input), `Programmversion: ${input.programVersion}`, `Modell: ${scrub(input.model, false, input.known) || "–"}`, `Firmware: ${scrub(input.firmware, true, input.known) || "–"}`];
-  const joined = (compared: boolean): string =>
-    input.points
-      .filter((p) => p.compared === compared)
-      .map((p) => `${p.point}=${valueText(p, input.known ?? [])}`)
-      .join("; ");
-  let verglichen = joined(true);
-  let weitere = joined(false);
-  let note = scrub(input.note, false, input.known).trim();
-  const compose = (): string =>
-    [
-      ...fixed,
-      ...(verglichen ? ["", `Verglichen: ${verglichen}`] : []),
-      ...(weitere ? ["", `${verglichen ? "Weitere" : "Werte"}: ${weitere}`] : []),
-      ...(note ? ["", `Anmerkung: ${note}`] : [])].join("\n");
-  const fits = (text: string): boolean =>
-    text.length <= MAIL_BODY_LIMIT && encodeURIComponent(text).length <= MAIL_BODY_ENCODED_LIMIT;
-  // cut by whole characters (code points): half an emoji would make the encoding throw
-  const cut = (text: string): string => Array.from(text).slice(0, -1).join("").trimEnd();
-  let text = compose();
-  while (!fits(text) && note) {
-    note = cut(note);
-    text = compose();
-  }
-  while (!fits(text) && weitere) {
-    weitere = cut(weitere);
-    text = compose();
-  }
-  while (!fits(text) && verglichen) {
-    verglichen = cut(verglichen);
-    text = compose();
-  }
+  const text = mailFits(input) ? buildReport(input) : [...head(input), "", PASTE_HINT, ""].join("\n");
   return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 }

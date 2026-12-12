@@ -49,7 +49,8 @@ ERROR_CODES = [
 @pytest.fixture
 def translator(tmp_path):
     (tmp_path / "en.json").write_text(
-        json.dumps({"entity.ac_power": "AC power", "name": "Demo"}), encoding="utf-8"
+        json.dumps({"entity.ac_power": "AC power", "name": "Demo", "value.ac.idle": "Idle"}),
+        encoding="utf-8",
     )
     result = Translator()
     result.load_namespace("core", CORE_LOCALES)
@@ -189,7 +190,12 @@ def test_entity_json_full_shape_with_override(translator):
         "source_rank": 1,
         "orphaned": True,
         "enabled": False,
+        "value_texts": {},
     }
+
+
+def test_entity_json_has_the_texts_of_its_values(translator):
+    assert entity_json(_record(), translator, "demo")["value_texts"] == {"idle": "Idle"}
 
 
 def test_error_body_has_code_params_and_english_message(translator):

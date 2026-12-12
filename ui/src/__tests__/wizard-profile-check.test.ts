@@ -142,6 +142,26 @@ describe("the check step of the device wizard", () => {
     expect(wrapper.get("[data-test=check-row-grid_voltage]").text()).toContain("231.4 V");
   });
 
+  it("names the points and the codes of their values, the raw value stays", async () => {
+    const status = row("status", { raw: "3", value: "mpp_search", unit: null, name_text: "Status", value_texts: { mpp_search: "MPP-Suche" } });
+    const { wrapper } = await atCheck(tested(checkBlock([row("ac_power", { name_text: "AC-Leistung" }), status])));
+    const text = wrapper.get("[data-test=check-row-status]").text();
+    expect(text).toContain("Status");
+    expect(text).toContain("MPP-Suche");
+    expect(text).toContain("3");
+    expect(text).not.toContain("mpp_search");
+    expect(wrapper.get("[data-test=check-row-ac_power]").text()).toContain("AC-Leistung");
+    expect(wrapper.get("[data-test=check-row-ac_power]").text()).toContain("5000 W");
+  });
+
+  it("writes a yes/no value as yes or no", async () => {
+    const fan = row("fan_locked", { raw: "0", value: false, unit: null, name_text: "Lüfter blockiert" });
+    const { wrapper } = await atCheck(tested(checkBlock([row("ac_power"), fan])));
+    const text = wrapper.get("[data-test=check-row-fan_locked]").text();
+    expect(text).toContain("nein");
+    expect(text).not.toContain("false");
+  });
+
   it("cannot be confirmed without a compared point", async () => {
     const { wrapper } = await atCheck(tested(checkBlock([row("ac_power")])));
     expect(wrapper.get("[data-test=check-confirm]").attributes("disabled")).toBeDefined();

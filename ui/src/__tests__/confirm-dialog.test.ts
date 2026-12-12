@@ -6,9 +6,9 @@ import { language } from "../text";
 
 let wrapper: ReturnType<typeof open> | null = null;
 
-function open() {
+function open(danger = false) {
   return mount(ConfirmDialog, {
-    props: { text: "Garagentor: Auslösen?", confirmLabel: "Auslösen" },
+    props: { text: "Garagentor: Auslösen?", confirmLabel: "Auslösen", danger },
     attachTo: document.body,
   });
 }
@@ -60,5 +60,15 @@ describe("confirm dialog", () => {
     const dialog = wrapper.get("[role=alertdialog]");
     expect(dialog.attributes("aria-label")).toBe("Garagentor: Auslösen?");
     expect(dialog.text()).toContain("Garagentor: Auslösen?");
+  });
+
+  it("is red with a red button when its answer deletes something, and plain otherwise", () => {
+    wrapper = open(true);
+    expect(wrapper.get("[role=alertdialog]").classes()).toContain("danger-question");
+    expect(wrapper.get("[data-test=confirm-ok]").classes()).toContain("danger");
+    wrapper.unmount();
+    wrapper = open();
+    expect(wrapper.get("[role=alertdialog]").classes()).not.toContain("danger-question");
+    expect(wrapper.get("[data-test=confirm-ok]").classes()).toContain("primary");
   });
 });

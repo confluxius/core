@@ -122,7 +122,7 @@ Dieselbe Wahl gibt es beim Gerät unter **„Daten senden an“**: im Dialog „
 
 **Grenzen:**
 
-- Die Oberfläche nimmt nur Broker im eigenen Netz an. Läuft der Broker auf demselben Rechner wie confluxius, tragen Sie dessen Adresse im Heimnetz ein; `127.0.0.1` und `localhost` werden nicht angenommen.
+- Die Oberfläche nimmt Broker im eigenen Netz an. Läuft der Broker auf demselben Rechner wie confluxius, tragen Sie `127.0.0.1` oder `localhost` ein.
 - Einen Broker mit TLS oder außerhalb des eigenen Netzes richten Sie in der YAML-Datei ein.
 - Name, Verbindung und Einstellungen eines Ziels lassen sich in der Oberfläche nicht nachträglich ändern. Dafür legen Sie das Ziel neu an; **die Auswahl geht dabei verloren**.
 - Ziele aus der YAML-Datei sind nur zu sehen. Haben sie dort eigene Listen (`include`, `exclude`), weist die Seite darauf hin, dass die Datei zusätzlich filtert.
@@ -159,7 +159,7 @@ Der Reiter „Befehle“ zeigt das Protokoll der Befehle an Geräte (siehe „St
 
 ## Hell, Dunkel, Sprache
 
-Unter „Dieser Browser“ in den Stammdaten wählen Sie Automatisch (folgt dem Betriebssystem), Hell oder Dunkel sowie die Sprache der Oberfläche (wie der Browser, wie die Plattform, Deutsch oder Englisch). Beides gilt sofort und merkt sich nur dieser Browser; ein Speichern ist nicht nötig. Die Gruppe steht deshalb getrennt oberhalb des Formulars, dessen „Speichern“ nur die Stammdaten der Anlage betrifft. Ohne Browserspeicher gilt die Voreinstellung.
+Unter „Dieser Browser“ in den Stammdaten wählen Sie Automatisch (folgt dem Betriebssystem), Hell oder Dunkel sowie die Sprache der Oberfläche (wie der Browser, wie die Plattform, Deutsch oder Englisch). Beides gilt sofort und merkt sich nur dieser Browser; ein Speichern ist nicht nötig. In beiden Darstellungen heben sich Eingabefelder mit eigener Farbe und kräftigerem Rand von der Seite und von Gruppen ab (hell: weiße Felder, dunkel: dunklere Felder). Die Gruppe steht deshalb getrennt oberhalb des Formulars, dessen „Speichern“ nur die Stammdaten der Anlage betrifft. Ohne Browserspeicher gilt die Voreinstellung.
 
 ## Bauen aus den Quellen
 

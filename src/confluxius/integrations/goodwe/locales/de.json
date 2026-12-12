@@ -26,5 +26,12 @@
   "entity.grid_power": "Netzleistung (wie gemeldet)",
   "entity.grid_export_energy": "Netzeinspeisung gesamt",
   "entity.grid_import_energy": "Netzbezug gesamt",
-  "entity.house_consumption": "Hausverbrauch"
+  "entity.house_consumption": "Hausverbrauch",
+  "value.fault": "Störung",
+  "value.feed_in": "Einspeisung",
+  "value.off_grid": "Inselbetrieb",
+  "value.on_grid": "Netzbetrieb",
+  "value.self_check": "Selbsttest",
+  "value.update": "Aktualisierung",
+  "value.waiting": "Warten"
 }

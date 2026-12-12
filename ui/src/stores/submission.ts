@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
 import type {
   ReadingKind,
@@ -28,6 +28,24 @@ export interface RangeRow {
 export const emptyReading = (): ReadingRow => ({ name: "", value: "", unit: "", kind: "" });
 export const emptyRange = (): RangeRow => ({ table: "holding", start: "", count: "" });
 
+/** Registers a capture may read at most: the typed ranges and the search for SunSpec together. */
+export const MAX_REGISTERS = 2000;
+/** What the search for SunSpec needs at the least: the marker, a model head and model 1. */
+export const SUNSPEC_LEAST = 70;
+
+/** Whether the registers of a device are read: they are mere numbers until a typed value tells
+ * what they mean. */
+export const isModbus = (connection: ConnectionChoice): boolean => connection === "modbus_tcp" || connection === "modbus_rtu";
+
+/** The empty rows to type values in: power and a meter reading are what tells registers apart. */
+export function freshReadings(connection: ConnectionChoice): ReadingRow[] {
+  if (!isModbus(connection)) return [emptyReading()];
+  return [
+    { ...emptyReading(), unit: "W" },
+    { ...emptyReading(), unit: "kWh" },
+  ];
+}
+
 const emptyFacts = () => ({ manufacturer: "", model: "", firmware: "", document_title: "", document_url: "", note: "" });
 const emptyParams = () => ({
   device: "",
@@ -44,6 +62,10 @@ const emptyParams = () => ({
   urls: [""],
   username: "",
   password: "",
+  // a device with a PI protocol: at a serial port, or behind a network adapter of its line
+  piVia: "serial" as "serial" | "network",
+  piBaudrate: "2400",
+  piPort: "8899",
 });
 /** The kind of a reading that follows from its unit: electricity, water and gas meters count up. */
 export function kindOfUnit(unit: string): ReadingKind {
@@ -102,10 +124,17 @@ export function urlProblemOf(urls: string[]): "" | "https" | "scheme" {
 
 type Params = ReturnType<typeof emptyParams>;
 
+/** The registers of the typed ranges; null while a row is only partly filled or wrong. */
+export function typedRegisters(rows: RangeRow[]): number | null {
+  const ranges = spans(rows);
+  return ranges === null ? null : ranges.reduce((sum, span) => sum + span.count, 0);
+}
+
 /** What the typed connection still lacks, as the key of its hint; "" if nothing. */
 export function linkProblemOf(connection: ConnectionChoice, p: Params): string {
   if (connection === "" || connection === "unknown" || connection === "other") return "";
   if (connection === "serial_listen") return p.device ? "" : "device";
+  if (connection === "pi_query") return piProblem(p);
   if (connection === "serial_request") {
     if (!p.device) return "device";
     return whole(p.baudrate, 1, 4_000_000) === null ? "baudrate" : "";
@@ -119,10 +148,34 @@ export function linkProblemOf(connection: ConnectionChoice, p: Params): string {
   if (connection === "modbus_rtu" && !p.device) return "device";
   if (whole(p.unit, 1, 247) === null) return "unit";
   if (connection === "modbus_rtu" && whole(p.baudrate, 1, 4_000_000) === null) return "baudrate";
-  const ranges = spans(p.ranges);
-  if (ranges === null) return "range";
-  if (!ranges.length && !p.sunspec) return "ranges";
+  const ranges = rangesProblem(p);
+  if (ranges) return ranges;
   return connection === "modbus_rtu" && !p.soleMaster ? "sole_master" : "";
+}
+
+/** What is wrong with the typed register ranges: "" if nothing is. */
+function rangesProblem(p: Params): string {
+  const typed = typedRegisters(p.ranges);
+  if (typed === null) return "range";
+  if (typed === 0 && !p.sunspec) return "ranges";
+  return typed > MAX_REGISTERS ? "registers" : "";
+}
+
+/** What a PI device still lacks: the port and baud rate, or the address of the adapter. */
+function piProblem(p: Params): string {
+  if (p.piVia === "network") {
+    if (!p.host.trim()) return "host";
+    return whole(p.piPort, 1, 65535) === null ? "port" : "";
+  }
+  if (!p.device) return "device";
+  return whole(p.piBaudrate, 1, 4_000_000) === null ? "baudrate" : "";
+}
+
+/** The parameters of a PI device; null while something is missing. */
+function piWanted(p: Params): Record<string, unknown> | null {
+  if (piProblem(p)) return null;
+  if (p.piVia === "network") return { host: p.host.trim(), port: whole(p.piPort, 1, 65535) };
+  return { device: p.device, baudrate: whole(p.piBaudrate, 1, 4_000_000) };
 }
 
 /** The parameters of what the person chose; null while something is missing. */
@@ -141,6 +194,7 @@ function wantedFor(choice: ConnectionChoice, p: Params): Record<string, unknown>
 function wanted(connection: SubmissionConnection, p: Params): Record<string, unknown> | null {
   if (connection === "other") return {};
   if (connection === "serial_listen") return p.device ? { device: p.device } : null;
+  if (connection === "pi_query") return piWanted(p);
   if (connection === "http") {
     const urls = p.urls.map((u) => u.trim()).filter(Boolean);
     if (!urls.length || urlProblemOf(urls) || (!p.username && p.password)) return null;
@@ -183,6 +237,8 @@ export const useSubmission = defineStore("submission", () => {
   const busy = ref(false);
   const error = ref<ApiError | null>(null);
   const step = ref(0);
+  /** Whether the file of the last step went to the clipboard; "": not tried. */
+  const copied = ref<"" | "yes" | "no">("");
   /** Raised when the draft is given up: an answer for an earlier one must not come back. */
   let generation = 0;
 
@@ -207,6 +263,18 @@ export const useSubmission = defineStore("submission", () => {
 
   const hasReadings = computed(() => readings.value.some(used));
 
+  /** Whether the person was told that a Modbus capture without values helps little, and whether
+   * they chose to take it anyway: they are asked once for a draft. */
+  const askReadings = ref(false);
+  const readingsWaived = ref(false);
+  /** Whether the last capture looks like wrong line settings. */
+  const suspect = ref(false);
+
+  // the rows fit the connection as long as nothing was typed in them
+  watch(connection, (chosen) => {
+    if (!readings.value.some(used)) readings.value = freshReadings(chosen);
+  });
+
   function forget(id: string): void {
     // the platform forgets a draft by itself later, so a failure here does not matter
     void session.api.send("DELETE", `${BASE}/${encodeURIComponent(id)}`).catch(() => {});
@@ -218,6 +286,9 @@ export const useSubmission = defineStore("submission", () => {
     if (draft.value) forget(draft.value);
     draft.value = null;
     taken.value = 0;
+    askReadings.value = false;
+    readingsWaived.value = false;
+    suspect.value = false;
     preview.value = null;
     text.value = "";
     loadedFor.value = "";
@@ -264,6 +335,10 @@ export const useSubmission = defineStore("submission", () => {
   async function capture(empty = false): Promise<void> {
     const sent = sentConnection(connection.value);
     if (!sent || (!empty && problem.value)) return;
+    if (!empty && isModbus(connection.value) && !hasReadings.value && !readingsWaived.value) {
+      askReadings.value = true;
+      return;
+    }
     const rows = (empty ? [] : readings.value.filter(used)).map((r) => ({ ...r, kind: r.kind || kindOfUnit(r.unit) }));
     const body = { draft: draft.value, connection: sent, label: label.value, readings: rows, params: wantedFor(connection.value, params.value) };
     const answer = await ask<SubmissionCapture>("capture", body, (late) => forget(late.draft));
@@ -271,8 +346,17 @@ export const useSubmission = defineStore("submission", () => {
     draft.value = answer.draft;
     taken.value = answer.snapshots;
     preview.value = null;
-    readings.value = [emptyReading()];
+    askReadings.value = false;
+    suspect.value = answer.suspect === true;
+    readings.value = freshReadings(connection.value);
     label.value = "";
+  }
+
+  /** Take the capture although no value was typed: the device may have no display. */
+  async function captureWithoutReadings(): Promise<void> {
+    readingsWaived.value = true;
+    askReadings.value = false;
+    await capture();
   }
 
   /** What a preview of the present entries asks for; null if it cannot be asked. */
@@ -355,8 +439,8 @@ export const useSubmission = defineStore("submission", () => {
   }
 
   return {
-    facts, connection, params, readings, label, ports, draft, taken, preview, text, busy, error,
-    step, steps, key, problem, hasReadings, urlProblem, linkProblem, withoutCapture, request, textProblem, textReady,
-    capture, loadPreview, loadPorts, discard, reset, next, back,
+    facts, connection, params, readings, label, ports, draft, taken, preview, text, busy, error, copied,
+    step, steps, key, problem, hasReadings, askReadings, suspect, urlProblem, linkProblem, withoutCapture, request, textProblem, textReady,
+    capture, captureWithoutReadings, loadPreview, loadPorts, discard, reset, next, back,
   };
 });

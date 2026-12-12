@@ -280,3 +280,15 @@ def test_listening_needs_a_positive_number_of_seconds(tmp_path, capsys, seconds)
     assert code == 1
     assert "--seconds must be positive" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_ranges_that_leave_no_room_for_sunspec_are_warned_about(tmp_path, capsys):
+    out = tmp_path / "a.json"
+    slave = ModbusSlave(1, inputs={a: 0 for a in range(2000)})
+    with simulator(slave) as port:
+        args = _modbus(port, out, *NEW, "--sunspec")
+        args[args.index("input:0:2")] = "input:0:2000"
+        assert main(args) == 0
+    printed = capsys.readouterr().out
+    assert "leave 0 of 2000 registers for the SunSpec search" in printed
+    assert "SunSpec search: no_room" in printed

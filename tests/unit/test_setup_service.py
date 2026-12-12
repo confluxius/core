@@ -14,7 +14,7 @@ from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.platform import GenericPlatform
 from confluxius.plugins.compat import Environment
 from confluxius.plugins.discovery import BUILTIN_ROOT, check_plugins, find_plugins, load_plugins
-from confluxius.setup_service import SetupService, ToolError
+from confluxius.setup_service import SetupService, ToolError, named_values
 
 PORTS = [
     {"device": "/dev/ttyUSB0", "path": "/dev/serial/by-id/ir", "busy": None},
@@ -269,6 +269,42 @@ def test_entities_carry_the_default_role_and_unit_of_the_profile(loaded, tmp_pat
     assert config["integrations"][0]["profile"] == "sgi_3502"
     assert config["integrations"][0]["variant"] == "serial"
     assert config["resources"][0]["adapter"] == "schueco"
+
+
+def test_entities_of_a_test_carry_their_names_and_value_texts(loaded, tmp_path):
+    body = {
+        "items": [
+            {
+                "points": {
+                    "ac_power": {"value": "776", "quality": "valid"},
+                    "status": {"value": "mpp_search", "quality": "valid"},
+                    "unknown_point": {"value": "1", "quality": "valid"},
+                }
+            }
+        ],
+        "device": {},
+    }
+    answer = asyncio.run(
+        service_of(loaded, tmp_path, Prober(body=body)).test(
+            draft(
+                plugin="schueco_inverter",
+                resource={"kind": "serial", "device": "/dev/ttyUSB0", "adapter": "schueco"},
+                profile="sgi_3502",
+                variant="serial",
+                address=1,
+            ),
+            "de",
+        )
+    )
+    by_point = {e["point"]: e for e in answer["entities"]}
+    assert by_point["ac_power"]["name_text"] == "AC-Leistung"
+    assert by_point["ac_power"]["entity_type"] == "sensor"
+    assert by_point["status"]["name_text"] == "Status"
+    assert by_point["status"]["value_texts"]["mpp_search"] == "MPP-Suche"
+    # a point the profile does not describe keeps its key as its name, without texts
+    assert by_point["unknown_point"]["name_text"] == "unknown_point"
+    assert by_point["unknown_point"]["value_texts"] == {}
+    assert by_point["unknown_point"]["entity_type"] is None
 
 
 def _with_wizard(loaded, plugin_id, wizard):
@@ -566,6 +602,16 @@ def test_check_resource_refuses_a_broker_outside_the_rules(loaded, tmp_path, plu
     assert code is None or refusal.value.code == code
 
 
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_a_broker_on_this_machine_is_allowed_and_a_device_there_is_not(loaded, tmp_path, host):
+    service = service_of(loaded, tmp_path, Prober())
+    run(service.check_resource("mqtt_device", {"id": "b", "kind": "mqtt", "host": host}))
+    device = {"id": "x_net", "kind": "http", "adapter": "http", "host": host, "port": 80}
+    with pytest.raises(ToolError) as refusal:
+        run(service.check_resource("shelly", device))
+    assert refusal.value.code == "address_not_allowed"
+
+
 def test_check_resource_lets_a_home_network_address_through(loaded, tmp_path):
     service = service_of(loaded, tmp_path, Prober())
     run(
@@ -828,16 +874,17 @@ def test_the_port_defaults_to_that_of_the_declaration(loaded, tmp_path):
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
-def test_localhost_is_refused_for_a_broker(loaded, tmp_path, host):
-    service = broker_service(loaded, tmp_path)
-    resource = {"kind": "mqtt", "host": host, "port": 1883}
-    for call_ in (
-        service.test({"plugin": "mqtt_export", "resource": resource}),
-        service.check_resource("mqtt_export", {"id": "b", **resource}),
-    ):
-        with pytest.raises(ToolError) as refused:
-            asyncio.run(call_)
-        assert refused.value.code == "address_not_allowed"
+def test_a_broker_on_this_machine_is_allowed_but_not_at_the_port_of_the_platform(
+    loaded, tmp_path, host
+):
+    service = broker_service(
+        loaded, tmp_path, own_ports=lambda: {8470}, local_addresses=lambda: {"127.0.0.1", "::1"}
+    )
+    asyncio.run(service.check_resource("mqtt_export", {"id": "b", "kind": "mqtt", "host": host}))
+    resource = {"id": "b", "kind": "mqtt", "host": host, "port": 8470}
+    with pytest.raises(ToolError) as refused:
+        asyncio.run(service.check_resource("mqtt_export", resource))
+    assert refused.value.code == "own_port"
 
 
 def test_a_broker_on_the_lan_address_of_this_machine_is_allowed(loaded, tmp_path):
@@ -1240,3 +1287,20 @@ def test_a_server_target_at_a_loopback_or_public_address_is_not_added(loaded, tm
         run(service.check_resource("influxdb_export", resource))
 
     assert caught.value.code == "address_not_allowed"
+
+
+def test_the_rows_of_a_profile_check_carry_names_and_value_texts(loaded):
+    candidates, translator = loaded
+    schueco = next(c for c in candidates if c.manifest and c.manifest.id == "schueco_inverter")
+    (profile,) = schueco.profiles
+    answer = {
+        "entities": [],
+        "profile_check": {
+            "points": [{"point": "status", "raw": "3", "value": "mpp_search", "unit": None}]
+        },
+    }
+    named = named_values(answer, profile, translator, "schueco_inverter", "de")
+    (row,) = named["profile_check"]["points"]
+    assert row["name_text"] == "Status"
+    assert row["value_texts"]["mpp_search"] == "MPP-Suche"
+    assert row["raw"] == "3"  # the raw value stays as the device sent it

@@ -22,12 +22,14 @@ from confluxius.core.netguard import check_target
 from confluxius.core.tool_errors import ToolError
 from confluxius.listen import ListenError, configured_user
 from confluxius.plugin_api import Credentials, Secret
+from confluxius.submission.anonymize_data import Span
 from confluxius.submission.capture_http import capture_http, parse_url
-from confluxius.submission.capture_modbus import capture_modbus, parse_span
+from confluxius.submission.capture_modbus import SUNSPEC_LEAST, capture_modbus, parse_span
 from confluxius.submission.capture_serial import capture_serial
 from confluxius.submission.format import (
     MAX_FILE_BYTES,
     MAX_READINGS,
+    MAX_REGISTERS,
     MAX_SNAPSHOTS,
     READING_KINDS,
     SubmissionError,
@@ -254,12 +256,24 @@ def _host_and_port(text: str) -> tuple[str, int]:
     return host, int(port) if port else _MODBUS_PORT
 
 
+def _warn_sunspec_room(ranges: list[Span]) -> None:
+    """Say so before the capture when the typed ranges leave the SunSpec search too little."""
+    left = MAX_REGISTERS - sum(span.count for span in ranges)
+    if 0 <= left < SUNSPEC_LEAST:
+        _print(
+            f"Warning: the ranges leave {left} of {MAX_REGISTERS} registers for the SunSpec "
+            "search, too few to find it; make the ranges smaller if SunSpec is wanted."
+        )
+
+
 async def _modbus(args: argparse.Namespace, configured: ConfiguredDevices) -> tuple:
     ranges, blank, keep = _spans(args.ranges), _spans(args.blank), _spans(args.keep_register)
     if not ranges and not args.sunspec:
         raise _Usage("name registers with --range, or use --sunspec")
     if not 1 <= args.unit <= 247:
         raise _Usage("the unit id is 1 to 247")
+    if args.sunspec:
+        _warn_sunspec_room(ranges)
     clock = SystemClock()
     tcp = args.kind == "modbus-tcp"
     if tcp:

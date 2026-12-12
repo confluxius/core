@@ -1,3 +1,4 @@
+import type { TestEntity } from "../api/types";
 import type { DeviceRecord, EntityRecord, StateRecord } from "./devices";
 
 export type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -31,6 +32,11 @@ const MOVEMENT_TEXT_KEY: Record<string, Record<string, string>> = {
 };
 
 /** A meter reading is shown in kWh; a device that counts in Wh is converted. */
+/** The text of a code, or the code; only own entries count, a value like "constructor" is not looked up on the object. */
+export function textOf(texts: Record<string, string> | undefined, code: string): string {
+  return texts !== undefined && Object.hasOwn(texts, code) ? texts[code] : code;
+}
+
 export function reading(value: string, unit: string): { value: string; unit: string } {
   if (unit !== "Wh") return { value, unit };
   const kwh = Number(value) / 1000;
@@ -51,6 +57,16 @@ function entityName(e: EntityRecord): string {
   return e.name_text ?? e.point ?? e.entity_id;
 }
 
+// a yes/no value that something switches: a relay, or an input with a button or switch on it
+const ON_OFF_KEYS = ["input"];
+
+/** A switch and an input are on or off; a message of the device (a warning, a fault) is yes or no. */
+function flagText(e: EntityRecord, nameKey: string, value: unknown, t: Translate): string {
+  const on = value === true || value === "on" || value === "true" || value === 1;
+  if (e.entity_type === "switch" || ON_OFF_KEYS.includes(nameKey)) return t(on ? "devices.value.on" : "devices.value.off");
+  return t(on ? "devices.value.yes" : "devices.value.no");
+}
+
 function build(e: EntityRecord, s: StateRecord, t: Translate): DisplayValue {
   const unit = e.unit ?? "";
   const stale = s.quality !== "valid";
@@ -62,8 +78,7 @@ function build(e: EntityRecord, s: StateRecord, t: Translate): DisplayValue {
   };
   const nameKey = pointName(e.name_key ?? "");
   if (e.entity_type === "switch" || typeof s.value === "boolean") {
-    const on = s.value === true || s.value === "on" || s.value === "true" || s.value === 1;
-    return { ...base, text: t(on ? "devices.value.on" : "devices.value.off"), unit: "", kind: "onoff" };
+    return { ...base, text: flagText(e, nameKey, s.value, t), unit: "", kind: "onoff" };
   }
   if (MOVEMENT_KEYS.includes(nameKey)) {
     return { ...base, text: movementText(nameKey, String(s.value), t), unit: "", kind: "movement" };
@@ -73,7 +88,9 @@ function build(e: EntityRecord, s: StateRecord, t: Translate): DisplayValue {
   }
   if (POWER_UNITS.includes(unit)) return { ...base, text: String(s.value), unit, kind: "power" };
   const numeric = typeof s.value === "number" || (typeof s.value === "string" && s.value !== "" && Number.isFinite(Number(s.value)));
-  return { ...base, text: String(s.value), unit, kind: numeric ? "number" : "text" };
+  if (numeric) return { ...base, text: String(s.value), unit, kind: "number" };
+  const code = String(s.value);
+  return { ...base, text: textOf(e.value_texts, code), unit, kind: "text" };
 }
 
 export interface ListedValue {
@@ -87,6 +104,25 @@ export interface ListedValue {
 /** A button is something to press, not a measured value: it has no state and is listed nowhere. */
 export function isButton(e: EntityRecord): boolean {
   return e.entity_type === "button";
+}
+
+/** A value read by the connection test, written like on the device page; nothing when it has no value. */
+export function testValue(row: TestEntity, t: Translate): DisplayValue | null {
+  if (row.value === null || row.value === undefined) return null;
+  const entity: EntityRecord = {
+    uid: row.point,
+    entity_id: row.point,
+    device_uid: "",
+    point: row.point,
+    name_key: row.point,
+    name_text: row.name_text ?? row.point,
+    entity_type: row.entity_type ?? "sensor",
+    unit: row.unit ?? null,
+    measurement_class: null,
+    value_texts: row.value_texts,
+  };
+  const state: StateRecord = { entity_uid: row.point, value_type: "x", value: row.value, received_at: "", quality: "valid" };
+  return build(entity, state, t);
 }
 
 /** Every value of a device, with its id; a value the device no longer has is left out. */

@@ -46,7 +46,6 @@
   "entity.warning_battery_low": "Batteriespannung niedrig",
   "entity.warning_overload": "Überlast",
   "entity.fault_battery_open": "Batterie nicht verbunden",
-  "entity.warnings_raw": "Warnbits (roh)",
   "entity.fault_active": "Störung aktiv",
   "entity.rated_power": "Nennleistung",
   "entity.battery_rated_voltage": "Batterie-Nennspannung",

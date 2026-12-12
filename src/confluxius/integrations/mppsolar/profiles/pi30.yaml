@@ -95,17 +95,17 @@ points:
     entity: {name: entity.battery_discharge_current, entity_type: sensor, measurement_class: current, unit: A}
     stages: {decode: {type: f64}, plausible: {min: 0, max: 500}}
   load_on:
-    entity: {name: entity.load_on, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.load_on, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   charging:
-    entity: {name: entity.charging, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   charging_solar:
-    entity: {name: entity.charging_solar, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging_solar, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   charging_grid:
-    entity: {name: entity.charging_grid, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging_grid, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   pv1_power:
     entity: {name: entity.pv1_power, entity_type: sensor, measurement_class: power, unit: W}
     stages: {decode: {type: f64}, plausible: {min: 0, max: 30000}}
@@ -135,35 +135,36 @@ points:
           Y: bypass
   # QPIWS
   fault_inverter:
-    entity: {name: entity.fault_inverter, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.fault_inverter, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_line_fail:
-    entity: {name: entity.warning_line_fail, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_line_fail, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_over_temperature:
-    entity: {name: entity.warning_over_temperature, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_over_temperature, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_fan_locked:
-    entity: {name: entity.warning_fan_locked, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_fan_locked, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_battery_high:
-    entity: {name: entity.warning_battery_high, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_battery_high, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_battery_low:
-    entity: {name: entity.warning_battery_low, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_battery_low, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warning_overload:
-    entity: {name: entity.warning_overload, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.warning_overload, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   fault_battery_open:
-    entity: {name: entity.fault_battery_open, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.fault_battery_open, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   warnings_raw:
-    entity: {name: entity.warnings_raw, entity_type: text, measurement_class: other}
+    # helper: the 36 characters of QPIWS, read by the plugin for fault_active
+    helper: true
     stages: {decode: {type: string}}
   fault_active:
-    # "on" when a bit of warnings_raw is set that all four documents call a fault (plugin code)
-    entity: {name: entity.fault_active, entity_type: text, measurement_class: other}
+    # true when a bit of warnings_raw is set that all four documents call a fault (plugin code)
+    entity: {name: entity.fault_active, entity_type: sensor, measurement_class: other}
     stages: {decode: {type: string}, postprocess: true}
   # QPIGS2
   pv2_current:
@@ -290,8 +291,8 @@ test_cases:
   - {variant: serial, point: battery_soc, raw: {battery_soc: "085"}, expected: "85"}
   - {variant: serial, point: pv1_current, raw: {pv1_current: "0003.5"}, expected: "3.5"}
   - {variant: serial, point: pv1_power, raw: {pv1_power: "00180"}, expected: "180"}
-  - {variant: serial, point: load_on, raw: {load_on: "1"}, expected: "on"}
-  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "off"}
+  - {variant: serial, point: load_on, raw: {load_on: "1"}, expected: "true"}
+  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "false"}
   - {variant: serial, point: battery_power, expected: "521",
      raw: {battery_power: "52.10", battery_voltage: "52.10", battery_charge_current: "010",
            battery_discharge_current: "00000"}}
@@ -312,15 +313,15 @@ test_cases:
   # a mode no document lists
   - {variant: serial, point: mode, raw: {mode: "X"}, expected: "implausible:unmapped"}
   # QPIWS: inverter fault (b2 / a1) set
-  - {variant: serial, point: fault_inverter, raw: {fault_inverter: "1"}, expected: "on"}
-  - {variant: serial, point: fault_active, expected: "on",
+  - {variant: serial, point: fault_inverter, raw: {fault_inverter: "1"}, expected: "true"}
+  - {variant: serial, point: fault_active, expected: "true",
      raw: {fault_active: "010000000000000000000000000000000000",
            warnings_raw: "010000000000000000000000000000000000"}}
-  - {variant: serial, point: fault_active, expected: "off",
+  - {variant: serial, point: fault_active, expected: "false",
      raw: {fault_active: "000000000000000000000000000000000000",
            warnings_raw: "000000000000000000000000000000000000"}}
   # PV loss (a0 of GK/MK and MAX) and line fail are no fault
-  - {variant: serial, point: fault_active, expected: "off",
+  - {variant: serial, point: fault_active, expected: "false",
      raw: {fault_active: "100001000000000000000000000000000000",
            warnings_raw: "100001000000000000000000000000000000"}}
   # QPIRI in the layout of the documents: "230.0 21.7 230.0 50.0 21.7 5000 5000 48.0 48.0 46.0

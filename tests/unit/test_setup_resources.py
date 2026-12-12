@@ -99,7 +99,7 @@ class FakeSetup:
     def plugins(self, language, kind=""):
         return []
 
-    async def test(self, draft):
+    async def test(self, draft, language="en"):
         return {}
 
     def resources(self):

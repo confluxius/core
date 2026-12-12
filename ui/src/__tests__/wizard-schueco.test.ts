@@ -48,6 +48,28 @@ const GOOD = {
   entities: [
     { point: "ac_power", value: "776", quality: "valid", unit: "W", role_default: "pv_production", role_suggested: null },
     { point: "temperature", value: "27", quality: "valid", unit: "°C", role_default: null, role_suggested: null },
+    {
+      point: "status",
+      value: "mpp_search",
+      quality: "valid",
+      unit: null,
+      entity_type: "sensor",
+      name_text: "Status",
+      value_texts: { mpp_search: "MPP-Suche" },
+      role_default: null,
+      role_suggested: null,
+    },
+    {
+      point: "fan_locked",
+      value: true,
+      quality: "valid",
+      unit: null,
+      entity_type: "sensor",
+      name_text: "Lüfter blockiert",
+      value_texts: {},
+      role_default: null,
+      role_suggested: null,
+    },
   ],
   items: [],
 };
@@ -123,6 +145,13 @@ describe("wizard, Schüco inverter", () => {
     expect(wrapper.get("[data-test=identity]").text()).toContain("SG3502");
     expect(wrapper.get("[data-test=identity]").text()).toContain("SGI 3502");
     expect(wrapper.get("[data-test=test-values]").text()).toContain("776");
+    const values = wrapper.get("[data-test=test-values]").text();
+    expect(values).toContain("Status");
+    expect(values).toContain("MPP-Suche");
+    expect(values).not.toContain("mpp_search");
+    expect(values).toContain("Lüfter blockiert");
+    expect(values).toContain("ja");
+    expect(values).not.toContain("true");
     const body = api.calls.find((c) => c.key === "POST /api/v1/setup/test")!.body as Record<string, any>;
     expect(body).toMatchObject({
       plugin: "schueco_inverter",

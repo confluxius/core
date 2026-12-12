@@ -265,3 +265,17 @@ def test_a_file_that_no_longer_fits_its_entry_is_named_in_the_status(tmp_path):
     assert found["problem"].params["file"] == "device-profiles/device-haus.yaml"
     assert found["problem"].params["reason"].startswith("variant_unknown")
     assert main(["--check-config", "--config", str(site.config_file)]) == 1
+
+
+def test_the_status_says_how_the_device_is_attached(tmp_path):
+    site = Site(tmp_path)
+
+    def look(app):
+        sent = {
+            info.id: integration_json(info, app.translator, "en")["attachment"]
+            for info in AppStatus(app).integrations()
+        }
+        return {"attachment": sent["zaehler"]}
+
+    found, _ = site.run(reads("zaehler"), look)
+    assert found == {"attachment": "network"}

@@ -39,8 +39,10 @@ class Translator:
     def __init__(self, fallback: str = "en") -> None:
         self._fallback = fallback
         self._catalogs: dict[str, dict[str, str]] = {}
+        self._under: dict[tuple[str, str], dict[str, str]] = {}  # texts_under, per catalog state
 
     def load_namespace(self, namespace: str, directory: Path) -> None:
+        self._under.clear()
         for file in sorted(directory.glob("*.json")):
             catalog = self._catalogs.setdefault(file.stem, {})
             for key, text in _read(file).items():
@@ -60,6 +62,21 @@ class Translator:
                 log.warning("malformed placeholder in %s (%s)", key, candidate)
                 return text
         return key
+
+    def texts_under(self, prefix: str, language: str) -> dict[str, str]:
+        """The texts of all keys that start with `prefix`, keyed by the rest of the key; each in
+        `language` where it has one, else in the fallback language. Unformatted. Kept until
+        the next `load_namespace`; the result must not be changed."""
+        cached = self._under.get((prefix, language))
+        if cached is not None:
+            return cached
+        found: dict[str, str] = {}
+        for candidate in (self._fallback, language):  # the requested language overwrites
+            for key, text in self._catalogs.get(candidate, {}).items():
+                if key.startswith(prefix):
+                    found[key[len(prefix) :]] = text
+        self._under[(prefix, language)] = found
+        return found
 
 
 def missing_keys(directory: Path, reference: str = "en") -> dict[str, list[str]]:
@@ -90,3 +107,15 @@ def description_text(
         if text != key:
             return text
     return translator.translate(name, language, **params)
+
+
+def value_texts(translator: Translator, plugin: str, point: str, language: str) -> dict[str, str]:
+    """The texts of the choice values of a point (code -> text) in `language`: the plugin-wide
+    `value.<code>` texts of the device's plugin, overridden by the point's own
+    `value.<point>.<code>`. Empty without plugin or point. The stored value stays the code."""
+    if not plugin or not point:
+        return {}
+    prefix = f"plugin.{plugin}.value."
+    shared = {code: text for code, text in translator.texts_under(prefix, language).items()
+              if "." not in code}  # fmt: skip
+    return shared | translator.texts_under(f"{prefix}{point}.", language)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
-import { useSubmission } from "../../stores/submission";
+import { isModbus, useSubmission } from "../../stores/submission";
 import { t } from "../../text";
 import BusySpinner from "../BusySpinner.vue";
 
@@ -19,6 +19,7 @@ function toDevice(): void {
   <div class="form-stack">
     <h2>{{ t("missing.preview.title") }}</h2>
     <p class="note" data-test="personal">{{ t("missing.preview.personal") }}</p>
+    <p v-if="isModbus(store.connection)" class="note" data-test="personal-modbus">{{ t("missing.preview.personal_modbus") }}</p>
     <div v-if="refusedFacts" class="btn-row">
       <button class="btn" type="button" data-test="to-device" @click="toDevice">{{ t("missing.preview.to_device") }}</button>
     </div>

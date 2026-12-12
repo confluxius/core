@@ -46,7 +46,6 @@
   "entity.warning_battery_low": "Battery voltage low",
   "entity.warning_overload": "Overload",
   "entity.fault_battery_open": "Battery not connected",
-  "entity.warnings_raw": "Warning bits (raw)",
   "entity.fault_active": "Fault active",
   "entity.rated_power": "Rated power",
   "entity.battery_rated_voltage": "Battery rated voltage",

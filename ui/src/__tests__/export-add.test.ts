@@ -139,7 +139,7 @@ describe("adding a target: kind and connection", () => {
     expect(wrapper.text()).toContain("Home Assistant");
     await toConnection(wrapper, "homeassistant_mqtt");
     expect((wrapper.get("#sf-base_topic").element as HTMLInputElement).value).toBe("confluxius/ha");
-    expect(wrapper.text()).toContain("localhost wird nicht angenommen");
+    expect(wrapper.text()).toContain("tragen Sie 127.0.0.1 oder localhost ein");
     expect((get(wrapper, "export-advanced").element as HTMLDetailsElement).open).toBe(false);
   });
 

@@ -19,6 +19,7 @@ class FakeSetup:
         self.error = error
         self.drafts = []
         self.languages = []
+        self.languages = []
         self.kinds = []
 
     def plugins(self, language, kind=""):
@@ -33,8 +34,9 @@ class FakeSetup:
         await self.test(draft)
         return {"ok": True, "problem": None, "topics": [], "truncated": False}
 
-    async def test(self, draft):
+    async def test(self, draft, language="en"):
         self.drafts.append(draft)
+        self.languages.append(language)
         if self.error:
             raise self.error
         return {"ok": True, "state": "ok", "entities": []}
@@ -109,6 +111,7 @@ def test_test_passes_the_draft_on():
     reply = call(setup, "POST", TEST, body={"plugin": "meter"})
     assert reply.status_code == 200 and reply.json()["ok"] is True
     assert setup.drafts == [{"plugin": "meter"}]
+    assert setup.languages == ["de"]  # the values come back named in the language of the user
 
 
 @pytest.mark.parametrize(

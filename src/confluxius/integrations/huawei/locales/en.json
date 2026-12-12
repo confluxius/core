@@ -26,5 +26,10 @@
   "entity.battery_temperature": "Battery temperature",
   "entity.grid_power": "Grid power",
   "entity.grid_import_energy": "Grid import total",
-  "entity.grid_export_energy": "Grid export total"
+  "entity.grid_export_energy": "Grid export total",
+  "value.fault": "Fault",
+  "value.offline": "Offline",
+  "value.running": "Running",
+  "value.sleep": "Sleep",
+  "value.standby": "Standby"
 }

@@ -465,3 +465,39 @@ def test_same_timeout_is_assigned_to_the_port_only_once():
         await transport.close(timeout=2.0)
 
     asyncio.run(scenario())
+
+
+def test_line_errors_come_from_the_counters_of_the_driver(monkeypatch):
+    import struct
+
+    from confluxius.transports import serial as module
+
+    class Port:
+        def fileno(self):
+            return 7
+
+    fields = [0] * 20
+    fields[6], fields[8], fields[9] = 12, 3, 1  # frame, parity, break
+
+    class Fcntl:
+        @staticmethod
+        def ioctl(fd, request, buffer):
+            assert (fd, request, len(buffer)) == (7, 0x545D, 80)
+            return struct.pack("20i", *fields)
+
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    monkeypatch.setitem(sys.modules, "fcntl", Fcntl)
+    assert module._line_counts(Port()) == {"frame": 12, "parity": 3, "break": 1}
+
+
+def test_line_errors_are_unknown_where_the_driver_has_no_counters(monkeypatch):
+    from confluxius.transports import serial as module
+
+    class Port:
+        def fileno(self):
+            raise OSError(25)
+
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    assert module._line_counts(Port()) is None
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    assert module._line_counts(Port()) is None

@@ -5,6 +5,8 @@ import type { AutomationItem, AutomationRule } from "../api/types";
 import { reasonText, resultText, summary } from "../stores/automationText";
 import { useAutomations } from "../stores/automations";
 import { useSession } from "../stores/session";
+import { valueText } from "../stores/ruleNames";
+import type { EntityRecord } from "../stores/devices";
 import { language, t } from "../text";
 import AutomationsView from "../views/AutomationsView.vue";
 import { createMemoryHistory } from "vue-router";
@@ -276,5 +278,19 @@ describe("the list is a framed group", () => {
     const { wrapper } = await open({ [LIST]: reply(200, doc([])) });
     expect(wrapper.find("fieldset").exists()).toBe(false);
     expect(wrapper.find("[data-test=automations-empty]").exists()).toBe(true);
+  });
+});
+
+describe("texts of choice values in rules", () => {
+  it("names the code of an equals trigger by its text, the rule keeps the code", () => {
+    const stored = rule({ trigger: [{ value: { entity: "sensor.wr_mode", equals: "battery" } }] });
+    const valueOf = (entity: string, code: string) =>
+      entity === "sensor.wr_mode" && code === "battery" ? "Batterie" : code;
+    expect(summary(stored, (id) => id, valueOf)).toContain("Batterie");
+    expect(summary(stored)).toContain("battery");
+    const entities = [{ entity_id: "sensor.wr_mode", value_texts: { battery: "Batterie" } }] as unknown as EntityRecord[];
+    expect(valueText("sensor.wr_mode", "constructor", entities)).toBe("constructor");
+    expect(valueText("sensor.wr_mode", "battery", entities)).toBe("Batterie");
+    expect(stored.trigger[0]).toEqual({ value: { entity: "sensor.wr_mode", equals: "battery" } });
   });
 });

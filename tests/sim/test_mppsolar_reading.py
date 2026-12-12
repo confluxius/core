@@ -116,5 +116,5 @@ def test_a_silent_optional_command_does_not_take_the_required_values_down(tmp_pa
     found = read(tmp_path, inverter, names, also=("pv2_voltage",))
     assert found["grid_voltage"] == (Quality.VALID, Decimal(230))
     assert found["mode"] == (Quality.VALID, "battery")
-    assert found["fault_active"][0] is Quality.VALID
+    assert found["fault_active"] == (Quality.VALID, False)  # a warning bit only, no fault
     assert "QPIGS2" in inverter.requests  # it was asked and stayed unanswered

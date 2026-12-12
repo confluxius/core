@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter, type RouteLocationNormalized } from "vue-router";
 import BusySpinner from "../components/BusySpinner.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import FindingList from "../components/computed/FindingList.vue";
 import ValueCard from "../components/computed/ValueCard.vue";
 import DisplayChooser from "../components/DisplayChooser.vue";
@@ -27,12 +28,42 @@ const targetOf = (to: RouteLocationNormalized) =>
 const shown = (to: RouteLocationNormalized) =>
   targetOf(to) === null ? editor.isNew : targetOf(to) === editor.instance;
 
+/** The open question of the page: removing a value, or leaving with unsaved changes. */
+interface Question {
+  kind: "remove" | "leave";
+  text: string;
+  yes: () => void;
+}
+const ask = ref<Question | null>(null);
+// the way out the person agreed to: the guard lets it pass once
+let agreed: string | null = null;
+function answer(): void {
+  const question = ask.value;
+  ask.value = null;
+  question?.yes();
+}
+function askLeave(text: string, to: RouteLocationNormalized): false {
+  ask.value = {
+    kind: "leave",
+    text,
+    yes: () => {
+      agreed = to.fullPath;
+      void router.push(to.fullPath);
+    },
+  };
+  return false;
+}
+
 // A guard of the router and not of the route record: it also sees the way to another device,
 // which keeps this page. Without a session nothing is asked, the draft is kept.
 const removeGuard = router.beforeEach((to, from) => {
   if (!isEditor(from) || !session.token || !editor.dirty) return true;
   if (isEditor(to) && shown(to)) return true;
-  return window.confirm(t("computed.editor.leave"));
+  if (agreed === to.fullPath) {
+    agreed = null;
+    return true;
+  }
+  return askLeave(t("computed.editor.leave"), to);
 });
 
 function holdUnload(event: BeforeUnloadEvent): void {
@@ -99,7 +130,7 @@ function removeValue(key: string): void {
   const question = readers.length
     ? t("computed.editor.remove.read_by", { name, readers: readers.join(", ") })
     : t("computed.editor.remove", { name });
-  if (window.confirm(question)) editor.remove(key);
+  ask.value = { kind: "remove", text: question, yes: () => editor.remove(key) };
 }
 </script>
 
@@ -167,6 +198,14 @@ function removeValue(key: string): void {
           @remove="removeValue(value.key)"
         />
       </div>
+      <ConfirmDialog
+        v-if="ask?.kind === 'remove'"
+        :text="ask.text"
+        :confirm-label="t('confirm.remove')"
+        danger
+        @confirm="answer"
+        @cancel="ask = null"
+      />
       <div class="buttons">
         <button class="btn" type="button" :disabled="editor.values.length >= MAX_VALUES" data-test="editor-add" @click="editor.addValue()">
           {{ t("computed.editor.add") }}
@@ -215,6 +254,13 @@ function removeValue(key: string): void {
       </div>
 
       <p class="help">{{ t("computed.editor.save.help") }}</p>
+      <ConfirmDialog
+        v-if="ask?.kind === 'leave'"
+        :text="ask.text"
+        :confirm-label="t('confirm.leave')"
+        @confirm="answer"
+        @cancel="ask = null"
+      />
       <div class="buttons">
         <button class="btn primary" type="button" :disabled="editor.busy || editor.changedElsewhere" data-test="editor-save" @click="editor.save()">
           <BusySpinner v-if="editor.busy" small />

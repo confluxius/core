@@ -68,6 +68,7 @@ def test_reads_the_typed_range():
     assert data == {
         "unit": 1,
         "sunspec_base": None,
+        "sunspec_search": "off",
         "blocks": [{"table": "input", "start": 0, "count": 2, "registers": [17254, 13108]}],
     }
     assert state == "unchecked" and replaced == []
@@ -98,26 +99,32 @@ def test_blocks_of_125_with_a_pause_between_the_requests():
     assert len(clock.pauses) == 2 and min(clock.pauses) >= 0.2
 
 
-def test_a_gap_hides_only_itself():
-    values = {a: a + 100 for a in [*range(10), *range(20, 30)]}
+def test_a_gap_costs_at_most_one_register_beside_it_and_is_one_line():
+    values = {a: a + 100 for a in [*range(9), *range(20, 30)]}
     slave = ModbusSlave(1, inputs=values)
     data, _, _ = _capture(slave, ["input:0:30"])
-    assert _read(data) == values
-    assert any(b.get("exception") == 2 for b in data["blocks"])
-    assert slave.requests <= 1 + 32
+    # pieces of 8, 4 and 2: register 8 shares the last piece of two with the gap
+    assert _read(data) == {a: v for a, v in values.items() if a != 8}
+    failed = [(b["start"], b["count"], b["exception"]) for b in data["blocks"] if "error" in b]
+    assert failed == [(8, 12, 2)]
 
 
-def test_halving_is_bounded():
+def test_the_pieces_are_bounded():
     slave = ModbusSlave(1, inputs={2000: 1})  # one register that is there, or nothing is kept
-    data, _, _ = _capture(slave, ["input:0:1000", "input:2000:1"])
-    assert slave.requests <= 9 + 32
-    assert sum(b["count"] for b in data["blocks"]) == 1001
+    data, _, _ = _capture(slave, ["input:0:1999", "input:2000:1"])
+    assert slave.requests <= 17 + 500
+    assert sum(b["count"] for b in data["blocks"]) == 2000
+    assert len(data["blocks"]) <= 3  # what was rejected is joined
 
 
-def test_a_block_of_three_is_split_into_two_and_one():
-    data, _, _ = _capture(ModbusSlave(1, inputs={0: 1, 1: 2}), ["input:0:3"])
-    assert [(b["start"], b["count"]) for b in data["blocks"]] == [(0, 2), (2, 1)]
-    assert data["blocks"][0]["registers"] == [1, 2]
+def test_a_rejected_block_is_read_again_in_pieces_of_eight_four_and_two():
+    data, _, _ = _capture(ModbusSlave(1, inputs={a: a for a in range(14)}), ["input:0:16"])
+    assert [(b["start"], b["count"], "registers" in b) for b in data["blocks"]] == [
+        (0, 8, True),
+        (8, 4, True),
+        (12, 2, True),
+        (14, 2, False),
+    ]
 
 
 def test_a_silent_device_is_given_up_after_three_requests():
@@ -150,6 +157,7 @@ def test_sunspec_is_walked_and_loses_the_serial_number():
     data, state, replaced = _capture(ModbusSlave(1, holding=_sunspec_image()), sunspec=True)
     read = _read(data)
     assert data["sunspec_base"] == 40000 and state == "checked"
+    assert data["sunspec_search"] == "found"
     assert read[40052] == 0x5858 and replaced == ["holding:40052:1"]
     assert read[40070] == 103 and read[40072] == 1 and read[40076] == 0xFFFF
 
@@ -233,3 +241,49 @@ def test_the_search_for_sunspec_counts_against_the_register_limit(typed, asked):
     sent = []
     _capture(slave, [f"holding:0:{typed}"], sunspec=True, sent=sent)
     assert len(sent) == 16 + asked
+
+
+class FallsSilent(ModbusSlave):
+    """Answers the first `answers` requests, then never again."""
+
+    def __init__(self, *args, answers: int, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.left = answers
+
+    async def pace(self, clock) -> bool:
+        self.left -= 1
+        return self.left >= 0 and await super().pace(clock)
+
+
+def test_what_was_not_read_after_the_device_fell_silent_is_named():
+    slave = FallsSilent(1, inputs={a: a for a in range(1000)}, answers=1)
+    data, _, _ = _capture(slave, ["input:0:1000", "holding:0:10"], timeout=0.2)
+    assert data["blocks"][0]["registers"] == list(range(125))
+    timeouts = [b for b in data["blocks"] if b.get("error") == "response_timeout"]
+    assert [(b["start"], b["count"]) for b in timeouts] == [(125, 375)]
+    rest = [
+        (b["table"], b["start"], b["count"]) for b in data["blocks"] if b.get("error") == "not_read"
+    ]
+    assert rest == [("input", 500, 500), ("holding", 0, 10)]
+
+
+def test_without_the_search_the_file_says_so():
+    data, _, _ = _capture(ModbusSlave(1, inputs={0: 1}), ["input:0:1"])
+    assert data["sunspec_base"] is None and data["sunspec_search"] == "off"
+
+
+def test_a_search_without_a_marker_says_not_found():
+    data, _, _ = _capture(ModbusSlave(1, inputs={0: 1}, holding={}), ["input:0:1"], sunspec=True)
+    assert data["sunspec_search"] == "not_found"
+
+
+def test_a_search_without_room_says_so():
+    slave = ModbusSlave(1, inputs={a: 0 for a in range(2000)})
+    data, _, _ = _capture(slave, ["input:0:2000"], sunspec=True)
+    assert data["sunspec_search"] == "no_room"
+
+
+def test_a_search_cut_short_by_silence_says_so():
+    slave = SilentForTheProbes(1, inputs={0: 7, 1: 8})
+    data, _, _ = _capture(slave, ["input:0:2"], sunspec=True, timeout=0.2)
+    assert data["sunspec_search"] == "stopped"

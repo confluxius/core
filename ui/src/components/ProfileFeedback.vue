@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
-import { copyText } from "../clipboard";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import type { RawValues } from "../api/types";
+import "../feedback.css";
 import {
-  FEEDBACK_ADDRESS,
   buildReport,
+  mailFits,
   mailtoLink,
   type ProfileReportInput,
   type Verdict,
 } from "../profileReport";
 import { t } from "../text";
+import FeedbackSend from "./FeedbackSend.vue";
 
 /**
  * The report on an unverified profile: the person sees the whole text, adds a note and sends it
@@ -17,42 +19,77 @@ import { t } from "../text";
 const props = defineProps<{
   input: Omit<ProfileReportInput, "verdict" | "note">;
   initialVerdict?: Verdict;
+  /** Raw values that are already there (the connection test brought them). */
+  raws?: RawValues | null;
+  /** Fetches them when they are not there; without both there is nothing to attach. */
+  loadRaws?: () => Promise<RawValues>;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
 const verdict = ref<Verdict>(props.initialVerdict ?? "works");
 const note = ref("");
-const copied = ref<"" | "yes" | "no">("");
 const root = ref<HTMLElement | null>(null);
 
-const full = computed<ProfileReportInput>(() => ({ ...props.input, verdict: verdict.value, note: note.value }));
+// The box follows the verdict until the person clicks it, and never comes back by itself after a
+// load that failed.
+const wantRaws = ref(verdict.value !== "works" && (!!props.raws || !!props.loadRaws));
+const touched = ref(false);
+const loaded = ref<RawValues | null>(null);
+const loading = ref(false);
+const loadError = ref(false);
+let request = 0;
+
+const available = computed(() => props.raws ?? loaded.value);
+const offered = computed(() => (!!props.raws || !!props.loadRaws) && available.value?.kind !== "none");
+
+async function fetchRaws(): Promise<void> {
+  if (props.raws || !props.loadRaws) return;
+  const mine = ++request;
+  loaded.value = null;
+  loadError.value = false;
+  loading.value = true;
+  try {
+    const values = await props.loadRaws();
+    if (mine === request) loaded.value = values;
+  } catch {
+    if (mine === request) {
+      loadError.value = true;
+      wantRaws.value = false;
+    }
+  }
+  if (mine === request) loading.value = false;
+}
+
+watch(verdict, (value) => {
+  if (!touched.value && !loadError.value) wantRaws.value = value !== "works" && offered.value;
+});
+watch(wantRaws, (wanted) => {
+  if (wanted) void fetchRaws();
+});
+
+const full = computed<ProfileReportInput>(() => ({
+  ...props.input,
+  verdict: verdict.value,
+  note: note.value,
+  raws: wantRaws.value && offered.value ? available.value : null,
+}));
 const report = computed(() => buildReport(full.value));
 const mail = computed(() => mailtoLink(full.value));
+const fits = computed(() => mailFits(full.value));
 const VERDICTS: Verdict[] = ["works", "partly", "fails"];
 
 onMounted(async () => {
+  if (wantRaws.value) void fetchRaws();
   await nextTick();
   root.value?.querySelector<HTMLInputElement>("input[type=radio]")?.focus();
 });
 
-async function copy(): Promise<void> {
-  copied.value = (await copyText(report.value)) ? "yes" : "no";
-}
-
-function save(): void {
-  const url = URL.createObjectURL(new Blob([report.value], { type: "text/plain;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `profilrueckmeldung-${props.input.plugin}-${props.input.profile}.txt`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000); // the browser starts the download after the click
-}
 </script>
 
 <template>
   <div
     ref="root"
-    class="dialog"
+    class="feedback-dialog"
     role="dialog"
     :aria-label="t('feedback.title')"
     data-test="feedback-dialog"
@@ -75,59 +112,28 @@ function save(): void {
     </fieldset>
     <label class="field" for="feedback-note">{{ t("feedback.note") }}</label>
     <textarea id="feedback-note" v-model="note" rows="3" data-test="feedback-note"></textarea>
+    <template v-if="offered">
+      <label class="attach">
+        <input v-model="wantRaws" type="checkbox" data-test="feedback-raws" @change="touched = true" />
+        {{ t("feedback.raws") }}
+      </label>
+      <p class="help">{{ t("feedback.raws_help") }}</p>
+    </template>
+    <p v-if="wantRaws && loading" class="help" role="status" data-test="feedback-raws-loading">
+      {{ t("feedback.raws_loading") }}
+    </p>
+    <p v-if="loadError" class="note bad" role="alert" data-test="feedback-raws-failed">
+      {{ t("feedback.raws_failed") }}
+    </p>
     <pre class="data preview" data-test="feedback-preview">{{ report }}</pre>
     <p class="help">{{ t("feedback.privacy") }}</p>
-    <p class="help" data-test="feedback-address">{{ t("feedback.address", { address: FEEDBACK_ADDRESS }) }}</p>
-    <div class="buttons">
-      <a class="btn primary" :href="mail" data-test="feedback-mail">{{ t("feedback.mail") }}</a>
-      <button class="btn" type="button" data-test="feedback-copy" @click="copy()">{{ t("feedback.copy") }}</button>
-      <button class="btn" type="button" data-test="feedback-save" @click="save()">{{ t("feedback.save") }}</button>
-      <button class="btn" type="button" data-test="feedback-close" @click="emit('close')">{{ t("feedback.close") }}</button>
-    </div>
-    <p v-if="copied === 'yes'" class="note" role="status" data-test="feedback-copied">{{ t("feedback.copied") }}</p>
-    <p v-if="copied === 'no'" class="note bad" role="alert" data-test="feedback-copy-failed">{{ t("feedback.copy_failed") }}</p>
+    <p v-if="offered && wantRaws" class="help" data-test="feedback-raws-privacy">{{ t("feedback.raws_privacy") }}</p>
+    <FeedbackSend
+      :report="report"
+      :mail="mail"
+      :fits="fits"
+      :file-name="`profilrueckmeldung-${input.plugin}-${input.profile}.txt`"
+      @close="emit('close')"
+    />
   </div>
 </template>
-
-<style scoped>
-.dialog {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px 14px;
-  background: var(--surface);
-  margin-top: 12px;
-}
-.verdicts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  border: 0;
-  padding: 0;
-  margin: 8px 0;
-}
-.verdicts label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-weight: 400;
-}
-.verdicts input {
-  width: auto;
-}
-textarea {
-  width: 100%;
-  font: inherit;
-}
-.preview {
-  max-height: 260px;
-  overflow: auto;
-  white-space: pre-wrap;
-}
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-top: 10px;
-}
-</style>

@@ -29,9 +29,9 @@ DATA = {
 CELLS_MV = [3300, 3310, 3380, 3320, 3330, 3340, 3300, 3350]
 
 
-def read(tmp_path, bms, cells, wanted, also=(), variant="tcp"):
+def read(tmp_path, bms, cells, wanted, also=(), variant="tcp", settled=None):
     """(quality, value) of the wanted points once they are valid, and of the also-points a while
-    after."""
+    after, or once `settled` holds."""
     platform = QuietPlatform(tmp_path)
     port = free_port()
     typed = "" if cells is None else f", cells: {cells}"
@@ -59,7 +59,9 @@ def read(tmp_path, bms, cells, wanted, also=(), variant="tcp"):
                 return state is not None and state.quality is Quality.VALID
 
             await wait_until(lambda: all(good(name) for name in wanted), 60)
-            if also:
+            if settled is not None:
+                await wait_until(settled, 60)
+            elif also:
                 await asyncio.sleep(4)  # the cycles have asked for these too
             for name, uid in uids.items():
                 state = app.states.get(uid)
@@ -164,7 +166,8 @@ def test_without_a_typed_number_the_cells_the_bms_reports_are_read(tmp_path):
 def test_a_silent_bms_gives_no_value(tmp_path):
     bms = DalyBms(DATA, CELLS_MV)
     bms.silent = True
-    found = read(tmp_path, bms, 8, (), also=("voltage",))
+    # waited for by the request, not by a time: under load the first cycle comes late
+    found = read(tmp_path, bms, 8, (), also=("voltage",), settled=lambda: 0x90 in bms.requests)
     assert found["voltage"][0] is not Quality.VALID
     assert 0x90 in bms.requests  # it was asked
 

@@ -50,6 +50,7 @@ RULES = {
         "confluxius.listen",
         "confluxius.integrations.modbus",
         "confluxius.integrations.meter",
+        "confluxius.integrations.pi30",
         "confluxius.integrations.http",
     ),
     "web": (

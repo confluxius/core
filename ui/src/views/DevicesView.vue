@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import type { RawValues } from "../api/types";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeviceActions from "../components/DeviceActions.vue";
 import OutputControls from "../components/OutputControls.vue";
+import MeterFeedback from "../components/MeterFeedback.vue";
 import ProfileFeedback from "../components/ProfileFeedback.vue";
 import ValueList from "../components/ValueList.vue";
 import { shownValue } from "../components/shownValue";
-import type { ProfileReportInput } from "../profileReport";
+import { devicePoints, type ProfileReportInput } from "../profileReport";
 import { groupTitle, useDevices, type DeviceView } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language, t } from "../text";
@@ -43,15 +45,20 @@ function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportIn
     pluginVersion: null,
     model: record?.model ?? "",
     firmware: record?.firmware ?? "",
-    attachment: "unknown",
-    points: (record?.compared ?? []).map((point) => {
-      const shown = device.values.find((item) => item.key === point);
-      return { point, value: shown?.text ?? null, unit: shown?.unit || null, verdict: "plausible", compared: true };
-    }),
+    attachment: device.attachment,
+    points: devicePoints(
+      record?.compared ?? [],
+      devices.entities.filter((e) => e.device_uid === device.uid),
+      devices.states,
+    ),
     warnings: [],
     known: [device.name, device.instance ?? ""],
     date: new Date().toISOString().slice(0, 10),
   };
+}
+
+function loadRaws(uid: string): Promise<RawValues> {
+  return session.api.get<RawValues>(`/api/v1/devices/${encodeURIComponent(uid)}/raw-values`);
 }
 
 onMounted(() => {
@@ -206,14 +213,32 @@ function stateText(device: DeviceView): string {
             >
               {{ t("feedback.offer") }}
             </button>
+            <button
+              v-if="device.feedback === 'message'"
+              class="btn"
+              type="button"
+              :data-test="`meter-feedback-${device.uid}`"
+              @click="feedbackFor = device.uid"
+            >
+              {{ t("feedback.meter.offer") }}
+            </button>
           </DeviceActions>
           <OutputControls :device="device" />
           <ValueList :device-uid="device.uid" />
+          <MeterFeedback
+            v-if="feedbackFor === device.uid && device.feedback === 'message'"
+            class="feedback"
+            :program-version="session.start?.version ?? ''"
+            :known="[device.name, device.instance ?? '']"
+            :load="() => loadRaws(device.uid)"
+            @close="feedbackFor = null"
+          />
           <ProfileFeedback
-            v-if="feedbackFor === device.uid"
+            v-else-if="feedbackFor === device.uid"
             class="feedback"
             :input="feedbackInput(group.plugin, device)"
             :initial-verdict="['confirmed', 'modified'].includes(device.profileCheck) ? 'works' : 'fails'"
+            :load-raws="() => loadRaws(device.uid)"
             @close="feedbackFor = null"
           />
         </li>

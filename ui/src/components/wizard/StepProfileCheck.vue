@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { textOf } from "../../stores/display";
+import type { ProfileCheckPoint } from "../../api/types";
 import BusySpinner from "../BusySpinner.vue";
 import { computed, ref } from "vue";
 import ProfileFeedback from "../ProfileFeedback.vue";
@@ -21,6 +23,16 @@ const canGiveFeedback = computed(() => wizard.feedbackInput !== null && (confirm
 function again(): void {
   wizard.retest();
 }
+
+/** The value as read, to compare with the display: numbers as they are, codes named, yes/no in words. */
+function checkValue(row: ProfileCheckPoint): string {
+  if (row.value === null) return "–";
+  const text =
+    typeof row.value === "boolean"
+      ? t(row.value ? "devices.value.yes" : "devices.value.no")
+      : textOf(row.value_texts, row.value);
+  return `${text} ${row.unit ?? ""}`.trim();
+}
 </script>
 
 <template>
@@ -42,16 +54,16 @@ function again(): void {
       </thead>
       <tbody>
         <tr v-for="row in block.points" :key="row.point" :data-test="`check-row-${row.point}`">
-          <td>{{ row.point }}</td>
+          <td>{{ row.name_text ?? row.point }}</td>
           <td class="data">{{ row.raw ?? "–" }}</td>
-          <td class="data">{{ row.value === null ? "–" : `${row.value} ${row.unit ?? ""}`.trim() }}</td>
+          <td class="data">{{ checkValue(row) }}</td>
           <td :class="{ bad: row.verdict !== 'plausible' }">{{ t(`wizard.check.verdict.${row.verdict}`) }}</td>
           <td>
             <input
               type="checkbox"
               :checked="wizard.compared.includes(row.point)"
               :disabled="!row.comparable || confirmed"
-              :aria-label="t('wizard.check.compare', { point: row.point })"
+              :aria-label="t('wizard.check.compare', { point: row.name_text ?? row.point })"
               :data-test="`check-compare-${row.point}`"
               @change="wizard.toggleCompared(row.point)"
             />
@@ -81,6 +93,7 @@ function again(): void {
       v-if="feedbackOpen && wizard.feedbackInput"
       :input="wizard.feedbackInput"
       :initial-verdict="confirmed ? 'works' : 'fails'"
+      :raws="wizard.feedbackInput.raws"
       @close="feedbackOpen = false"
     />
     <template v-if="confirmed">

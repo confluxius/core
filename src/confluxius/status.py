@@ -30,6 +30,7 @@ from confluxius.core.statistics import PeriodStat, StatRow
 from confluxius.core.supervisor import GroupState
 from confluxius.plugin_api import API_VERSION
 from confluxius.plugins.problems import PluginProblem
+from confluxius.plugins.raw_values import raw_values_block
 from confluxius.storage.history import ts_ms_of
 from confluxius.web.provider import (
     BalanceAssignment,
@@ -42,6 +43,7 @@ from confluxius.web.provider import (
     ResourceLoad,
     RoleProblem,
 )
+from confluxius.web.serialize import diagnostics_json
 
 if TYPE_CHECKING:
     from confluxius.app import App
@@ -73,6 +75,19 @@ def _value_problems(host, instance_id: str, plugin: str) -> tuple[tuple[str, str
     if not isinstance(problems, Mapping):
         return ()
     return tuple(sorted((str(key), str(code)) for key, code in problems.items()))
+
+
+_SERIAL_KINDS = frozenset({"serial", "serial_stream"})
+_NETWORK_KINDS = frozenset({"tcp", "http", "mqtt"})
+
+
+def attachment_of(resource: str | None, kinds: Mapping[str, str]) -> str:
+    """How a device is attached, from the kind of its resource: `serial`, `network` or
+    `unknown` (no resource, or one of another kind)."""
+    kind = kinds.get(resource or "")
+    if kind in _SERIAL_KINDS:
+        return "serial"
+    return "network" if kind in _NETWORK_KINDS else "unknown"
 
 
 class AppStatus:
@@ -386,6 +401,10 @@ class AppStatus:
                 profile_file=host.profile_file(status.instance_id)[0],
                 profile_newer=host.profile_file(status.instance_id)[1],
                 profile_check=host.profile_check_record(status.instance_id),
+                feedback=host.feedback_kind(status.instance_id),
+                attachment=attachment_of(
+                    host.resource(status.instance_id), self._app.resource_kinds
+                ),
             )
             for status in host.status()
         ]
@@ -400,6 +419,32 @@ class AppStatus:
             GroupDiagnostics(run=run, stats=stats)
             for run, stats in scheduler.diagnostics_for_device(device_uid)
         ]
+
+    def raw_values(self, device_uid: str) -> dict[str, object] | None:
+        if self.device(device_uid) is None:
+            return None
+        scheduler = self._app.scheduler
+        entries = [] if scheduler is None else scheduler.profile_runs_for_device(device_uid)
+        blocks = [
+            raw_values_block(
+                entry.profile,
+                entry.variant,
+                [diagnostics_json(GroupDiagnostics(run, stats)) for run, stats in entry.runs],
+                waiting=entry.waiting,
+            )
+            for entry in entries
+        ]
+        if not blocks:
+            return self._received(device_uid)
+        return {"kind": "profile", "blocks": blocks}
+
+    def _received(self, device_uid: str) -> dict[str, object]:
+        """What the plugin of a device received itself, if it reports that."""
+        host = self._app.plugins
+        instance = self.device_instance(device_uid)
+        if host is None or instance is None or host.feedback_kind(instance) != "message":
+            return {"kind": "none"}
+        return {"kind": "message", "message": host.feedback_message(instance)}
 
     def logs(self, after: int = 0) -> list[dict[str, str | int]]:
         ring = self._app.log_ring

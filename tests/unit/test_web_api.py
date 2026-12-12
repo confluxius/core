@@ -13,13 +13,14 @@ from web_fakes import T0, FakeProvider, request
 from confluxius.core.history import HistoryRead, RawPoint
 from confluxius.core.processing import Outcome, Step
 from confluxius.core.registry import DeviceRecord, EntityRecord
-from confluxius.core.scheduler import JobStats, LastRun
+from confluxius.core.scheduler import JobStats, LastRun, RequestOutcome
 from confluxius.core.state import State
 from confluxius.core.statistics import PeriodStat
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType, Quality
 from confluxius.web.api import GuardMiddleware, create_app, host_allowed
 from confluxius.web.provider import GroupDiagnostics, IntegrationInfo, PluginInfo, Problem
+from confluxius.web.serialize import diagnostics_json
 
 DEVICE_UID = "my%2Fplugin:dev%3A1"
 
@@ -230,6 +231,8 @@ def test_integrations_never_contain_settings(app_with_integration):
     response = call(app_with_integration, "/api/v1/integrations")
     item = response.json()["items"][0]
     assert set(item) == {
+        "attachment",
+        "feedback",
         "id",
         "plugin",
         "state",
@@ -1305,3 +1308,44 @@ def test_parse_day_takes_only_ascii_yyyy_mm_dd(raw, ok):
     else:
         with pytest.raises(InvalidParameter):
             parse_day(raw, "from")
+
+
+def test_diagnostics_lists_the_requests(translator):
+    run = LastRun(
+        group="main",
+        started_at=T0,
+        duration_seconds=0.25,
+        error=None,
+        points={},
+        requests=(
+            RequestOutcome("holding:40", ("a", "b"), "ok"),
+            RequestOutcome("holding:70", ("c",), "not_tried"),
+        ),
+    )
+    shown = diagnostics_json(GroupDiagnostics(run, _diagnostics({}).stats))
+    assert shown["requests"] == [
+        {"key": "holding:40", "points": ["a", "b"], "result": "ok"},
+        {"key": "holding:70", "points": ["c"], "result": "not_tried"},
+    ]
+
+
+def test_diagnostics_without_requests_has_an_empty_list():
+    assert diagnostics_json(_diagnostics({}))["requests"] == []
+
+
+def _raw_values_app(translator, answers):
+    record = DeviceRecord(uid="x:y", integration="x", device_key="y", name="D")
+    provider = FakeProvider(device_records=[record], raw_values_by_device=answers)
+    return create_app(provider, translator)
+
+
+def test_raw_values_unknown_device_is_404(translator):
+    reply = call(_raw_values_app(translator, {}), "/api/v1/devices/no%3Ane/raw-values")
+    assert reply.status_code == 404
+    assert reply.json()["error"]["code"] == "unknown_device"
+
+
+def test_raw_values_are_passed_through(translator):
+    answer = {"kind": "profile", "blocks": [{"points": []}]}
+    app = _raw_values_app(translator, {"x:y": answer})
+    assert call(app, "/api/v1/devices/x%3Ay/raw-values").json() == answer

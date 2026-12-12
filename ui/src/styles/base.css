@@ -16,7 +16,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -77,6 +78,18 @@ a.btn {
   color: var(--accent-fg);
   font-weight: 600;
 }
+.btn.danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--bad-fg);
+  font-weight: 600;
+}
+/* a question whose answer deletes something: red, wherever it stands. The repeated class wins
+   over the scoped frame of the question (.dialog, .note.question) without !important. */
+.danger-question.danger-question.danger-question[role="alertdialog"] {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+}
 .btn.small {
   padding: 5px 10px;
   font-size: 13px;
@@ -96,9 +109,11 @@ label {
   font-weight: 600;
 }
 input,
-select {
-  background: var(--surface);
-  border: 1px solid var(--line);
+select,
+textarea {
+  /* a field stands out from the main area and from a group, in both themes */
+  background: var(--field);
+  border: 1px solid var(--field-line);
   border-radius: 7px;
   padding: 9px 11px;
   width: 100%;
@@ -107,14 +122,15 @@ select {
 input[aria-invalid="true"] {
   border-color: var(--bad);
 }
-input.data {
+input.data,
+textarea.data {
   font-family: var(--font-data);
 }
 
 fieldset {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--group);
   padding: 18px 20px 20px;
   margin: 0 0 18px;
   min-width: 0;

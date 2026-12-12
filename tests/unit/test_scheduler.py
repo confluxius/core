@@ -17,6 +17,7 @@ from confluxius.core.scheduler import ReadJob, Scheduler, run_once
 from confluxius.core.session import DeviceTiming, SessionLimits
 from confluxius.integrations.modbus.plugin import ModbusAdapter
 from confluxius.plugin_api import CommunicationError, Priority, ReadGroup, ReadRequest
+from confluxius.plugin_api.reading import ReadSplit
 from confluxius.plugin_api.vocabulary import Quality
 from confluxius.plugins.connections import ManagedConnection
 from confluxius.plugins.profiles import load_profile
@@ -647,3 +648,141 @@ def test_postprocess_failures_count_the_same_everywhere():
         postprocess_failures={"c": "ValueError"},
     )
     assert postprocess_failed_points(run) == {"a", "c"}
+
+
+# --- the result of each request -----------------------------------------------------------
+
+THREE = [
+    ReadRequest("a", ("ac_power",), {}),
+    ReadRequest("b", ("power_scale",), {}),
+    ReadRequest("c", ("charge_limit",), {}),
+]
+
+
+class ScriptedReader(FakeReader):
+    """Answers per request key: an exception to raise, or the values of the points."""
+
+    def __init__(self, clock, script, *, requests=None):
+        super().__init__(clock, requests=requests)
+        self.script = script
+
+    async def read(self, client, request):
+        step = self.script.get(request.key)
+        if isinstance(step, BaseException):
+            raise step
+        if step is not None:
+            return step
+        return await super().read(client, request)
+
+
+def _run(profile, script, *, requests=THREE, contiguous=False):
+    async def scenario():
+        clock = FakeClock()
+        job = make_job(
+            profile,
+            clock,
+            ScriptedReader(clock, script, requests=requests),
+            [],
+            points=("ac_power", "charge_limit"),
+            contiguous=contiguous,
+        )
+        return await run_once(job, clock=clock)
+
+    return asyncio.run(scenario())
+
+
+def _results(run):
+    return [(request.key, request.result) for request in run.requests]
+
+
+def test_requests_record_ok_and_empty(profile):
+    run = _run(profile, {"b": {}})
+    assert _results(run) == [("a", "ok"), ("b", "empty"), ("c", "ok")]
+    assert [request.points for request in run.requests] == [r.points for r in THREE]
+
+
+@pytest.mark.parametrize("contiguous", [True, False])
+def test_a_split_records_the_block_and_its_parts(profile, contiguous):
+    parts = [ReadRequest("a1", ("ac_power",), {}), ReadRequest("a2", ("power_scale",), {})]
+    run = _run(profile, {"a": ReadSplit(parts)}, contiguous=contiguous)
+    assert _results(run) == [
+        ("a", "split"),
+        ("a1", "ok"),
+        ("a2", "ok"),
+        ("b", "ok"),
+        ("c", "ok"),
+    ]
+
+
+@pytest.mark.parametrize("contiguous", [True, False])
+def test_an_abort_names_the_request_and_marks_the_rest_not_tried(profile, contiguous):
+    run = _run(profile, {"a": CommunicationError("response_timeout")}, contiguous=contiguous)
+    assert run.error == "response_timeout"
+    assert _results(run) == [("a", "response_timeout"), ("b", "not_tried"), ("c", "not_tried")]
+
+
+def test_transaction_limit_keeps_what_was_read(profile):
+    parts = [ReadRequest("a1", ("power_scale",), {}), ReadRequest("a2", ("ac_power",), {})]
+    script = {"a": ReadSplit(parts), "a2": CommunicationError("transaction_limit")}
+    run = _run(profile, script, contiguous=True)
+    assert run.error == "transaction_limit"
+    assert "power_scale" in run.points  # what was read stays
+    assert _results(run) == [
+        ("a", "split"),
+        ("a1", "ok"),
+        ("a2", "transaction_limit"),
+        ("b", "not_tried"),
+        ("c", "not_tried"),
+    ]
+
+
+def test_reader_failure_is_a_code(profile):
+    run = _run(profile, {"b": ValueError("secret text")})
+    assert run.error == "reader_failed"
+    assert _results(run) == [("a", "ok"), ("b", "reader_failed"), ("c", "not_tried")]
+
+
+def test_planning_failure_leaves_no_requests(profile):
+    class Broken(FakeReader):
+        def plan(self, addresses, options):
+            raise ValueError("no")
+
+    async def scenario():
+        clock = FakeClock()
+        return await run_once(make_job(profile, clock, Broken(clock), []), clock=clock)
+
+    run = asyncio.run(scenario())
+    assert run.error == "reader_failed"
+    assert run.requests == ()
+
+
+def test_profile_runs_name_profile_variant_and_waiting_groups(profile):
+    async def scenario():
+        clock = FakeClock()
+        first = make_job(profile, clock, FakeReader(clock), [])
+        second = make_job(profile, clock, FakeReader(clock), [], interval=3600)
+        second = dataclasses.replace(second, group=dataclasses.replace(second.group, name="daily"))
+        scheduler, task = serve(clock, first, second, stagger=100.0)
+        await clock.advance(5)
+        await stop(task)
+        (entry,) = scheduler.profile_runs_for_device("example_device:SN1")
+        assert (entry.instance, entry.profile.key, entry.variant.name) == (
+            "dev",
+            "ex_1000",
+            "modbus",
+        )
+        assert [run.group for run, _ in entry.runs] == ["main"]
+        assert entry.waiting == ("daily",)
+        assert scheduler.profile_runs_for_device("example_device:nope") == []
+
+    asyncio.run(scenario())
+
+
+def test_two_instances_give_two_entries(profile):
+    clock = FakeClock()
+    scheduler = Scheduler(clock)
+    for instance in ("one", "two"):
+        scheduler.add(make_job(profile, clock, FakeReader(clock), [], instance=instance))
+    entries = scheduler.profile_runs_for_device("example_device:SN1")
+    assert [entry.instance for entry in entries] == ["one", "two"]
+    assert [entry.runs for entry in entries] == [(), ()]

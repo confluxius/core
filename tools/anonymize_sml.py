@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from confluxius.integrations.meter.anonymize import anonymize_sml_frame
 from confluxius.integrations.meter.sml import SmlFramer
-from confluxius.submission.anonymize_meter import anonymize_sml_frame
 
 FRAMES = 3
 

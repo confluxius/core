@@ -29,8 +29,11 @@ function offset(minutes: number): string {
 /** How a value of a rule is called; without names it is the id. */
 export type NameOf = (entity: string) => string;
 const asWritten: NameOf = (entity) => entity;
+/** How a code a value is compared with is called; without texts it is the code. The rule keeps the code. */
+export type ValueOf = (entity: string, code: string) => string;
+const asCode: ValueOf = (_entity, code) => code;
 
-function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf): string {
+function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, valueOf: ValueOf): string {
   const [kind, body] = Object.entries(trigger)[0] ?? ["", {}];
   if (kind === "sun") {
     const event = body.event === "sunrise" ? "sunrise" : "sunset";
@@ -42,18 +45,22 @@ function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf): 
     const names = days.map((d) => t(`automation.day.${d}`)).join(", ");
     return t("automation.trigger.time_days", { at: String(body.at), days: names });
   }
-  if (kind === "value") {
-    const key = "above" in body ? "above" : "below" in body ? "below" : "equals";
-    const text = t(`automation.trigger.value_${key}`, { entity: nameOf(String(body.entity)), limit: String(body[key]) });
-    const minutes = Number(body.for_minutes ?? 0);
-    return minutes > 0 ? `${text}${t("automation.trigger.for", { minutes })}` : text;
-  }
+  if (kind === "value") return valueTrigger(body, nameOf, valueOf);
   return t("automation.trigger.unknown");
 }
 
+function valueTrigger(body: Record<string, unknown>, nameOf: NameOf, valueOf: ValueOf): string {
+  const key = "above" in body ? "above" : "below" in body ? "below" : "equals";
+  const entity = String(body.entity);
+  const limit = key === "equals" ? valueOf(entity, String(body[key])) : String(body[key]);
+  const text = t(`automation.trigger.value_${key}`, { entity: nameOf(entity), limit });
+  const minutes = Number(body.for_minutes ?? 0);
+  return minutes > 0 ? `${text}${t("automation.trigger.for", { minutes })}` : text;
+}
+
 /** What fires a rule, in words. */
-export function summary(rule: AutomationRule, nameOf: NameOf = asWritten): string {
-  return rule.trigger.map((trigger) => one(trigger, nameOf)).join("; ");
+export function summary(rule: AutomationRule, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
+  return rule.trigger.map((trigger) => one(trigger, nameOf, valueOf)).join("; ");
 }
 
 export function resultText(result: string | null): string {
@@ -77,15 +84,16 @@ export function reasonText(reason: string | null): string {
 }
 
 /** One trigger of the form, in words. */
-export function formTriggerText(trigger: FormTrigger, nameOf: NameOf = asWritten): string {
-  return one(triggerBody(trigger), nameOf);
+export function formTriggerText(trigger: FormTrigger, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
+  return one(triggerBody(trigger), nameOf, valueOf);
 }
 
 /** One condition of the form, in words. */
-export function conditionText(cond: FormCond, nameOf: NameOf = asWritten): string {
+export function conditionText(cond: FormCond, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
   let text: string;
   if (cond.kind === "value") {
-    text = t(`automation.cond.value_${cond.op}`, { entity: nameOf(cond.entity), limit: cond.limit });
+    const limit = cond.op === "equals" ? valueOf(cond.entity, cond.limit) : cond.limit;
+    text = t(`automation.cond.value_${cond.op}`, { entity: nameOf(cond.entity), limit });
   } else if (cond.kind === "between") {
     text = t("automation.cond.between", { from: cond.from, to: cond.to });
   } else {

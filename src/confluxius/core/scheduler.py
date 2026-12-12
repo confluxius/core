@@ -126,6 +126,23 @@ class JobStats:
 
 
 @dataclass(frozen=True, slots=True)
+class RequestOutcome:
+    """What became of one request of a run. `result` is `ok`, `empty` (the reader returned
+    nothing for its points), `split`, the code of the `CommunicationError`, `reader_failed`
+    or `not_tried` (the run ended before it)."""
+
+    key: str
+    points: tuple[str, ...]
+    result: str
+
+
+REQUEST_OK = "ok"
+REQUEST_EMPTY = "empty"
+REQUEST_SPLIT = "split"
+REQUEST_NOT_TRIED = "not_tried"
+
+
+@dataclass(frozen=True, slots=True)
 class LastRun:
     """One finished run. `error_type` is the exception type name behind `reader_failed` or
     `processing_failed`; `postprocess_failures` maps a point to the type that made its
@@ -139,6 +156,7 @@ class LastRun:
     error_type: str | None = None
     postprocess_failures: Mapping[str, str] = field(default_factory=dict)
     bus_seconds: float | None = None  # time inside transactions, without waiting for the bus
+    requests: tuple[RequestOutcome, ...] = ()
 
 
 def postprocess_failed_points(run: LastRun) -> set[str]:
@@ -188,6 +206,18 @@ def plan_requests(job: ReadJob) -> list[ReadRequest]:
     return job.reader.plan(addresses, reader_options(job.variant))
 
 
+@dataclass(frozen=True, slots=True)
+class ProfileRuns:
+    """What one instance reads of a device: the profile it evaluates with, the last run of each
+    group and the groups that have not run yet."""
+
+    instance: str
+    profile: DeviceProfile
+    variant: ProfileVariant
+    runs: tuple[tuple[LastRun, JobStats], ...]
+    waiting: tuple[str, ...]
+
+
 class _Failure(Exception):
     """Carries the code and type name of a failed read out of the transaction."""
 
@@ -208,9 +238,23 @@ class _Run:
         self.bus_seconds = 0.0
         self.points: dict[str, tuple[Raw | None, Outcome]] = {}
         self.postprocess_failures: dict[str, str] = {}
+        self.requests: list[RequestOutcome] = []
         self._postprocessed = {
             name for name in job.group.points if job.profile.points[name].stages.get("postprocess")
         }
+
+    def record(self, request: ReadRequest, result: str) -> None:
+        self.requests.append(RequestOutcome(request.key, tuple(request.points), result))
+
+    def outcomes(self, planned: Sequence[ReadRequest]) -> tuple[RequestOutcome, ...]:
+        """What was recorded, followed by the planned requests the run never reached."""
+        reached = {outcome.key for outcome in self.requests}
+        missed = (
+            RequestOutcome(request.key, tuple(request.points), REQUEST_NOT_TRIED)
+            for request in planned
+            if request.key not in reached
+        )
+        return (*self.requests, *missed)
 
     def take(self, raws: Mapping[str, Raw]) -> None:
         for name, raw in raws.items():
@@ -317,6 +361,7 @@ async def run_once(
         error_type=error_type,
         postprocess_failures=dict(run.postprocess_failures),
         bus_seconds=run.bus_seconds,
+        requests=run.outcomes(planned),
     )
 
 
@@ -390,14 +435,19 @@ async def _read_one(
     """Read one request; the follow-up requests of a `ReadSplit` come back (only one level)."""
     try:
         raws = await job.reader.read(client, request)
-    except CommunicationError:
+    except CommunicationError as error:
+        run.record(request, error.code)
         raise
     except ReadSplit as parts:
         if not split:
+            run.record(request, READER_FAILED)
             raise _Failure(READER_FAILED, type(parts).__name__) from None
+        run.record(request, REQUEST_SPLIT)
         return parts.requests
     except (Exception, SystemExit) as failure:  # noqa: BLE001 - plugin code
+        run.record(request, READER_FAILED)
         raise _Failure(READER_FAILED, type(failure).__name__) from None
+    run.record(request, REQUEST_OK if raws or not request.points else REQUEST_EMPTY)
     run.take(raws)
     return ()
 
@@ -694,6 +744,24 @@ class Scheduler:
             if key[1] == device_uid and r.run
         ]
         return pairs
+
+    def profile_runs_for_device(self, device_uid: str) -> list[ProfileRuns]:
+        """One entry per instance that reads the device by a profile; pushed values are not
+        among them."""
+        by_instance: dict[str, list[_Task]] = {}
+        for task in self._tasks.values():
+            if task.job.device_uid == device_uid:
+                by_instance.setdefault(task.job.instance, []).append(task)
+        return [
+            ProfileRuns(
+                instance=instance,
+                profile=tasks[0].job.profile,
+                variant=tasks[0].job.variant,
+                runs=tuple((t.last_run, t.stats()) for t in tasks if t.last_run),
+                waiting=tuple(t.job.group.name for t in tasks if not t.last_run),
+            )
+            for instance, tasks in by_instance.items()
+        ]
 
     def stats_for_device(self, device_uid: str) -> dict[str, JobStats]:
         stats = {

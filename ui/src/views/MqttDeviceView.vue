@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter, type RouteLocationNormalized } from "vue-router";
 import BusySpinner from "../components/BusySpinner.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import HeardTopics from "../components/mqtt/HeardTopics.vue";
 import MqttValueRow from "../components/mqtt/MqttValueRow.vue";
 import RestartButton from "../components/RestartButton.vue";
@@ -20,10 +21,40 @@ const isEditor = (to: RouteLocationNormalized) => to.name === "mqtt-new" || to.n
 /** The device a route of this page names; null: a new one. */
 const targetOf = (to: RouteLocationNormalized) => (to.name === "mqtt-edit" ? String(to.params.instance) : null);
 
+/** The open question of the page: removing a value, or leaving with unsaved changes. */
+interface Question {
+  kind: "remove" | "leave";
+  text: string;
+  yes: () => void;
+}
+const ask = ref<Question | null>(null);
+// the way out the person agreed to: the guard lets it pass once
+let agreed: string | null = null;
+function answer(): void {
+  const question = ask.value;
+  ask.value = null;
+  question?.yes();
+}
+function askLeave(text: string, to: RouteLocationNormalized): false {
+  ask.value = {
+    kind: "leave",
+    text,
+    yes: () => {
+      agreed = to.fullPath;
+      void router.push(to.fullPath);
+    },
+  };
+  return false;
+}
+
 const removeGuard = router.beforeEach((to, from) => {
   if (!isEditor(from) || !session.token || !editor.dirty) return true;
   if (isEditor(to) && targetOf(to) === editor.instance) return true;
-  return window.confirm(t("mqtt.editor.leave"));
+  if (agreed === to.fullPath) {
+    agreed = null;
+    return true;
+  }
+  return askLeave(t("mqtt.editor.leave"), to);
 });
 function holdUnload(event: BeforeUnloadEvent): void {
   if (!editor.dirty || !session.token) return;
@@ -58,7 +89,15 @@ const problems = computed(() => {
 function removeValue(key: string): void {
   const value = editor.values.find((v) => v.key === key);
   if (!value) return;
-  if (editor.isNew || window.confirm(t("mqtt.editor.remove", { name: value.name || value.topic }))) editor.remove(key);
+  if (editor.isNew) {
+    editor.remove(key);
+    return;
+  }
+  ask.value = {
+    kind: "remove",
+    text: t("mqtt.editor.remove", { name: value.name || value.topic }),
+    yes: () => editor.remove(key),
+  };
 }
 
 async function save(): Promise<void> {
@@ -161,6 +200,14 @@ const cannotAsk = computed(() => editor.busy !== "" || (editor.isNew && !editor.
           @update="editor.update($event)"
           @remove="removeValue(value.key)"
         />
+        <ConfirmDialog
+          v-if="ask?.kind === 'remove'"
+          :text="ask.text"
+          :confirm-label="t('confirm.remove')"
+          danger
+          @confirm="answer"
+          @cancel="ask = null"
+        />
         <div class="buttons">
           <button class="btn" type="button" :disabled="editor.values.length >= MAX_VALUES" data-test="mqtt-add" @click="editor.add()">
             {{ t("mqtt.editor.add") }}
@@ -179,6 +226,13 @@ const cannotAsk = computed(() => editor.busy !== "" || (editor.isNew && !editor.
         <p>{{ t("devices.restart_needed") }}</p>
         <RestartButton />
       </div>
+      <ConfirmDialog
+        v-if="ask?.kind === 'leave'"
+        :text="ask.text"
+        :confirm-label="t('confirm.leave')"
+        @confirm="answer"
+        @cancel="ask = null"
+      />
       <div class="buttons">
         <button class="btn primary" type="button" :disabled="editor.busy !== '' || editor.changedElsewhere" data-test="mqtt-save" @click="save">
           <BusySpinner v-if="editor.busy === 'save'" small />

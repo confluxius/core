@@ -1,0 +1,40 @@
+/* The two feedback dialogs look alike. */
+.feedback-dialog {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  margin-top: 12px;
+}
+.feedback-dialog .verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 8px 0;
+}
+.feedback-dialog .verdicts label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 400;
+}
+.feedback-dialog .attach {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.feedback-dialog .verdicts input,
+.feedback-dialog .attach input {
+  width: auto;
+}
+.feedback-dialog textarea {
+  width: 100%;
+  font: inherit;
+}
+.feedback-dialog .preview {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+}

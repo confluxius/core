@@ -166,3 +166,25 @@ def test_a_file_with_more_than_a_capture_can_hold_is_refused(readings, registers
     doc["snapshots"][0]["readings"] = [reading] * readings
     doc["snapshots"][0]["data"] = {"blocks": [block]}
     assert _code(lambda: loads(dumps(doc))) == "invalid_file"
+
+
+def test_a_file_of_a_pi_capture_loads():
+    answer = {"protocol": "pi30", "command": "QPI", "request": "515049beac0d", "answer": None}
+    data = {"answers": [{**answer, "text": None, "checksum": None, "outcome": "no_answer"}]}
+    doc = add_snapshot(_doc(connection="pi_query"), _snap(data))
+    assert loads(dumps(doc))["device"]["connection"] == "pi_query"
+
+
+def test_registers_are_written_ten_to_a_line():
+    blocks = [{"table": "input", "start": 0, "count": 25, "registers": list(range(25))}]
+    doc = add_snapshot(_doc(), _snap({"unit": 1, "blocks": blocks, "sunspec_base": None}))
+    text = dumps(doc).decode()
+    assert '"registers": [\n' in text
+    assert "\n       0, 1, 2, 3, 4, 5, 6, 7, 8, 9,\n" in text
+    assert "\n       20, 21, 22, 23, 24\n      ]" in text
+    assert loads(dumps(doc)) == doc
+
+
+def test_other_lists_keep_one_entry_to_a_line():
+    doc = add_snapshot(_doc(), _snap({"answers": [1, 2]}))
+    assert '"answers": [\n     1,\n     2\n    ]' in dumps(doc).decode()

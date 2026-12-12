@@ -18,7 +18,7 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_SNAPSHOTS = 3
 MAX_READINGS = 50  # per snapshot
 MAX_REGISTERS = 2000  # per snapshot
-CONNECTIONS = ("serial_listen", "modbus_tcp", "modbus_rtu", "http", "other")
+CONNECTIONS = ("serial_listen", "modbus_tcp", "modbus_rtu", "http", "pi_query", "other")
 READING_KINDS = ("counter", "power", "other")
 STATES = ("checked", "unchecked")
 
@@ -148,8 +148,26 @@ def add_snapshot(doc: Mapping[str, Any], snap: Mapping[str, Any]) -> dict[str, A
     return result
 
 
+# a list of registers as `json.dumps` writes it with an indent: one whole number to a line
+_REGISTERS = re.compile(r'("registers": \[)\n((?: +\d+,\n)* +\d+)\n( *)\]')
+REGISTERS_PER_LINE = 10
+
+
+def _register_lines(match: re.Match[str]) -> str:
+    numbers = match.group(2).replace(",", " ").split()
+    indent = match.group(3) + " "
+    lines = [
+        indent + ", ".join(numbers[at : at + REGISTERS_PER_LINE])
+        for at in range(0, len(numbers), REGISTERS_PER_LINE)
+    ]
+    return "\n".join([match.group(1), ",\n".join(lines), match.group(3) + "]"])
+
+
 def dumps(doc: Mapping[str, Any]) -> bytes:
-    data = (json.dumps(doc, ensure_ascii=False, indent=1) + "\n").encode("utf-8", "replace")
+    """The file as text: indented, with the registers ten to a line, so that 2000 of them are
+    200 lines and not 2000."""
+    text = _REGISTERS.sub(_register_lines, json.dumps(doc, ensure_ascii=False, indent=1))
+    data = (text + "\n").encode("utf-8", "replace")
     if len(data) > MAX_FILE_BYTES:
         raise SubmissionError("file_too_large")
     return data

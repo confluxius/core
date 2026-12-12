@@ -11,6 +11,7 @@ from web_fakes import FakeProvider, request
 
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.plugin_api import Verification
+from confluxius.plugins.discovery import BUILTIN_ROOT
 from confluxius.plugins.host import HostSettings
 from confluxius.plugins.identity import Identity, IdentityReport
 from confluxius.plugins.profile_check import ProfileCheckRecord, profile_content_hash
@@ -132,3 +133,90 @@ def test_the_listing_carries_the_record_or_none():
     entry = {"profile": "ex_1000", "compared": ["ac_power"]}
     assert listing(profile_check=entry)["profile_check"] == entry
     assert listing()["profile_check"] is None
+
+
+def test_the_host_names_the_kind_of_feedback():
+    host, _ = state_of(profile_obj=UNVERIFIED)
+    assert host.feedback_kind("inst") == "profile"
+    assert host.feedback_kind("nothing") is None
+    host, _ = state_of()
+    assert host.feedback_kind("inst") is None
+
+
+def test_the_listing_carries_the_kind_of_feedback():
+    assert listing(feedback="profile")["feedback"] == "profile"
+    assert listing()["feedback"] is None
+
+
+# --- the report of a plugin that receives its values ---------------------------------------------
+
+
+class Reporting(Device):
+    calls = 0
+    fails = False
+
+    def feedback_message(self):
+        type(self).calls += 1
+        if self.fails:
+            raise RuntimeError("secret text")
+        return {"format": "sml"}
+
+
+class Failing(Reporting):
+    fails = True
+
+
+def while_running(cls, directory, ask, **given):
+    host, clock = build(cls, FakeScheduler(), **given)
+    host._instances["inst"].candidate.directory = directory
+
+    async def scenario():
+        task = asyncio.create_task(host.run())
+        await clock.advance(0)
+        answer = ask(host)
+        await host.stop(clock.monotonic() + 5)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return answer
+
+    return asyncio.run(scenario())
+
+
+def ask_both(host):
+    return host.feedback_kind("inst"), host.feedback_message("inst")
+
+
+def test_a_built_in_plugin_with_the_method_reports_a_message():
+    assert while_running(Reporting, BUILTIN_ROOT / "meter", ask_both) == (
+        "message",
+        {"format": "sml", "plugin_version": "1.0.0"},
+    )
+
+
+def test_a_foreign_plugin_is_never_asked(tmp_path, monkeypatch):
+    monkeypatch.setattr(Reporting, "calls", 0)
+    assert while_running(Reporting, tmp_path / "meter", ask_both) == (None, None)
+    assert Reporting.calls == 0
+
+
+def test_a_profile_check_goes_before_a_message():
+    kind = while_running(
+        Reporting,
+        BUILTIN_ROOT / "meter",
+        lambda host: host.feedback_kind("inst"),
+        profile_obj=UNVERIFIED,
+    )
+    assert kind == "profile"
+
+
+def test_a_failing_report_answers_nothing_and_logs_only_the_type(caplog):
+    answer = while_running(Failing, BUILTIN_ROOT / "meter", ask_both)
+    assert answer == ("message", None)
+    assert "RuntimeError" in caplog.text and "secret text" not in caplog.text
+
+
+def test_a_stopped_or_unknown_instance_reports_nothing():
+    host, _ = build(Reporting, FakeScheduler())
+    host._instances["inst"].candidate.directory = BUILTIN_ROOT / "meter"
+    assert host.feedback_message("inst") is None
+    assert host.feedback_message("nothing") is None

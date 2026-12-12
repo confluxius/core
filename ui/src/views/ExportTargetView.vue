@@ -320,7 +320,7 @@ const number = (value: number) => new Intl.NumberFormat(language.value).format(v
         </div>
         <div
           v-if="asking"
-          class="note question"
+          class="note question danger-question"
           role="alertdialog"
           :aria-label="t('exports.remove.title')"
           data-test="remove-confirm"

@@ -22,6 +22,9 @@ from confluxius.plugin_api import Credentials, Secret
 from confluxius.submission.anonymize_data import Span
 from confluxius.submission.capture_http import MAX_ADDRESSES, capture_http, parse_url
 from confluxius.submission.capture_modbus import ModbusReading, parse_span, read_modbus
+from confluxius.submission.capture_pi import COMMANDS as PI_COMMANDS
+from confluxius.submission.capture_pi import IDENTITY as PI_IDENTITY
+from confluxius.submission.capture_pi import capture_pi
 from confluxius.submission.capture_serial import capture_serial
 from confluxius.submission.draft import Capture, Edit, build
 from confluxius.submission.format import (
@@ -43,6 +46,7 @@ MAX_DRAFTS = 4
 DRAFT_SECONDS = 7200.0  # since the draft was used last
 CAPTURE_SECONDS = 180.0
 MODBUS_SECONDS = 2.0  # per answer
+PI_SECONDS = 3.0  # per answer of a device with a PI protocol
 MAX_TEXT = 300
 MAX_LONG_TEXT = 2000  # the note and addresses
 MAX_RANGES = 20
@@ -100,6 +104,13 @@ def _serial_settings(value: object) -> SerialSettings:
         given["parity"],
         _number(given["stopbits"], 1, 2),
     )
+
+
+def _suspect(result: object) -> bool:
+    """Whether a serial capture hints at wrong line settings."""
+    if not isinstance(result, tuple):
+        return False
+    return any("suspect" in entry for entry in result[0].get("captures", ()))
 
 
 def _list(value: object, limit: int) -> list:
@@ -270,6 +281,8 @@ class SubmissionService:
             "snapshots": len(captures),
             "state": doc["anonymization"]["state"],
             "replaced": doc["anonymization"]["replaced"],
+            # mostly 0x00 or 0xFF: the line settings are probably wrong
+            "suspect": _suspect(result),
         }
 
     async def check(self, body: object) -> dict[str, Any]:
@@ -279,7 +292,7 @@ class SubmissionService:
         given = _object(body, ("connection", "params"))
         connection = given["connection"]
         _require(connection in CONNECTIONS)
-        work = self._work(connection, given["params"])
+        work = self._work(connection, given["params"], probe=True)
         if connection in ("other", "serial_listen"):
             return {"ok": True}
         if self._capturing or self._blocked():
@@ -303,8 +316,9 @@ class SubmissionService:
             serial = connection == "modbus_rtu" and error.code == "unreachable"
             raise ToolError("resource_unavailable" if serial else error.code) from None
 
-    def _work(self, connection: str, params: object) -> _Work:
-        """The capture to run; the shape of `params` is checked here, before anything starts."""
+    def _work(self, connection: str, params: object, *, probe: bool = False) -> _Work:
+        """The capture to run; the shape of `params` is checked here, before anything starts.
+        `probe`: only what tells whether the device answers (the check before a capture)."""
         if connection == "other":
             _object(params, ())
 
@@ -322,12 +336,18 @@ class SubmissionService:
                 if fixed is None:  # a meter: the usual settings are tried one after the other
                     return await self._serial_capture(device, clock=self._clock)
                 return await self._serial_capture(
-                    device, clock=self._clock, settings=(fixed,), seconds=_LISTEN_SECONDS
+                    device,
+                    clock=self._clock,
+                    settings=(fixed,),
+                    seconds=_LISTEN_SECONDS,
+                    timed=True,
                 )
 
             return listen
         if connection == "http":
             return self._http(params)
+        if connection == "pi_query":
+            return self._pi(params, PI_IDENTITY if probe else PI_COMMANDS)
         return self._modbus(connection == "modbus_tcp", params)
 
     async def _check_port(self, device: str) -> None:
@@ -380,6 +400,36 @@ class SubmissionService:
                 return await read_modbus(
                     link, tcp=tcp, ranges=ranges, sunspec=sunspec, clock=self._clock
                 )
+            finally:
+                await link.close()
+
+        return run
+
+    def _pi(self, params: object, commands: Any) -> _Work:
+        """A device with a PI protocol, at a serial port (8N1) or behind a network adapter that
+        passes the serial line through."""
+        _require(isinstance(params, dict))
+        assert isinstance(params, dict)
+        network = "host" in params
+        given = _object(params, ("host", "port") if network else ("device", "baudrate"))
+        if network:
+            host = _text(given["host"], empty=False).strip()
+            port = _number(given["port"], 1, 65535)
+        else:
+            device = _text(given["device"], empty=False)
+            baudrate = _number(given["baudrate"], 1, _MAX_BAUDRATE)
+
+        async def run() -> tuple:
+            if network:
+                address = await self._checked(host, port)
+                transport: Any = TcpTransport(self._clock, address, port)
+            else:
+                await self._check_port(device)
+                line = {"bytesize": 8, "parity": "N", "stopbits": 1}
+                transport = self._serial_transport(device, baudrate=baudrate, **line)
+            link = DirectLink(transport, response_timeout=PI_SECONDS)
+            try:
+                return await capture_pi(link, commands=commands)
             finally:
                 await link.close()
 

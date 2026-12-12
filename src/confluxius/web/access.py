@@ -26,6 +26,7 @@ _READ_ROUTES = (
     "/devices",
     "/devices/{uid}",
     "/devices/{uid}/diagnostics",
+    "/devices/{uid}/raw-values",
     "/entities",
     "/entities/{entity_id}",
     "/states",

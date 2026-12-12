@@ -200,3 +200,32 @@ describe("incomplete values", () => {
     expect(v.map((x) => x.incomplete)).toEqual([true, false]);
   });
 });
+
+describe("choice values", () => {
+  const mode = ent("mode", { entity_type: "text", value_texts: { battery: "Batterie" } });
+  const shown = (value: unknown, e = mode) => buildValues(device(["mode"]), [e], states(st("mode", value)), t)[0];
+
+  it("shows the text of a code", () => {
+    expect(shown("battery")).toMatchObject({ text: "Batterie", kind: "text" });
+  });
+
+  it("shows a code without a text as it is", () => {
+    expect(shown("unknown_code")).toMatchObject({ text: "unknown_code", kind: "text" });
+  });
+
+  it("shows a value named like an object property as it is", () => {
+    expect(shown("constructor")).toMatchObject({ text: "constructor", kind: "text" });
+    expect(shown("toString", ent("mode", { entity_type: "text" }))).toMatchObject({ text: "toString" });
+  });
+
+  it("shows a message of the device as yes/no", () => {
+    expect(shown(true, ent("mode", { value_texts: { true: "x" } }))).toMatchObject({ text: "ja", kind: "onoff" });
+    expect(shown(false, ent("mode"))).toMatchObject({ text: "nein", kind: "onoff" });
+  });
+
+  it("keeps a switch and an input as on/off", () => {
+    expect(shown(true, ent("mode", { entity_type: "switch" }))).toMatchObject({ text: "an" });
+    expect(shown(false, ent("mode", { entity_type: "switch" }))).toMatchObject({ text: "aus" });
+    expect(shown(true, ent("mode", { name_key: "shelly.point.input" }))).toMatchObject({ text: "an" });
+  });
+});

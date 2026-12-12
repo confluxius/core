@@ -115,14 +115,14 @@ points:
              unit: Wh, value_behavior: total_resetting}
     stages: {decode: {type: f64}, plausible: {min: 0, max: 100000}}
   charging:
-    entity: {name: entity.charging, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   charging_solar:
-    entity: {name: entity.charging_solar, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging_solar, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   charging_grid:
-    entity: {name: entity.charging_grid, entity_type: text, measurement_class: other}
-    stages: {decode: {type: string}, map: {values: {"0": "off", "1": "on"}}}
+    entity: {name: entity.charging_grid, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: bool}}
   battery_charge_power:
     # charging only, unsigned (no discharge current in the Revo QPIGS, see above); read at the
     # place of the battery voltage, the value is the formula's
@@ -217,8 +217,8 @@ test_cases:
   - {variant: serial, point: energy_today, raw: {energy_today: "00000"}, expected: "0"}
   - {variant: tcp, point: energy_today, raw: {energy_today: "01685"}, expected: "1685"}
   # status bits b2b1b0 = 110: MPPT charging
-  - {variant: serial, point: charging_solar, raw: {charging_solar: "1"}, expected: "on"}
-  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "off"}
+  - {variant: serial, point: charging_solar, raw: {charging_solar: "1"}, expected: "true"}
+  - {variant: serial, point: charging_grid, raw: {charging_grid: "0"}, expected: "false"}
   # charging only: 50.00 V * 10 A
   - {variant: serial, point: battery_charge_power, expected: "500",
      raw: {battery_charge_power: "50.00", battery_voltage: "50.00", battery_charge_current: "010"}}

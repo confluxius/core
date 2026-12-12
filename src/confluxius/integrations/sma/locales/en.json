@@ -40,5 +40,9 @@
   "entity.battery_charge_power": "Battery charge power",
   "entity.battery_discharge_power": "Battery discharge power",
   "entity.battery_charge_energy": "Battery charged total",
-  "entity.battery_discharge_energy": "Battery discharged total"
+  "entity.battery_discharge_energy": "Battery discharged total",
+  "value.fault": "Fault",
+  "value.off": "Off",
+  "value.ok": "OK",
+  "value.warning": "Warning"
 }

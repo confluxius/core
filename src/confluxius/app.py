@@ -471,6 +471,7 @@ class App:
         self.resolver: Resolver | None = None
         self.adapters: dict[str, ProtocolAdapter] = {}
         self._resource_adapters: dict[str, str] = {}  # configured resource id -> adapter name
+        self.resource_kinds: dict[str, str] = {}  # configured resource id -> its kind
         self._rejected_resources: set[str] = set()
         self._location: dict = {}
         self.sun_calendar: SunCalendar | None = None  # with a complete location
@@ -1832,6 +1833,7 @@ class App:
             for name in manifest.provides_adapters:
                 self.adapters.setdefault(name, adapter)
         self._resource_adapters = {entry["id"]: entry["adapter"] for entry in entries}
+        self.resource_kinds = {entry["id"]: entry["kind"] for entry in entries}
         self._rejected_resources = set()
         for entry in entries:
             try:

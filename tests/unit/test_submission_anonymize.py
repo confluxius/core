@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from confluxius.integrations.meter.anonymize import anonymize_d0_frame, anonymize_sml_frame
 from confluxius.integrations.meter.d0 import D0Framer, parse_d0
 from confluxius.integrations.meter.sml import SmlFramer, parse_sml
 from confluxius.submission.anonymize_data import Span, anonymize_body, anonymize_registers
-from confluxius.submission.anonymize_meter import anonymize_d0_frame, anonymize_sml_frame
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "meter"
 
@@ -131,25 +131,12 @@ def _block(registers, start=0, table="holding"):
     return {"table": table, "start": start, "count": len(registers), "registers": registers}
 
 
-@pytest.mark.parametrize("swapped", [False, True])
-def test_serial_numbers_in_registers_go(swapped):
-    blocks = [_block(_registers(b"AB12345678CD", swapped))]
-    result, replaced = anonymize_registers(blocks, sunspec_base=None)
-    assert b"AB12345678CD" not in _bytes(result, swapped)
-    assert replaced == ["holding:0:6"]
-
-
-def test_a_serial_number_across_two_blocks_goes():
-    registers = _registers(b"AB12345678CD")
-    blocks = [_block(registers[:3]), _block(registers[3:], start=3)]
-    result, _ = anonymize_registers(blocks, sunspec_base=None)
-    assert _bytes(result) == b"X" * 12
-
-
-def test_a_model_name_stays():
-    blocks = [_block(_registers(b"10000TL3"))]
-    result, replaced = anonymize_registers(blocks, sunspec_base=None)
-    assert result == blocks and replaced == []
+@pytest.mark.parametrize(
+    "text", [b"AB12345678CD", b"10000TL3", b"at 192.168.178.44 ", b"AA:BB:CC:11:22:33"]
+)
+def test_registers_outside_sunspec_are_not_searched(text):
+    blocks = [_block(_registers(text))]
+    assert anonymize_registers(blocks, sunspec_base=None) == (blocks, [])
 
 
 def test_the_sunspec_serial_number_goes_however_short_it_is():
@@ -161,11 +148,16 @@ def test_the_sunspec_serial_number_goes_however_short_it_is():
 
 
 def test_blank_and_keep_change_exactly_their_span():
-    blocks = [_block(_registers(b"AB12345678CD")), _block([1, 2, 3, 4], start=100)]
+    image = [0x5375, 0x6E53, 1, 66] + [0] * 66
+    image[52:54] = _registers(b"A1B2")
+    blocks = [_block(image, start=40000), _block([1, 2, 3, 4], start=100)]
     result, _ = anonymize_registers(
-        blocks, sunspec_base=None, blank=[Span("holding", 101, 2)], keep=[Span("holding", 0, 1)]
+        blocks,
+        sunspec_base=40000,
+        blank=[Span("holding", 101, 2)],
+        keep=[Span("holding", 40052, 1)],
     )
-    assert result[0]["registers"] == [blocks[0]["registers"][0]] + [0x5858] * 5
+    assert result[0]["registers"][52:54] == [image[52], 0x5858]
     assert result[1]["registers"] == [1, 0x5858, 0x5858, 4]
 
 
@@ -235,11 +227,3 @@ def test_the_network_models_of_sunspec_are_blanked():
     ):
         assert secret not in raw
     assert result[0]["registers"][-5:] == [230, 0, 50, 0xFFFF, 0] and replaced
-
-
-@pytest.mark.parametrize(
-    "text", [b"at 192.168.178.44 ", b"AA:BB:CC:11:22:33", b"nas.mueller-family.de "]
-)
-def test_addresses_written_into_registers_go(text):
-    result, _ = anonymize_registers([_block(_registers(text))], sunspec_base=None)
-    assert text.strip() not in _bytes(result)

@@ -84,6 +84,10 @@ class IntegrationInfo:
     # and whether the plugin's profile has changed since the file was made
     profile_file: str = ""
     profile_newer: bool = False
+    # what a feedback report on this instance is about: "profile", "message" or nothing
+    feedback: str | None = None
+    # how the device is attached: "serial", "network" or "unknown" (see status.attachment_of)
+    attachment: str = "unknown"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -230,4 +234,9 @@ class StatusProvider(Protocol):
 
     def diagnostics(self, device_uid: str) -> list[GroupDiagnostics] | None:
         """The last run per read group of a device; None if the device is unknown."""
+        ...
+
+    def raw_values(self, device_uid: str) -> dict[str, object] | None:
+        """The raw values for a feedback report (`kind`: profile, message or none), already
+        without what must not leave the home; None if the device is unknown."""
         ...

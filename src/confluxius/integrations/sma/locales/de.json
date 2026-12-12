@@ -40,5 +40,9 @@
   "entity.battery_charge_power": "Ladeleistung Akku",
   "entity.battery_discharge_power": "Entladeleistung Akku",
   "entity.battery_charge_energy": "Akku geladen gesamt",
-  "entity.battery_discharge_energy": "Akku entladen gesamt"
+  "entity.battery_discharge_energy": "Akku entladen gesamt",
+  "value.fault": "Störung",
+  "value.off": "Aus",
+  "value.ok": "In Ordnung",
+  "value.warning": "Warnung"
 }

@@ -1,3 +1,4 @@
+import { textOf } from "./display";
 import type { DeviceRecord, EntityRecord } from "./devices";
 
 /** What the rules call devices and values: names, not the ids of the configuration. */
@@ -15,4 +16,9 @@ export const withDevice = (name: string, device: string): string => (device ? `$
 export function valueName(id: string, entities: EntityRecord[], devices: DeviceRecord[]): string {
   const entity = entities.find((item) => item.entity_id === id);
   return entity ? withDevice(valueLabel(entity), deviceName(entity.device_uid, devices)) : id;
+}
+
+/** The text of a code a value of a rule is compared with; the code when there is none. */
+export function valueText(id: string, code: string, entities: EntityRecord[]): string {
+  return textOf(entities.find((item) => item.entity_id === id)?.value_texts, code);
 }

@@ -26,5 +26,10 @@
   "entity.battery_temperature": "Batterietemperatur",
   "entity.grid_power": "Netzleistung",
   "entity.grid_import_energy": "Netzbezug gesamt",
-  "entity.grid_export_energy": "Netzeinspeisung gesamt"
+  "entity.grid_export_energy": "Netzeinspeisung gesamt",
+  "value.fault": "Störung",
+  "value.offline": "Nicht verbunden",
+  "value.running": "In Betrieb",
+  "value.sleep": "Ruhezustand",
+  "value.standby": "Bereitschaft"
 }

@@ -421,13 +421,14 @@ export const useWizard = defineStore("wizard", () => {
       attachment: attachment === "" ? "unknown" : attachment === "serial" ? "serial" : "network",
       points: block.points.map((p) => ({
         point: p.point,
-        value: p.value,
+        value: p.value === null ? null : String(p.value),
         unit: p.unit,
         verdict: p.verdict,
         compared: compared.value.includes(p.point),
       })),
       warnings: Array.isArray(identity.checks) ? (identity.checks as string[]) : [],
-      known: [host.value, name.value, username.value],
+      known: [host.value, name.value, username.value, String(identity.serial ?? "")],
+      raws: testResult.value?.raw_values ?? null,
       date: new Date().toISOString().slice(0, 10),
     };
   });

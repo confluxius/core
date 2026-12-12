@@ -35,6 +35,8 @@ export interface EntityRecord {
   orphaned?: boolean;
   unit: string | null;
   measurement_class: string | null;
+  /** Texts of the codes this value can have, in the language of the platform; the value stays the code. */
+  value_texts?: Record<string, string>;
 }
 export interface StateRecord {
   entity_uid: string;
@@ -67,6 +69,10 @@ export interface IntegrationRecord {
   problem?: { code: string; message: string } | null;
   /** The confirmation stored with the instance; null where there is none. */
   profile_check?: ProfileCheckEntry | null;
+  /** What a feedback report is about: "profile", "message" or null. */
+  feedback?: string | null;
+  /** How the device is attached: serial, network or unknown (absent from older platforms). */
+  attachment?: "serial" | "network" | "unknown";
 }
 
 export interface DeviceView {
@@ -87,6 +93,9 @@ export interface DeviceView {
   editable: boolean;
   /** The state of the check of an unverified profile at this device; `not_required` for most. */
   profileCheck: string;
+  /** "message": the plugin reports what it received itself (an electricity meter). */
+  feedback: string | null;
+  attachment: "serial" | "network" | "unknown";
   /** The stored confirmation of that check, for the feedback report. */
   profileRecord: ProfileCheckEntry | null;
   profileFile: string;
@@ -321,6 +330,8 @@ export const useDevices = defineStore("devices", () => {
       instance: device.instance ?? null,
       editable: device.instance ? integrations.value[device.instance]?.editable === true : false,
       profileCheck: (device.instance && integrations.value[device.instance]?.profile_check_state) || "not_required",
+      feedback: (device.instance && integrations.value[device.instance]?.feedback) || null,
+      attachment: (device.instance && integrations.value[device.instance]?.attachment) || "unknown",
       profileRecord: (device.instance && integrations.value[device.instance]?.profile_check) || null,
       profileFile: (device.instance && integrations.value[device.instance]?.profile_file) || "",
       profileNewer: (device.instance && integrations.value[device.instance]?.profile_newer) === true,

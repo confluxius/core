@@ -28,7 +28,7 @@ from confluxius.core.endpoints import default_port, is_serial_bus
 from confluxius.core.netguard import check_target
 from confluxius.core.tool_errors import ToolError
 from confluxius.core.transport import Transport
-from confluxius.i18n import Translator
+from confluxius.i18n import Translator, description_text, value_texts
 from confluxius.platform.base import PlatformServices
 from confluxius.plugin_api import (
     TARGET_PROBLEMS,
@@ -49,6 +49,7 @@ from confluxius.plugins.profile_check import (
     record_entry,
     record_for,
 )
+from confluxius.plugins.raw_values import raw_values_block
 from confluxius.probe import probe_instance
 from confluxius.transports.tcp import TcpTransport
 
@@ -122,9 +123,44 @@ def _entity_row(
         "value": outcome.get("value"),
         "quality": outcome.get("quality"),
         "unit": entity.unit if entity is not None else None,
+        "entity_type": str(entity.entity_type) if entity is not None else None,
         "role_default": entity.role if entity is not None and entity.role != "none" else None,
         "role_suggested": suggested_role,
     }
+
+
+def _named_row(
+    row: dict[str, Any], entity: Any, translator: Translator, plugin: str, language: str
+) -> dict[str, Any]:
+    """A value of a test with its name and the texts of its codes in `language`; a point the
+    profile does not describe is called by its key."""
+    if entity is None:
+        return {**row, "name_text": row["point"], "value_texts": {}}
+    name = description_text(translator, plugin, entity.name, language, entity.name_params_map)
+    texts = value_texts(translator, plugin, row["point"], language)
+    return {**row, "name_text": name, "value_texts": texts}
+
+
+def named_values(
+    answer: dict[str, Any], profile: Any, translator: Translator, plugin: str, language: str
+) -> dict[str, Any]:
+    """A test answer whose values (and the rows of its profile check) carry their names and the
+    texts of their codes in `language`, as the profile describes them."""
+    points = profile.points if profile is not None else {}
+
+    def named(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            _named_row(
+                row, getattr(points.get(row["point"]), "entity", None), translator, plugin, language
+            )
+            for row in rows
+        ]
+
+    result = {**answer, "entities": named(answer["entities"])}
+    check = answer.get("profile_check")
+    if check is not None:
+        result["profile_check"] = {**check, "points": named(check["points"])}
+    return result
 
 
 def _chosen_variant(profile: Any, name: str | None) -> Any:
@@ -478,9 +514,9 @@ class SetupService:
             options["local_addresses"] = self._local_addresses
         return options
 
-    async def test(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+    async def test(self, draft: Mapping[str, Any], language: str = "en") -> dict[str, Any]:
         with self._alone():
-            return await self._test(draft)
+            return await self._test(draft, language)
 
     @contextmanager
     def _alone(self) -> Iterator[None]:
@@ -631,7 +667,7 @@ class SetupService:
         )
         return record_entry(record)
 
-    async def _test(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+    async def _test(self, draft: Mapping[str, Any], language: str) -> dict[str, Any]:
         wanted = draft.get("plugin")
         target = next(
             (
@@ -667,7 +703,8 @@ class SetupService:
             **{k: v for k, v in extras.items() if k in ("profile", "variant")},
         }
         code, body = await self._probe(resource, entry)
-        return self._answer(code, body, candidate, extras.get("profile"), extras.get("variant"))
+        answer = self._answer(code, body, candidate, extras.get("profile"), extras.get("variant"))
+        return self._named(answer, candidate, extras.get("profile"), language)
 
     async def _test_export(self, target: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
         """The test of an export target: at a server of its own or at a broker."""
@@ -792,12 +829,12 @@ class SetupService:
         return dict(resource)
 
     async def _checked_broker(self, attachment, typed: Mapping[str, Any]) -> tuple[str, int]:
-        """The one checked address and the port of a typed broker."""
+        """The one checked address and the port of a typed broker; it may run on this machine."""
         port = typed.get("port")
         if port is None:
             port = attachment.default_port or 1883
         options = self._net_options()
-        return await self._netcheck(typed["host"], port, **options), port
+        return await self._netcheck(typed["host"], port, allow_loopback=True, **options), port
 
     async def _test_broker(self, candidate: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
         """Log in at the broker and leave again; nothing is published and nothing is kept."""
@@ -1098,6 +1135,13 @@ class SetupService:
         }
         return json.dumps(content)  # JSON is YAML
 
+    def _named(
+        self, answer: dict[str, Any], candidate: Candidate, profile_key: str | None, language: str
+    ) -> dict[str, Any]:
+        profile = next((p for p in candidate.profiles if p.key == profile_key), None)
+        plugin = candidate.manifest.id if candidate.manifest else ""
+        return named_values(answer, profile, self._translator, plugin, language)
+
     def _answer(
         self,
         code: int,
@@ -1132,4 +1176,6 @@ class SetupService:
         variant = _chosen_variant(profile, variant_name)
         if profile is not None and variant is not None and needs_confirmation(profile):
             answer["profile_check"] = profile_check_block(profile, variant, body)
+            block = raw_values_block(profile, variant, body.get("items", []))
+            answer["raw_values"] = {"kind": "profile", "blocks": [block]}
         return answer

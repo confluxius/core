@@ -83,6 +83,12 @@ async function reading(w: VueWrapper, name: string, value: string, unit = "") {
   await fill(w, "reading-unit-0", unit);
 }
 
+/** Capture; a Modbus capture without values is confirmed, as it is asked about. */
+async function capture(w: VueWrapper) {
+  await click(w, "capture");
+  if (w.find("[data-test=capture-without-readings]").exists()) await click(w, "capture-without-readings");
+}
+
 const sent = (api: ReturnType<typeof mockApi>, key = CAPTURE) => api.calls.filter((c) => c.key === key);
 
 let mounted: VueWrapper | null = null;
@@ -143,7 +149,7 @@ describe("a missing device", () => {
     await fill(wrapper, "host", "192.168.1.20");
     await click(wrapper, "wizard-next");
     expect(next(wrapper).element.disabled).toBe(true);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(next(wrapper).element.disabled).toBe(false);
     await click(wrapper, "wizard-next");
     expect(wrapper.find("[data-test=capture]").exists()).toBe(true); // the second one
@@ -155,7 +161,7 @@ describe("a missing device", () => {
     await toCapture(wrapper);
     await fill(wrapper, "capture-label", "ruhig");
     await reading(wrapper, "Bezug", "230,2", "kWh");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(sent(api)[0]?.body).toEqual({
       draft: null,
       connection: "modbus_tcp",
@@ -178,7 +184,7 @@ describe("a missing device", () => {
     expect(wrapper.get("[data-test=link-problem]").text()).toContain("niemand");
     await wrapper.get("[data-test=sole-master]").setValue(true);
     await click(wrapper, "wizard-next");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(sent(api)[0]?.body).toMatchObject({
       connection: "modbus_rtu",
       params: { device: "/dev/serial/by-id/free", baudrate: 9600, bytesize: 8, parity: "N", stopbits: 1, unit: 1, ranges: [], sunspec: true, sole_master: true },
@@ -195,7 +201,7 @@ describe("a missing device", () => {
     expect(password.element.type).toBe("password");
     await password.setValue("geheim");
     await click(wrapper, "wizard-next");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(sent(api)[0]?.body).toMatchObject({ params: { urls: ["http://192.168.1.30/status"], username: "admin", password: "geheim" } });
     store.reset();
     expect(JSON.stringify(store.params)).not.toContain("geheim");
@@ -209,12 +215,12 @@ describe("a missing device", () => {
     expect(wrapper.find("[data-test=capture-problem]").exists()).toBe(true);
     await fill(wrapper, "reading-name-0", "");
     expect(captureButton(wrapper).element.disabled).toBe(false);
-    expect(wrapper.find("[data-test=no-readings]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=modbus-readings]").exists()).toBe(true);
     await click(wrapper, "add-reading");
     await fill(wrapper, "reading-name-1", "Leistung");
     await fill(wrapper, "reading-value-1", "5");
     await fill(wrapper, "reading-unit-1", "W");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect((sent(api)[0]?.body as { readings: unknown[] }).readings).toEqual([{ name: "Leistung", value: "5", unit: "W", kind: "power" }]);
   });
 
@@ -224,11 +230,11 @@ describe("a missing device", () => {
       [CAPTURE]: () => reply(200, { draft: "d1", snapshots: ++count, state: "unchecked", replaced: [] }),
     });
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     await click(wrapper, "wizard-next");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect((sent(api)[1]?.body as { draft: string }).draft).toBe("d1");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(captureButton(wrapper).element.disabled).toBe(true);
   });
 
@@ -237,17 +243,17 @@ describe("a missing device", () => {
     const gone = reply(404, { error: { code: "unknown_draft", params: {}, message: "gone" } });
     const { wrapper, api, store } = await started({ [CAPTURE]: () => (++calls === 2 ? gone.clone() : TAKEN.clone()) });
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     await click(wrapper, "wizard-next");
     await reading(wrapper, "Bezug", "7", "kWh");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(store.steps[store.step]).toBe("capture");
     expect(next(wrapper).element.disabled).toBe(true);
     expect(wrapper.get("[data-test=missing-error]").text()).not.toContain("gone");
     expect(store.facts.manufacturer).toBe("Acme");
     expect(store.params.host).toBe("192.168.1.20");
     expect(wrapper.get<HTMLInputElement>("[data-test=reading-value-0]").element.value).toBe("7");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect((sent(api)[2]?.body as { draft: null }).draft).toBeNull();
   });
 
@@ -283,7 +289,7 @@ describe("a missing device", () => {
   it("asks before a change of the connection throws the captures away", async () => {
     const { wrapper, api, store } = await started();
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     await click(wrapper, "wizard-back");
     await wrapper.get("[data-test=connection-http]").setValue(true);
     expect(store.connection).toBe("modbus_tcp");
@@ -300,7 +306,7 @@ describe("a missing device", () => {
   it("discards the draft on cancel", async () => {
     const { wrapper, api, router } = await started();
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     await click(wrapper, "wizard-cancel");
     expect(sent(api, DELETE)).toHaveLength(1);
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("devices"));
@@ -310,6 +316,7 @@ describe("a missing device", () => {
     let answer: (r: Response) => void = () => {};
     const { wrapper, api } = await started({ [CAPTURE]: () => new Promise<Response>((done) => (answer = done)) });
     await toCapture(wrapper);
+    await reading(wrapper, "Leistung", "5", "W");
     await captureButton(wrapper).trigger("click");
     await click(wrapper, "wizard-cancel");
     answer(TAKEN.clone());
@@ -321,10 +328,20 @@ describe("a missing device", () => {
     const PREVIEW = "POST /api/v1/setup/submission/preview";
     const { wrapper, api, store } = await started({ [PREVIEW]: reply(200, { filename: "a.json", text: "{}", view: "", state: "checked", replaced: [], has_readings: false, captures: [] }) });
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     await store.loadPreview();
     expect(sent(api, PREVIEW)[0]?.body).toEqual({ draft: "d1", facts: { manufacturer: "Acme", model: "Meter 5" }, edits: { words: [], captures: [] } });
     expect(store.preview?.filename).toBe("a.json");
+  });
+
+  it("says in the preview that Modbus registers are not searched for serial numbers", async () => {
+    const PREVIEW = "POST /api/v1/setup/submission/preview";
+    const { wrapper } = await started({ [PREVIEW]: reply(200, { filename: "a.json", text: "{}", view: "", state: "unchecked", replaced: [], has_readings: false, captures: [] }) });
+    await toCapture(wrapper);
+    await capture(wrapper);
+    await click(wrapper, "wizard-next");
+    await click(wrapper, "wizard-next");
+    expect(wrapper.get("[data-test=personal-modbus]").text()).toContain("nicht nach Seriennummern");
   });
 });
 
@@ -346,7 +363,7 @@ describe("the order on the page", () => {
     const refused = reply(422, { error: { code: "address_not_allowed", params: {}, message: "x" } });
     const { wrapper } = await started({ [CAPTURE]: refused });
     await toCapture(wrapper);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(above(wrapper, "[data-test=capture-label]", "[data-test=missing-error]")).toBe(true);
   });
 
@@ -478,7 +495,7 @@ describe("the check when leaving the connection step", () => {
     await wrapper.get("[data-test=parity]").setValue("E");
     await click(wrapper, "wizard-next");
     expect(sent(api, CHECK)).toHaveLength(0);
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(sent(api)[0]?.body).toMatchObject({
       connection: "serial_listen",
       params: { device: "/dev/serial/by-id/free", settings: { baudrate: 19200, bytesize: 8, parity: "E", stopbits: 1 } },
@@ -503,7 +520,7 @@ describe("the check when leaving the connection step", () => {
     await wrapper.get("[data-test=connection-serial_listen]").setValue(true);
     await wrapper.get("[data-test=port-COM1]").setValue(true);
     await click(wrapper, "wizard-next");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(sent(api)[0]?.body).toMatchObject({ connection: "serial_listen", params: { device: "/dev/serial/by-id/free" } });
     expect((sent(api)[0]?.body as { params: Record<string, unknown> }).params).not.toHaveProperty("settings");
   });
@@ -527,7 +544,7 @@ describe("a capture the device refused", () => {
     await wrapper.get("[data-test=connection-http]").setValue(true);
     await fill(wrapper, "url-0", "http://192.168.1.30/status");
     await click(wrapper, "wizard-next");
-    await click(wrapper, "capture");
+    await capture(wrapper);
     expect(wrapper.get("[data-test=missing-error]").text()).toContain("Anmeldung abgelehnt");
     expect(store.taken).toBe(0);
   });
@@ -609,5 +626,165 @@ describe("the connection step checks what the capture needs", () => {
     expect(next(wrapper).element.disabled).toBe(false);
     expect(problem(wrapper).exists()).toBe(false);
     expect(wrapper.find("[data-test=link-skip]").exists()).toBe(false);
+  });
+});
+
+describe("a device with a PI protocol", () => {
+  it("is asked at a serial port with 2400 baud by default", async () => {
+    const { wrapper, api } = await started();
+    await toLink(wrapper);
+    const label = wrapper.get("[data-test=connection-pi_query]").element.closest("label")!.textContent ?? "";
+    expect(label).toContain("PI-Protokoll");
+    await wrapper.get("[data-test=connection-pi_query]").setValue(true);
+    expect(wrapper.get("[data-test=pi-help]").text()).toContain("stellt nichts ein");
+    expect((wrapper.get("[data-test=pi-baudrate]").element as HTMLInputElement).value).toBe("2400");
+    expect(wrapper.find("[data-test=parity]").exists()).toBe(false);
+    expect(next(wrapper).element.disabled).toBe(true);
+    expect(wrapper.get("[data-test=link-problem]").text()).toBeTruthy();
+    await wrapper.get("[data-test=port-COM1]").setValue(true);
+    await click(wrapper, "wizard-next");
+    expect(sent(api, CHECK)[0]?.body).toEqual({ connection: "pi_query", params: { device: "/dev/serial/by-id/free", baudrate: 2400 } });
+    await capture(wrapper);
+    expect(sent(api)[0]?.body).toMatchObject({ connection: "pi_query", params: { device: "/dev/serial/by-id/free", baudrate: 2400 } });
+  });
+
+  it("is asked behind a network adapter on port 8899 by default", async () => {
+    const { wrapper, api } = await started();
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-pi_query]").setValue(true);
+    await wrapper.get("[data-test=pi-via-network]").setValue(true);
+    expect(wrapper.find("[data-test=port-COM1]").exists()).toBe(false);
+    expect((wrapper.get("[data-test=pi-port]").element as HTMLInputElement).value).toBe("8899");
+    expect(next(wrapper).element.disabled).toBe(true);
+    await fill(wrapper, "pi-host", "192.168.1.40");
+    await click(wrapper, "wizard-next");
+    await capture(wrapper);
+    expect(sent(api)[0]?.body).toMatchObject({ connection: "pi_query", params: { host: "192.168.1.40", port: 8899 } });
+  });
+
+  it("names a wrong port of the adapter", async () => {
+    const { wrapper } = await started();
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-pi_query]").setValue(true);
+    await wrapper.get("[data-test=pi-via-network]").setValue(true);
+    await fill(wrapper, "pi-host", "wr");
+    await fill(wrapper, "pi-port", "0");
+    expect(next(wrapper).element.disabled).toBe(true);
+    expect(wrapper.get("[data-test=link-problem]").text()).toContain("Port");
+  });
+
+  it("asks before a change of the connection throws a capture away", async () => {
+    const { wrapper } = await started();
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-pi_query]").setValue(true);
+    await wrapper.get("[data-test=port-COM1]").setValue(true);
+    await click(wrapper, "wizard-next");
+    await capture(wrapper);
+    await click(wrapper, "wizard-back");
+    await wrapper.get("[data-test=connection-modbus_tcp]").setValue(true);
+    expect(wrapper.find("[data-test=confirm-dialog]").exists()).toBe(true);
+  });
+});
+
+describe("values read off a Modbus device", () => {
+  it("starts with rows for power and a meter reading, and says why they matter", async () => {
+    const { wrapper } = await started();
+    await toCapture(wrapper);
+    expect(wrapper.get("[data-test=modbus-readings]").text()).toContain("Leistung und einen Zählerstand");
+    expect(wrapper.get<HTMLInputElement>("[data-test=reading-name-0]").attributes("placeholder")).toContain("Leistung");
+    expect(wrapper.get<HTMLInputElement>("[data-test=reading-unit-0]").element.value).toBe("W");
+    expect(wrapper.get<HTMLInputElement>("[data-test=reading-name-1]").attributes("placeholder")).toContain("Zählerstand");
+    expect(wrapper.get<HTMLInputElement>("[data-test=reading-unit-1]").element.value).toBe("kWh");
+  });
+
+  it("asks once before a capture without values, and takes it on request", async () => {
+    let count = 0;
+    const { wrapper, api } = await started({
+      [CAPTURE]: () => reply(200, { draft: "d1", snapshots: ++count, state: "unchecked", replaced: [] }),
+    });
+    await toCapture(wrapper);
+    await click(wrapper, "capture");
+    expect(sent(api)).toHaveLength(0);
+    expect(wrapper.get("[data-test=ask-readings]").text()).toContain("kaum zuordnen");
+    await click(wrapper, "capture-without-readings");
+    expect((sent(api)[0]?.body as { readings: unknown[] }).readings).toEqual([]);
+    expect(wrapper.find("[data-test=ask-readings]").exists()).toBe(false);
+    // the second capture of the same draft is not asked about again
+    await click(wrapper, "wizard-next");
+    expect(wrapper.text()).toContain("Erst der Unterschied");
+    await click(wrapper, "capture");
+    expect(sent(api)).toHaveLength(2);
+  });
+
+  it("takes a capture with a value at once", async () => {
+    const { wrapper, api } = await started();
+    await toCapture(wrapper);
+    await reading(wrapper, "Leistung", "1520", "W");
+    await click(wrapper, "capture");
+    expect(sent(api)).toHaveLength(1);
+    expect(wrapper.find("[data-test=ask-readings]").exists()).toBe(false);
+  });
+
+  it("is not asked about for a reading head, whose meter names its values", async () => {
+    const { wrapper, api } = await started();
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-serial_listen]").setValue(true);
+    await wrapper.get("[data-test=port-COM1]").setValue(true);
+    await click(wrapper, "wizard-next");
+    expect(wrapper.find("[data-test=modbus-readings]").exists()).toBe(false);
+    expect(wrapper.findAll("[data-test^=reading-name-]")).toHaveLength(1);
+    await click(wrapper, "capture");
+    expect(sent(api)).toHaveLength(1);
+  });
+});
+
+describe("the number of registers", () => {
+  async function atRanges(count: string) {
+    const opened = await started();
+    await toLink(opened.wrapper);
+    await opened.wrapper.get("[data-test=connection-modbus_tcp]").setValue(true);
+    await fill(opened.wrapper, "host", "192.168.1.20");
+    await fill(opened.wrapper, "range-start-0", "0");
+    await fill(opened.wrapper, "range-count-0", count);
+    return opened;
+  }
+
+  it("says what is left for the SunSpec search", async () => {
+    const { wrapper } = await atRanges("500");
+    expect(wrapper.get("[data-test=sunspec-left]").text()).toContain("bleiben 1500");
+  });
+
+  it("warns when nothing is left for the SunSpec search, and says nothing without it", async () => {
+    const { wrapper } = await atRanges("2000");
+    expect(wrapper.get("[data-test=sunspec-none]").text()).toContain("kein Platz");
+    expect(next(wrapper).element.disabled).toBe(false);
+    await wrapper.get("[data-test=sunspec]").setValue(false);
+    expect(wrapper.find("[data-test=sunspec-none]").exists()).toBe(false);
+  });
+
+  it("does not go on with more than 2000 registers", async () => {
+    const { wrapper } = await atRanges("2001");
+    expect(next(wrapper).element.disabled).toBe(true);
+    expect(wrapper.get("[data-test=link-problem]").text()).toContain("2000 Register");
+  });
+});
+
+describe("a capture that looks like wrong line settings", () => {
+  it("says so after the capture, and not after a good one", async () => {
+    let suspect = true;
+    const { wrapper } = await started({
+      [CAPTURE]: () => reply(200, { draft: "d1", snapshots: 1, state: "unchecked", replaced: [], suspect }),
+    });
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-serial_request]").setValue(true);
+    await wrapper.get("[data-test=port-COM1]").setValue(true);
+    await fill(wrapper, "baudrate", "19200");
+    await click(wrapper, "wizard-next");
+    expect(wrapper.find("[data-test=suspect]").exists()).toBe(false);
+    await capture(wrapper);
+    expect(wrapper.get("[data-test=suspect]").text()).toContain("Baudrate oder Parität");
+    suspect = false;
+    await capture(wrapper);
+    expect(wrapper.find("[data-test=suspect]").exists()).toBe(false);
   });
 });

@@ -103,6 +103,7 @@ onMounted(load);
     </div>
     <ConfirmDialog
       v-if="revoking"
+      danger
       :text="t('account.tokens.ask_revoke', { label: revoking.label })"
       :confirm-label="t('account.tokens.revoke')"
       @confirm="revoke"

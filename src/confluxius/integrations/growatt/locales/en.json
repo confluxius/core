@@ -68,5 +68,21 @@
   "entity.battery_net_power": "Battery power (discharging positive, charging negative)",
   "setup.address": "The device address (unit id) is in the manual of the inverter under \"COM address\"; it is usually 1 as delivered, and every device on the same bus needs its own.",
   "setup.night": "The inverter sleeps at night and does not answer: set availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} on the instance and a location in the configuration.",
-  "setup.dongle": "A Shine WLAN or LAN dongle speaks Modbus TCP from firmware 3.1.1.1, often on port 502 or 1502; otherwise use an RS485 network adapter in the mode \"RTU over TCP\" or \"Modbus TCP\"."
+  "setup.dongle": "A Shine WLAN or LAN dongle speaks Modbus TCP from firmware 3.1.1.1, often on port 502 or 1502; otherwise use an RS485 network adapter in the mode \"RTU over TCP\" or \"Modbus TCP\".",
+  "value.ac_charge": "AC charging",
+  "value.ac_charge_bypass": "AC charging, bypass",
+  "value.bypass": "Bypass",
+  "value.combined_charge": "Combined charging",
+  "value.combined_charge_bypass": "Combined charging, bypass",
+  "value.discharge": "Discharging",
+  "value.fault": "Fault",
+  "value.flash": "Firmware update",
+  "value.normal": "Normal",
+  "value.off_grid": "Off-grid",
+  "value.on_grid": "On-grid",
+  "value.pv_charge": "PV charging",
+  "value.pv_charge_bypass": "PV charging, bypass",
+  "value.pv_charge_discharge": "PV charging and discharging",
+  "value.self_test": "Self-test",
+  "value.standby": "Standby"
 }

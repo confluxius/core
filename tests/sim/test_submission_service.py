@@ -10,6 +10,7 @@ import pytest
 from confluxius.core.clock import SystemClock
 from confluxius.core.netguard import check_target
 from confluxius.core.tool_errors import ToolError
+from confluxius.simulator.pi30 import ANSWERS_PI30, Pi30Inverter, serve_pi30_tcp
 from confluxius.simulator.slave import ModbusSlave
 from confluxius.simulator.tcp import serve_tcp
 from confluxius.submission import format as submission_format
@@ -146,13 +147,15 @@ def test_further_captures_join_the_draft_until_three():
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
-@pytest.mark.parametrize("connection", ["modbus_tcp", "http"])
+@pytest.mark.parametrize("connection", ["modbus_tcp", "http", "pi_query"])
 def test_loopback_is_refused_and_nothing_is_asked(host, connection):
     async def run():
         service = _service(netcheck=check_target)
         async with _slave() as (slave, port):
             if connection == "http":
                 body = _body("http", {"urls": [f"http://{host}:{port}/"]})
+            elif connection == "pi_query":
+                body = _body("pi_query", {"host": host, "port": port})
             else:
                 body = _tcp(port, host=host)
             assert await _code(service.capture(body)) == "address_not_allowed"
@@ -161,7 +164,7 @@ def test_loopback_is_refused_and_nothing_is_asked(host, connection):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("connection", ["modbus_tcp", "http"])
+@pytest.mark.parametrize("connection", ["modbus_tcp", "http", "pi_query"])
 def test_the_own_port_is_refused(connection):
     async def own(host, port, **options):
         return await check_target(host, port, local_addresses=lambda: [host], **options)
@@ -170,6 +173,8 @@ def test_the_own_port_is_refused(connection):
     body = _tcp(8470, host="192.168.50.5")
     if connection == "http":
         body = _body("http", {"urls": ["http://192.168.50.5:8470/api"]})
+    if connection == "pi_query":
+        body = _body("pi_query", {"host": "192.168.50.5", "port": 8470})
     assert asyncio.run(_code(service.capture(body))) == "own_port"
 
 
@@ -196,7 +201,7 @@ def test_listening_goes_to_the_serial_capture():
 
     body = _body("serial_listen", {"device": "/dev/serial/by-id/free"})
     done = asyncio.run(_service(serial_capture=heard).capture(body))
-    assert done["replaced"] == ["meter number"]
+    assert done["replaced"] == ["meter number"] and done["suspect"] is False
 
 
 _LINE = {"baudrate": 19200, "bytesize": 8, "parity": "E", "stopbits": 1}
@@ -205,13 +210,14 @@ _LINE = {"baudrate": 19200, "bytesize": 8, "parity": "E", "stopbits": 1}
 def test_listening_with_the_settings_of_the_device_tries_only_those():
     seen = {}
 
-    async def heard(device, *, clock, settings, seconds):
-        seen.update(device=device, settings=settings, seconds=seconds)
-        return {"captures": []}, "unchecked", []
+    async def heard(device, *, clock, settings, seconds, timed):
+        seen.update(device=device, settings=settings, seconds=seconds, timed=timed)
+        return {"captures": [{"pieces": [], "suspect": "zero_bytes"}]}, "unchecked", []
 
     body = _body("serial_listen", {"device": "/dev/serial/by-id/free", "settings": _LINE})
-    asyncio.run(_service(serial_capture=heard).capture(body))
+    done = asyncio.run(_service(serial_capture=heard).capture(body))
     assert seen["device"] == "/dev/serial/by-id/free" and seen["seconds"] == 60.0
+    assert seen["timed"] is True and done["suspect"] is True
     assert [(x.baudrate, x.bytesize, x.parity, x.stopbits) for x in seen["settings"]] == [
         (19200, 8, "E", 1)
     ]
@@ -486,3 +492,57 @@ def test_a_malformed_check_is_refused(body):
             await service.check(body)
 
     asyncio.run(run())
+
+
+@asynccontextmanager
+async def _inverter():
+    inverter = Pi30Inverter(ANSWERS_PI30)
+    server = await serve_pi30_tcp(inverter, "127.0.0.1", 0)
+    try:
+        yield inverter, server.sockets[0].getsockname()[1]
+    finally:
+        server.close()
+
+
+def test_a_pi_capture_over_a_network_adapter():
+    async def run():
+        service = _service()
+        async with _inverter() as (_, port):
+            taken = await service.capture(_body("pi_query", {"host": "inverter", "port": port}))
+        shown = service.preview(_preview(taken["draft"], manufacturer="MPP Solar", model="PIP"))
+        doc = loads(shown["text"].encode())
+        assert doc["device"]["connection"] == "pi_query"
+        answers = {a["command"]: a for a in doc["snapshots"][0]["data"]["answers"]}
+        assert answers["QPIGS"]["outcome"] == "answer" and answers["QPIGS"]["checksum"] == "ok"
+        assert answers["QID"]["checksum"] == "anonymized"
+        assert "92931909100412" not in shown["text"]
+        assert b"92931909100412".hex() not in shown["text"]
+        assert "QPIGS" in shown["view"] and "28 32" in shown["view"]  # "(2" of the answer, as hex
+
+    asyncio.run(run())
+
+
+def test_a_pi_check_asks_only_for_the_protocol():
+    async def run():
+        service = _service()
+        async with _inverter() as (inverter, port):
+            body = {"connection": "pi_query", "params": {"host": "inverter", "port": port}}
+            assert await service.check(body) == {"ok": True}
+            assert set(inverter.requests) <= {"QPI", "^P005PI"}
+        assert service._drafts == {}
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"host": "x", "port": 8899, "device": "/dev/ttyUSB0", "baudrate": 2400},
+        {},
+        {"host": "x"},
+        {"device": "/dev/ttyUSB0"},
+        {"host": "x", "port": 0},
+    ],
+)
+def test_pi_params_are_either_serial_or_network(params):
+    assert asyncio.run(_code(_service().capture(_body("pi_query", params)))) == "invalid_parameter"

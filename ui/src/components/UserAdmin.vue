@@ -143,6 +143,7 @@ onMounted(load);
     <p v-if="error" class="err" role="alert" data-test="users-error">{{ error }}</p>
     <ConfirmDialog
       v-if="question"
+      :danger="asking?.kind === 'delete'"
       :text="question"
       :confirm-label="confirmLabel"
       @confirm="confirmed"

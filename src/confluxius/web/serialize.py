@@ -23,7 +23,7 @@ from confluxius.core.registry import DeviceRecord, EntityRecord
 from confluxius.core.schedule import At, Condition, Every, Schedule, SunUp, Window
 from confluxius.core.state import State, Value
 from confluxius.core.statistics import PeriodStat
-from confluxius.i18n import Translator, description_text
+from confluxius.i18n import Translator, description_text, value_texts
 from confluxius.plugin_api.reading import Raw
 from confluxius.web.provider import (
     BalanceAssignment,
@@ -189,6 +189,7 @@ def entity_json(
         "source_rank": description.source_rank,
         "orphaned": record.orphaned,
         "enabled": record.overrides.enabled,
+        "value_texts": value_texts(translator, plugin, description.point, language),
     }
 
 
@@ -259,6 +260,8 @@ def integration_json(
         "issues": _problems(info.issues, translator),
         "counters": dict(info.counters),
         "profile_check_state": info.profile_check_state,
+        "feedback": info.feedback,
+        "attachment": info.attachment,
         "profile_file": info.profile_file,
         "profile_newer": info.profile_newer,
         "profile_check": None if info.profile_check is None else dict(info.profile_check),
@@ -402,6 +405,10 @@ def diagnostics_json(group: GroupDiagnostics) -> dict[str, object]:
             ),
         },
         "points": {name: outcome_json(raw, outcome) for name, (raw, outcome) in run.points.items()},
+        "requests": [
+            {"key": request.key, "points": list(request.points), "result": request.result}
+            for request in run.requests
+        ],
     }
 
 

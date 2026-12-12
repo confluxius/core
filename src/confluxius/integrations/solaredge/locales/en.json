@@ -33,5 +33,16 @@
   "profile.se_without_battery.name": "SolarEdge SE (without battery)",
   "profile.se_without_battery.hint": "No battery at the inverter.",
   "profile.se_with_battery.name": "SolarEdge SE (with battery)",
-  "profile.se_with_battery.hint": "One battery at the inverter; the PV power is calculated."
+  "profile.se_with_battery.hint": "One battery at the inverter; the PV power is calculated.",
+  "value.charging": "Charging",
+  "value.discharging": "Discharging",
+  "value.fault": "Fault",
+  "value.idle": "Idle",
+  "value.off": "Off",
+  "value.standby": "Standby",
+  "value.starting": "Starting",
+  "value.producing": "Producing",
+  "value.shutting_down": "Shutting down",
+  "value.sleeping": "Sleeping",
+  "value.throttled": "Throttled"
 }

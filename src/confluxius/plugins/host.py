@@ -54,7 +54,7 @@ from confluxius.plugin_api import (
 from confluxius.plugin_api.contracts import PluginKind
 from confluxius.plugin_api.schema import Issue, validate
 from confluxius.plugins.context import HostContext, RoleFinding, RoleOverrides
-from confluxius.plugins.discovery import Candidate
+from confluxius.plugins.discovery import BUILTIN_ROOT, Candidate
 from confluxius.plugins.identity import (
     UNKNOWN,
     Identity,
@@ -545,6 +545,12 @@ class PluginHost:
             return None
         return record_entry(inst.config.profile_check)
 
+    def resource(self, instance_id: str) -> str | None:
+        """The id of the resource an instance reaches its device through; None without one."""
+        inst = self._instances.get(instance_id)
+        connection = None if inst is None else inst.config.connection
+        return getattr(connection, "resource", None)
+
     def profile_file(self, instance_id: str) -> tuple[str, bool]:
         """The profile file of an instance (empty: it has none) and whether the plugin's
         profile has changed since the file was made."""
@@ -552,6 +558,45 @@ class PluginHost:
         if inst is None:
             return "", False
         return inst.config.profile_file, inst.config.profile_newer
+
+    def feedback_kind(self, instance_id: str) -> str | None:
+        """What a report on this instance is about: `profile` for a profile that is checked at
+        the device, `message` for what a plugin received itself, otherwise nothing."""
+        if self.profile_check_state(instance_id) != STATE_NOT_REQUIRED:
+            return "profile"
+        return None if self._reporter(instance_id) is None else "message"
+
+    def _reporter(self, instance_id: str) -> Callable[[], Mapping[str, Any] | None] | None:
+        """The report method of a running instance of a built-in plugin. A foreign plugin is
+        not asked: nobody has seen what it would put into a report that leaves the home."""
+        inst = self._instances.get(instance_id)
+        if inst is None or inst.plugin is None or inst.state is not InstanceState.RUNNING:
+            return None
+        if inst.candidate is None or inst.candidate.directory.resolve().parent != BUILTIN_ROOT:
+            return None
+        return getattr(inst.plugin, "feedback_message", None)
+
+    def feedback_message(self, instance_id: str) -> Mapping[str, Any] | None:
+        """What a built-in plugin received last, ready for a report; None if there is nothing
+        or it fails."""
+        report = self._reporter(instance_id)
+        if report is None:
+            return None
+        inst = self._instances[instance_id]
+        try:
+            found = report()
+        except Exception as error:  # noqa: BLE001 - a plugin must not break the status
+            log.log(
+                _first_time(inst, "feedback_message"),
+                "%s cannot report what it received: %s",
+                instance_id,
+                type(error).__name__,
+            )
+            return None
+        inst.unanswered.discard("feedback_message")
+        if found is None or inst.candidate is None or inst.candidate.manifest is None:
+            return found
+        return {**found, "plugin_version": inst.candidate.manifest.version}
 
     def profile_check_state(self, instance_id: str) -> str:
         """The state of the check of the profile of an instance at its device: `not_required`,
