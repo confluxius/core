@@ -8,6 +8,8 @@
 
 Eine Energie-Management-Plattform für zu Hause, die auf Ihrem eigenen Rechner läuft.
 
+Der Name steht für **C**onnective **O**pen **N**etwork **F**ramework for **L**ogging **U**niversal **X**-platform **I**nput and **U**nit **S**ynchronization.
+
 ## Worum es geht
 
 In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebeneinander: Wechselrichter, Stromzähler, Batterie, schaltbare Steckdosen. Jedes hat seine eigene App und seine eigene Sicht auf die Daten. confluxius führt sie an einer Stelle zusammen: Es liest die Geräte aus, zeigt die Werte im Browser, rechnet damit, gibt sie an andere Systeme weiter und kann Geräte nach Ihren Regeln schalten.
