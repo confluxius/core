@@ -5,7 +5,7 @@ import CommandLog from "../components/CommandLog.vue";
 import { REFRESH_MS } from "../stores/commandLog";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -73,15 +73,15 @@ describe("command log", () => {
     await flushPromises();
     const rows = w.findAll("[data-test=command-row]");
     expect(rows).toHaveLength(2);
-    expect(rows[0].text()).toContain("Hof");
-    expect(rows[0].text()).toContain("Garagentor");
-    expect(rows[0].text()).toContain("Auslösen");
-    expect(rows[0].text()).toContain("fehlgeschlagen");
-    expect(rows[0].text()).toContain("Relais ist schon eingeschaltet");
-    expect(rows[0].text()).toContain("Automation");
-    expect(rows[1].text()).toContain("Aus");
-    expect(rows[1].text()).toContain("bestätigt");
-    expect(rows[1].text()).toContain("Bedienung");
+    expect(nth(rows, 0).text()).toContain("Hof");
+    expect(nth(rows, 0).text()).toContain("Garagentor");
+    expect(nth(rows, 0).text()).toContain("Auslösen");
+    expect(nth(rows, 0).text()).toContain("fehlgeschlagen");
+    expect(nth(rows, 0).text()).toContain("Relais ist schon eingeschaltet");
+    expect(nth(rows, 0).text()).toContain("Automation");
+    expect(nth(rows, 1).text()).toContain("Aus");
+    expect(nth(rows, 1).text()).toContain("bestätigt");
+    expect(nth(rows, 1).text()).toContain("Bedienung");
     w.unmount();
   });
 

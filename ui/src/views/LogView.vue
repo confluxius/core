@@ -31,7 +31,7 @@ const pending = computed(() =>
 
 function lastSeq(): number {
   const shown = logs.visible;
-  return shown.length > 0 ? shown[shown.length - 1].seq : seenSeq.value;
+  return shown.at(-1)?.seq ?? seenSeq.value;
 }
 
 function scrollDown(): void {

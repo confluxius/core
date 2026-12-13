@@ -252,8 +252,10 @@ export const useWizard = defineStore("wizard", () => {
     password.value = "";
     error.value = null;
     const given = plugins.value.find((p) => p.id === id)?.setup?.attachment;
-    attachmentKind.value = given?.kinds.length === 1 ? given.kinds[0] : "";
-    preset.value = given?.presets.length === 1 ? given.presets[0].key : "";
+    const onlyKind = given?.kinds.length === 1 ? given.kinds[0] : undefined;
+    const onlyPreset = given?.presets.length === 1 ? given.presets[0] : undefined;
+    attachmentKind.value = onlyKind ?? "";
+    preset.value = onlyPreset?.key ?? "";
     tcpMode.value = "";
     tcpConflict.value = "";
     if (attachmentKind.value === "tcp") selectDefaultMode();
@@ -261,7 +263,8 @@ export const useWizard = defineStore("wizard", () => {
     // a single profile needs no choice, with or without a profile step: every way of connecting
     // needs it, and only the serial port would fill it in later
     const found = plugins.value.find((p) => p.id === id);
-    if (found?.profiles?.length === 1) chooseProfile(found.profiles[0].key);
+    const onlyProfile = found?.profiles?.length === 1 ? found.profiles[0] : undefined;
+    if (onlyProfile) chooseProfile(onlyProfile.key);
   }
 
   /** The profile (device class) the person chose. Another one starts the connection over: its line
@@ -327,7 +330,8 @@ export const useWizard = defineStore("wizard", () => {
 
   /** A plugin with a single mode needs no choice. */
   function selectDefaultMode(): void {
-    if (tcpModes.value.length === 1) tcpMode.value = tcpModes.value[0].key;
+    const [only] = tcpModes.value;
+    if (tcpModes.value.length === 1 && only) tcpMode.value = only.key;
   }
 
   /** Is there a resource at this host and port already? The same way: use it (a second device at

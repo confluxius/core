@@ -5,7 +5,7 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -68,33 +68,33 @@ describe("device store", () => {
 
   it("main value is the power entity", async () => {
     const { devices } = await loaded();
-    const grid = devices.groups[0].devices[0];
+    const grid = nth(nth(devices.groups, 0).devices, 0);
     expect(grid.mainValue).toEqual({ value: "-1240", unit: "W" });
   });
 
   it("device without power shows no value", async () => {
     const { devices } = await loaded();
-    const gate = devices.groups[2].devices[0];
+    const gate = nth(nth(devices.groups, 2).devices, 0);
     expect(gate.mainValue).toBeNull();
   });
 
   it("state change event updates the row", async () => {
     const { devices } = await loaded();
     devices.apply({ event: "state", data: state("e2", "sensor.sgi_leistung", "3500") });
-    expect(devices.groups[1].devices[0].mainValue?.value).toBe("3500");
+    expect(nth(nth(devices.groups, 1).devices, 0).mainValue?.value).toBe("3500");
   });
 
   it("snapshot event replaces all states", async () => {
     const { devices } = await loaded();
     devices.apply({ event: "snapshot", data: { items: [state("e2", "sensor.sgi_leistung", "10")] } });
-    expect(devices.groups[1].devices[0].mainValue?.value).toBe("10");
-    expect(devices.groups[0].devices[0].mainValue).toBeNull();
+    expect(nth(nth(devices.groups, 1).devices, 0).mainValue?.value).toBe("10");
+    expect(nth(nth(devices.groups, 0).devices, 0).mainValue).toBeNull();
   });
 
   it("plugin event changes the status", async () => {
     const { devices } = await loaded();
     devices.apply({ event: "plugin", data: { instance: "garage", plugin: "shelly", state: "running", code: null } });
-    const gate = devices.groups[2].devices[0];
+    const gate = nth(nth(devices.groups, 2).devices, 0);
     expect(gate.status).toBe("unknown"); // running, but no value has arrived yet
     expect(gate.stateKey).toBe("devices.state.waiting");
     expect(devices.problemCount).toBe(0);
@@ -102,7 +102,7 @@ describe("device store", () => {
 
   it("problem status carries the last values time", async () => {
     const { devices } = await loaded();
-    const gate = devices.groups[2].devices[0];
+    const gate = nth(nth(devices.groups, 2).devices, 0);
     expect(gate.status).toBe("problem");
     expect(gate.stateKey).toBe("devices.state.failed");
   });
@@ -110,7 +110,7 @@ describe("device store", () => {
   it("a measurement that is not valid is not shown as ok", async () => {
     const { devices } = await loaded();
     devices.apply({ event: "state", data: state("e2", "sensor.sgi_leistung", "3420", "stale") });
-    expect(devices.groups[1].devices[0].status).toBe("unknown");
+    expect(nth(nth(devices.groups, 1).devices, 0).status).toBe("unknown");
   });
 
   it("a state that arrives while loading is not overwritten by the older answer", async () => {
@@ -132,8 +132,8 @@ describe("device store", () => {
     devices.apply({ event: "state", data: state("e2", "sensor.sgi_leistung", "9999") });
     release();
     await loading;
-    expect(devices.groups[1].devices[0].mainValue?.value).toBe("9999");
-    expect(devices.groups[0].devices[0].mainValue?.value).toBe("-1240");
+    expect(nth(nth(devices.groups, 1).devices, 0).mainValue?.value).toBe("9999");
+    expect(nth(nth(devices.groups, 0).devices, 0).mainValue?.value).toBe("-1240");
   });
 
   it("counts problems", async () => {

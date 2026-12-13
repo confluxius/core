@@ -759,6 +759,8 @@ describe("settings of the plugin in the edit dialog", () => {
     await wrapper.get("[data-test=secret-change-appid]").trigger("click");
     await wrapper.get("#sf-appid").setValue("geheim-123");
     await save(wrapper);
+    // under load the reply and the reload need more than one round: wait until the dialog has closed
+    await vi.waitFor(() => expect(wrapper.find("[data-test=save-edit]").exists()).toBe(false));
     expect(JSON.stringify(useDevices().$state)).not.toContain("geheim-123");
     expect(wrapper.html()).not.toContain("geheim-123");
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");

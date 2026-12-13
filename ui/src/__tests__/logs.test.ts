@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogEntry, LogPage } from "../api/types";
 import { MAX_ENTRIES, POLL_MS, useLogs } from "../stores/logs";
 import { useSession } from "../stores/session";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 function entry(seq: number, extra: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -84,8 +84,8 @@ describe("log store", () => {
     await logs.reload();
     await logs.poll();
     expect(logs.entries.length).toBe(MAX_ENTRIES);
-    expect(logs.entries[0].seq).toBe(6);
-    expect(logs.entries[MAX_ENTRIES - 1].seq).toBe(MAX_ENTRIES + 5);
+    expect(nth(logs.entries, 0).seq).toBe(6);
+    expect(nth(logs.entries, MAX_ENTRIES - 1).seq).toBe(MAX_ENTRIES + 5);
   });
 
   it("a smaller last_seq means the platform restarted: reload", async () => {

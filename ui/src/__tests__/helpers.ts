@@ -7,6 +7,53 @@ export function reply(status: number, body?: unknown): Response {
   });
 }
 
+/** The entry at the index; a missing one fails the test here with a clear message, not later with a TypeError. */
+export function nth<T>(list: readonly T[], index: number): T {
+  const found = list[index];
+  if (found === undefined) throw new Error(`no entry at index ${index}, the list has ${list.length}`);
+  return found;
+}
+
+/** One value in a sent body; the tests look at these fields only. */
+export interface SentValue {
+  key: string;
+  name: string;
+  topic?: string;
+  path?: string;
+  type?: string;
+  unit?: string;
+  inputs: { source: string }[];
+}
+/** A request that creates a device, as the tests read it back. */
+export interface SentIntegration {
+  base_revision?: number | null;
+  integration: {
+    id: string;
+    connection: { resource: string; address?: number };
+    settings: { values: SentValue[] };
+    [field: string]: unknown;
+  };
+  resource?: { id: string; host?: string; port?: number; [field: string]: unknown };
+}
+/** A request that changes a device, as the tests read it back. */
+export interface SentChange {
+  base_revision: number | null;
+  changes: { title?: string; exports?: unknown; settings: { values: SentValue[] }; [field: string]: unknown };
+}
+/** A connection test, as the tests read it back. */
+export interface SentTest {
+  address?: number;
+  resource: { host?: string; port?: number; [field: string]: unknown };
+  [field: string]: unknown;
+}
+
+/** The body of the first request with this key, read as the given shape; a missing request fails the test. */
+export function sentBody<T>(api: { calls: { key: string; body: unknown }[] }, key: string): T {
+  const found = api.calls.find((c) => c.key === key);
+  if (found === undefined) throw new Error(`no request ${key}`);
+  return found.body as T;
+}
+
 type Handler = (init: RequestInit) => Response | Promise<Response>;
 
 /** A fetch that answers by "METHOD /path"; an unknown request fails the test loudly. */

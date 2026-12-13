@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OutputItem, OutputKind } from "../api/types";
 import { confirmDefault, draftOf, outputsChange, shownInSettings, withAttached } from "../stores/outputDraft";
+import { nth } from "./helpers";
 
 function item(key: string, kind: OutputKind | null, settings: Partial<OutputItem["settings"]> = {}, extra: Partial<OutputItem> = {}): OutputItem {
   return {
@@ -43,7 +44,7 @@ describe("output draft", () => {
       draftOf(item("relay_0", "switch", { allowed: false })),
       draftOf(item("relay_1", "switch", { allowed: true, attached: "socket", name: "Pumpe" })),
     ];
-    const now = [{ ...withAttached(before[0], "door"), allowed: true, name: "  Garagentor " }, before[1]];
+    const now = [{ ...withAttached(nth(before, 0), "door"), allowed: true, name: "  Garagentor " }, nth(before, 1)];
     expect(outputsChange(before, now)).toEqual({
       AABB: { relay_0: { allowed: true, attached: "door", confirm: true, name: "Garagentor" } },
     });

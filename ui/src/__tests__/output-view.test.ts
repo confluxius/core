@@ -3,6 +3,7 @@ import type { OutputAction, OutputItem, OutputKind, OutputSettings, OutputValue 
 import type { DeviceView, EntityRecord, StateRecord } from "../stores/devices";
 import { isReleased, outputId, panelsOf } from "../stores/outputView";
 import { language } from "../text";
+import { nth } from "./helpers";
 
 beforeEach(() => {
   language.value = "de";
@@ -124,41 +125,41 @@ describe("what an output offers", () => {
   });
 
   it("says control is off for a released output", () => {
-    const [panel] = panelsOf([RELAY()], ctx({ controlActive: false }));
+    const panel = nth(panelsOf([RELAY()], ctx({ controlActive: false })), 0);
     expect(panel.mode).toBe("control_off");
     expect(panel.buttons).toEqual([]);
-    const [other] = panelsOf([{ ...RELAY(), blocked: "control_off" }], ctx());
+    const other = nth(panelsOf([{ ...RELAY(), blocked: "control_off" }], ctx()), 0);
     expect(other.mode).toBe("control_off");
   });
 
   it("a socket that is off offers on, one that is on offers off, unknown offers both", () => {
-    const [off] = panelsOf([RELAY()], ctx({}, { "u:sw.relay_0": st("sw.relay_0", false) }));
+    const off = nth(panelsOf([RELAY()], ctx({}, { "u:sw.relay_0": st("sw.relay_0", false) })), 0);
     expect(labels(off)).toEqual(["Ein"]);
-    expect(off.buttons[0].setpoint).toBe("1");
+    expect(nth(off.buttons, 0).setpoint).toBe("1");
     expect(off.stateText).toBe("Aus");
-    const [on] = panelsOf([RELAY()], ctx({}, { "u:sw.relay_0": st("sw.relay_0", true) }));
+    const on = nth(panelsOf([RELAY()], ctx({}, { "u:sw.relay_0": st("sw.relay_0", true) })), 0);
     expect(labels(on)).toEqual(["Aus"]);
-    expect(on.buttons[0].setpoint).toBe("0");
+    expect(nth(on.buttons, 0).setpoint).toBe("0");
     expect(on.stateText).toBe("Ein");
-    const [unknown] = panelsOf([RELAY()], ctx());
+    const unknown = nth(panelsOf([RELAY()], ctx()), 0);
     expect(labels(unknown).sort()).toEqual(["Aus", "Ein"]);
     expect(unknown.stateText).toBe("");
   });
 
   it("a door relay offers pulse with the relay state, and off while on", () => {
     const door = RELAY({ attached: "door", confirm: true });
-    const [off] = panelsOf([door], ctx({}, { "u:sw.relay_0": st("sw.relay_0", false) }));
+    const off = nth(panelsOf([door], ctx({}, { "u:sw.relay_0": st("sw.relay_0", false) })), 0);
     expect(labels(off)).toEqual(["Auslösen"]);
-    expect(off.buttons[0].action).toBe("pulse");
+    expect(nth(off.buttons, 0).action).toBe("pulse");
     expect(off.stateText).toBe("Relais: Aus");
     expect(off.confirm).toBe(true);
-    const [on] = panelsOf([door], ctx({}, { "u:sw.relay_0": st("sw.relay_0", true) }));
+    const on = nth(panelsOf([door], ctx({}, { "u:sw.relay_0": st("sw.relay_0", true) })), 0);
     expect(labels(on)).toEqual(["Auslösen", "Aus"]);
     expect(on.stateText).toBe("Relais: Ein");
   });
 
   it("a door light offers off and brightness but never on", () => {
-    const [panel] = panelsOf([LIGHT({ attached: "door" })], ctx());
+    const panel = nth(panelsOf([LIGHT({ attached: "door" })], ctx()), 0);
     expect(labels(panel)).toEqual(["Aus"]);
     expect(panel.slider?.action).toBe("level");
     expect(panel.slider?.min).toBe(1);
@@ -166,21 +167,21 @@ describe("what an output offers", () => {
   });
 
   it("a calibrated roller has up, stop, down and position; an uncalibrated one no position", () => {
-    const [full] = panelsOf([ROLLER(true)], ctx({}, { "u:nu.roller_0_position": st("nu.roller_0_position", "40") }));
+    const full = nth(panelsOf([ROLLER(true)], ctx({}, { "u:nu.roller_0_position": st("nu.roller_0_position", "40") })), 0);
     expect(labels(full)).toEqual(["Auf", "Stopp", "Ab"]);
     expect(full.buttons.filter((b) => b.stop).map((b) => b.label)).toEqual(["Stopp"]);
     expect(full.slider).toMatchObject({ action: "position", min: 0, max: 100, value: 40 });
     expect(full.stateText).toBe("40 %");
-    const [bare] = panelsOf([ROLLER(false)], ctx());
+    const bare = nth(panelsOf([ROLLER(false)], ctx()), 0);
     expect(labels(bare)).toEqual(["Auf", "Stopp", "Ab"]);
     expect(bare.slider).toBeNull();
   });
 
   it("an unreachable device locks everything but stop", () => {
-    const [panel] = panelsOf([ROLLER()], ctx({ device: { uid: "d", status: "problem" } }));
+    const panel = nth(panelsOf([ROLLER()], ctx({ device: { uid: "d", status: "problem" } })), 0);
     expect(panel.locked).toBe("Gerät nicht erreichbar");
     expect(panel.buttons.some((b) => b.stop)).toBe(true);
-    const [api] = panelsOf([{ ...ROLLER(), blocked: "device_unavailable" }], ctx());
+    const api = nth(panelsOf([{ ...ROLLER(), blocked: "device_unavailable" }], ctx()), 0);
     expect(api.locked).toBe("Gerät nicht erreichbar");
   });
 
@@ -191,16 +192,16 @@ describe("what an output offers", () => {
       blocked: "device_unavailable" as const,
       values: roller.values.map((v) => ({ ...v, writable: false })),
     };
-    const [panel] = panelsOf([blocked], ctx());
+    const panel = nth(panelsOf([blocked], ctx()), 0);
     expect(panel.locked).toBe("Gerät nicht erreichbar");
     expect(labels(panel)).toEqual(["Auf", "Stopp", "Ab"]);
   });
 
   it("a stale value locks the roller but not its stop", () => {
-    const [panel] = panelsOf(
+    const panel = nth(panelsOf(
       [ROLLER()],
       ctx({}, { "u:nu.roller_0_position": st("nu.roller_0_position", "40", "stale") }),
-    );
+    ), 0);
     expect(panel.locked).toBe("Werte nicht aktuell");
     expect(panel.buttons.find((b) => b.stop)).toBeDefined();
   });
@@ -211,10 +212,10 @@ describe("what an output offers", () => {
   });
 
   it("the name falls back to the value name and then to the key", () => {
-    expect(panelsOf([RELAY({ name: "Garagentor" })], ctx())[0].name).toBe("Garagentor");
-    expect(panelsOf([RELAY()], ctx())[0].name).toBe("Relais 0");
+    expect(nth(panelsOf([RELAY({ name: "Garagentor" })], ctx()), 0).name).toBe("Garagentor");
+    expect(nth(panelsOf([RELAY()], ctx()), 0).name).toBe("Relais 0");
     const bare = item("relay_9", "switch", [val("sw.unknown", "switch", "state")]);
-    expect(panelsOf([bare], ctx())[0].name).toBe("relay_9");
+    expect(nth(panelsOf([bare], ctx()), 0).name).toBe("relay_9");
   });
 
   it("an id names instance, device and output", () => {

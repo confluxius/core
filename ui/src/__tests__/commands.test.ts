@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutputValue } from "../api/types";
 import { POLL_MS, useCommands } from "../stores/commands";
 import { useSession } from "../stores/session";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 const OUT = "hof/AABB/relay_0";
 const PULSE: OutputValue = {
@@ -33,7 +33,7 @@ const cmd = (id: number, state: string, reason: string | null = null) => ({
 /** Answers a list of replies one after the other; the last one repeats. */
 function sequence(...items: (() => Response)[]) {
   let i = 0;
-  return () => items[Math.min(i++, items.length - 1)]();
+  return () => nth(items, Math.min(i++, items.length - 1))();
 }
 
 function setup(routes: Parameters<typeof mockApi>[0]) {
@@ -80,7 +80,7 @@ describe("sending a command", () => {
     await vi.advanceTimersByTimeAsync(POLL_MS * 5);
     expect(gets(api, 7).length).toBe(polled);
     expect(posts(api)).toHaveLength(1);
-    expect(posts(api)[0].body).toEqual({ entity_id: "switch.relay_0_pulse", setpoint: "1" });
+    expect(nth(posts(api), 0).body).toEqual({ entity_id: "switch.relay_0_pulse", setpoint: "1" });
   });
 
   it("never sends again after an error", async () => {

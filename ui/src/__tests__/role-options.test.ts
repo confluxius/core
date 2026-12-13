@@ -5,6 +5,7 @@ import StepName from "../components/wizard/StepName.vue";
 import { rolesForUnit } from "../components/roles";
 import { useWizard } from "../stores/wizard";
 import { language, t } from "../text";
+import { nth } from "./helpers";
 
 beforeEach(() => {
   language.value = "de";
@@ -79,7 +80,7 @@ describe("the rows of the roles step", () => {
   });
 
   it("takes the suggestion of a point when it has no default", () => {
-    const entities = [{ ...ENTITIES[0], role_default: null, role_suggested: "grid_import" }, ENTITIES[1]];
+    const entities = [{ ...nth(ENTITIES, 0), role_default: null, role_suggested: "grid_import" }, nth(ENTITIES, 1)];
     expect(rolesFromTest(entities)).toEqual({ ac_power: "grid_import", pv_power: "none" });
   });
 

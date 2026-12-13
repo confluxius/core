@@ -6,7 +6,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, nth, reply, START } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -45,7 +45,7 @@ const ok = (revision: number) => reply(200, { ok: true, state: null, revision, r
 
 function sequence(...items: (() => Response)[]) {
   let i = 0;
-  return () => items[Math.min(i++, items.length - 1)]();
+  return () => nth(items, Math.min(i++, items.length - 1))();
 }
 
 async function open(extra: Record<string, unknown> = {}, role: "operator" | "viewer" = "operator") {
@@ -98,11 +98,11 @@ describe("outputs in the edit dialog", () => {
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(patches(api)).toHaveLength(2);
-    expect(patches(api)[0].body).toEqual({
+    expect(nth(patches(api), 0).body).toEqual({
       base_revision: 7,
       changes: { outputs: { AABB: { relay_0: { allowed: true, attached: "socket", confirm: false, name: "" } } } },
     });
-    expect(patches(api)[1].body).toEqual({ base_revision: 8, changes: { title: "Neu" } });
+    expect(nth(patches(api), 1).body).toEqual({ base_revision: 8, changes: { title: "Neu" } });
   });
 
   it("saves only the outputs when nothing else changed", async () => {
@@ -111,7 +111,7 @@ describe("outputs in the edit dialog", () => {
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(patches(api)).toHaveLength(1);
-    expect(Object.keys((patches(api)[0].body as { changes: object }).changes)).toEqual(["outputs"]);
+    expect(Object.keys((nth(patches(api), 0).body as { changes: object }).changes)).toEqual(["outputs"]);
     expect(wrapper.find("form").exists()).toBe(false);
   });
 

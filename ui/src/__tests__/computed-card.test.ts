@@ -1,4 +1,4 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CatalogReply, Finding, Preview } from "../api/types";
 import ValueCard from "../components/computed/ValueCard.vue";
@@ -36,7 +36,7 @@ const result = (preview: Partial<Preview> | null, findings: CardResult["findings
   findings,
 });
 
-let wrapper: VueWrapper<any>;
+let wrapper: ReturnType<typeof mount<typeof ValueCard>>;
 function card(props: Record<string, unknown> = {}) {
   wrapper = mount(ValueCard, {
     attachTo: document.body,

@@ -4,6 +4,7 @@ import OutputSettings from "../components/OutputSettings.vue";
 import type { OutputItem, OutputKind } from "../api/types";
 import { draftOf, type OutputDraft } from "../stores/outputDraft";
 import { language } from "../text";
+import { nth } from "./helpers";
 
 function item(key: string, kind: OutputKind | null, settings: Partial<OutputItem["settings"]> = {}, extra: Partial<OutputItem> = {}): OutputItem {
   return {
@@ -38,9 +39,9 @@ describe("output settings", () => {
     expect(w.text()).toContain("Erst wählen, was angeschlossen ist.");
     await w.get("[data-test=output-attached-relay_0]").setValue("door");
     const emitted = w.emitted("update:drafts") as OutputDraft[][][];
-    const next = emitted[emitted.length - 1][0];
-    expect(next[0].attached).toBe("door");
-    expect(next[0].confirm).toBe(true);
+    const next = nth(nth(emitted, emitted.length - 1), 0);
+    expect(nth(next, 0).attached).toBe("door");
+    expect(nth(next, 0).confirm).toBe(true);
   });
 
   it("a withdrawn release says why and how to undo it", () => {

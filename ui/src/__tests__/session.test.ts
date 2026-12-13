@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSession } from "../stores/session";
 import { language } from "../text";
+import { nth } from "./helpers";
 
 function reply(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -59,7 +60,7 @@ describe("session", () => {
     await session.logout();
     expect(session.token).toBeNull();
     expect(sessionStorage.getItem("confluxius.token")).toBeNull();
-    expect(fetchMock.mock.calls[2][0]).toBe("/api/v1/auth/logout");
+    expect(nth(fetchMock.mock.calls, 2)[0]).toBe("/api/v1/auth/logout");
   });
 
   it("logout clears the token even when the server is gone", async () => {
@@ -122,7 +123,7 @@ describe("session", () => {
     vi.stubGlobal("fetch", fetchMock);
     const session = useSession();
     await session.setup("K7M2-PX9R-W4TD", "admin", "a-long-password");
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/auth/setup");
+    expect(nth(fetchMock.mock.calls, 0)[0]).toBe("/api/v1/auth/setup");
     expect(session.token).toBe("tok-1");
     expect(session.settingUp).toBe(true);
   });

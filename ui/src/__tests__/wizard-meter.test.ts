@@ -9,7 +9,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, reply, SETUP_METER, SETUP_SCHUECO, START } from "./helpers";
+import { masterDoc, mockApi, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, type SentIntegration } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -159,7 +159,7 @@ describe("wizard, SML meter", () => {
     expect(wrapper.get("[data-test=summary]").text()).toContain("Netzübergabe");
     await wrapper.get("[data-test=create]").trigger("click");
     await flushPromises();
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "netzuebergabe",
@@ -192,7 +192,7 @@ describe("wizard, SML meter", () => {
     await flushPromises();
     await wrapper.get("[data-test=create]").trigger("click");
     await flushPromises();
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.integration.id).toBe("netz_2");
     expect(body.integration.connection.resource).toBe("netz_2_port");
   });

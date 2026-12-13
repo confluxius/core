@@ -34,7 +34,8 @@ const MOVEMENT_TEXT_KEY: Record<string, Record<string, string>> = {
 /** A meter reading is shown in kWh; a device that counts in Wh is converted. */
 /** The text of a code, or the code; only own entries count, a value like "constructor" is not looked up on the object. */
 export function textOf(texts: Record<string, string> | undefined, code: string): string {
-  return texts !== undefined && Object.hasOwn(texts, code) ? texts[code] : code;
+  const own = texts !== undefined && Object.hasOwn(texts, code) ? texts[code] : undefined;
+  return own ?? code;
 }
 
 export function reading(value: string, unit: string): { value: string; unit: string } {

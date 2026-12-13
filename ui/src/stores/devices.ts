@@ -46,6 +46,14 @@ export interface StateRecord {
   quality: string;
   flags?: string[];
 }
+/** Whether data from the event stream has the shape of a state; anything else is left out. */
+export function isStateRecord(data: unknown): data is StateRecord {
+  if (typeof data !== "object" || data === null) return false;
+  const record = data as Record<string, unknown>;
+  const flags = record.flags;
+  const flagsFit = flags === undefined || (Array.isArray(flags) && flags.every((flag) => typeof flag === "string"));
+  return flagsFit && ["entity_uid", "value_type", "received_at", "quality"].every((key) => typeof record[key] === "string");
+}
 /** Why a value of a computed device has no result; the message is in the platform language. */
 export interface ValueProblem {
   point: string;
@@ -236,8 +244,8 @@ export const useDevices = defineStore("devices", () => {
       const items = (data.items ?? []) as StateRecord[];
       states.value = Object.fromEntries(items.map((x) => [x.entity_uid, x]));
       if (fresh) Object.assign(fresh, states.value);
-    } else if (event.event === "state") {
-      const record = data as unknown as StateRecord;
+    } else if (event.event === "state" && isStateRecord(data)) {
+      const record = data;
       const known = states.value[record.entity_uid];
       if (record.entity_uid.startsWith(COMPUTED_PREFIX) && (!known || !judgedAlike(known, record))) {
         readReasonsSoon();

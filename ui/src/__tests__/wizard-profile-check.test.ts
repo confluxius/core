@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, reply, SETUP_SCHUECO, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, SETUP_SCHUECO, START } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -281,7 +281,7 @@ describe("the check step of the device wizard", () => {
   it("cannot go on at the test step when the port is in use and the profile is unverified", async () => {
     const { wrapper, wizard } = await open();
     wizard.choosePlugin("schueco_inverter");
-    wizard.plugins[0].profiles = [
+    nth(wizard.plugins, 0).profiles = [
       { key: "sgi", manufacturer: "X", model: "Y", variants: [], verification: "unverified" },
     ];
     wizard.profile = "sgi";
@@ -291,7 +291,7 @@ describe("the check step of the device wizard", () => {
     await flushPromises();
     expect(wrapper.find("[data-test=test-unverified-busy]").exists()).toBe(true);
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
-    wizard.plugins[0].profiles![0].verification = "field_tested";
+    nth(nth(wizard.plugins, 0).profiles ?? [], 0).verification = "field_tested";
     await flushPromises();
     expect(wrapper.find("[data-test=test-unverified-busy]").exists()).toBe(false);
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();

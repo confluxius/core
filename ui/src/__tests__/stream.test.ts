@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { openEventStream, type StreamEvent } from "../api/stream";
+import { nth } from "./helpers";
 
 const encoder = new TextEncoder();
 
@@ -57,7 +58,7 @@ describe("event stream", () => {
     });
     live.push("retry: 5000\n\n: keepalive\n\nevent: stopping\ndata: {}\n\n");
     await vi.waitFor(() => expect(events).toHaveLength(1));
-    expect(events[0].event).toBe("stopping");
+    expect(nth(events, 0).event).toBe("stopping");
     controller.abort();
     await done;
   });
@@ -75,7 +76,7 @@ describe("event stream", () => {
       fetch: fetchMock,
     });
     await vi.waitFor(() => expect(states).toEqual(["connected"]));
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = nth(fetchMock.mock.calls, 0);
     expect(url).toBe("/api/v1/events");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok");
     controller.abort();

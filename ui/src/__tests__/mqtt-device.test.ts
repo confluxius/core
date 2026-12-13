@@ -10,7 +10,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
 import MqttDeviceView from "../views/MqttDeviceView.vue";
-import { masterDoc, mockApi, reply, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, START, type SentChange, type SentIntegration } from "./helpers";
 
 const TEST = "POST /api/v1/setup/broker/test";
 const LISTEN = "POST /api/v1/setup/broker/listen";
@@ -171,11 +171,11 @@ describe("adding an MQTT device", () => {
     await tick(wrapper, "heard-keller/wp/leistung");
     await tick(wrapper, "heard-keller/wp/status#modus");
     expect(all(wrapper, "value-name").map((e) => (e.element as HTMLInputElement).value)).toEqual(["leistung", "modus"]);
-    await all(wrapper, "value-unit")[0].setValue("W");
+    await nth(all(wrapper, "value-unit"), 0).setValue("W");
     expect(all(wrapper, "value-unit")).toHaveLength(1); // a text has no unit
     await click(wrapper, "mqtt-save");
 
-    const [body] = sent(api, ADD) as [Record<string, any>];
+    const body = nth(sent(api, ADD), 0) as SentIntegration;
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "waermepumpe_im_keller",
@@ -185,11 +185,11 @@ describe("adding an MQTT device", () => {
     });
     expect(body.resource).toEqual({ id: "waermepumpe_im_keller_broker", ...RESOURCE });
     const values = body.integration.settings.values;
-    expect(values.map((v: any) => [v.name, v.topic, v.path, v.type, v.unit])).toEqual([
+    expect(values.map((v) => [v.name, v.topic, v.path, v.type, v.unit])).toEqual([
       ["leistung", "keller/wp/leistung", "", "number", "W"],
       ["modus", "keller/wp/status", "modus", "text", ""],
     ]);
-    const keys = values.map((v: any) => v.key);
+    const keys = values.map((v) => v.key);
     expect(new Set(keys).size).toBe(2);
     expect(keys.every((k: string) => /^[a-z0-9_]{1,32}$/.test(k))).toBe(true);
     expect(router.currentRoute.value.name).toBe("devices");
@@ -229,8 +229,8 @@ describe("adding an MQTT device", () => {
     await click(wrapper, "mqtt-save"); // no value yet
     await click(wrapper, "mqtt-add");
     await click(wrapper, "mqtt-save"); // a value without name and topic
-    await all(wrapper, "value-name")[0].setValue("A");
-    await all(wrapper, "value-topic")[0].setValue("a/#");
+    await nth(all(wrapper, "value-name"), 0).setValue("A");
+    await nth(all(wrapper, "value-topic"), 0).setValue("a/#");
     await click(wrapper, "mqtt-save"); // a filter is no topic
     expect(sent(api, ADD)).toEqual([]);
     expect(find(wrapper, "mqtt-failure").exists()).toBe(true);
@@ -242,8 +242,8 @@ describe("adding an MQTT device", () => {
     });
     await typeBroker(wrapper);
     await click(wrapper, "mqtt-add");
-    await all(wrapper, "value-name")[0].setValue("A");
-    await all(wrapper, "value-topic")[0].setValue("a");
+    await nth(all(wrapper, "value-name"), 0).setValue("A");
+    await nth(all(wrapper, "value-topic"), 0).setValue("a");
     await click(wrapper, "mqtt-save");
     expect(get(wrapper, "mqtt-failure").text()).toContain(de["error.address_not_allowed"]);
   });
@@ -284,8 +284,8 @@ describe("changing the values of an MQTT device", () => {
     await click(wrapper, "mqtt-listen");
     expect(sent(api, LISTEN)).toEqual([{ filter: "#", id: "wp" }]);
 
-    await all(wrapper, "value-name")[1].setValue("Betriebsart");
-    await all(wrapper, "value-remove")[0].trigger("click");
+    await nth(all(wrapper, "value-name"), 1).setValue("Betriebsart");
+    await nth(all(wrapper, "value-remove"), 0).trigger("click");
     expect(get(wrapper, "confirm-dialog").classes()).toContain("danger-question");
     await click(wrapper, "confirm-ok");
     await click(wrapper, "mqtt-save");
@@ -313,12 +313,12 @@ describe("changing the values of an MQTT device", () => {
 
   it("never gives two values the same key", async () => {
     const { wrapper, api } = await open(EDIT);
-    await all(wrapper, "value-topic")[0].setValue("keller/woanders");
+    await nth(all(wrapper, "value-topic"), 0).setValue("keller/woanders");
     await click(wrapper, "mqtt-listen");
     await tick(wrapper, "heard-keller/wp/leistung");
     await click(wrapper, "mqtt-save");
-    const [body] = sent(api, CHANGE) as [Record<string, any>];
-    const keys = body.changes.settings.values.map((v: any) => v.key);
+    const body = nth(sent(api, CHANGE), 0) as SentChange;
+    const keys = body.changes.settings.values.map((v) => v.key);
     expect(keys).toHaveLength(3);
     expect(new Set(keys).size).toBe(3);
   });
@@ -340,7 +340,7 @@ describe("changing the values of an MQTT device", () => {
     const { wrapper, api } = await open(EDIT, {
       [CHANGE]: reply(409, { error: { code: "stale_revision", params: { active: 9 }, message: "x" } }),
     });
-    await all(wrapper, "value-name")[0].setValue("Neu");
+    await nth(all(wrapper, "value-name"), 0).setValue("Neu");
     await click(wrapper, "mqtt-save");
     await click(wrapper, "mqtt-save");
     expect(sent(api, CHANGE)).toHaveLength(1);

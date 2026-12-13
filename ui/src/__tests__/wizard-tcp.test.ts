@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { attachment, masterDoc, mockApi, reply, START } from "./helpers";
+import { attachment, masterDoc, mockApi, reply, START, type SentIntegration } from "./helpers";
 
 const TCP = { key: "modbus_tcp", adapter: "modbus_tcp", serial_bus: false, label: "Modbus TCP", default_port: 502 };
 const RTU = { key: "rtu_over_tcp", adapter: "modbus_rtu", serial_bus: true, label: "RTU über TCP", default_port: 8899 };
@@ -272,7 +272,7 @@ describe("the tcp connection step", () => {
   });
 });
 
-let created: { integration: Record<string, any>; resource?: Record<string, unknown> } | null = null;
+let created: SentIntegration | null = null;
 
 function mockApiWithCreate(_api: unknown): void {
   created = null;
@@ -288,7 +288,7 @@ function mockApiWithCreate(_api: unknown): void {
 
 function createBody() {
   if (!created) throw new Error("nothing was created");
-  return created as { integration: Record<string, any>; resource?: Record<string, unknown> };
+  return created as SentIntegration;
 }
 
 describe("the unit id of a tcp device", () => {

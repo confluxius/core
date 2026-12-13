@@ -10,7 +10,8 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import ComputedEditorView from "../views/ComputedEditorView.vue";
-import { masterDoc, mockApi, reply, START } from "./helpers";
+import type { Component } from "vue";
+import { masterDoc, mockApi, nth, reply, START, type SentChange, type SentIntegration } from "./helpers";
 
 const CATALOG = {
   measurement_classes: [
@@ -78,7 +79,7 @@ function routes(extra: Routes = {}): Routes {
   };
 }
 
-let wrapper: VueWrapper<any> | null = null;
+let wrapper: VueWrapper | null = null;
 let pinia: Pinia;
 let router: Router;
 let confirm: ReturnType<typeof vi.fn>;
@@ -102,7 +103,7 @@ const click = async (name: string) => {
   await flushPromises();
 };
 const save = () => click("editor-save");
-const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as any);
+const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as SentChange);
 const cards = () => wrapper!.findAll("section.value-card").map((c) => c.attributes("data-test")!.slice("card-".length));
 const inCard = (key: string, name: string) => part(`card-${key}`).get(`[data-test='${name}']`);
 
@@ -134,7 +135,7 @@ afterEach(() => {
 });
 
 describe("the ways to the editor", () => {
-  async function mounted(component: any, props: Record<string, unknown> = {}) {
+  async function mounted(component: Component, props: Record<string, unknown> = {}) {
     mockApi(routes());
     pinia = createPinia();
     setActivePinia(pinia);
@@ -376,7 +377,7 @@ describe("changing a computed device", () => {
     const { api } = await open("/geraete/berechnet/calc", ok);
     await part("edit-role-gone").setValue("pv_production");
     await save();
-    expect(patches(api)[0].changes).toEqual({
+    expect(nth(patches(api), 0).changes).toEqual({
       settings: { values: VALUES },
       entities: { old: { role: "grid_import" }, other: { role: "none" }, gone: { role: "pv_production" } },
     });
@@ -396,7 +397,7 @@ describe("changing a computed device", () => {
     await inCard("gone", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(patches(api)[0].changes).toEqual({ settings: { values: [VALUES[0]] }, display: { calc: ["old"] } });
+    expect(nth(patches(api), 0).changes).toEqual({ settings: { values: [VALUES[0]] }, display: { calc: ["old"] } });
   });
 
   it("sends nothing when nothing changed", async () => {
@@ -505,7 +506,7 @@ describe("changing a computed device", () => {
     const { api } = await open("/geraete/berechnet/calc", ok); // the check says 99
     await part("editor-title").setValue("Neu");
     await save();
-    expect(patches(api)[0].base_revision).toBe(7);
+    expect(nth(patches(api), 0).base_revision).toBe(7);
   });
 
   it("keeps the inputs of a refused save and shows the issues at their place", async () => {
@@ -588,11 +589,13 @@ describe("changing a computed device", () => {
     editor.values[3]!.inputs[0]!.source = `computed:calc:${added}`;
     await save();
     await save();
-    const [one, two] = patches(api).map((p) => p.changes.settings.values);
+    const both = patches(api).map((p) => p.changes.settings.values);
+    const one = nth(both, 0);
+    const two = nth(both, 1);
     expect(two.slice(0, 2)).toEqual(one.slice(0, 2));
-    expect(two[2].key).not.toBe(one[2].key);
-    expect(two[3].key).not.toBe(one[3].key);
-    expect(two[3].inputs[0].source).toBe(`computed:calc:${two[2].key}`);
+    expect(nth(two, 2).key).not.toBe(nth(one, 2).key);
+    expect(nth(two, 3).key).not.toBe(nth(one, 3).key);
+    expect(nth(nth(two, 3).inputs, 0).source).toBe(`computed:calc:${nth(two, 2).key}`);
   });
 
   it("changed elsewhere, but not this device: the next save goes through", async () => {
@@ -662,7 +665,7 @@ describe("a save that the platform could not finish", () => {
   const patches = (api: ReturnType<typeof mockApi>) => calls(api, "PATCH /api/v1/integrations/calc");
 
   it("a new device whose start was taken back can be saved again", async () => {
-    const posts: any[] = [];
+    const posts: SentIntegration[] = [];
     let active = 2;
     let made = "";
     let firstKey = "";
@@ -767,7 +770,7 @@ describe("a save that the platform could not finish", () => {
     expect(part("editor-failure").text()).toContain("zurückgenommen");
     const later = mockApi(routes({ "PATCH /api/v1/integrations/calc": reply(200, SAVED) }));
     await save();
-    expect(patches(later)[0].base_revision).toBe(9);
+    expect(nth(patches(later), 0).base_revision).toBe(9);
   });
 });
 
@@ -837,7 +840,7 @@ describe("removed values and removed rows", () => {
     await inCard("old", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(calls(api, "PATCH /api/v1/integrations/calc")[0].changes).toEqual({
+    expect(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0).changes).toEqual({
       settings: { values: [VALUES[1]] },
       display: { calc: null },
     });
@@ -852,7 +855,7 @@ describe("removed values and removed rows", () => {
     await inCard("old", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(calls(api, "PATCH /api/v1/integrations/calc")[0].changes).toEqual({ settings: { values: [VALUES[1]] } });
+    expect(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0).changes).toEqual({ settings: { values: [VALUES[1]] } });
   });
 
   it("does not move what was said about a row to the next one", async () => {

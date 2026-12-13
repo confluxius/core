@@ -9,7 +9,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, reply, SETUP_METER, SETUP_SCHUECO, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, type SentIntegration, type SentTest } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -135,7 +135,7 @@ describe("wizard, Schüco inverter", () => {
     await click(wrapper, "[data-test=query-bus]");
     const tests = api.calls.filter((c) => c.key === "POST /api/v1/setup/test");
     expect(tests.length).toBeGreaterThan(0);
-    expect((tests[0].body as Record<string, any>).address).toBe(1);
+    expect((nth(tests, 0).body as SentTest).address).toBe(1);
     expect(wrapper.get("[data-test=bus-found]").text()).toContain("1");
   });
 
@@ -152,7 +152,7 @@ describe("wizard, Schüco inverter", () => {
     expect(values).toContain("Lüfter blockiert");
     expect(values).toContain("ja");
     expect(values).not.toContain("true");
-    const body = api.calls.find((c) => c.key === "POST /api/v1/setup/test")!.body as Record<string, any>;
+    const body = sentBody<SentTest>(api, "POST /api/v1/setup/test");
     expect(body).toMatchObject({
       plugin: "schueco_inverter",
       profile: "sgi_3502",
@@ -179,7 +179,7 @@ describe("wizard, Schüco inverter", () => {
   it("a device without solar power gets no night hint when its test fails", async () => {
     const { wrapper } = await open({ "POST /api/v1/setup/test": reply(200, BAD) });
     const plugin = useWizard().plugins.find((p) => p.id === "schueco_inverter")!;
-    plugin.profiles![0].produces_pv = false;
+    nth(plugin.profiles ?? [], 0).produces_pv = false;
     await toTest(wrapper);
     expect(wrapper.find("[data-test=test-failed]").exists()).toBe(true);
     expect(wrapper.find("[data-test=test-night]").exists()).toBe(false);
@@ -211,7 +211,7 @@ describe("wizard, Schüco inverter", () => {
     await wrapper.get("#wizard-name").setValue("Wechselrichter 2");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=create]");
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.resource).toBeUndefined();
     expect(body.integration.connection).toEqual({ resource: "sgi_bus", address: 2 });
   });
@@ -227,7 +227,7 @@ describe("wizard, Schüco inverter", () => {
     expect((wrapper.get("[data-test=role-ac_power]").element as HTMLSelectElement).value).toBe("pv_production");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=create]");
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.integration).toMatchObject({
       id: "wechselrichter_sued",
       plugin: "schueco_inverter",

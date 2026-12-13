@@ -4,6 +4,7 @@ import de from "../locales/de.json";
 import en from "../locales/en.json";
 import { buildValues } from "../stores/display";
 import type { DeviceRecord, EntityRecord, StateRecord } from "../stores/devices";
+import { nth } from "./helpers";
 
 const { t } = createTranslator({ de, en }, () => "de");
 
@@ -63,7 +64,7 @@ describe("buildValues", () => {
   });
 
   it("omits the sum with only one contributor", () => {
-    const v = buildValues(device(["sum:power"]), [plugs[1]], states(st("power_0", 3)), t);
+    const v = buildValues(device(["sum:power"]), [nth(plugs, 1)], states(st("power_0", 3)), t);
     expect(v).toEqual([]);
   });
 
@@ -121,7 +122,7 @@ describe("buildValues", () => {
     ];
     for (const [key, code, text] of cases) {
       const v = buildValues(device(["m"]), [ent("m", { name_key: key })], states(st("m", code)), t);
-      expect(v[0].text).toBe(text);
+      expect(nth(v, 0).text).toBe(text);
     }
   });
 
@@ -169,7 +170,7 @@ describe("buildValues", () => {
     const s = states(st("a", 10), st("b", 20), st("c", 5, "stale"));
     expect(buildValues(device(["sum:power"]), e, s, t)[0]).toMatchObject({ text: "30" });
     expect(buildValues(device(["c"]), e, s, t)).toEqual([]);
-    expect(buildValues(device(null), [e[2], e[0]], s, t)[0]).toMatchObject({ key: "a" });
+    expect(buildValues(device(null), [nth(e, 2), nth(e, 0)], s, t)[0]).toMatchObject({ key: "a" });
   });
 
   it("omits the sum when a contributor has no state or no value", () => {
@@ -181,7 +182,7 @@ describe("buildValues", () => {
   it("reads a switch delivered as text or number", () => {
     const e = [ent("r", { entity_type: "switch" })];
     for (const [value, text] of [["on", "an"], [1, "an"], ["off", "aus"], [0, "aus"]] as const) {
-      expect(buildValues(device(["r"]), e, states(st("r", value)), t)[0].text).toBe(text);
+      expect(nth(buildValues(device(["r"]), e, states(st("r", value)), t), 0).text).toBe(text);
     }
   });
 
@@ -194,8 +195,8 @@ describe("buildValues", () => {
 describe("incomplete values", () => {
   it("marks a substituted value as incomplete", () => {
     const ents = [ent("a", { unit: "W" }), ent("b", { unit: "W" })];
-    const sts = states(st("a", "1"), st("b", "2"));
-    sts.u_a.flags = ["substituted"];
+    const [key, record] = st("a", "1");
+    const sts = states([key, { ...record, flags: ["substituted"] }], st("b", "2"));
     const v = buildValues(device(["a", "b"]), ents, sts, t);
     expect(v.map((x) => x.incomplete)).toEqual([true, false]);
   });

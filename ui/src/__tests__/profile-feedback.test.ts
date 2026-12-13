@@ -7,6 +7,7 @@ import { language } from "../text";
 
 vi.mock("../clipboard", () => ({ copyText: vi.fn() }));
 import { copyText } from "../clipboard";
+import { nth } from "./helpers";
 
 const INPUT: Omit<ProfileReportInput, "verdict" | "note"> = {
   plugin: "growatt",
@@ -60,7 +61,7 @@ describe("ProfileFeedback", () => {
     const w = open("works");
     await w.get('[data-test="feedback-copy"]').trigger("click");
     await vi.waitFor(() => expect(w.find('[data-test="feedback-copied"]').exists()).toBe(true));
-    expect(vi.mocked(copyText).mock.calls[0][0]).toBe(buildReport({ ...INPUT, verdict: "works", note: "" }));
+    expect(nth(vi.mocked(copyText).mock.calls, 0)[0]).toBe(buildReport({ ...INPUT, verdict: "works", note: "" }));
   });
 
   it("says so when copying is not possible", async () => {

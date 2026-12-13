@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { masterDoc, mockApi, reply, SETUP_METER, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, START, type SentIntegration } from "./helpers";
 
 const PLUGINS = {
   items: [{ id: "meter", name: "Zähler", form: [], suggested_roles: { obis_1_0_1_8_0_255: "grid_import" }, setup: SETUP_METER }],
@@ -49,7 +49,7 @@ describe("wizard store", () => {
     await wizard.loadPlugins();
     await wizard.loadPorts();
     expect(wizard.plugins.map((p) => p.id)).toEqual(["meter"]);
-    expect(wizard.ports[0].device).toBe("/dev/ttyUSB0");
+    expect(nth(wizard.ports, 0).device).toBe("/dev/ttyUSB0");
   });
 
   it("listen stores the result", async () => {
@@ -106,7 +106,7 @@ describe("wizard store", () => {
     wizard.settings = { format: "sml" };
     const outcome = await wizard.create();
     expect(outcome).toEqual({ ok: true, state: "running", id: "netzuebergabe" });
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "netzuebergabe",
@@ -126,7 +126,7 @@ describe("wizard store", () => {
     wizard.existingResource = "bus1";
     wizard.address = 2;
     await wizard.create();
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(body.resource).toBeUndefined();
     expect(body.integration.connection).toEqual({ resource: "bus1", address: 2 });
   });

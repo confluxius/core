@@ -7,7 +7,7 @@ import DevicesView from "../views/DevicesView.vue";
 import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, nth, reply, START } from "./helpers";
 
 // The device record names the plugin ("meter"), not the instance that the user named.
 const DEVICES = {
@@ -61,7 +61,7 @@ describe("devices whose instance has another name than the plugin", () => {
     const { devices } = setup();
     await devices.loadAll();
     expect(devices.groups.map((g) => [g.plugin, g.devices.length])).toEqual([["meter", 2]]);
-    for (const device of devices.groups[0].devices) {
+    for (const device of nth(devices.groups, 0).devices) {
       expect(device.status).toBe("ok");
       expect(device.stateKey).toBe("devices.state.running");
     }
@@ -70,13 +70,15 @@ describe("devices whose instance has another name than the plugin", () => {
   it("name the plugin once in the connection text", async () => {
     const { devices } = setup();
     await devices.loadAll();
-    expect(devices.groups[0].devices[0].connection).toBe("meter");
+    expect(nth(nth(devices.groups, 0).devices, 0).connection).toBe("meter");
   });
 
   it("show the meter reading when the device has no power", async () => {
     const { devices } = setup();
     await devices.loadAll();
-    const [iskra, landis] = devices.groups[0].devices;
+    const listed = nth(devices.groups, 0).devices;
+    const iskra = nth(listed, 0);
+    const landis = nth(listed, 1);
     expect(iskra.mainValue).toEqual({ value: "4623", unit: "W" });
     expect(landis.mainValue).toEqual({ value: "98765.4", unit: "kWh", reading: true });
   });
@@ -91,7 +93,7 @@ describe("devices whose instance has another name than the plugin", () => {
       }),
     });
     await devices.loadAll();
-    expect(devices.groups[0].devices.every((d) => d.status === "ok")).toBe(true);
+    expect(nth(devices.groups, 0).devices.every((d) => d.status === "ok")).toBe(true);
   });
 });
 
@@ -106,6 +108,34 @@ describe("a device that appears while the page is open", () => {
     devices.apply({ event: "state", data: state("n9", "2") });
     await flushPromises();
     expect(api.calls.filter((c) => c.key === "GET /api/v1/devices").length).toBe(before + 1); // not on every value
+  });
+});
+
+describe("a state event without the shape of a state", () => {
+  it("is left out, and the known values stay", async () => {
+    const { devices } = setup();
+    await devices.loadAll();
+    const before = { ...devices.states };
+    const wrong = [
+      null,
+      "p1",
+      { value: "1" },
+      { ...state("p1", "1"), entity_uid: 7 },
+      { ...state("p1", "1"), quality: undefined },
+      { ...state("p1", "1"), flags: "substituted" },
+      { ...state("p1", "1"), flags: [1] },
+    ];
+    for (const data of wrong) {
+      expect(() => devices.apply({ event: "state", data })).not.toThrow();
+    }
+    expect(devices.states).toEqual(before);
+  });
+
+  it("takes a value that is not there, as the platform sends it", async () => {
+    const { devices } = setup();
+    await devices.loadAll();
+    devices.apply({ event: "state", data: { ...state("p1", "1"), value_type: "none", value: null, quality: "unavailable" } });
+    expect(devices.states.p1).toMatchObject({ value_type: "none", value: null, quality: "unavailable" });
   });
 });
 
@@ -147,7 +177,7 @@ describe("meter readings", () => {
       "GET /api/v1/states": reply(200, { items: [state("n2", "1772000")] }),
     });
     await devices.loadAll();
-    expect(devices.groups[0].devices[1].mainValue).toEqual({ value: "1772", unit: "kWh", reading: true });
+    expect(nth(nth(devices.groups, 0).devices, 1).mainValue).toEqual({ value: "1772", unit: "kWh", reading: true });
   });
 });
 
@@ -245,8 +275,8 @@ describe("computed values while the page is open", () => {
     });
     await devices.loadAll();
     devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state: "running" } });
-    expect(devices.groups[0].devices[0].editable).toBe(true);
-    expect(devices.groups[0].devices[0].problems.map((p) => p.message)).toEqual(["Kreis"]);
+    expect(nth(nth(devices.groups, 0).devices, 0).editable).toBe(true);
+    expect(nth(nth(devices.groups, 0).devices, 0).problems.map((p) => p.message)).toEqual(["Kreis"]);
     devices.stop();
   });
 });

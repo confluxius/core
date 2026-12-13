@@ -146,8 +146,8 @@ const PI30 =
 
 function pi30Points(): ProfileReportInput["points"] {
   return PI30.split("; ").map((pair, n) => {
-    const [point, shown] = pair.split("=");
-    const [value, unit] = shown.split(" ");
+    const [point = "", shown = ""] = pair.split("=");
+    const [value = "", unit] = shown.split(" ");
     return { point, value, unit: unit ?? null, verdict: "plausible", compared: n === 0 };
   });
 }

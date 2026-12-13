@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../api/client";
 import { language } from "../text";
+import { nth } from "./helpers";
 
 function reply(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -22,7 +23,7 @@ describe("ApiClient", () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(200, { items: [] }));
     const { api } = client(fetchMock);
     expect(await api.get("/api/v1/devices")).toEqual({ items: [] });
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = nth(fetchMock.mock.calls, 0);
     expect(url).toBe("/api/v1/devices");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok");
   });
@@ -30,13 +31,13 @@ describe("ApiClient", () => {
   it("sends no authorization header without a token", async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(200, {}));
     await client(fetchMock, null).api.get("/api/v1/ui/start");
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Authorization")).toBe(false);
+    expect(new Headers(nth(fetchMock.mock.calls, 0)[1].headers).has("Authorization")).toBe(false);
   });
 
   it("sends json bodies", async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(200, { ok: true }));
     await client(fetchMock).api.send("PUT", "/api/v1/config/master", { a: 1 });
-    const init = fetchMock.mock.calls[0][1];
+    const init = nth(fetchMock.mock.calls, 0)[1];
     expect(init.method).toBe("PUT");
     expect(init.body).toBe('{"a":1}');
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
@@ -93,9 +94,9 @@ describe("language of the page", () => {
     const { api } = client(fetchMock);
     language.value = "en";
     await api.get("/api/v1/setup/plugins");
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("X-UI-Language")).toBe("en");
+    expect(new Headers(nth(fetchMock.mock.calls, 0)[1].headers).get("X-UI-Language")).toBe("en");
     language.value = "de";
     await api.get("/api/v1/setup/plugins");
-    expect(new Headers(fetchMock.mock.calls[1][1].headers).get("X-UI-Language")).toBe("de");
+    expect(new Headers(nth(fetchMock.mock.calls, 1)[1].headers).get("X-UI-Language")).toBe("de");
   });
 });

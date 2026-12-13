@@ -4,7 +4,7 @@ import { listValues } from "../stores/display";
 import { useDevices, type EntityRecord } from "../stores/devices";
 import { pointRows } from "../stores/exportSelection";
 import { useSession } from "../stores/session";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,7 +41,7 @@ describe("buttons are no values", () => {
     useSession().token = "tok";
     const devices = useDevices();
     await devices.loadAll();
-    const view = devices.groups.flatMap((g) => g.devices)[0];
+    const view = nth(devices.groups.flatMap((g) => g.devices), 0);
     expect(view.stateKey).toBe("devices.state.running");
   });
 

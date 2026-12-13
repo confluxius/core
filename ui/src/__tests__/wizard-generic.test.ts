@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { attachment, masterDoc, mockApi, reply, SETUP_METER, SETUP_SCHUECO, SETUP_SHELLY, START } from "./helpers";
+import { attachment, masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, SETUP_SHELLY, START, type SentIntegration, type SentTest } from "./helpers";
 
 const SHELLY_FORM = [
   {
@@ -201,9 +201,9 @@ describe("a network device", () => {
     await click(wrapper, "[data-test=wizard-next]"); // summary
     expect(wrapper.get("[data-test=summary]").text()).not.toContain("geheim");
     await click(wrapper, "[data-test=create]");
-    const created = api.calls.find((c) => c.key === "POST /api/v1/integrations")!.body as Record<string, any>;
+    const created = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
     expect(created.resource).toMatchObject({ kind: "http", adapter: "http", host: "192.168.1.30", password: "geheim" });
-    expect(created.integration.connection).toEqual({ resource: created.resource.id });
+    expect(created.integration.connection).toEqual({ resource: created.resource?.id });
     // reset after success; it follows the change of page, which loads the page first
     await vi.waitFor(() => expect(wizard.step).toBe(0));
     const everything = JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)]);
@@ -249,7 +249,7 @@ describe("a network device", () => {
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=wizard-next]");
     expect(tests()).toHaveLength(2);
-    expect((tests()[1].body as Record<string, any>).resource.host).toBe("192.168.1.99");
+    expect((nth(tests(), 1).body as SentTest).resource.host).toBe("192.168.1.99");
     await click(wrapper, "[data-test=wizard-back]");
     await click(wrapper, "[data-test=wizard-back]");
     await wrapper.get("[data-test=net-password]").setValue("neu");
@@ -264,7 +264,7 @@ describe("a network device", () => {
     await wrapper.get("[data-test=net-host]").setValue("192.168.1.30");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=wizard-next]");
-    const body = api.calls.find((c) => c.key === "POST /api/v1/setup/test")!.body as Record<string, any>;
+    const body = sentBody<SentTest>(api, "POST /api/v1/setup/test");
     expect(body.resource.port).toBe(80);
   });
 
@@ -355,7 +355,7 @@ describe("a service with presets", () => {
   });
 
   it("does not ask when there is exactly one preset", async () => {
-    const one = weather([WEATHER_PRESETS[0]]);
+    const one = weather([nth(WEATHER_PRESETS, 0)]);
     const { wrapper, api, wizard } = await open({ "POST /api/v1/setup/test": reply(200, GOOD) }, one);
     await click(wrapper, "[data-test=kind-wetter]");
     expect(wizard.steps).toEqual(["kind", "test", "name", "summary"]);
@@ -377,9 +377,9 @@ describe("the form step of a plugin", () => {
           key: "main",
           title: "Angaben",
           fields: [
-            { ...SHELLY_FORM[0].fields[0], name: "standort", kind: "string", required: true, default: null, label: "Standort" },
-            { ...SHELLY_FORM[0].fields[0], name: "geheim", kind: "string", secret: true, label: "Schlüssel" },
-            { ...SHELLY_FORM[0].fields[0], name: "nur_wenn", kind: "string", label: "Zusatz", visible_when: { standort: "x" } },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "standort", kind: "string", required: true, default: null, label: "Standort" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "geheim", kind: "string", secret: true, label: "Schlüssel" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "nur_wenn", kind: "string", label: "Zusatz", visible_when: { standort: "x" } },
           ],
         },
       ],

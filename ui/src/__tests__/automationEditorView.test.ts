@@ -51,7 +51,7 @@ const routes = (list: unknown = doc(), more: Routes = {}): Routes => ({
   ...more,
 });
 
-let wrapper: VueWrapper<any> | null = null;
+let wrapper: VueWrapper | null = null;
 let router: Router;
 
 async function open(path: string, table: Routes, role: "operator" | "viewer" = "operator") {

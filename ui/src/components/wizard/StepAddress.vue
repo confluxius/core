@@ -40,7 +40,8 @@ async function queryBus(): Promise<void> {
     querying.value = false;
     queried.value = true;
   }
-  if (found.value.length === 1) wizard.address = found.value[0];
+  const [only] = found.value;
+  if (found.value.length === 1 && only !== undefined) wizard.address = only;
 }
 
 function wizardBody(): Record<string, unknown> {

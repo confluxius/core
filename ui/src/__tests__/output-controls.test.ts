@@ -6,7 +6,7 @@ import OutputControls from "../components/OutputControls.vue";
 import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, nth, reply } from "./helpers";
 
 const DEVICE = {
   uid: "d1", integration: "shelly", device_key: "AABB", name: "Hof", manufacturer: "Shelly", model: "Plug",
@@ -93,7 +93,7 @@ async function open(
     history: createMemoryHistory(),
     routes: [{ path: "/protokoll", name: "logs", component: { template: "<p/>" } }],
   });
-  const view = devices.groups.flatMap((g) => g.devices)[0];
+  const view = nth(devices.groups.flatMap((g) => g.devices), 0);
   wrapper = mount(OutputControls, { props: { device: view }, global: { plugins: [pinia, router] } });
   await settle();
   return wrapper;
@@ -125,7 +125,7 @@ describe("operating outputs", () => {
     await w.get("[data-test=output-relay_0-on]").trigger("click");
     await settle();
     expect(posts()).toHaveLength(1);
-    expect(posts()[0].body).toEqual({ entity_id: "sw.relay_0", setpoint: "1" });
+    expect(nth(posts(), 0).body).toEqual({ entity_id: "sw.relay_0", setpoint: "1" });
     expect(w.text()).toContain("wird ausgeführt");
     expect(w.text()).not.toMatch(/erledigt|bestätigt|angenommen/);
     await vi.advanceTimersByTimeAsync(3000);
@@ -157,7 +157,7 @@ describe("operating outputs", () => {
     await w.get("[data-test=confirm-ok]").trigger("click");
     await settle();
     expect(posts()).toHaveLength(1);
-    expect(posts()[0].body).toEqual({ entity_id: "btn.pulse", setpoint: "1" });
+    expect(nth(posts(), 0).body).toEqual({ entity_id: "btn.pulse", setpoint: "1" });
     await vi.advanceTimersByTimeAsync(1000);
     expect(w.text()).toContain("vom Gerät angenommen");
   });
@@ -183,7 +183,7 @@ describe("operating outputs", () => {
     await settle();
     expect(w.find("[role=alertdialog]").exists()).toBe(false);
     expect(posts()).toHaveLength(2);
-    expect(posts()[1].body).toEqual({ entity_id: "co.stop", setpoint: "1" });
+    expect(nth(posts(), 1).body).toEqual({ entity_id: "co.stop", setpoint: "1" });
   });
 
   it("a second tap while the pulse is open hits a locked button, and too soon names the wait", async () => {
@@ -288,7 +288,7 @@ describe("operating outputs", () => {
     await slider().trigger("change");
     await w.get("[data-test=confirm-ok]").trigger("click");
     await settle();
-    expect(posts()[0].body).toEqual({ entity_id: "nu.position", setpoint: "70" });
+    expect(nth(posts(), 0).body).toEqual({ entity_id: "nu.position", setpoint: "70" });
   });
 
   it("says control is off instead of offering anything", async () => {

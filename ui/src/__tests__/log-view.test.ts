@@ -11,7 +11,7 @@ import { POLL_MS } from "../stores/logs";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import LogView from "../views/LogView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, nth, reply, START } from "./helpers";
 
 function entry(seq: number, extra: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -91,9 +91,9 @@ describe("log view", () => {
     });
     const rows = wrapper.findAll("[data-test=log-row]");
     expect(rows.map((r) => r.text().includes("message 1"))).toEqual([true, false]);
-    expect(rows[1].text()).toContain("message 2");
-    expect(rows[1].text()).toContain("ERROR");
-    expect(rows[0].text()).toMatch(/\d\d:\d\d:\d\d\.123/);
+    expect(nth(rows, 1).text()).toContain("message 2");
+    expect(nth(rows, 1).text()).toContain("ERROR");
+    expect(nth(rows, 0).text()).toMatch(/\d\d:\d\d:\d\d\.123/);
     wrapper.unmount();
   });
 

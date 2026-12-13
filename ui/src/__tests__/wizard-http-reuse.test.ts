@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
-import { attachment, masterDoc, mockApi, reply, START } from "./helpers";
+import { attachment, masterDoc, mockApi, reply, START, type SentIntegration } from "./helpers";
 
 // A second meter of one data logger: the same address, so the same http resource, with the number
 // of the meter as its address. Only a plugin that allows it (`shared`) uses a connection twice.
@@ -29,7 +29,7 @@ function plugin(id: string, shared: boolean) {
   };
 }
 const CREATED = reply(201, { ok: true, state: "running", revision: 3, restart_required: false });
-let created: { integration: Record<string, any>; resource?: Record<string, any> } | null = null;
+let created: SentIntegration | null = null;
 
 function routes(httpItems: unknown[], extra: Record<string, Response> = {}) {
   created = null;

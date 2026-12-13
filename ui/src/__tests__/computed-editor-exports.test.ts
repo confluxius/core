@@ -8,7 +8,7 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import ComputedEditorView from "../views/ComputedEditorView.vue";
-import { masterDoc, mockApi, reply, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, START, type SentChange } from "./helpers";
 
 const DETAILS_PATH = "GET /api/v1/integrations/calc";
 const PATCH = "PATCH /api/v1/integrations/calc";
@@ -65,7 +65,7 @@ const checked = (init: RequestInit) => {
   return reply(200, { revision: 99, uids: {}, findings: [], previews });
 };
 
-let wrapper: VueWrapper<any> | null = null;
+let wrapper: VueWrapper | null = null;
 
 async function open(routes: Record<string, unknown> = {}, path = "/geraete/berechnet/calc") {
   const api = mockApi({
@@ -110,7 +110,7 @@ const choose = async (id: string, value: string) => {
   await flushPromises();
 };
 const shown = (id: string) => (part(`choice-${id}`).element as HTMLSelectElement).value;
-const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as any);
+const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as SentChange);
 const KELLER_NONE = { keller: { devices: { "computed:calc": "none" } } };
 
 let confirm: ReturnType<typeof vi.fn>;
@@ -155,7 +155,7 @@ describe("send the data of computed values", () => {
     await choose("keller", "none");
     await part("editor-title").setValue("Anders");
     await save();
-    const [sent] = calls(api, PATCH);
+    const sent = nth(calls(api, PATCH), 0);
     expect(sent.changes.exports).toEqual(KELLER_NONE);
     expect(sent.changes.title).toBe("Anders");
     expect(sent.changes.settings).toBeDefined();
@@ -246,7 +246,7 @@ describe("send the data of computed values", () => {
     expect(part("send-unavailable").text()).toContain("gerade nicht verfügbar");
     await part("editor-title").setValue("Anders");
     await save();
-    expect(calls(api, PATCH)[0].changes.exports).toBeUndefined();
+    expect(nth(calls(api, PATCH), 0).changes.exports).toBeUndefined();
   });
 
   it("an open pick is not left out silently when the targets stop matching", async () => {
@@ -266,7 +266,7 @@ describe("send the data of computed values", () => {
     expect(part("editor-failure").text()).toContain("Daten senden an");
     platform.exportsRevision = null; // they match again: the next save takes the pick along
     await save();
-    expect(calls(api, PATCH)[1].changes.exports).toEqual(KELLER_NONE);
+    expect(nth(calls(api, PATCH), 1).changes.exports).toEqual(KELLER_NONE);
   });
 
   it("says a device that is gone in readable words", async () => {

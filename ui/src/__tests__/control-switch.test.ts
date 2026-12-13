@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MasterView from "../views/MasterView.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { masterDoc, mockApi, reply, ZONES } from "./helpers";
+import { masterDoc, mockApi, nth, reply, ZONES } from "./helpers";
 
 const CONTROL = "GET /api/v1/control";
 const PUT_CONTROL = "PUT /api/v1/control";
@@ -62,7 +62,7 @@ describe("master switch for control", () => {
     await wrapper.get("[data-test=control-on]").trigger("click");
     await flushPromises();
     expect(puts(api)).toHaveLength(1);
-    expect(puts(api)[0].body).toEqual({ base_revision: 4, active: true });
+    expect(nth(puts(api), 0).body).toEqual({ base_revision: 4, active: true });
   });
 
   it("a viewer sees the switch but cannot change it", async () => {

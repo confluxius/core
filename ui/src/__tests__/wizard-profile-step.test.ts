@@ -8,7 +8,7 @@ import { useSession } from "../stores/session";
 import { useWizard, variantName } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { attachment, masterDoc, mockApi, reply, START } from "./helpers";
+import { attachment, masterDoc, mockApi, nth, reply, START } from "./helpers";
 
 function profile(key: string, extra: Partial<SetupProfile> = {}, baud = 9600): SetupProfile {
   return {
@@ -79,11 +79,11 @@ describe("the profile step of the device wizard", () => {
     const { wrapper } = await atProfileStep();
     const groups = wrapper.findAll("[data-test=profile-group]");
     expect(groups.map((g) => g.get("legend").text())).toEqual(["Einphasig", "Dreiphasig"]);
-    expect(groups[0].findAll("input[type=radio]").map((r) => r.attributes("data-test"))).toEqual([
+    expect(nth(groups, 0).findAll("input[type=radio]").map((r) => r.attributes("data-test"))).toEqual([
       "profile-a",
       "profile-c",
     ]);
-    expect(groups[1].findAll("input[type=radio]").map((r) => r.attributes("data-test"))).toEqual(["profile-b"]);
+    expect(nth(groups, 1).findAll("input[type=radio]").map((r) => r.attributes("data-test"))).toEqual(["profile-b"]);
   });
 
   it("marks an unverified profile and shows the hint", async () => {

@@ -60,8 +60,8 @@ function looksNumeric(text: string): boolean {
 /** The comparison of a value: one of above, below, equals; null when it is anything else. */
 function compareOf(body: Obj, extra: string[]): { op: Compare; limit: string } | null {
   const ops = (["above", "below", "equals"] as const).filter((op) => op in body);
-  if (ops.length !== 1 || !keys(body, ["entity", ops[0]], extra)) return null;
-  const op = ops[0];
+  const [op] = ops;
+  if (ops.length !== 1 || op === undefined || !keys(body, ["entity", op], extra)) return null;
   const limit = body[op];
   // a whole number the browser cannot hold exactly would be written back changed
   if (typeof limit === "number" && Number.isInteger(limit) && !Number.isSafeInteger(limit)) return null;
@@ -84,9 +84,18 @@ function limitOf(op: Compare, limit: string): number | string {
   return Number(limit.trim().replace(",", "."));
 }
 
+/** The kind and body of an object with exactly one key, or null for anything else. */
+function onlyEntry(node: unknown): [string, unknown] | null {
+  if (!isObj(node)) return null;
+  const entries = Object.entries(node);
+  const [entry] = entries;
+  return entries.length === 1 && entry !== undefined ? entry : null;
+}
+
 function triggerOf(node: unknown): FormTrigger | null {
-  if (!isObj(node) || Object.keys(node).length !== 1) return null;
-  const [kind, body] = Object.entries(node)[0];
+  const entry = onlyEntry(node);
+  if (entry === null) return null;
+  const [kind, body] = entry;
   if (!isObj(body)) return null;
   if (kind === "time") {
     if (!keys(body, ["at"], ["days"]) || typeof body.at !== "string") return null;
@@ -110,8 +119,9 @@ function triggerOf(node: unknown): FormTrigger | null {
 }
 
 function leafOf(node: unknown, negate: boolean): FormCond | null {
-  if (!isObj(node) || Object.keys(node).length !== 1) return null;
-  const [kind, body] = Object.entries(node)[0];
+  const entry = onlyEntry(node);
+  if (entry === null) return null;
+  const [kind, body] = entry;
   if (!isObj(body)) return null;
   if (kind === "value") {
     const found = compareOf(body, []);
@@ -223,7 +233,8 @@ export function toRule(form: RuleForm, id: string): AutomationRule {
       },
     })),
   };
-  if (form.conditions.length === 1) rule.condition = leaf(form.conditions[0]);
+  const [single] = form.conditions;
+  if (form.conditions.length === 1 && single !== undefined) rule.condition = leaf(single);
   else if (form.conditions.length > 1) rule.condition = { all: form.conditions.map(leaf) };
   return rule;
 }

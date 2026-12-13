@@ -5,7 +5,7 @@ import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "../router";
 import { language } from "../text";
 import SetupView from "../views/SetupView.vue";
-import { reply } from "./helpers";
+import { nth, reply } from "./helpers";
 
 const CODE = "K7M2-PX9R-W4TD";
 const START = { language: "de", setup_pending: true, setup_local: true, version: "1" };
@@ -50,7 +50,7 @@ function server(routes: Record<string, Response | Response[]>) {
       calls.push({ key, url, headers: new Headers(init.headers), body: init.body });
       const found = routes[key];
       if (found === undefined) throw new Error(`unexpected request ${key}`);
-      const answer = !Array.isArray(found) ? found : found.length > 1 ? found.shift()! : found[0];
+      const answer = !Array.isArray(found) ? found : found.length > 1 ? found.shift()! : nth(found, 0);
       if (answer === LOST) throw new TypeError("connection lost");
       return answer.clone();
     }),
