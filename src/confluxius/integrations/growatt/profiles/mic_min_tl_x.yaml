@@ -365,6 +365,7 @@ variants:
         bytesize: 8
         parity: N
         stopbits: 1
+        address: 1
       hints:
       - setup.address
       - setup.night

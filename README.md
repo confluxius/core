@@ -59,6 +59,7 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | SolarEdge-Wechselrichter für Häuser | Modbus (Netzwerk oder RS485) |
 | Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
 | Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
+| Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 | Peacefair PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) | Modbus (RS485 oder USB-TTL-Adapter, auch Netzwerk) |
 | Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
 | Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |

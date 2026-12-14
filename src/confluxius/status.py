@@ -401,6 +401,7 @@ class AppStatus:
                 profile_file=host.profile_file(status.instance_id)[0],
                 profile_newer=host.profile_file(status.instance_id)[1],
                 profile_check=host.profile_check_record(status.instance_id),
+                profile_in_use=host.profile_in_use(status.instance_id),
                 feedback=host.feedback_kind(status.instance_id),
                 attachment=attachment_of(
                     host.resource(status.instance_id), self._app.resource_kinds

@@ -135,6 +135,42 @@ def test_the_listing_carries_the_record_or_none():
     assert listing()["profile_check"] is None
 
 
+def test_the_host_names_the_profile_in_use_without_a_confirmation():
+    host, _ = state_of(profile_obj=UNVERIFIED)
+    inst = host._instances["inst"]
+    inst.identity_report = IdentityReport(Identity("EX-1000", "B", None, None, True))
+    assert host.profile_in_use("inst") == {
+        "profile": "ex_1000",
+        "variant": "modbus",
+        "content_hash": profile_content_hash(UNVERIFIED, VARIANT),
+        "model": "EX-1000",
+        "firmware": "B",
+    }
+
+
+def test_the_profile_in_use_has_empty_model_and_firmware_before_the_device_answered():
+    host, _ = state_of(profile_obj=UNVERIFIED)
+    assert host.profile_in_use("inst")["model"] == ""
+    assert host.profile_in_use("inst")["firmware"] == ""
+
+
+def test_no_profile_in_use_for_an_unknown_instance():
+    host, _ = state_of(profile_obj=UNVERIFIED)
+    assert host.profile_in_use("nothing") is None
+
+
+def test_the_listing_carries_the_profile_in_use():
+    used = {
+        "profile": "ex_1000",
+        "variant": "modbus",
+        "content_hash": "h",
+        "model": "",
+        "firmware": "",
+    }
+    assert listing(profile_in_use=used)["profile_in_use"] == used
+    assert listing()["profile_in_use"] is None
+
+
 def test_the_host_names_the_kind_of_feedback():
     host, _ = state_of(profile_obj=UNVERIFIED)
     assert host.feedback_kind("inst") == "profile"

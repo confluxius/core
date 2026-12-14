@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { OutputItem, OutputsReply, ProfileCheckEntry, SetupField, SetupPlugin } from "../api/types";
+import type { OutputItem, OutputsReply, ProfileCheckEntry, ProfileInUse, SetupField, SetupPlugin } from "../api/types";
 import { openEventStream, type StreamEvent } from "../api/stream";
 import { useSession } from "./session";
 import { buildValues, isButton, reading, type DisplayValue } from "./display";
@@ -13,6 +13,7 @@ export interface DeviceRecord {
   name: string | null;
   manufacturer: string | null;
   model: string | null;
+  firmware?: string | null;
   instance?: string | null;
   orphaned?: boolean;
   display?: { points: string[]; source: "plugin" | "config"; available: string[] } | null;
@@ -77,6 +78,8 @@ export interface IntegrationRecord {
   problem?: { code: string; message: string } | null;
   /** The confirmation stored with the instance; null where there is none. */
   profile_check?: ProfileCheckEntry | null;
+  /** The profile the instance reads with, confirmed or not; null without a chosen profile. */
+  profile_in_use?: ProfileInUse | null;
   /** What a feedback report is about: "profile", "message" or null. */
   feedback?: string | null;
   /** How the device is attached: serial, network or unknown (absent from older platforms). */
@@ -87,6 +90,9 @@ export interface DeviceView {
   uid: string;
   name: string;
   detail: string;
+  /** Model and firmware as the device registry knows them; empty when unknown. */
+  model: string;
+  firmware: string;
   connection: string;
   /** The values the row shows, in the order of the display of the device. */
   values: DisplayValue[];
@@ -106,6 +112,8 @@ export interface DeviceView {
   attachment: "serial" | "network" | "unknown";
   /** The stored confirmation of that check, for the feedback report. */
   profileRecord: ProfileCheckEntry | null;
+  /** The profile the device reads with, for a report without a confirmation. */
+  profileInUse: ProfileInUse | null;
   profileFile: string;
   profileNewer: boolean;
   /** What is wrong with the profile file; empty: nothing. */
@@ -321,6 +329,8 @@ export const useDevices = defineStore("devices", () => {
       }),
       name: device.name ?? device.device_key,
       detail: modelText,
+      model: device.model ?? "",
+      firmware: device.firmware ?? "",
       connection: [...new Set([device.integration, integration?.plugin].filter(Boolean))].join(" · "),
       values: buildValues(device, entities.value, states.value, t),
       mainValue:
@@ -341,6 +351,7 @@ export const useDevices = defineStore("devices", () => {
       feedback: (device.instance && integrations.value[device.instance]?.feedback) || null,
       attachment: (device.instance && integrations.value[device.instance]?.attachment) || "unknown",
       profileRecord: (device.instance && integrations.value[device.instance]?.profile_check) || null,
+      profileInUse: (device.instance && integrations.value[device.instance]?.profile_in_use) || null,
       profileFile: (device.instance && integrations.value[device.instance]?.profile_file) || "",
       profileNewer: (device.instance && integrations.value[device.instance]?.profile_newer) === true,
       profileProblem: profileProblemOf(device.instance),

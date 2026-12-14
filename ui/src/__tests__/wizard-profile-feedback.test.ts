@@ -133,8 +133,7 @@ describe("the feedback in the check step", () => {
     const { wrapper } = await atCheck(tested(checkBlock([row("ac_power")])), {
       "POST /api/v1/setup/profile-check": CONFIRMED,
     });
-    await wrapper.get("[data-test=check-compare-ac_power]").setValue(true);
-    await click(wrapper, "[data-test=check-confirm]");
+    await click(wrapper, "[data-test=question-yes]");
     await click(wrapper, "[data-test=check-feedback]");
     const text = wrapper.get("[data-test=feedback-preview]").text();
     expect(text).toContain("Läuft");
@@ -156,12 +155,12 @@ describe("the feedback in the check step", () => {
 });
 
 describe("compared and further values in the wizard report", () => {
-  it("lists only the ticked points as compared", async () => {
-    const { wrapper } = await atCheck(tested(checkBlock([row("ac_power"), row("grid_voltage", { value: "231.4", unit: "V" })])), {
+  it("lists only the shown points as compared", async () => {
+    const points = [row("ac_power"), row("pv_power"), row("energy_today", { unit: "kWh" }), row("grid_voltage", { value: "231.4", unit: "V" })];
+    const { wrapper } = await atCheck(tested(checkBlock(points)), {
       "POST /api/v1/setup/profile-check": CONFIRMED,
     });
-    await wrapper.get("[data-test=check-compare-ac_power]").setValue(true);
-    await click(wrapper, "[data-test=check-confirm]");
+    await click(wrapper, "[data-test=question-yes]");
     await click(wrapper, "[data-test=check-feedback]");
     const text = wrapper.get("[data-test=feedback-preview]").text();
     const further = text.indexOf("Weitere gelesene Werte:");

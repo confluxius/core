@@ -29,7 +29,7 @@ variants:
     options:
       max_gap: 0 # only registers that follow each other: nothing undocumented is read
     setup:
-      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 2}
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 2, address: 1}
       hints: [setup.serial_line_dc]
     read_together:
       - [voltage, current, power, energy]

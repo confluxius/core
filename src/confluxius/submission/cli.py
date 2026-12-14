@@ -62,6 +62,7 @@ _MESSAGES = {
     "unreachable": "the device cannot be reached",
     "no_answer": "no answer from the device (check address, unit id, settings and cabling)",
     "all_rejected": "the device rejected every request (check tables, addresses and paths)",
+    "no_sunspec": "the device answers but has no SunSpec map: give a register range from its manual",
     "login_refused": "the device refused the login (check user name and password)",
     "document_not_public": "a document address must be public, not one of your home network",
     "too_many_registers": "at most 2000 registers per capture",

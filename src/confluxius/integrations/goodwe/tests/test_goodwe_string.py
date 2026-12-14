@@ -57,9 +57,9 @@ def test_requests_touch_only_named_registers():
     assert uncovered_registers(profile(NAME)) == []
 
 
-def test_setup_names_only_settings_of_a_serial_port():
-    # the wizard copies these defaults into the serial resource, which knows no other key:
-    # a unit id here would make every test over RS485 fail
+def test_setup_names_the_serial_line_and_the_factory_address():
+    # the wizard takes the line settings into the serial resource and offers the address (247
+    # ex works in both register lists) as the unit id of the device
     for name in (NAME, "hybrid_et_eh"):
         setup = profile(name).variants["modbus"].setup
         assert dict(setup.defaults) == {
@@ -67,4 +67,5 @@ def test_setup_names_only_settings_of_a_serial_port():
             "bytesize": 8,
             "parity": "N",
             "stopbits": 1,
+            "address": 247,
         }

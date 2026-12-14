@@ -1438,7 +1438,7 @@ class App:
             candidates,
             self.translator,
             self.catalog,
-            allow_unverified=True,  # they load; reading them is gated by the confirmation
+            allow_unverified=True,  # they load and read; they never write
         )
         self._log_plugin_problems(candidates)
         known: dict[str, Candidate] = {}

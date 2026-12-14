@@ -53,8 +53,8 @@ onMounted(() => {
     <p v-if="wizard.httpShared" class="note" data-test="http-shared">
       {{ t("wizard.network.shared", { id: wizard.httpShared }) }}
     </p>
-    <p v-if="wizard.checkImpossible" class="note bad" role="alert" data-test="test-unverified-busy">
-      {{ t("wizard.test.unverified_busy") }}
+    <p v-if="wizard.sharedUnverified" class="note" data-test="test-unverified-shared">
+      {{ t("wizard.check.shared") }}
     </p>
     <p v-else-if="skipped" class="note" data-test="test-skipped">{{ t("wizard.test.skipped") }}</p>
     <p v-else-if="wizard.busy" class="help working" role="status" data-test="testing">

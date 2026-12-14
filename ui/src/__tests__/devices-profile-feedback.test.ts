@@ -24,6 +24,8 @@ const RECORD = {
 };
 
 let attachment: string | undefined;
+let inUse: unknown = null;
+let editable = true;
 
 async function open(state: string, record: unknown, states: unknown[] = [], entities: unknown[] = [], extra = {}) {
   const api = mockApi({
@@ -32,7 +34,7 @@ async function open(state: string, record: unknown, states: unknown[] = [], enti
     "GET /api/v1/entities": reply(200, { items: entities }),
     "GET /api/v1/states": reply(200, { items: states }),
     "GET /api/v1/integrations": reply(200, {
-      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment }],
+      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment, profile_in_use: inUse, editable }],
     }),
     "GET /api/v1/ui/start": reply(200, START),
   });
@@ -52,6 +54,8 @@ beforeEach(() => {
   localStorage.clear();
   language.value = "de";
   attachment = undefined;
+  inUse = null;
+  editable = true;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -151,5 +155,148 @@ describe("the layout of a device row", () => {
   it("has no profile line for a device without a profile check", async () => {
     const wrapper = await open("not_required", null);
     expect(wrapper.find("[data-device=d1] .profile").exists()).toBe(false);
+  });
+});
+
+describe("checking an unverified profile from the list of devices", () => {
+  const IN_USE = { profile: "mod_tl3x", variant: "modbus", content_hash: "cd".repeat(32), model: "MOD 10000TL3-X", firmware: "GH1.0" };
+  const PV = [{ uid: "e1", entity_id: "dev.pv", device_uid: "d1", point: "pv_power", name_text: "PV", entity_type: "sensor", unit: "W", measurement_class: "power" }];
+  const PV_STATE = [{ entity_uid: "e1", value_type: "float", value: 4200, received_at: "2026-12-13T10:00:00Z", quality: "valid" }];
+  const CHECKED = { ...RECORD, profile: "mod_tl3x", variant: "modbus", compared: ["pv_power"] };
+  const SAVE = {
+    "POST /api/v1/setup/profile-check": reply(200, { profile_check: CHECKED }),
+    "GET /api/v1/integrations/a": reply(200, { id: "a", revision: 7, integration: {} }),
+    "PATCH /api/v1/integrations/a": reply(200, { ok: true, state: "running", revision: 4, restart_required: false }),
+  };
+
+  async function unconfirmed(extra = {}) {
+    return unconfirmedWith(IN_USE, extra);
+  }
+
+  async function unconfirmedWith(used: unknown, extra = {}) {
+    inUse = used;
+    const wrapper = await open("unconfirmed", null, PV_STATE, PV, extra);
+    expect(wrapper.get("[data-test=profile-feedback-d1]").text()).toBe("Profil prüfen und Rückmeldung geben");
+    await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("asks first whether the device shows the same", async () => {
+    const wrapper = await unconfirmed();
+    expect(wrapper.find("[data-test=question-yes]").exists()).toBe(true);
+    expect(wrapper.get("[data-test=question-row-pv_power]").text()).toContain("4200 W");
+    expect(wrapper.find("[data-test=feedback-preview]").exists()).toBe(true);
+  });
+
+  it("stores the confirmation at the device on yes, and presets works", async () => {
+    const wrapper = await unconfirmed(SAVE);
+    await wrapper.get("[data-test=question-yes]").trigger("click");
+    await flushPromises();
+    expect(wrapper.calls.find((c) => c.key === "POST /api/v1/setup/profile-check")?.body).toEqual({
+      plugin: "growatt",
+      profile: "mod_tl3x",
+      variant: "modbus",
+      compared: ["pv_power"],
+      model: "MOD 10000TL3-X",
+      firmware: "GH1.0",
+    });
+    expect(wrapper.calls.find((c) => c.key === "PATCH /api/v1/integrations/a")?.body).toEqual({
+      base_revision: 7, // the server refuses a change without the active revision
+      changes: { profile_check: CHECKED },
+    });
+    expect(wrapper.find("[data-test=check-saved]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
+    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("keeps the device unconfirmed and says so when the confirmation cannot be stored", async () => {
+    const wrapper = await unconfirmed({ ...SAVE, "PATCH /api/v1/integrations/a": reply(409, { error: { code: "revision_conflict" } }) });
+    await wrapper.get("[data-test=question-yes]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=check-failed]").text()).toContain("nicht gespeichert");
+    expect(wrapper.find("[data-test=check-saved]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=feedback-dialog]").exists()).toBe(true);
+  });
+
+  it("presets does-not-work on no, and closes on later", async () => {
+    const wrapper = await unconfirmed();
+    await wrapper.get("[data-test=question-no]").trigger("click");
+    await flushPromises();
+    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.calls.some((c) => c.key === "POST /api/v1/setup/profile-check")).toBe(false);
+    const again = await unconfirmed();
+    await again.get("[data-test=question-later]").trigger("click");
+    await flushPromises();
+    expect(again.find("[data-test=feedback-dialog]").exists()).toBe(false);
+  });
+
+  it("asks nothing of a device from the configuration file, which cannot store the answer", async () => {
+    inUse = IN_USE;
+    editable = false;
+    const wrapper = await open("unconfirmed", null, PV_STATE, PV);
+    await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=check-from-file]").text()).toContain("Konfigurationsdatei");
+    expect(wrapper.find("[data-test=feedback-preview]").exists()).toBe(true);
+  });
+
+  it("starts at works after a changed firmware: the profile was confirmed before", async () => {
+    inUse = IN_USE;
+    const wrapper = await open("firmware_changed", RECORD, PV_STATE, PV);
+    await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
+    await flushPromises();
+    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("takes model and firmware from the device list before the device told them to the profile", async () => {
+    const wrapper = await unconfirmedWith({ ...IN_USE, model: "", firmware: "" }, SAVE);
+    expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("Firmware: GH1.0");
+    await wrapper.get("[data-test=question-yes]").trigger("click");
+    await flushPromises();
+    const body = wrapper.calls.find((c) => c.key === "POST /api/v1/setup/profile-check")?.body as Record<string, unknown>;
+    expect(body.model).toBe("EX");
+    expect(body.firmware).toBe("GH1.0");
+  });
+
+  it("opens only the report for a device whose profile file was changed", async () => {
+    inUse = IN_USE;
+    const wrapper = await open("modified", null, PV_STATE, PV);
+    expect(wrapper.get("[data-test=profile-feedback-d1]").text()).toBe("Rückmeldung zum Profil geben");
+    await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
+    expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=feedback-preview]").exists()).toBe(true);
+  });
+
+  it("reports a changed profile file as the device reads it, not as the old confirmation names it", async () => {
+    inUse = IN_USE;
+    const stale = { ...RECORD, compared: ["apparent_power_l3"] };
+    const wrapper = await open("modified", stale, PV_STATE, PV);
+    await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
+    await flushPromises();
+    const text = wrapper.get("[data-test=feedback-preview]").text();
+    expect(text).toContain("Profil lokal geändert: ja");
+    expect(text).toContain("Profil: mod_tl3x (Variante modbus)");
+    expect(text).toContain(`Profil-Hash: ${"cd".repeat(32)}`);
+    // the old comparison was made with another file: it says nothing about this one
+    expect(text).not.toContain("apparent_power_l3");
+    expect(text).not.toContain("Mit Display oder App verglichen");
+    expect(text).toMatch(/Gelesene Werte:\npv_power=4200\s*W/);
+  });
+
+  it("names the profile in use in the report of an unconfirmed device", async () => {
+    const wrapper = await unconfirmed();
+    const text = wrapper.get("[data-test=feedback-preview]").text();
+    expect(text).toContain("Profil: mod_tl3x (Variante modbus)");
+    expect(text).toContain(`Profil-Hash: ${"cd".repeat(32)}`);
+    expect(text).toContain("Modell: MOD 10000TL3-X");
+    expect(text).not.toContain("Profil: unbekannt");
+    expect(text).not.toContain("Profil-Hash: unbekannt");
+  });
+
+  it("asks the statistics of the last 24 hours of each value", async () => {
+    const wrapper = await unconfirmed();
+    expect(wrapper.calls.some((c) => c.key.startsWith("GET /api/v1/statistics/dev.pv?period=hour&from="))).toBe(true);
   });
 });

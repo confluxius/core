@@ -43,6 +43,7 @@ const SUBMISSION_CODES = [
   "sole_master_required",
   "all_rejected",
   "no_answer",
+  "no_sunspec",
   "invalid_facts",
   "document_not_public",
   "file_too_large",

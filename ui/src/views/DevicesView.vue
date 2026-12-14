@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import type { RawValues } from "../api/types";
+import type { ProfileInUse, RawValues } from "../api/types";
+import type { CompareRow } from "../compareChoice";
+import { loadDay } from "../dayReport";
+import DeviceProfileCheck from "../components/DeviceProfileCheck.vue";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeviceActions from "../components/DeviceActions.vue";
 import OutputControls from "../components/OutputControls.vue";
 import MeterFeedback from "../components/MeterFeedback.vue";
-import ProfileFeedback from "../components/ProfileFeedback.vue";
 import ValueList from "../components/ValueList.vue";
 import { shownValue } from "../components/shownValue";
-import { devicePoints, type ProfileReportInput } from "../profileReport";
+import { NUMBER, devicePoints, type ProfileReportInput } from "../profileReport";
 import { groupTitle, useDevices, type DeviceView } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language, t } from "../text";
@@ -30,21 +32,24 @@ const filter = ref<string>("all");
 // the device whose feedback dialog is open
 const feedbackFor = ref<string | null>(null);
 
-/** What the device list knows for the report: the stored confirmation, the model and firmware
- * of the device. The name of the device is not part of it. */
+/** What the device list knows for the report: the stored confirmation, else the profile the
+ * device reads with and what it told about itself. The name of the device is not part of it. */
 function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportInput, "verdict" | "note"> {
-  const record = device.profileRecord;
+  // the stored confirmation names the unchanged profile and what was compared with it: it says
+  // nothing about what a changed file reads
+  const record = device.profileCheck === "modified" ? null : device.profileRecord;
+  const used = device.profileInUse;
   return {
     plugin,
-    profile: record?.profile || "unbekannt",
-    variant: record?.variant || "unbekannt",
-    // the stored confirmation names the unchanged profile: not what a changed file reads
-    contentHash: (device.profileCheck !== "modified" && record?.content_hash) || "unbekannt",
+    profile: record?.profile || used?.profile || "unbekannt",
+    variant: record?.variant || used?.variant || "unbekannt",
+    contentHash: record?.content_hash || used?.content_hash || "unbekannt",
     modified: device.profileCheck === "modified",
     programVersion: session.start?.version ?? "",
     pluginVersion: null,
-    model: record?.model ?? "",
-    firmware: record?.firmware ?? "",
+    // the device as it is now: after a firmware update the record names the old one
+    model: used?.model || device.model || record?.model || "",
+    firmware: used?.firmware || device.firmware || record?.firmware || "",
     attachment: device.attachment,
     points: devicePoints(
       record?.compared ?? [],
@@ -55,6 +60,42 @@ function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportIn
     known: [device.name, device.instance ?? ""],
     date: new Date().toISOString().slice(0, 10),
   };
+}
+
+/** The profile the device reads with, its model and firmware filled in from the device registry
+ * while the device has not told them to the profile yet. */
+function inUseOf(device: DeviceView): ProfileInUse | null {
+  const used = device.profileInUse;
+  if (!used) return null;
+  return { ...used, model: used.model || device.model, firmware: used.firmware || device.firmware };
+}
+
+/** The profile of this device is unverified and not (any more) confirmed: the button asks first. */
+function asksCheck(device: DeviceView): boolean {
+  return ["unconfirmed", "firmware_changed"].includes(device.profileCheck);
+}
+
+/** The current values of the device, to compare with its display: valid numbers other than 0. */
+function checkRows(device: DeviceView): CompareRow[] {
+  return devices.entities
+    .filter((e) => e.device_uid === device.uid && e.point && !e.orphaned && e.entity_type !== "button")
+    .map((e) => {
+      const state = devices.states[e.uid];
+      const value = state?.value === null || state?.value === undefined ? null : String(state.value);
+      const number = value !== null && NUMBER.test(value);
+      return {
+        point: e.point as string,
+        label: e.name || e.name_text || (e.point as string),
+        value: value ?? "–",
+        unit: e.unit,
+        comparable: state?.quality === "valid" && number && Number(value) !== 0,
+      };
+    });
+}
+
+function deviceDay(device: DeviceView) {
+  const own = devices.entities.filter((e) => e.device_uid === device.uid && e.point && !e.orphaned);
+  return loadDay(session.api, own.map((e) => ({ point: e.point as string, entity_id: e.entity_id, unit: e.unit })), new Date());
 }
 
 function loadRaws(uid: string): Promise<RawValues> {
@@ -183,7 +224,6 @@ function stateText(device: DeviceView): string {
             <span
               v-if="device.profileCheck !== 'not_required'"
               class="check"
-              :class="{ bad: !['confirmed', 'modified'].includes(device.profileCheck) }"
               :data-test="`profile-check-${device.uid}`"
             >
               {{ t(`devices.profile_check.${device.profileCheck}`) }}
@@ -211,7 +251,7 @@ function stateText(device: DeviceView): string {
               :data-test="`profile-feedback-${device.uid}`"
               @click="feedbackFor = device.uid"
             >
-              {{ t("feedback.offer") }}
+              {{ t(asksCheck(device) ? "feedback.offer_check" : "feedback.offer") }}
             </button>
             <button
               v-if="device.feedback === 'message'"
@@ -233,12 +273,19 @@ function stateText(device: DeviceView): string {
             :load="() => loadRaws(device.uid)"
             @close="feedbackFor = null"
           />
-          <ProfileFeedback
+          <DeviceProfileCheck
             v-else-if="feedbackFor === device.uid"
             class="feedback"
+            :plugin="group.plugin"
+            :instance="device.instance"
+            :in-use="inUseOf(device)"
+            :ask="asksCheck(device)"
+            :from-file="!device.editable"
+            :rows="checkRows(device)"
             :input="feedbackInput(group.plugin, device)"
-            :initial-verdict="['confirmed', 'modified'].includes(device.profileCheck) ? 'works' : 'fails'"
+            :initial-verdict="['confirmed', 'modified', 'firmware_changed'].includes(device.profileCheck) ? 'works' : 'fails'"
             :load-raws="() => loadRaws(device.uid)"
+            :load-day="() => deviceDay(device)"
             @close="feedbackFor = null"
           />
         </li>

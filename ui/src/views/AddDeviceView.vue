@@ -58,12 +58,9 @@ const canNext = computed(() => {
     case "address":
       return wizard.address !== null && String(wizard.address).trim() !== "";
     case "test":
-      if (wizard.checkImpossible) return false;
       return wizard.existingResource !== "" || wizard.testResult?.ok === true;
     case "profile":
       return wizard.profile !== "";
-    case "check":
-      return wizard.profileCheckRecord !== null;
     case "name":
       return wizard.name.trim() !== "";
     default:

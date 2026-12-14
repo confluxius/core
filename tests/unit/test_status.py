@@ -48,6 +48,7 @@ def host(statuses=(), candidates=()):
         profile_check_state=lambda instance: "not_required",
         profile_file=lambda instance: ("", False),
         profile_check_record=lambda instance: None,
+        profile_in_use=lambda instance: None,
         feedback_kind=lambda instance: None,
         resource=lambda instance: None,
     )

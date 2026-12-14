@@ -8,7 +8,7 @@
   "setup.enable": "Modbus TCP muss am Wechselrichter freigeschaltet sein. Dafür braucht es den Installateurzugang; fragen Sie notfalls Ihren Installateur.",
   "setup.network": "Im Netzwerk ist der Port 502. Greift schon ein anderes Programm auf den Wechselrichter zu, kann es zu Störungen kommen.",
   "setup.rs485": "Alternativ schließen Sie den RS485-Anschluss an (meist 9600 Baud, 8N1).",
-  "setup.address": "Tragen Sie als Adresse 1 ein, sofern am Wechselrichter keine andere eingestellt ist.",
+  "setup.address": "Ab Werk ist die Adresse 1; der Assistent schlägt sie vor. Ist am Wechselrichter eine andere eingestellt, tragen Sie diese ein.",
   "setup.meter": "Netzwerte gibt es nur mit dem Smart Power Sensor von Huawei am Wechselrichter.",
   "setup.assumed": "Für diese Reihe sind die Register von Zähler und Batterie nicht durch eine Herstellerunterlage belegt. Vergleichen Sie diese Werte besonders genau.",
   "entity.model_name": "Modell",

@@ -194,6 +194,7 @@ function change(): void {
       </div>
       <fieldset class="group">
         <legend>{{ t("missing.link.ranges") }}</legend>
+        <p class="help" data-test="ranges-help">{{ t("missing.link.ranges_help") }}</p>
         <div v-for="(range, index) in store.params.ranges" :key="index" class="row">
           <select v-model="range.table" :aria-label="t('missing.link.table')" :data-test="`range-table-${index}`">
             <option value="holding">{{ t("missing.link.holding") }}</option>

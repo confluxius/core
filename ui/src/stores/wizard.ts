@@ -6,6 +6,7 @@ import type {
   ListenResult,
   MasterDoc,
   ProfileCheckEntry,
+  ProfileCheckPoint,
   ResourceDraft,
   SerialPortInfo,
   SetupProfile,
@@ -19,6 +20,9 @@ import type {
 } from "../api/types";
 import type { ProfileReportInput } from "../profileReport";
 import { entityRoles } from "../components/roles";
+import { pickCompared, type CompareRow } from "../compareChoice";
+import { t } from "../text";
+import { textOf } from "./display";
 import { useSession } from "./session";
 
 /** How a plugin is connected: what the person chooses in the connection step. */
@@ -59,19 +63,11 @@ export function variantName(profile: SetupProfile, kind: string): string {
   return (named ?? profile.variants[0])?.name ?? "";
 }
 
-/** The record as a block for a YAML file: a device that is defined there cannot store it itself. */
-export function profileCheckYaml(record: ProfileCheckEntry): string {
-  const plain = (text: string) => (/^[A-Za-z0-9_.-]+$/.test(text) ? text : JSON.stringify(text));
-  return [
-    "profile_check:",
-    `  profile: ${plain(record.profile)}`,
-    `  variant: ${plain(record.variant)}`,
-    `  content_hash: ${JSON.stringify(record.content_hash)}`,
-    `  model: ${JSON.stringify(record.model)}`,
-    `  firmware: ${JSON.stringify(record.firmware)}`,
-    `  confirmed_at: ${JSON.stringify(record.confirmed_at)}`,
-    `  compared: [${record.compared.map(plain).join(", ")}]`,
-  ].join("\n");
+/** A read value as shown to compare with the display: codes named, yes/no in words, no unit. */
+function shownValue(point: ProfileCheckPoint): string {
+  if (point.value === null) return "–";
+  if (typeof point.value === "boolean") return t(point.value ? "devices.value.yes" : "devices.value.no");
+  return textOf(point.value_texts, point.value);
 }
 
 export const useWizard = defineStore("wizard", () => {
@@ -182,16 +178,18 @@ export const useWizard = defineStore("wizard", () => {
   /** The unit id the profile suggested last; null: the address is the person's own or empty. */
   const suggestedAddress = ref<number | string | null>(null);
 
-  // A tcp device has a unit id that its profile may know. It is offered, and follows the profile
+  // A device on a bus (serial or tcp) has an address that its profile may know (the factory one).
+  // It is offered, and follows the profile
   // and the way of connecting only as long as the person has not typed another one.
   // The suggestion is a source itself: starting over clears it, which offers it again.
   watch([attachmentKind, profile, variant, suggestedAddress], () => {
     const untouched = address.value === null || address.value === "" || address.value === suggestedAddress.value;
     if (!untouched) return;
     const found = variantDefaults.value.address;
-    // a tcp device has its unit id; a network device that shares its connection has the number of
-    // its meter (the address of a data logger with several meters)
-    const addressed = attachmentKind.value === "tcp" || (attachmentKind.value === "network" && attachment.value?.shared === true);
+    // a device on a bus has its address (unit id); a network device that shares its connection has
+    // the number of its meter (the address of a data logger with several meters)
+    const onBus = attachmentKind.value === "serial" || attachmentKind.value === "tcp";
+    const addressed = onBus || (attachmentKind.value === "network" && attachment.value?.shared === true);
     const wanted = addressed && (typeof found === "number" || typeof found === "string") ? found : null;
     if (wanted === null && suggestedAddress.value === null) return;
     address.value = wanted;
@@ -217,9 +215,9 @@ export const useWizard = defineStore("wizard", () => {
     forgetCheck();
   });
 
-  /** The chosen profile has to be checked at the device, but the port belongs to a running device,
-   * so no test can run: such a device could never be confirmed here. */
-  const checkImpossible = computed(
+  /** The chosen profile is unverified, but the port belongs to a running device, so no test runs
+   * here: the profile is checked later, in the device list. */
+  const sharedUnverified = computed(
     () =>
       existingResource.value !== "" &&
       plugin.value?.profiles?.find((p) => p.key === profile.value)?.verification === "unverified",
@@ -399,12 +397,16 @@ export const useWizard = defineStore("wizard", () => {
     if (at >= 0) step.value = at;
   }
 
-  /** Choose or drop a point the person compared with the display. */
-  function toggleCompared(point: string): void {
-    compared.value = compared.value.includes(point)
-      ? compared.value.filter((p) => p !== point)
-      : [...compared.value, point];
-  }
+  /** The read values of the check, as a person compares them with the device. */
+  const checkRows = computed<CompareRow[]>(() =>
+    (testResult.value?.profile_check?.points ?? []).map((p) => ({
+      point: p.point,
+      label: p.name_text ?? p.point,
+      value: shownValue(p),
+      unit: p.unit,
+      comparable: p.comparable,
+    })),
+  );
 
   /** What the feedback report knows of this device and test; null before there is a check block.
    * The address and the connection data stay out. */
@@ -437,10 +439,14 @@ export const useWizard = defineStore("wizard", () => {
     };
   });
 
-  /** Ask the server for the record that confirms the profile at this device. */
-  async function confirmCheck(): Promise<void> {
+  /** The answer to "does the device show the same?": yes asks the server for the record that
+   * confirms the profile at this device, with the shown values as compared; no and later leave
+   * the device unconfirmed (it reads all the same). */
+  async function answerCheck(answer: "yes" | "no" | "later"): Promise<void> {
     const block = testResult.value?.profile_check;
-    if (!block || compared.value.length === 0) return;
+    if (answer !== "yes" || !block) return;
+    compared.value = pickCompared(checkRows.value).map((row) => row.point);
+    if (compared.value.length === 0) return;
     const identity = (testResult.value?.identity ?? {}) as Record<string, string | null>;
     const reply = await guard(() =>
       session.api.send<{ profile_check: ProfileCheckEntry }>("POST", "/api/v1/setup/profile-check", {
@@ -552,7 +558,8 @@ export const useWizard = defineStore("wizard", () => {
         plugin.value?.profiles?.find((p) => p.key === profile.value) ?? plugin.value?.profiles?.[0];
       profile.value = chosen?.key ?? "";
       variant.value = chosen ? variantName(chosen, "serial") : "";
-      const defaults = chosen?.variants.find((v) => v.name === variant.value)?.defaults ?? {};
+      // the address is the device's on the bus, not a setting of the line
+      const { address: _address, ...defaults } = chosen?.variants.find((v) => v.name === variant.value)?.defaults ?? {};
       resource.value = {
         kind: "serial",
         adapter: attachment.value?.adapter ?? "",
@@ -609,7 +616,7 @@ export const useWizard = defineStore("wizard", () => {
     step,
     kindQuery,
     steps,
-    checkImpossible,
+    sharedUnverified,
     pluginId,
     plugin,
     setup,
@@ -621,6 +628,7 @@ export const useWizard = defineStore("wizard", () => {
     chosenTcpMode,
     tcpPort,
     suggestedPort,
+    suggestedAddress,
     tcpReady,
     tcpConflict,
     httpShared,
@@ -648,8 +656,8 @@ export const useWizard = defineStore("wizard", () => {
     compared,
     profileCheckRecord,
     feedbackInput,
-    toggleCompared,
-    confirmCheck,
+    checkRows,
+    answerCheck,
     retest,
     roles,
     name,

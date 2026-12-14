@@ -201,6 +201,14 @@ class ModbusReading:
     sunspec_search: str = "off"  # or how the search ended, see `_sunspec`
 
 
+def _nothing_kept(blocks: list[dict], search: str) -> str:
+    """Why a device that answered gave nothing to keep: it refused the typed ranges, or it
+    answered the search for SunSpec without having it and no range was typed."""
+    if blocks:
+        return "all_rejected"
+    return "no_sunspec" if search == "not_found" else "no_answer"
+
+
 async def read_modbus(
     link: Link, *, tcp: bool, ranges: Sequence[Span], sunspec: bool, clock: Clock
 ) -> ModbusReading:
@@ -216,7 +224,7 @@ async def read_modbus(
     if not reading.answered:
         raise CaptureError("unreachable" if reading.unreachable else "no_answer")
     if not any("registers" in block for block in blocks):
-        raise CaptureError("all_rejected" if blocks else "no_answer")
+        raise CaptureError(_nothing_kept(blocks, search))
     return ModbusReading(int(link.address), tuple(blocks), base, bool(ranges), search)
 
 

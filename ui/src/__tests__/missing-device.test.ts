@@ -572,6 +572,13 @@ describe("what the page explains", () => {
     expect(options).toEqual(["Zählerstand (steigt nur)", "Leistung", "Anderer Wert (Spannung, Strom, Temperatur …)"]);
   });
 
+  it("says where the start address of a register range is found", async () => {
+    const { wrapper } = await started();
+    await toLink(wrapper);
+    await wrapper.get("[data-test=connection-modbus_tcp]").setValue(true);
+    expect(wrapper.get("[data-test=ranges-help]").text()).toBe("Die Startadresse steht in der Modbus-Beschreibung des Herstellers.");
+  });
+
   it("says in a few words what the SunSpec search is, next to its box", async () => {
     const { wrapper } = await started();
     await toLink(wrapper);

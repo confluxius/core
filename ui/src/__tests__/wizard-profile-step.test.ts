@@ -120,6 +120,30 @@ describe("the profile step of the device wizard", () => {
     expect(wizard.profile).toBe("b");
   });
 
+  it("suggests the bus address of the profile for a serial device, not as a line setting", async () => {
+    const withAddress = (key: string, address: number) => profile(key, { variants: [{ name: "serial", defaults: { baudrate: 9600, address } }] });
+    const { wizard } = await atProfileStep([withAddress("one", 1), withAddress("goodwe", 247)]);
+    wizard.chooseProfile("goodwe");
+    wizard.choosePort({ device: "/dev/ttyUSB0", path: "p", vendor_id: null, product_id: null, serial: null, description: "", busy: null });
+    await flushPromises();
+    expect(wizard.address).toBe(247);
+    expect(wizard.resource).not.toHaveProperty("address");
+    wizard.chooseProfile("one");
+    await flushPromises();
+    expect(wizard.address).toBe(1);
+  });
+
+  it("says that the suggested address is the factory one, and no more once another is typed", async () => {
+    const withAddress = profile("goodwe", { variants: [{ name: "serial", defaults: { baudrate: 9600, address: 247 } }] });
+    const { wrapper, wizard } = await atProfileStep([withAddress, profile("other")]);
+    wizard.chooseProfile("goodwe");
+    wizard.step = wizard.steps.indexOf("address");
+    await flushPromises();
+    expect(wrapper.find("[data-test=address-suggested]").text()).toContain("Werkseinstellung");
+    await wrapper.get("[data-test=address-input]").setValue("3");
+    expect(wrapper.find("[data-test=address-suggested]").exists()).toBe(false);
+  });
+
   it("forgets port, test and confirmation when another profile is chosen", async () => {
     const { wizard } = await atProfileStep();
     wizard.chooseProfile("a");

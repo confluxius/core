@@ -61,7 +61,7 @@ describe("ProfileFeedback", () => {
     const w = open("works");
     await w.get('[data-test="feedback-copy"]').trigger("click");
     await vi.waitFor(() => expect(w.find('[data-test="feedback-copied"]').exists()).toBe(true));
-    expect(nth(vi.mocked(copyText).mock.calls, 0)[0]).toBe(buildReport({ ...INPUT, verdict: "works", note: "" }));
+    expect(nth(vi.mocked(copyText).mock.calls, 0)[0]).toBe(buildReport({ ...INPUT, verdict: "works", note: "", rawsMissing: true }));
   });
 
   it("says so when copying is not possible", async () => {
@@ -104,7 +104,7 @@ describe("a report too long for a mail link", () => {
     const wrapper = mount(ProfileFeedback, { props: { input: many } });
     expect(wrapper.get("[data-test=feedback-too-long]").text()).toContain("Zwischenablage");
     await wrapper.get("[data-test=feedback-mail]").trigger("click");
-    expect(copyText).toHaveBeenCalledWith(buildReport({ ...many, verdict: "works", note: "" }));
+    expect(copyText).toHaveBeenCalledWith(buildReport({ ...many, verdict: "works", note: "", rawsMissing: true }));
   });
 
   it("says nothing and copies nothing when the report fits", async () => {
@@ -152,48 +152,27 @@ function withLoader(initialVerdict: "works" | "partly" | "fails", loadRaws = vi.
   return { wrapper, loadRaws };
 }
 
-const box = (w: ReturnType<typeof open>) => w.get('[data-test="feedback-raws"]').element as HTMLInputElement;
 const preview = (w: ReturnType<typeof open>) => w.get('[data-test="feedback-preview"]').text();
 
 describe("raw data in the feedback dialog", () => {
-  it("is ticked and loaded once when the device does not work", async () => {
-    const { wrapper, loadRaws } = withLoader("fails");
+  it("is always attached, also when the device works, without a box to tick", async () => {
+    const { wrapper, loadRaws } = withLoader("works");
     await flushPromises();
-    expect(box(wrapper).checked).toBe(true);
     expect(loadRaws).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-test="feedback-raws"]').exists()).toBe(false);
     expect(preview(wrapper)).toContain("ac_power = 4320 W");
-    expect(wrapper.find('[data-test="feedback-raws-privacy"]').exists()).toBe(true);
   });
 
-  it("is not ticked and not loaded when the device works", async () => {
-    const { wrapper, loadRaws } = withLoader("works");
-    await flushPromises();
-    expect(box(wrapper).checked).toBe(false);
-    expect(loadRaws).not.toHaveBeenCalled();
-    expect(preview(wrapper)).not.toContain("Rohdaten");
-    expect(wrapper.find('[data-test="feedback-raws-privacy"]').exists()).toBe(false);
-  });
-
-  it("follows the verdict until the person clicks", async () => {
-    const { wrapper, loadRaws } = withLoader("works");
+  it("is loaded once, whatever the verdict", async () => {
+    const { wrapper, loadRaws } = withLoader("fails");
     await wrapper.get('[data-test="feedback-verdict-partly"]').setValue(true);
     await flushPromises();
-    expect(box(wrapper).checked).toBe(true);
     expect(loadRaws).toHaveBeenCalledTimes(1);
-    await wrapper.get('[data-test="feedback-raws"]').setValue(false);
-    await wrapper.get('[data-test="feedback-verdict-fails"]').setValue(true);
-    await flushPromises();
-    expect(box(wrapper).checked).toBe(false);
-    expect(preview(wrapper)).not.toContain("Rohdaten");
   });
 
-  it("loads again when ticked again", async () => {
-    const { wrapper, loadRaws } = withLoader("fails");
-    await flushPromises();
-    await wrapper.get('[data-test="feedback-raws"]').setValue(false);
-    await wrapper.get('[data-test="feedback-raws"]').setValue(true);
-    await flushPromises();
-    expect(loadRaws).toHaveBeenCalledTimes(2);
+  it("does not say they are missing before the loading has begun", () => {
+    const { wrapper } = withLoader("fails", vi.fn(() => new Promise<RawValues>(() => undefined)));
+    expect(preview(wrapper)).not.toContain("Rohwerte: nicht verfügbar");
   });
 
   it("says that it is loading", async () => {
@@ -202,15 +181,12 @@ describe("raw data in the feedback dialog", () => {
     expect(wrapper.find('[data-test="feedback-raws-loading"]').exists()).toBe(true);
   });
 
-  it("unticks and stays unticked when loading fails", async () => {
+  it("says in the report when they cannot be loaded, and the report can still be sent", async () => {
     const { wrapper } = withLoader("fails", vi.fn(() => Promise.reject(new Error("no"))));
     await flushPromises();
-    expect(box(wrapper).checked).toBe(false);
     expect(wrapper.find('[data-test="feedback-raws-failed"]').exists()).toBe(true);
-    await wrapper.get('[data-test="feedback-verdict-partly"]').setValue(true);
-    await flushPromises();
-    expect(box(wrapper).checked).toBe(false);
-    expect(preview(wrapper)).not.toContain("Rohdaten");
+    expect(preview(wrapper)).toContain("Rohwerte: nicht verfügbar");
+    expect(wrapper.find('[data-test="feedback-copy"]').exists()).toBe(true);
   });
 
   it("takes raw data that is already there", async () => {
@@ -220,11 +196,33 @@ describe("raw data in the feedback dialog", () => {
     expect(wrapper.find('[data-test="feedback-raws-loading"]').exists()).toBe(false);
   });
 
-  it("has no box without raw data or when there is none", async () => {
-    expect(open("fails").find('[data-test="feedback-raws"]').exists()).toBe(false);
+  it("says that they are missing when there is no way to get them", () => {
+    expect(preview(open("works"))).toContain("Rohwerte: nicht verfügbar");
+  });
+
+  it("says when the device has not been read yet", async () => {
     const { wrapper } = withLoader("fails", vi.fn(() => Promise.resolve<RawValues>({ kind: "none" })));
     await flushPromises();
-    expect(wrapper.find('[data-test="feedback-raws"]').exists()).toBe(false);
-    expect(preview(wrapper)).not.toContain("Rohdaten");
+    expect(preview(wrapper)).toContain("Kein Lesedurchlauf");
+  });
+});
+
+describe("the last 24 hours in the feedback dialog", () => {
+  const DAY = [{ point: "pv_power", unit: "W", minimum: "0", mean: "1200", maximum: "4300", increase: null }];
+
+  it("are loaded and added to the report", async () => {
+    const loadDay = vi.fn(() => Promise.resolve(DAY));
+    const wrapper = mount(ProfileFeedback, { props: { input: INPUT, initialVerdict: "works", loadDay } });
+    await flushPromises();
+    expect(loadDay).toHaveBeenCalledTimes(1);
+    expect(preview(wrapper)).toContain("pv_power=0/1200/4300 W");
+  });
+
+  it("are left out without a word when they cannot be loaded", async () => {
+    const loadDay = vi.fn(() => Promise.reject(new Error("503")));
+    const wrapper = mount(ProfileFeedback, { props: { input: INPUT, initialVerdict: "works", loadDay } });
+    await flushPromises();
+    expect(preview(wrapper)).not.toContain("24 Stunden");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 });

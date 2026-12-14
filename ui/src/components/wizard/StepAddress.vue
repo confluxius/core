@@ -9,6 +9,8 @@ const wizard = useWizard();
 const session = useSession();
 /** A tcp device has a unit id, not an address on a bus the platform could ask. */
 const tcp = computed(() => wizard.attachmentKind === "tcp");
+/** The address in the field is the factory one that the profile suggests. */
+const suggested = computed(() => wizard.suggestedAddress !== null && wizard.address === wizard.suggestedAddress);
 
 const LAST_ADDRESS = 8;
 const querying = ref(false);
@@ -71,6 +73,7 @@ function wizardBody(): Record<string, unknown> {
         @input="onInput"
       />
       <span class="help">{{ t(tcp ? "wizard.address.unit_help" : "wizard.address.help") }}</span>
+      <span v-if="suggested" class="help" data-test="address-suggested">{{ t("wizard.address.suggested") }}</span>
     </div>
     <div v-if="!tcp && wizard.existingResource === ''" class="query">
       <p class="note warn" data-test="bus-warning">{{ t("wizard.address.bus_warning") }}</p>

@@ -2,6 +2,7 @@
  * only hand over what they know. Nothing that names a device or a place goes in (see `scrub`). */
 
 import type { RawValues } from "./api/types";
+import type { DayStat } from "./dayReport";
 import { rawLines } from "./rawReport";
 import type { EntityRecord, StateRecord } from "./stores/devices";
 
@@ -35,8 +36,12 @@ export interface ProfileReportInput {
   verdict: Verdict;
   note: string;
   date: string;
-  /** The raw values the person chose to attach; without them the report has no such section. */
+  /** The raw values of the last run; always attached when there are any. */
   raws?: RawValues | null;
+  /** The raw values could not be had: the report says so. */
+  rawsMissing?: boolean;
+  /** The last 24 hours of each value; empty or absent: no such section (a new device). */
+  day?: DayStat[] | null;
 }
 
 type ReportPoint = ProfileReportInput["points"][number];
@@ -145,7 +150,25 @@ function valueLine(p: ProfileReportInput["points"][number], known: readonly stri
   return `${p.point}=${valueText(p, known)}${state}`;
 }
 
-/** The report, the same for mail, clipboard and file: nothing is ever cut. */
+/** `point=min/mean/max unit`, for a counter `point=+increase unit`. */
+function dayLine(stat: DayStat): string {
+  const unit = stat.unit ? ` ${stat.unit}` : "";
+  if (stat.increase !== null) return `${stat.point}=+${stat.increase}${unit}`;
+  return `${stat.point}=${stat.minimum ?? "–"}/${stat.mean ?? "–"}/${stat.maximum ?? "–"}${unit}`;
+}
+
+function dayLines(day: readonly DayStat[] | null | undefined): string[] {
+  if (!day?.length) return [];
+  return ["", "Werte der letzten 24 Stunden (min / mittel / max, Zuwachs):", ...day.map(dayLine)];
+}
+
+function rawPart(input: ProfileReportInput): string[] {
+  if (input.raws) return rawLines(input.raws, input.known ?? []);
+  return input.rawsMissing ? ["", "Rohwerte: nicht verfügbar"] : [];
+}
+
+/** The report, the same for mail, clipboard and file: nothing is ever cut. What the person
+ * checks for anything personal comes first, the long sections last. */
 export function buildReport(input: ProfileReportInput): string {
   const lines = [...head(input), ...device(input)];
   const compared = input.points.filter((p) => p.compared);
@@ -158,9 +181,9 @@ export function buildReport(input: ProfileReportInput): string {
   listed("Mit Display oder App verglichen:", compared);
   listed(compared.length ? "Weitere gelesene Werte:" : "Gelesene Werte:", further);
   if (input.warnings.length) lines.push("", `Warnungen der Identitätsprüfung: ${input.warnings.join(", ")}`);
-  if (input.raws) lines.push(...rawLines(input.raws, input.known ?? []));
   const note = scrub(input.note, false, input.known).trim();
   if (note) lines.push("", "Anmerkung:", note);
+  lines.push(...dayLines(input.day), ...rawPart(input));
   return lines.join("\n");
 }
 

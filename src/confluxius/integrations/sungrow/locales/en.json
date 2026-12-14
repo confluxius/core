@@ -7,7 +7,7 @@
   "mode.rtu_over_tcp": "RTU over TCP (transparent RS485 adapter)",
   "setup.network": "On the network, connect to the LAN port of the inverter or to the WiNet-S dongle (port 502). It does not work through the iHomeManager.",
   "setup.rs485": "Alternatively, connect the RS485 port (9600 baud, 8N1).",
-  "setup.address": "Enter 1 as the address, the factory setting.",
+  "setup.address": "As delivered the address is 1; the wizard suggests it.",
   "setup.meter": "Grid and consumption values need a smart meter connected directly to the inverter.",
   "entity.model_name": "Model",
   "entity.status": "Status",

@@ -38,6 +38,7 @@ CODES = {
     "unreachable": 422,
     "no_answer": 422,
     "all_rejected": 422,
+    "no_sunspec": 422,
     "login_refused": 422,
     "too_many_registers": 422,
     "too_many_addresses": 422,

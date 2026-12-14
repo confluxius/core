@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { RawValues } from "../api/types";
+import type { DayStat } from "../dayReport";
 import "../feedback.css";
 import {
   buildReport,
@@ -21,57 +22,59 @@ const props = defineProps<{
   initialVerdict?: Verdict;
   /** Raw values that are already there (the connection test brought them). */
   raws?: RawValues | null;
-  /** Fetches them when they are not there; without both there is nothing to attach. */
+  /** Fetches them when they are not there; they are always attached. */
   loadRaws?: () => Promise<RawValues>;
+  /** Fetches the last 24 hours of the values; a fresh device has none. */
+  loadDay?: () => Promise<DayStat[]>;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
 const verdict = ref<Verdict>(props.initialVerdict ?? "works");
+// an answer given above the dialog (the profile check in the device list) sets it again
+watch(
+  () => props.initialVerdict,
+  (given) => {
+    if (given) verdict.value = given;
+  },
+);
 const note = ref("");
 const root = ref<HTMLElement | null>(null);
 
-// The box follows the verdict until the person clicks it, and never comes back by itself after a
-// load that failed.
-const wantRaws = ref(verdict.value !== "works" && (!!props.raws || !!props.loadRaws));
-const touched = ref(false);
 const loaded = ref<RawValues | null>(null);
-const loading = ref(false);
+// loading from the start when a loader will run: the report must not say "missing" meanwhile
+const loading = ref(!props.raws && !!props.loadRaws);
 const loadError = ref(false);
-let request = 0;
+const day = ref<DayStat[]>([]);
 
 const available = computed(() => props.raws ?? loaded.value);
-const offered = computed(() => (!!props.raws || !!props.loadRaws) && available.value?.kind !== "none");
 
 async function fetchRaws(): Promise<void> {
   if (props.raws || !props.loadRaws) return;
-  const mine = ++request;
-  loaded.value = null;
-  loadError.value = false;
   loading.value = true;
   try {
-    const values = await props.loadRaws();
-    if (mine === request) loaded.value = values;
+    loaded.value = await props.loadRaws();
   } catch {
-    if (mine === request) {
-      loadError.value = true;
-      wantRaws.value = false;
-    }
+    loadError.value = true;
   }
-  if (mine === request) loading.value = false;
+  loading.value = false;
 }
 
-watch(verdict, (value) => {
-  if (!touched.value && !loadError.value) wantRaws.value = value !== "works" && offered.value;
-});
-watch(wantRaws, (wanted) => {
-  if (wanted) void fetchRaws();
-});
+async function fetchDay(): Promise<void> {
+  if (!props.loadDay) return;
+  try {
+    day.value = await props.loadDay();
+  } catch {
+    day.value = []; // without statistics the report has no such section
+  }
+}
 
 const full = computed<ProfileReportInput>(() => ({
   ...props.input,
   verdict: verdict.value,
   note: note.value,
-  raws: wantRaws.value && offered.value ? available.value : null,
+  raws: available.value,
+  rawsMissing: available.value === null && !loading.value,
+  day: day.value,
 }));
 const report = computed(() => buildReport(full.value));
 const mail = computed(() => mailtoLink(full.value));
@@ -79,7 +82,8 @@ const fits = computed(() => mailFits(full.value));
 const VERDICTS: Verdict[] = ["works", "partly", "fails"];
 
 onMounted(async () => {
-  if (wantRaws.value) void fetchRaws();
+  void fetchRaws();
+  void fetchDay();
   await nextTick();
   root.value?.querySelector<HTMLInputElement>("input[type=radio]")?.focus();
 });
@@ -112,14 +116,7 @@ onMounted(async () => {
     </fieldset>
     <label class="field" for="feedback-note">{{ t("feedback.note") }}</label>
     <textarea id="feedback-note" v-model="note" rows="3" data-test="feedback-note"></textarea>
-    <template v-if="offered">
-      <label class="attach">
-        <input v-model="wantRaws" type="checkbox" data-test="feedback-raws" @change="touched = true" />
-        {{ t("feedback.raws") }}
-      </label>
-      <p class="help">{{ t("feedback.raws_help") }}</p>
-    </template>
-    <p v-if="wantRaws && loading" class="help" role="status" data-test="feedback-raws-loading">
+    <p v-if="loading" class="help" role="status" data-test="feedback-raws-loading">
       {{ t("feedback.raws_loading") }}
     </p>
     <p v-if="loadError" class="note bad" role="alert" data-test="feedback-raws-failed">
@@ -127,7 +124,6 @@ onMounted(async () => {
     </p>
     <pre class="data preview" data-test="feedback-preview">{{ report }}</pre>
     <p class="help">{{ t("feedback.privacy") }}</p>
-    <p v-if="offered && wantRaws" class="help" data-test="feedback-raws-privacy">{{ t("feedback.raws_privacy") }}</p>
     <FeedbackSend
       :report="report"
       :mail="mail"

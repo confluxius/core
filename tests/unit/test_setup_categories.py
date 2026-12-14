@@ -18,7 +18,7 @@ SECTIONS = {
         "solaredge",
         "sungrow",
     },
-    "meter": {"eastron", "emlog", "meter", "peacefair"},
+    "meter": {"carlo_gavazzi", "eastron", "emlog", "meter", "peacefair"},
     "switch": {"shelly", "tasmota"},
     "service": {"awattar", "openweathermap"},
 }

@@ -12,7 +12,7 @@ _CLOSE_SECONDS = 1.0
 
 
 class CaptureError(Exception):
-    """Nothing could be captured. `code`: unreachable, no_answer, all_rejected, login_refused, too_many_registers or
+    """Nothing could be captured. `code`: unreachable, no_answer, no_sunspec, all_rejected, login_refused, too_many_registers or
     too_many_addresses."""
 
     def __init__(self, code: str) -> None:

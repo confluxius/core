@@ -192,9 +192,10 @@ def confirmation_problem(
     *,
     skip: bool,
 ) -> str | None:
-    """`CODE_UNCONFIRMED` if the profile must be confirmed at this device and is not (or no
-    longer, because its content changed); else None. `skip` is the expert switch that lifts
-    the duty; it never touches the write lock."""
+    """`CODE_UNCONFIRMED` if the profile is unverified and not (or no longer, because its content
+    changed) confirmed at this device; else None. It only feeds the state the device list shows:
+    an unconfirmed device reads all the same, and never writes. `skip` is the obsolete expert
+    switch, which counts as confirmed."""
     if not needs_confirmation(profile) or skip:
         return None
     return None if _matches(profile, variant, record) else CODE_UNCONFIRMED

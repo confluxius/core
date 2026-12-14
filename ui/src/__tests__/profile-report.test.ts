@@ -217,3 +217,53 @@ describe("the report keeps identifying text out of every field", () => {
     expect(body(mailtoLink(given))).not.toMatch(/meyer/i);
   });
 });
+
+describe("the last 24 hours and the raw values in the report", () => {
+  const RAWS = {
+    kind: "profile",
+    blocks: [{ profile: "p", variant: "v", addressing: "field", defaults: {}, groups: [{ group: "main", started_at: null, error: null, requests: [] }], points: [], withheld: 0 }],
+  } as never;
+  const DAY = [
+    { point: "ac_power", unit: "W", minimum: "0", mean: "412", maximum: "3120", increase: null },
+    { point: "energy_total", unit: "kWh", minimum: "100", mean: "101", maximum: "102", increase: "12.5" },
+  ];
+
+  it("puts the note before the day and the day before the raw values", () => {
+    const text = buildReport({ ...BASE_FOR_DAY, note: "Display zeigt 800 W", day: DAY, raws: RAWS });
+    const note = text.indexOf("Anmerkung:");
+    const day = text.indexOf("Werte der letzten 24 Stunden (min / mittel / max, Zuwachs):");
+    const raws = text.indexOf("Rohdaten");
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(day);
+    expect(day).toBeLessThan(raws);
+    expect(text).toContain("ac_power=0/412/3120 W");
+    expect(text).toContain("energy_total=+12.5 kWh");
+  });
+
+  it("has no day section without statistics", () => {
+    expect(buildReport({ ...BASE_FOR_DAY, day: [] })).not.toContain("24 Stunden");
+    expect(buildReport({ ...BASE_FOR_DAY, day: null })).not.toContain("24 Stunden");
+  });
+
+  it("says when the raw values are missing", () => {
+    expect(buildReport({ ...BASE_FOR_DAY, rawsMissing: true })).toContain("Rohwerte: nicht verfügbar");
+    expect(buildReport({ ...BASE_FOR_DAY })).not.toContain("Rohwerte: nicht verfügbar");
+  });
+});
+
+const BASE_FOR_DAY: ProfileReportInput = {
+  plugin: "growatt",
+  profile: "mod_tl3x",
+  variant: "rtu",
+  contentHash: "abc",
+  programVersion: "0.4.0",
+  pluginVersion: null,
+  model: "MOD",
+  firmware: "1",
+  attachment: "serial",
+  points: [{ point: "ac_power", value: "800", unit: "W", verdict: "plausible", compared: true }],
+  warnings: [],
+  verdict: "works",
+  note: "",
+  date: "2026-12-13",
+};

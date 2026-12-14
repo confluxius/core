@@ -163,10 +163,25 @@ def test_sunspec_is_walked_and_loses_the_serial_number():
 
 
 def test_without_a_marker_only_the_three_bases_are_asked():
+    # the device answered every probe, with an exception: it is there, it has no SunSpec
     slave = ModbusSlave(1, holding={})
     with pytest.raises(CaptureError) as error:
         _capture(slave, sunspec=True)
-    assert error.value.code == "no_answer" and slave.requests == 3
+    assert error.value.code == "no_sunspec" and slave.requests == 3
+
+
+def test_a_device_without_sunspec_that_answers_is_not_called_silent():
+    # a Growatt answers at register 0, but there is no marker: without a typed range nothing is kept
+    slave = ModbusSlave(1, holding={0: 1, 1: 2, 2: 3})
+    with pytest.raises(CaptureError) as error:
+        _capture(slave, sunspec=True)
+    assert error.value.code == "no_sunspec"
+
+
+def test_a_silent_device_searched_for_sunspec_stays_no_answer():
+    with pytest.raises(CaptureError) as error:
+        _capture(SilentForTheProbes(1), sunspec=True, timeout=0.2)
+    assert error.value.code == "no_answer"
 
 
 class SilentForTheProbes(ModbusSlave):

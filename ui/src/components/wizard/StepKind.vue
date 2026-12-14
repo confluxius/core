@@ -131,4 +131,9 @@ h3 {
   font-size: 12.5px;
   color: var(--fg-dim);
 }
+/* it stands last and is easily overlooked: lightly tinted in the accent colour */
+.missing .card {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
 </style>

@@ -265,6 +265,7 @@ def integration_json(
         "profile_file": info.profile_file,
         "profile_newer": info.profile_newer,
         "profile_check": None if info.profile_check is None else dict(info.profile_check),
+        "profile_in_use": None if info.profile_in_use is None else dict(info.profile_in_use),
         "value_problems": [
             {
                 "point": point,

@@ -1,5 +1,5 @@
-"""An unverified profile reads only at a device whose record confirms its content, and it never
-opens the write protection (phase: profile check at the device)."""
+"""An unverified profile reads at every device, confirmed or not, and it never opens the write
+protection; the confirmation only changes what the status says (voluntary profile check)."""
 
 import asyncio
 import shutil
@@ -93,20 +93,18 @@ def status(app):
     return next(s for s in app.plugins.status() if s.instance_id == "dev")
 
 
-async def failed_with(app, code):
-    await wait_until(lambda: app.plugins is not None, 15)
-    await wait_until(lambda: status(app).state is InstanceState.FAILED, 15)
-    assert status(app).problem.code == code
-    assert app.states.get(STATE) is None
+async def reads_unconfirmed(app):
+    await wait_until(lambda: app.states.get(STATE) is not None, 15)
+    assert app.states.get(STATE).value == Decimal(5000)
+    assert status(app).state is InstanceState.RUNNING
+    assert status(app).problem is None
+    assert app.plugins.profile_check_state("dev") == "unconfirmed"
+    assert dict(app.plugins.write_points(DEVICE)) == {}  # the profile has a write point
 
 
-def test_unverified_profile_without_confirmation_does_not_start(tmp_path):
+def test_unverified_profile_without_confirmation_reads_without_write_points(tmp_path):
     platform, port = start(tmp_path)
-
-    async def during(app):
-        await failed_with(app, "profile_unconfirmed")
-
-    run(platform, port, during)
+    run(platform, port, reads_unconfirmed)
 
 
 def test_confirmed_unverified_profile_reads_but_has_no_write_points(tmp_path):
@@ -121,22 +119,14 @@ def test_confirmed_unverified_profile_reads_but_has_no_write_points(tmp_path):
     run(platform, port, during)
 
 
-def test_record_with_a_forged_hash_is_refused(tmp_path):
+def test_record_with_a_forged_hash_reads_as_unconfirmed(tmp_path):
     platform, port = start(tmp_path, check=lambda f: confirmation(f, content_hash="0" * 64))
-
-    async def during(app):
-        await failed_with(app, "profile_unconfirmed")
-
-    run(platform, port, during)
+    run(platform, port, reads_unconfirmed)
 
 
-def test_record_of_another_variant_is_refused(tmp_path):
+def test_record_of_another_variant_reads_as_unconfirmed(tmp_path):
     platform, port = start(tmp_path, check=lambda f: confirmation(f, variant="http"))
-
-    async def during(app):
-        await failed_with(app, "profile_unconfirmed")
-
-    run(platform, port, during)
+    run(platform, port, reads_unconfirmed)
 
 
 def test_switch_lifts_the_duty_but_not_the_write_lock(tmp_path):
@@ -180,20 +170,19 @@ def test_the_record_of_a_device_added_in_the_interface_can_be_changed(tmp_path):
             settings=lambda: app.settings,
             translator=app.translator,
         )
-        added = await service.add(None, entry, None)  # no record: it is added, and it fails
-        assert added.ok and added.state == "failed", added
-        assert status(app).problem.code == "profile_unconfirmed"
-        assert app.states.get(STATE) is None
+        added = await service.add(None, entry, None)  # no record: it is added and reads
+        assert added.ok and added.state != "failed", added
+        await reads_unconfirmed(app)
         revision = app.config_versions.active_revision
         fixed = await service.update(revision, "dev", {"profile_check": record})
         assert fixed.ok, fixed
-        await wait_until(lambda: app.states.get(STATE) is not None, 15)
+        await wait_until(lambda: app.plugins.profile_check_state("dev") == "confirmed", 15)
         assert dict(app.plugins.write_points(DEVICE)) == {}
         forged = {**record, "content_hash": "0" * 64}
         bad = await service.update(
             app.config_versions.active_revision, "dev", {"profile_check": forged}
         )
-        assert bad.ok and bad.state == "failed", bad  # a configuration code: failed, not undone
-        assert status(app).problem.code == "profile_unconfirmed"
+        assert bad.ok and bad.state != "failed", bad
+        await wait_until(lambda: app.plugins.profile_check_state("dev") == "unconfirmed", 15)
 
     run(platform, port, during)

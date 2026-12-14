@@ -385,6 +385,31 @@ export interface ProfileCheckBlock {
   points: ProfileCheckPoint[];
 }
 
+/** The hourly statistics of one value (`GET /api/v1/statistics/{entity_id}`). */
+export interface StatisticsReply {
+  items: {
+    start: string;
+    hours: number;
+    valid_seconds: number;
+    mean: string | null;
+    minimum: string | null;
+    maximum: string | null;
+    increase: string | null;
+    energy_positive: string | null;
+    energy_negative: string | null;
+  }[];
+}
+
+/** The profile an instance reads with, confirmed or not (`profile_in_use` of an integration). */
+export interface ProfileInUse {
+  profile: string;
+  variant: string;
+  content_hash: string;
+  /** As the device told them; empty before it answered. */
+  model: string;
+  firmware: string;
+}
+
 /** The confirmation record of an integration entry (`profile_check`). */
 export interface ProfileCheckEntry {
   profile: string;

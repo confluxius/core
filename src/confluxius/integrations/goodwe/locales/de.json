@@ -6,7 +6,7 @@
   "mode.modbus_tcp": "Modbus TCP (Adapter im Modus Modbus TCP)",
   "mode.rtu_over_tcp": "RTU über TCP (transparenter RS485-Adapter)",
   "setup.rs485": "Schließen Sie den RS485-Anschluss des Wechselrichters an. Der WLAN- oder LAN-Stick von GoodWe wird nicht unterstützt.",
-  "setup.address": "Tragen Sie als Adresse 247 ein, die Werkseinstellung (9600 Baud). Sie lässt sich am Display oder in der App SolarGo ändern.",
+  "setup.address": "Ab Werk hat der Wechselrichter die Adresse 247 (9600 Baud); der Assistent schlägt sie vor. Ändern lässt sie sich am Display oder in der App SolarGo.",
   "setup.night": "Ohne Sonne ist der Wechselrichter abgeschaltet und antwortet nicht. Testen Sie bei Tageslicht.",
   "setup.meter": "Netzwerte gibt es nur mit dem Smart Meter am Wechselrichter.",
   "setup.grid_power": "Die Netzleistung hat keine Rolle in der Bilanz, weil die Unterlage ihr Vorzeichen nicht nennt. Netzbezug und Einspeisung zählen über die Zählerstände.",

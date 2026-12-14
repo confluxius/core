@@ -1,0 +1,169 @@
+# Carlo Gavazzi EM24 Ethernet (EM24-DIN ... E1), written by hand from "EM24_E1 Communication
+# Protocol" (V0 R1.3). Integers with the high byte first and the low word first (2.1); voltage and
+# power in tenths, current in thousandths, power factor in thousandths, energy in tenths of kWh.
+# With current or voltage transformers the meter reports primary values, hence the wide limits.
+# Function 03 and 04 give the same values (1.2): the values come from the holding table, as tested
+# at a real meter; the identification code from the input table, see model_code. Read only.
+manufacturer: Carlo Gavazzi
+model: EM24 Ethernet (E1)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: little
+identify:
+  model:
+    point: model_code
+    pattern: "16(4[89]|5[0-3])" # EM24DINAV23XE1X 1648 ... EM24DINAV53XE1PFB 1653 (2.4.1)
+  firmware:
+    point: firmware_code
+    pattern: (\d+)
+points:
+  model_code:
+    helper: true
+    stages: {decode: {type: u16}}
+  firmware_code:
+    helper: true
+    stages: {decode: {type: u16}}
+  voltage_l1:
+    entity: {name: entity.voltage_l1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 500}}
+  voltage_l2:
+    entity: {name: entity.voltage_l2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 500}}
+  voltage_l3:
+    entity: {name: entity.voltage_l3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 500}}
+  voltage_l1_l2:
+    entity: {name: entity.voltage_l1_l2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 900}}
+  voltage_l2_l3:
+    entity: {name: entity.voltage_l2_l3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 900}}
+  voltage_l3_l1:
+    entity: {name: entity.voltage_l3_l1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 900}}
+  current_l1:
+    entity: {name: entity.current_l1, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s32}, scale: {divisor: 1000}, plausible: {min: 0, max: 10000}}
+  current_l2:
+    entity: {name: entity.current_l2, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s32}, scale: {divisor: 1000}, plausible: {min: 0, max: 10000}}
+  current_l3:
+    entity: {name: entity.current_l3, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s32}, scale: {divisor: 1000}, plausible: {min: 0, max: 10000}}
+  active_power_l1:
+    entity: {name: entity.active_power_l1, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  active_power_l2:
+    entity: {name: entity.active_power_l2, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  active_power_l3:
+    entity: {name: entity.active_power_l3, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  apparent_power_l1:
+    entity: {name: entity.apparent_power_l1, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  apparent_power_l2:
+    entity: {name: entity.apparent_power_l2, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  apparent_power_l3:
+    entity: {name: entity.apparent_power_l3, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  reactive_power_l1:
+    entity: {name: entity.reactive_power_l1, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  reactive_power_l2:
+    entity: {name: entity.reactive_power_l2, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  reactive_power_l3:
+    entity: {name: entity.reactive_power_l3, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -10000000, max: 10000000}}
+  active_power:
+    entity: {name: entity.active_power, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -30000000, max: 30000000}}
+  apparent_power:
+    entity: {name: entity.apparent_power, entity_type: sensor, measurement_class: other, unit: VA}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -30000000, max: 30000000}}
+  reactive_power:
+    entity: {name: entity.reactive_power, entity_type: sensor, measurement_class: other, unit: var}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: -30000000, max: 30000000}}
+  power_factor_l1:
+    entity: {name: entity.power_factor_l1, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: s16}, scale: {divisor: 1000}, plausible: {min: -1, max: 1}}
+  power_factor_l2:
+    entity: {name: entity.power_factor_l2, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: s16}, scale: {divisor: 1000}, plausible: {min: -1, max: 1}}
+  power_factor_l3:
+    entity: {name: entity.power_factor_l3, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: s16}, scale: {divisor: 1000}, plausible: {min: -1, max: 1}}
+  power_factor:
+    entity: {name: entity.power_factor, entity_type: sensor, measurement_class: power_factor}
+    stages: {decode: {type: s16}, scale: {divisor: 1000}, plausible: {min: -1, max: 1}}
+  frequency:
+    entity: {name: entity.frequency, entity_type: sensor, measurement_class: frequency, unit: Hz}
+    stages: {decode: {type: s16}, scale: {divisor: 10}, plausible: {min: 40, max: 70}}
+  energy_import:
+    entity: {name: entity.energy_import, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 214748364.7}}
+  energy_import_l1:
+    entity: {name: entity.energy_import_l1, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 214748364.7}}
+  energy_import_l2:
+    entity: {name: entity.energy_import_l2, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 214748364.7}}
+  energy_import_l3:
+    entity: {name: entity.energy_import_l3, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 214748364.7}}
+  energy_export:
+    entity: {name: entity.energy_export, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_increasing}
+    stages: {decode: {type: s32}, scale: {divisor: 10}, plausible: {min: 0, max: 214748364.7}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    # registers 0..81 are documented without a gap: the default gap joins the values in one read
+    setup:
+      defaults: {address: 1}
+      hints: [setup.ethernet]
+    points:
+      # 0x000B gives the code only in a request of length 1 (2.4.1), a longer one gives V L3-L1:
+      # alone in the input table it is always a request of its own
+      model_code: {address: 11, table: input}
+      firmware_code: {address: 770, table: holding} # 0x0302, measurement module (2.4.2)
+      voltage_l1: {address: 0, table: holding}
+      voltage_l2: {address: 2, table: holding}
+      voltage_l3: {address: 4, table: holding}
+      voltage_l1_l2: {address: 6, table: holding}
+      voltage_l2_l3: {address: 8, table: holding}
+      voltage_l3_l1: {address: 10, table: holding}
+      current_l1: {address: 12, table: holding}
+      current_l2: {address: 14, table: holding}
+      current_l3: {address: 16, table: holding}
+      active_power_l1: {address: 18, table: holding}
+      active_power_l2: {address: 20, table: holding}
+      active_power_l3: {address: 22, table: holding}
+      apparent_power_l1: {address: 24, table: holding}
+      apparent_power_l2: {address: 26, table: holding}
+      apparent_power_l3: {address: 28, table: holding}
+      reactive_power_l1: {address: 30, table: holding}
+      reactive_power_l2: {address: 32, table: holding}
+      reactive_power_l3: {address: 34, table: holding}
+      active_power: {address: 40, table: holding}
+      apparent_power: {address: 42, table: holding}
+      reactive_power: {address: 44, table: holding}
+      power_factor_l1: {address: 46, table: holding}
+      power_factor_l2: {address: 47, table: holding}
+      power_factor_l3: {address: 48, table: holding}
+      power_factor: {address: 49, table: holding}
+      frequency: {address: 51, table: holding}
+      energy_import: {address: 52, table: holding}
+      energy_import_l1: {address: 64, table: holding}
+      energy_import_l2: {address: 66, table: holding}
+      energy_import_l3: {address: 68, table: holding}
+      energy_export: {address: 78, table: holding}
+test_cases:
+  # raw values of a real EM24 E1 (feedback of a user, 13.12.2026)
+  - {variant: modbus, point: voltage_l1, raw: {voltage_l1: [2277, 0]}, expected: "227.7"}
+  - {variant: modbus, point: current_l3, raw: {current_l3: [2149, 0]}, expected: "2.149"}
+  - {variant: modbus, point: energy_import, raw: {energy_import: [54919, 18]}, expected: "123456.7"}
+  - {variant: modbus, point: active_power_l2, raw: {active_power_l2: [64331, 65535]}, expected: "-120.5"}

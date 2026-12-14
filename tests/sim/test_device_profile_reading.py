@@ -134,14 +134,14 @@ def test_the_first_start_creates_the_file_and_the_confirmation_holds(tmp_path):
     assert found["check"] == "confirmed"
 
 
-def test_an_unchanged_unverified_profile_still_needs_its_confirmation(tmp_path):
+def test_an_unchanged_unverified_profile_reads_and_is_unconfirmed(tmp_path):
     site = Site(tmp_path, confirmed=False)
     found, slaves = site.run(
-        settled("zaehler", "failed"),
-        lambda app: {"code": status(app, "zaehler").problem.code},
+        reads("zaehler"),
+        lambda app: {"check": app.plugins.profile_check_state("zaehler")},
     )
-    assert found["code"] == "profile_unconfirmed"
-    assert site.file().is_file() and not input_reads(slaves[0])
+    assert found["check"] == "unconfirmed"
+    assert site.file().is_file() and input_reads(slaves[0])
 
 
 def test_an_added_register_is_read_without_a_new_confirmation(tmp_path):

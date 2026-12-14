@@ -247,6 +247,7 @@ def test_integrations_never_contain_settings(app_with_integration):
         "profile_file",
         "profile_newer",
         "profile_check",
+        "profile_in_use",
     }
     assert item["value_problems"] == []
     assert item["editable"] is False  # no integration service: nothing can be changed

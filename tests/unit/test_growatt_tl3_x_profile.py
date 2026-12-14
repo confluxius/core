@@ -61,6 +61,7 @@ def test_the_variant_asks_for_one_block_and_the_pause(profile):
         "bytesize": 8,
         "parity": "N",
         "stopbits": 1,
+        "address": 1,
     }
 
 

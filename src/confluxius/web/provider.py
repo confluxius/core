@@ -80,6 +80,8 @@ class IntegrationInfo:
     profile_check_state: str = "not_required"
     # the confirmation stored with the instance (profile, variant, hash, model, firmware, ...)
     profile_check: Mapping[str, object] | None = None
+    # the profile the instance reads with (plugins.host.profile_in_use), confirmed or not
+    profile_in_use: Mapping[str, str] | None = None
     # the profile file of the device below the configuration directory (empty: it has none),
     # and whether the plugin's profile has changed since the file was made
     profile_file: str = ""

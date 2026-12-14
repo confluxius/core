@@ -284,6 +284,7 @@ variants:
         bytesize: 8
         parity: N
         stopbits: 1
+        address: 247
       hints:
       - setup.rs485
       - setup.address

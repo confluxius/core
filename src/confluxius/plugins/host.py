@@ -72,7 +72,7 @@ from confluxius.plugins.profile_check import (
     STATE_NOT_REQUIRED,
     ProfileCheckRecord,
     check_state,
-    confirmation_problem,
+    profile_content_hash,
     record_entry,
 )
 from confluxius.plugins.source_watch import SourceGraph
@@ -545,6 +545,26 @@ class PluginHost:
             return None
         return record_entry(inst.config.profile_check)
 
+    def profile_in_use(self, instance_id: str) -> dict[str, str] | None:
+        """The profile an instance reads with, for a report on it: key, variant, content hash,
+        and model and firmware as the device told them (empty before it answered). None for an
+        unknown instance or one without a chosen profile."""
+        inst = self._instances.get(instance_id)
+        if inst is None or inst.candidate is None:
+            return None
+        profiles = instance_profiles(inst.config.device_profile, inst.candidate.profiles)
+        profile, variant = _chosen_profile(inst.config, profiles)
+        if profile is None or variant is None:
+            return None
+        identity = None if inst.identity_report is None else inst.identity_report.identity
+        return {
+            "profile": profile.key,
+            "variant": variant.name,
+            "content_hash": profile_content_hash(profile, variant),
+            "model": (identity.model if identity else None) or "",
+            "firmware": (identity.firmware if identity else None) or "",
+        }
+
     def resource(self, instance_id: str) -> str | None:
         """The id of the resource an instance reaches its device through; None without one."""
         inst = self._instances.get(instance_id)
@@ -889,19 +909,6 @@ class PluginHost:
             return True
         return False
 
-    def _unconfirmed(
-        self, inst: _Instance, profile: DeviceProfile | None, variant: ProfileVariant | None
-    ) -> PluginProblem | None:
-        """The problem of an instance whose unverified profile is not confirmed at its device."""
-        if profile is None or variant is None:
-            return None
-        if inst.config.profile_modified:  # the person who changed the file answers for it
-            return None
-        code = confirmation_problem(
-            profile, variant, inst.config.profile_check, skip=self._settings.skip_confirmation
-        )
-        return None if code is None else PluginProblem(inst.config.plugin, code, {})
-
     async def _attempt(self, inst: _Instance) -> PluginProblem:
         """One start and run of the instance. Returns the problem that ended it."""
         assert inst.candidate is not None and inst.candidate.plugin_class is not None
@@ -910,9 +917,6 @@ class PluginHost:
         candidate = inst.candidate
         profiles = instance_profiles(inst.config.device_profile, candidate.profiles)
         profile, variant = _chosen_profile(inst.config, profiles)
-        unconfirmed = self._unconfirmed(inst, profile, variant)
-        if unconfirmed is not None:  # only a confirmation at this device helps
-            return unconfirmed
         context = HostContext(
             instance_id=inst.config.id,
             plugin_id=plugin_id,

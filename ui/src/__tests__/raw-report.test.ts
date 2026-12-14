@@ -240,10 +240,10 @@ describe("the report with raw values", () => {
     expect(buildReport(input(null))).not.toContain("Rohdaten");
   });
 
-  it("puts the section before the note", () => {
+  it("puts the section after the note, where the long parts go", () => {
     const text = buildReport(input({ kind: "profile", blocks: [block()] }));
     expect(text).toContain("Rohdaten (letzter Lesedurchlauf");
-    expect(text.indexOf("Rohdaten")).toBeLessThan(text.indexOf("Anmerkung:"));
+    expect(text.indexOf("Rohdaten")).toBeGreaterThan(text.indexOf("Anmerkung:"));
   });
 
   it.each<RawValues>([{ kind: "none" }, { kind: "profile", blocks: [block({ groups: [], points: [] })] }])(

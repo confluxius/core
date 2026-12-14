@@ -35,7 +35,6 @@ CONFIGURATION_CODES = (
     "location_required",
     "appid_required",
     "invalid_settings",
-    "profile_unconfirmed",  # an unverified profile that nobody confirmed at this device
 )
 
 PROBLEM_CODES = (

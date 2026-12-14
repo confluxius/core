@@ -7,7 +7,7 @@
   "mode.rtu_over_tcp": "RTU über TCP (transparenter RS485-Adapter)",
   "setup.network": "Im Netzwerk verbinden Sie sich mit dem LAN-Anschluss des Wechselrichters oder mit dem Stick WiNet-S (Port 502). Über den iHomeManager geht es nicht.",
   "setup.rs485": "Alternativ schließen Sie den RS485-Anschluss an (9600 Baud, 8N1).",
-  "setup.address": "Tragen Sie als Adresse 1 ein, die Werkseinstellung.",
+  "setup.address": "Ab Werk ist die Adresse 1; der Assistent schlägt sie vor.",
   "setup.meter": "Netz- und Verbrauchswerte gibt es nur mit einem Smart Meter, der direkt am Wechselrichter angeschlossen ist.",
   "entity.model_name": "Modell",
   "entity.status": "Status",

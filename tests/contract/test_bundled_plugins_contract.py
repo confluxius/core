@@ -1,4 +1,6 @@
 # tests/contract/test_bundled_plugins_contract.py
+import yaml
+
 from confluxius.plugins.contract import check_plugin
 from confluxius.plugins.discovery import BUILTIN_ROOT
 
@@ -88,6 +90,11 @@ def test_bundled_peacefair_plugin_passes_the_contract_kit():
     assert [f for f in findings if f.severity != "info"] == []
 
 
+def test_bundled_carlo_gavazzi_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "carlo_gavazzi")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
 def test_bundled_daly_plugins_pass_the_contract_kit():
     for plugin in ("daly", "daly_bms"):
         findings = check_plugin(BUILTIN_ROOT / plugin)
@@ -103,3 +110,18 @@ def test_bundled_pi30_plugins_pass_the_contract_kit():
     for plugin in ("pi30", "mppsolar"):
         findings = check_plugin(BUILTIN_ROOT / plugin)
         assert [f for f in findings if f.severity != "info"] == [], plugin
+
+
+def test_every_bundled_modbus_profile_suggests_the_factory_address():
+    # The wizard fills the bus address (unit id) in from the profile; without one a person with
+    # one device on USB must look up a number that is nearly always the factory setting.
+    missing = [
+        f"{path.parent.parent.name}/{path.name}:{name}"
+        for path in sorted(BUILTIN_ROOT.glob("*/profiles/*.yaml"))
+        for name, variant in (
+            yaml.safe_load(path.read_text(encoding="utf-8")).get("variants") or {}
+        ).items()
+        if variant.get("transport") == "modbus"
+        and "address" not in ((variant.get("setup") or {}).get("defaults") or {})
+    ]
+    assert missing == []

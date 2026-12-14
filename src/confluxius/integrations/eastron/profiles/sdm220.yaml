@@ -48,7 +48,7 @@ variants:
     options:
       max_gap: 0 # only registers that follow each other: nothing undocumented is read
     setup:
-      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+      defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1, address: 1}
       hints: [setup.serial_line, setup.bus]
     points:
       voltage: {address: 0, table: input}

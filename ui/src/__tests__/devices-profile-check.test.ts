@@ -54,15 +54,16 @@ describe("the state of the profile check in the list of devices", () => {
     expect(note.text()).toContain("nur Lesen");
   });
 
-  it("asks for a new check after a changed firmware", async () => {
+  it("suggests a new check after a changed firmware, calmly", async () => {
     const note = (await open("firmware_changed")).get("[data-test=profile-check-d1]");
     expect(note.text()).toContain("Firmware");
-    expect(note.classes()).toContain("bad");
+    expect(note.classes()).not.toContain("bad");
   });
 
-  it("asks for a new check when the profile changed", async () => {
+  it("suggests a check of an unconfirmed profile, calmly", async () => {
     const note = (await open("unconfirmed")).get("[data-test=profile-check-d1]");
-    expect(note.text()).toContain("erneut");
-    expect(note.classes()).toContain("bad");
+    expect(note.text()).toContain("noch nicht am Gerät geprüft");
+    expect(note.text()).toContain("Display");
+    expect(note.classes()).not.toContain("bad");
   });
 });
