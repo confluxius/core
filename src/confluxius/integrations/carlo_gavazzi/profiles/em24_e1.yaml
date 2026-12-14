@@ -4,9 +4,11 @@
 # With current or voltage transformers the meter reports primary values, hence the wide limits.
 # Function 03 and 04 give the same values (1.2): the values come from the holding table, as tested
 # at a real meter; the identification code from the input table, see model_code. Read only.
+# Field-tested 14.12.2026 by a user with confluxius 0.5.0 at an EM24 (code 1648, firmware 4382):
+# all values read, the report from the unchanged profile agrees with the meter.
 manufacturer: Carlo Gavazzi
 model: EM24 Ethernet (E1)
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: little

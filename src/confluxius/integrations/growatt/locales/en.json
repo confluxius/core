@@ -1,6 +1,6 @@
 {
   "name": "Growatt inverter",
-  "description": "Growatt inverters over Modbus (RS485 or network). Not yet tested on any device.",
+  "description": "Growatt inverters over Modbus (RS485 or network). So far only the MIC/MIN TL-X series has been tested on a device.",
   "settings.interval_seconds.label": "Interval",
   "settings.interval_seconds.help": "Seconds between two reads of the inverter, at least 5.",
   "mode.modbus_tcp": "Modbus TCP (Shine dongle or adapter in Modbus TCP mode)",

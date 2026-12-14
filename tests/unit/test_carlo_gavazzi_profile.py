@@ -117,9 +117,9 @@ def test_the_32_bit_values_have_the_low_word_first():
     assert (defaults["byte_order"], defaults["word_order"]) == ("big", "little")
 
 
-def test_it_never_writes_and_is_unverified():
+def test_it_never_writes_and_is_field_tested():
     profile = load()
-    assert profile.verification == "unverified"
+    assert profile.verification == "field_tested"
     assert all("write" not in point for point in profile.variants["modbus"].points.values())
 
 

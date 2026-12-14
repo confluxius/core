@@ -26,8 +26,8 @@ def profile():
     return loaded
 
 
-def test_the_profile_loads_unverified_without_write_points(profile):
-    assert profile.verification.value == "unverified"
+def test_the_profile_is_field_tested_without_write_points(profile):
+    assert profile.verification.value == "field_tested"
     assert profile.write_points() == {}
     assert all(point.write is None for point in profile.points.values())
     assert (profile.manufacturer, profile.model) == ("Growatt", "MIC/MIN TL-X")

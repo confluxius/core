@@ -5,6 +5,9 @@
 key: mic_min_tl_x
 manufacturer: Growatt
 model: MIC/MIN TL-X
+# 14.12.2026: a user compared the unchanged profile (confluxius 0.5.0, MIC 1500TL-X, DTC 5200,
+# firmware GH1.0, RS485) with the inverter's display: PV and AC power agree, the raw values fit.
+verification: field_tested
 variant:
   name: modbus
   # the core set lies in 3000 to 3106: one request of 107 registers instead of one per gap

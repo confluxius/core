@@ -33,15 +33,16 @@ const emit = defineEmits<{ close: [] }>();
 
 const session = useSession();
 const answered = ref(false);
+// yes or no was given, even when the confirmation could not be stored: the report may follow
+const replied = ref(false);
 const busy = ref(false);
 const saved = ref(false);
 const failed = ref(false);
 const verdict = ref<Verdict>(props.initialVerdict);
 // the values as the question showed them: the live values may change before the answer
 const shown = props.rows.slice();
-const asking = computed(
-  () => props.ask && !props.fromFile && props.inUse !== null && props.instance !== null && !answered.value,
-);
+// asked also for a device in the configuration file: the answer then only sets the verdict
+const asking = computed(() => props.ask && props.inUse !== null && !answered.value);
 
 async function confirm(inUse: ProfileInUse, instance: string): Promise<void> {
   busy.value = true;
@@ -74,11 +75,14 @@ async function confirm(inUse: ProfileInUse, instance: string): Promise<void> {
 async function answer(given: "yes" | "no" | "later"): Promise<void> {
   if (given === "later") {
     emit("close");
-  } else if (given === "no") {
-    answered.value = true;
-    verdict.value = "fails";
-  } else if (props.inUse && props.instance) {
+    return;
+  }
+  replied.value = true;
+  verdict.value = given === "yes" ? "works" : "fails";
+  if (given === "yes" && props.inUse && props.instance && !props.fromFile) {
     await confirm(props.inUse, props.instance);
+  } else {
+    answered.value = true; // "no", or nothing to store: the answer only sets the verdict
   }
 }
 </script>
@@ -91,7 +95,9 @@ async function answer(given: "yes" | "no" | "later"): Promise<void> {
     <p v-if="ask && fromFile" class="note" data-test="check-from-file">{{ t("devices.check.from_file") }}</p>
     <p v-if="failed" class="note bad" role="alert" data-test="check-failed">{{ t("devices.check.failed") }}</p>
     <p v-if="saved" class="note ok" role="status" data-test="check-saved">{{ t("devices.check.saved") }}</p>
+    <!-- the report follows the answer: before it, a preset verdict could go out unread -->
     <ProfileFeedback
+      v-if="!asking || replied"
       :input="input"
       :initial-verdict="verdict"
       :load-raws="loadRaws"

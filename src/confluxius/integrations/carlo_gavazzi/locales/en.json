@@ -1,6 +1,6 @@
 {
   "name": "Carlo Gavazzi meter",
-  "description": "Carlo Gavazzi energy meters over Modbus TCP. Not yet tested on any device.",
+  "description": "Carlo Gavazzi energy meters over Modbus TCP.",
   "settings.interval_seconds.label": "Interval",
   "settings.interval_seconds.help": "Seconds between two reads of the meter.",
   "mode.modbus_tcp": "Modbus TCP",

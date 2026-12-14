@@ -1,6 +1,6 @@
 {
   "name": "Carlo-Gavazzi-Zähler",
-  "description": "Carlo-Gavazzi-Energiezähler über Modbus TCP. Noch an keinem Gerät geprüft.",
+  "description": "Carlo-Gavazzi-Energiezähler über Modbus TCP.",
   "settings.interval_seconds.label": "Takt",
   "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Zählers.",
   "mode.modbus_tcp": "Modbus TCP",

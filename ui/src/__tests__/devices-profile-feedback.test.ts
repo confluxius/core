@@ -186,7 +186,8 @@ describe("checking an unverified profile from the list of devices", () => {
     const wrapper = await unconfirmed();
     expect(wrapper.find("[data-test=question-yes]").exists()).toBe(true);
     expect(wrapper.get("[data-test=question-row-pv_power]").text()).toContain("4200 W");
-    expect(wrapper.find("[data-test=feedback-preview]").exists()).toBe(true);
+    // no report before the answer: a preset verdict could go out unread
+    expect(wrapper.find("[data-test=feedback-dialog]").exists()).toBe(false);
   });
 
   it("stores the confirmation at the device on yes, and presets works", async () => {
@@ -231,30 +232,36 @@ describe("checking an unverified profile from the list of devices", () => {
     expect(again.find("[data-test=feedback-dialog]").exists()).toBe(false);
   });
 
-  it("asks nothing of a device from the configuration file, which cannot store the answer", async () => {
+  it("asks a device from the configuration file too, but stores nothing", async () => {
     inUse = IN_USE;
     editable = false;
     const wrapper = await open("unconfirmed", null, PV_STATE, PV);
     await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
     await flushPromises();
-    expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
     expect(wrapper.get("[data-test=check-from-file]").text()).toContain("Konfigurationsdatei");
-    expect(wrapper.find("[data-test=feedback-preview]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=feedback-dialog]").exists()).toBe(false);
+    await wrapper.get("[data-test=question-yes]").trigger("click");
+    await flushPromises();
+    expect(wrapper.calls.some((c) => c.key === "POST /api/v1/setup/profile-check")).toBe(false);
+    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
   });
 
-  it("starts at works after a changed firmware: the profile was confirmed before", async () => {
+  it("asks again after a changed firmware and shows the report only after the answer", async () => {
     inUse = IN_USE;
     const wrapper = await open("firmware_changed", RECORD, PV_STATE, PV);
     await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
     await flushPromises();
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.find("[data-test=feedback-dialog]").exists()).toBe(false);
+    await wrapper.get("[data-test=question-no]").trigger("click");
+    await flushPromises();
+    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
   });
 
   it("takes model and firmware from the device list before the device told them to the profile", async () => {
     const wrapper = await unconfirmedWith({ ...IN_USE, model: "", firmware: "" }, SAVE);
-    expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("Firmware: GH1.0");
     await wrapper.get("[data-test=question-yes]").trigger("click");
     await flushPromises();
+    expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("Firmware: GH1.0");
     const body = wrapper.calls.find((c) => c.key === "POST /api/v1/setup/profile-check")?.body as Record<string, unknown>;
     expect(body.model).toBe("EX");
     expect(body.firmware).toBe("GH1.0");
@@ -287,6 +294,8 @@ describe("checking an unverified profile from the list of devices", () => {
 
   it("names the profile in use in the report of an unconfirmed device", async () => {
     const wrapper = await unconfirmed();
+    await wrapper.get("[data-test=question-no]").trigger("click");
+    await flushPromises();
     const text = wrapper.get("[data-test=feedback-preview]").text();
     expect(text).toContain("Profil: mod_tl3x (Variante modbus)");
     expect(text).toContain(`Profil-Hash: ${"cd".repeat(32)}`);
@@ -297,6 +306,8 @@ describe("checking an unverified profile from the list of devices", () => {
 
   it("asks the statistics of the last 24 hours of each value", async () => {
     const wrapper = await unconfirmed();
+    await wrapper.get("[data-test=question-no]").trigger("click");
+    await flushPromises();
     expect(wrapper.calls.some((c) => c.key.startsWith("GET /api/v1/statistics/dev.pv?period=hour&from="))).toBe(true);
   });
 });

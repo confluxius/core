@@ -100,7 +100,9 @@ def test_the_wizard_offers_both_ways_over_the_network(tmp_path):
         "sph_mix",
         "tl3_x",
     ]
-    assert {profile["verification"] for profile in plugin["profiles"]} == {"unverified"}
+    verification = {profile["key"]: profile["verification"] for profile in plugin["profiles"]}
+    assert verification.pop("mic_min_tl_x") == "field_tested"  # compared at a device
+    assert set(verification.values()) == {"unverified"}
 
 
 @pytest.mark.parametrize("mode,rtu", [("modbus_tcp", False), ("rtu_over_tcp", True)])
@@ -109,7 +111,7 @@ def test_the_wizard_reads_the_inverter_in_both_modes(tmp_path, mode, rtu):
     assert answer["ok"] is True
     values = {row["point"]: row["value"] for row in answer["entities"]}
     assert values["ac_power"] in ("3214", "3214.0")
-    assert answer["profile_check"]["required"] is True
+    assert "profile_check" not in answer  # field-tested: the wizard asks no comparison
     assert answer["identity"]["model"] == "5200"
 
 

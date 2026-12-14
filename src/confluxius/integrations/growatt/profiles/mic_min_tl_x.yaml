@@ -2,7 +2,7 @@
 # register table of the Growatt Modbus RTU protocol (V1.39). Change the selection, not this file.
 manufacturer: Growatt
 model: MIC/MIN TL-X
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: big

@@ -487,3 +487,14 @@ def test_a_unit_split_in_the_middle_of_its_letters_is_joined():
     )
     rows = parse_spf_rows(text)
     assert (rows[0].unit, rows[0].scale) == ("kWh", Decimal("0.1"))
+
+
+def test_the_selection_names_a_field_test():
+    assert yaml.safe_load(built())["verification"] == "unverified"
+    tested = yaml.safe_load(built({**SELECTION, "verification": "field_tested"}))
+    assert tested["verification"] == "field_tested"
+
+
+def test_a_selection_cannot_claim_more_than_a_field_test():
+    with pytest.raises(BuildError):
+        built({**SELECTION, "verification": "device_reported"})

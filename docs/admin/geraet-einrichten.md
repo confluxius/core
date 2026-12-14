@@ -56,7 +56,7 @@ Energierollen gehören nur auf „Energie Bezug“ und „Energie Einspeisung“
 
 ## Growatt-Wechselrichter
 
-Der Wechselrichter wird nur gelesen, nie beschrieben, und sein Profil stammt aus der Herstellerunterlage (Growatt Modbus RTU Protocol, V1.39). Es ist **ungeprüft**: Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Display oder der App des Geräts (siehe „Geräte mit einem ungeprüften Profil“).
+Der Wechselrichter wird nur gelesen, nie beschrieben, und sein Profil stammt aus der Herstellerunterlage (Growatt Modbus RTU Protocol, V1.39). Das Profil der Reihe **MIC/MIN TL-X** ist **an einem Gerät geprüft** (MIC 1500TL-X, Dezember 2026, confluxius 0.5.0, über RS485). Die übrigen Reihen sind **ungeprüft**: Der Assistent fragt nach dem Test, ob das Display oder die App des Geräts ungefähr dieselben Werte zeigt (siehe „Geräte mit einem ungeprüften Profil“).
 
 1. **Gerätetyp** „Growatt-Wechselrichter“.
 2. **Geräteklasse.** Sie müssen die Klasse Ihres Wechselrichters wählen (steht auf dem Typenschild). Die Klassen unterscheiden sich in den Registern, die gelesen werden; nach dem Test vergleicht confluxius die Kennung des Geräts (DTC) mit der Klasse und **warnt**, wenn sie nicht passt, bricht aber nicht ab. Zur Wahl stehen:
@@ -476,7 +476,7 @@ Weil kein Gerät zum Vergleich vorlag, ist unbekannt, ob die Energie nach 9999 k
 
 ## Carlo-Gavazzi-Zähler (EM24 Ethernet)
 
-Der dreiphasige Energiezähler **Carlo Gavazzi EM24 Ethernet** (Bestellnummern EM24DIN…E1…) wird über **Modbus TCP** an seiner eigenen Netzwerkbuchse gelesen und **nie beschrieben**: Tarif, Wandlerverhältnisse, Netzwerkeinstellungen und Zählerstände bleiben unangetastet. Das Profil stammt aus der Protokollbeschreibung des Herstellers, die Registerzuordnung hat ein Anwender an seinem Zähler bestätigt; es ist trotzdem **ungeprüft** (siehe „Geräte mit einem ungeprüften Profil“).
+Der dreiphasige Energiezähler **Carlo Gavazzi EM24 Ethernet** (Bestellnummern EM24DIN…E1…) wird über **Modbus TCP** an seiner eigenen Netzwerkbuchse gelesen und **nie beschrieben**: Tarif, Wandlerverhältnisse, Netzwerkeinstellungen und Zählerstände bleiben unangetastet. Das Profil stammt aus der Protokollbeschreibung des Herstellers und ist **an einem Gerät geprüft**: Ein Anwender hat es im Dezember 2026 mit confluxius 0.5.0 unverändert an seinem EM24 gelesen und mit dem Zähler verglichen.
 
 1. **Gerätetyp** „Carlo-Gavazzi-Zähler“. Es gibt ein Profil, der Test erkennt das Modell an der Kennung des Zählers.
 2. **Anschluss.** IP-Adresse des Zählers und Port, ab Werk **502**.

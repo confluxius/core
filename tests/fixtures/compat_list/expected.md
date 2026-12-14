@@ -2,11 +2,11 @@
 
 ## Carlo-Gavazzi-Zähler
 
-Carlo-Gavazzi-Energiezähler über Modbus TCP. Noch an keinem Gerät geprüft.
+Carlo-Gavazzi-Energiezähler über Modbus TCP.
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |
-| Carlo Gavazzi | EM24 Ethernet (E1) |  |  | ungeprüft | modbus | Der Zähler spricht Modbus TCP an seiner eigenen Netzwerkbuchse, Port 502 ab Werk. Als Adresse (Unit ID) schlägt der Assistent 1 vor. |
+| Carlo Gavazzi | EM24 Ethernet (E1) |  |  | im Feld getestet | modbus | Der Zähler spricht Modbus TCP an seiner eigenen Netzwerkbuchse, Port 502 ab Werk. Als Adresse (Unit ID) schlägt der Assistent 1 vor. |
 
 ## Daly Smart BMS
 
@@ -65,12 +65,12 @@ GoodWe-Wechselrichter (XS, DNS, MS, SDT G2 und Hybrid ET, EH) über Modbus (RS48
 
 ## Growatt-Wechselrichter
 
-Growatt-Wechselrichter über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.
+Growatt-Wechselrichter über Modbus (RS485 oder Netzwerk). Bisher ist nur die Reihe MIC/MIN TL-X an einem Gerät geprüft.
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |
 | Growatt | MAX/MID/MAC TL3-X |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
-| Growatt | MIC/MIN TL-X |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
+| Growatt | MIC/MIN TL-X |  |  | im Feld getestet | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
 | Growatt | MIN TL-XH |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
 | Growatt | MOD TL3-X |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |
 | Growatt | MOD/MID TL3-XH |  |  | ungeprüft | modbus | Die Geräteadresse (Unit-ID) heißt in der Anleitung des Wechselrichters „COM-Adresse“. Ab Werk ist sie meist 1, der Assistent schlägt sie vor; jedes Gerät am selben Bus braucht eine eigene.; Nachts schläft der Wechselrichter und antwortet nicht: an der Instanz availability: {offline_at_night: true, after_sunset_minutes: -30, before_sunrise_minutes: -30} und in der Konfiguration einen Standort setzen.; Mit einem Shine-WLAN- oder LAN-Dongle geht Modbus TCP ab Firmware 3.1.1.1, oft auf Port 502 oder 1502; sonst nimmt man einen RS485-Netzwerkadapter und den Modus „RTU über TCP“ oder „Modbus TCP“. |

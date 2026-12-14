@@ -20,7 +20,9 @@ family with hundreds of registers has the same check as the first one.
 3. `compare_community.py PROFILE.yaml COMMUNITY.py` compares the profile with the register
    list of the same family in the community project Growatt_ModbusTCP (MIT), read as data. A
    second source that agrees is the check against a typo. It does not make a profile verified:
-   the profiles stay `unverified` until a person has compared them with a device.
+   the profiles stay `unverified` until a person has compared them with a device; then the
+   selection says `verification: field_tested` (with a comment on the device) and the build
+   carries it into the profile.
 
 Two rules of the devices that a selection must keep: the off-grid inverters (SPF) reset when a
 register from 30000 is read (the profile `spf` never goes near it, and a test says so), and the
