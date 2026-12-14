@@ -5,6 +5,7 @@ no port is configured; Windows opens a port only with no access rights and close
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -13,11 +14,14 @@ from typing import Any
 
 _WINDOWS_PREFIX = "\\\\.\\"
 _USB_LEVELS = 4  # how far above the tty device the USB device with idVendor may sit
+_USB_DEVICE = re.compile(r"\d+-(\d+(?:\.\d+)*)")  # sysfs name of a USB device: bus-ports
+_SYSTEM_ALIAS = re.compile(r"serial\d+")  # the Raspberry Pi's serial0/serial1, no own name
 _NO_ADAPTER: Mapping[str, str | None] = {
     "vendor_id": None,
     "product_id": None,
     "serial": None,
     "description": None,
+    "usb_port": None,
 }
 
 
@@ -30,6 +34,8 @@ class SerialPort:
     serial: str | None
     description: str | None
     busy: str | None  # "resource:<id>", "process" or None
+    names: tuple[str, ...] = ()  # own links right in /dev (udev SYMLINK+=), sorted
+    usb_port: str | None = None  # the USB socket chain, "1.2" for the sysfs device "1-1.2"
 
 
 def _resolve(path: Path) -> Path:
@@ -65,11 +71,33 @@ def _usb_attributes(device_dir: Path) -> dict[str, str | None] | None:
                 "product_id": _read(here / "idProduct"),
                 "serial": _read(here / "serial"),
                 "description": _read(here / "product"),
+                "usb_port": _usb_socket(here.name),
             }
         if here.parent == here:
             break
         here = here.parent
     return None
+
+
+def _usb_socket(name: str) -> str | None:
+    match = _USB_DEVICE.fullmatch(name)
+    return match.group(1) if match else None
+
+
+def _own_names(dev: Path) -> dict[Path, list[str]]:
+    """Real device -> the names of the links right in /dev that point to it (udev SYMLINK+=)."""
+    found: dict[Path, list[str]] = {}
+    try:
+        entries = sorted(dev.iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        if _SYSTEM_ALIAS.fullmatch(entry.name):
+            continue
+        real = _resolve(entry)
+        if real != entry:
+            found.setdefault(real, []).append(entry.name)
+    return found
 
 
 def _links(directory: Path) -> dict[Path, Path]:
@@ -164,6 +192,7 @@ def list_ports(
     """The serial ports of a Linux system. `configured` maps a device path to a resource id."""
     by_id = _links(dev / "serial" / "by-id")
     by_path = _links(dev / "serial" / "by-path")
+    own = _own_names(dev)
     open_paths = _OpenPaths(proc)
     ports: list[SerialPort] = []
     try:
@@ -179,14 +208,15 @@ def list_ports(
             continue
         path = dev / name
         real = _resolve(path)
-        link = by_id.get(real) or by_path.get(real)
+        names = tuple(own.get(real, ()))
+        link = dev / names[0] if names else by_id.get(real) or by_path.get(real)
         stable = str(link) if link is not None else str(path)
         busy = configured_resource(stable, configured, also=(str(path), str(real)), windows=False)
         if busy is not None:
             busy = f"resource:{busy}"
         elif open_paths.holds(str(path), str(real)):
             busy = "process"
-        ports.append(SerialPort(device=stable, path=str(path), busy=busy, **usb))
+        ports.append(SerialPort(device=stable, path=str(path), busy=busy, names=names, **usb))
     return ports
 
 

@@ -79,8 +79,8 @@ function shown(row: ProfileCheckPoint): string {
         <thead>
           <tr>
             <th>{{ t("wizard.check.col.point") }}</th>
-            <th>{{ t("wizard.check.col.raw") }}</th>
-            <th>{{ t("wizard.check.col.value") }}</th>
+            <th class="data">{{ t("wizard.check.col.raw") }}</th>
+            <th class="data">{{ t("wizard.check.col.value") }}</th>
             <th>{{ t("wizard.check.col.verdict") }}</th>
           </tr>
         </thead>
@@ -112,6 +112,10 @@ td {
   text-align: left;
   padding: 4px 8px 4px 0;
   border-bottom: 1px solid var(--line);
+}
+.points .data {
+  text-align: right;
+  padding-right: 16px;
 }
 .row {
   display: flex;

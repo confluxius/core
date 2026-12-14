@@ -120,7 +120,10 @@ function change(): void {
           :data-test="`port-${port.device}`"
         />
         <span>
-          {{ port.description || port.device }} <span class="data">{{ port.path }}</span>
+          <b v-if="port.names?.length">{{ port.names.join(", ") }}</b>
+          {{ port.description || port.device }}
+          <span v-if="port.usb_port">{{ t("wizard.port.usb_socket", { socket: port.usb_port }) }}</span>
+          <span class="data">{{ port.path }}</span>
           <span v-if="port.busy !== null" class="help">{{ t("missing.link.port_busy") }}</span>
         </span>
       </label>

@@ -564,6 +564,7 @@
   "wizard.summary.address": "Address",
   "wizard.summary.shared": "Shared port",
   "wizard.port.internal": "Built-in serial interface",
+  "wizard.port.usb_socket": "USB socket {socket}",
   "wizard.port.serial": "Serial number {serial}",
   "devices.reading": "Meter reading",
   "devices.value.incomplete": "incomplete",

@@ -336,6 +336,10 @@ export interface SerialPortInfo {
   serial: string | null;
   description: string;
   busy: string | null;
+  /** Own links right in /dev (udev SYMLINK+=), sorted; the first is `device`. */
+  names?: string[];
+  /** The USB socket chain, "1.2"; null for an internal port. */
+  usb_port?: string | null;
   /** Adapter of the resource that holds the port (a shared Schüco bus names "schueco"). */
   busy_adapter?: string | null;
 }

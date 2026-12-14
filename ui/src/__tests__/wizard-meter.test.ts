@@ -102,6 +102,25 @@ describe("wizard, SML meter", () => {
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
   });
 
+  it("shows an own name from /dev first and the USB socket of each adapter", async () => {
+    const named = {
+      ports: [
+        { device: "/dev/zaehler", path: "/dev/ttyUSB0", vendor_id: "10c4", product_id: "ea60", serial: "0035", description: "CP2102", busy: null, names: ["zaehler"], usb_port: "1.2" },
+        { device: "/dev/ttyAMA0", path: "/dev/ttyAMA0", vendor_id: null, product_id: null, serial: null, description: null, busy: null, names: [], usb_port: null },
+      ],
+    };
+    const { wrapper } = await open({ "GET /api/v1/system/ports": reply(200, named) });
+    await wrapper.get("[data-test=kind-meter]").trigger("click");
+    await flushPromises();
+    const row = wrapper.get("[data-test='port-row-/dev/zaehler']");
+    expect(row.get("b").text()).toBe("zaehler");
+    expect(row.text()).toContain("CP2102");
+    expect(row.get("[data-test=usb-socket]").text()).toBe("USB-Buchse 1.2");
+    const uart = wrapper.get("[data-test='port-row-/dev/ttyAMA0']");
+    expect(uart.get("b").text()).toBe("Interne serielle Schnittstelle");
+    expect(uart.find("[data-test=usb-socket]").exists()).toBe(false);
+  });
+
   it("listen shows values and proposes roles", async () => {
     const { wrapper } = await open({ "POST /api/v1/system/listen": reply(200, FOUND) });
     await toListen(wrapper);

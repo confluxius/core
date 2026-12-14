@@ -564,6 +564,7 @@
   "wizard.summary.address": "Adresse",
   "wizard.summary.shared": "Mitbenutzter Anschluss",
   "wizard.port.internal": "Interne serielle Schnittstelle",
+  "wizard.port.usb_socket": "USB-Buchse {socket}",
   "wizard.port.serial": "Seriennummer {serial}",
   "devices.reading": "Zählerstand",
   "devices.value.incomplete": "unvollständig",

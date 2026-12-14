@@ -11,7 +11,7 @@ Im ersten Schritt wählen Sie das Gerät. Die Kacheln stehen in den Abschnitten 
 **Dieses Plugin liest nur einen Infrarot-Lesekopf, der per USB (seriell) am Gerät steckt.** Es hört dem Zähler über die serielle Schnittstelle zu. Leseköpfe mit WLAN (zum Beispiel der Hichi-Lesekopf oder der WattWächter, die meist Tasmota-Firmware tragen) gehören **nicht** dazu: Sie sind keine serielle Schnittstelle, sondern Geräte im Netzwerk, die ihre Werte selbst entschlüsseln. Das Plugin Tasmota liest von solchen Geräten nur Temperatur, Luftfeuchte, Luftdruck und den Energiemesser einer Steckdose, **nicht** die Zählerwerte eines Lesekopfs (Bezug, Einspeisung, Leistung): Ein Lesekopf mit WLAN wird von confluxius **noch nicht** unterstützt.
 
 1. **Gerätetyp** „Stromzähler (eHZ)“.
-2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes.
+2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes. Jeder USB-Adapter nennt seine USB-Buchse (zum Beispiel „USB-Buchse 1.2“); haben Sie einem Anschluss einen eigenen Namen gegeben, steht er ganz oben (siehe [Serielle Anschlüsse benennen](#serielle-anschlüsse-benennen-linux)).
 3. **Erkennen.** confluxius hört auf der Schnittstelle nur zu und probiert gängige Einstellungen durch (Baudrate, Format). Das kann bis zu einer Minute dauern. Es wird **nichts gesendet**. Bei Erfolg zeigt die Seite Format (SML oder D0), Übertragung (zum Beispiel `9600 8N1`), Zählerkennung, Hersteller und die gefundenen Werte. Kommt kein Telegramm, nennt die Seite die üblichen Ursachen (Lesekopf sitzt falsch, Kabel, PIN am Zähler, Schnittstelle belegt) und bietet „Noch einmal versuchen“.
 4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich.
 5. **Zusammenfassung** und **Gerät anlegen.** Danach zeigt die Geräteliste „… wurde angelegt: läuft“.
@@ -524,6 +524,34 @@ Später ändern Sie die Werte in der Geräteliste über „Werte“. Art und Ein
 - **TLS** richten Sie in der YAML-Datei ein (siehe `betrieb-aus-quellen.md`, „MQTT empfangen“).
 - **Für Regeln zählt der Wechsel.** Der erste Wert nach einem Neustart oder einem Verbindungsausfall ist nur der Ausgangspunkt, auch wenn der Broker ihn gespeichert hat.
 - **Wer senden darf, kann schalten.** Schützen Sie den Broker mit Anmeldung, bevor Sie seine Werte zum Schalten verwenden.
+
+## Serielle Anschlüsse benennen (Linux)
+
+Stecken mehrere gleiche USB-Adapter am Gerät, sehen sie in der Liste fast gleich aus. Zwei Hilfen:
+
+- **USB-Buchse.** Jeder USB-Adapter nennt die Buchse, in der er steckt, etwa „USB-Buchse 1.2“. Ziehen Sie einen Adapter kurz ab und aktualisieren Sie die Liste, sehen Sie, welche Zeile verschwindet.
+- **Eigener Name.** Eine udev-Regel legt unter `/dev` einen Namen an, etwa `/dev/zaehler-heizung`. confluxius zeigt ihn als Überschrift des Anschlusses und speichert ihn als Gerätepfad. So bleibt die Zuordnung auch dann richtig, wenn Linux die Adapter nach einem Neustart anders nummeriert (`ttyUSB0`, `ttyUSB1`, …).
+
+Ein mit `ln -s` angelegter Name verschwindet beim nächsten Neustart; nur eine udev-Regel bleibt. So legen Sie eine an:
+
+1. Merkmale des Adapters lesen (Beispiel `ttyUSB0`):
+
+       udevadm info -a -n /dev/ttyUSB0 | grep -E 'idVendor|idProduct|serial' | head -n 3
+
+   Ein USB-Adapter liefert zum Beispiel `ATTRS{idVendor}=="10c4"`, `ATTRS{idProduct}=="ea60"` und `ATTRS{serial}=="0035"`.
+2. Eine Regeldatei anlegen, zum Beispiel `sudo nano /etc/udev/rules.d/99-confluxius.rules`, mit einer Zeile je Anschluss:
+
+       # USB-Adapter, erkannt an der Seriennummer (bleibt richtig, egal in welcher Buchse er steckt)
+       SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ATTRS{serial}=="0035", SYMLINK+="zaehler-heizung"
+       # Adapter ohne eigene Seriennummer: an der Buchse erkennen (KERNELS aus udevadm info, etwa "1-1.2")
+       SUBSYSTEM=="tty", KERNELS=="1-1.2", SYMLINK+="zaehler-pv"
+       # Die eingebaute serielle Schnittstelle des Raspberry Pi
+       SUBSYSTEM=="tty", KERNEL=="ttyAMA0", SYMLINK+="schueco"
+
+3. Regeln laden: `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=tty`.
+4. Prüfen: `ls -l /dev/zaehler-heizung` zeigt auf das Gerät, zum Beispiel `-> ttyUSB0`.
+
+Danach im Assistenten „Liste aktualisieren“. Ein schon angelegtes Gerät behält seinen bisherigen Pfad; wer es auf den neuen Namen umstellen möchte, ändert `device` der Ressource in `confluxius.yaml`. Der Name gehört ganz nach `/dev` (nicht in einen Unterordner); `serial0` und `serial1` sind Namen des Raspberry Pi und werden nicht als eigene Namen gezeigt.
 
 ## Was beim Anlegen geschieht
 

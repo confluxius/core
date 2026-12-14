@@ -16,7 +16,7 @@ const shown = computed(() => pickCompared(props.rows));
       <table class="values">
         <tbody>
           <tr v-for="row in shown" :key="row.point" :data-test="`question-row-${row.point}`">
-            <td>{{ row.label }}</td>
+            <th scope="row">{{ row.label }}</th>
             <td class="data">{{ row.unit ? `${row.value} ${row.unit}` : row.value }}</td>
           </tr>
         </tbody>
@@ -39,8 +39,17 @@ const shown = computed(() => pickCompared(props.rows));
 </template>
 
 <style scoped>
+.values th,
 .values td {
   padding: 2px 16px 2px 0;
+}
+.values th {
+  font-weight: 400;
+  text-align: left;
+}
+.values td.data {
+  padding-right: 0;
+  text-align: right;
 }
 .row {
   display: flex;

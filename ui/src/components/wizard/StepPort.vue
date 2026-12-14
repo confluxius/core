@@ -15,9 +15,14 @@ function busyBy(port: SerialPortInfo): string {
     : t("wizard.port.other_process");
 }
 
-/** What a person can tell adapters apart by: the kind of adapter and its serial number. */
-function title(port: SerialPortInfo): string {
+/** The kind of adapter; an internal UART has none. */
+function kind(port: SerialPortInfo): string {
   return port.description || t("wizard.port.internal");
+}
+
+/** What a person can tell adapters apart by: an own name from /dev, else the kind of adapter. */
+function title(port: SerialPortInfo): string {
+  return port.names?.length ? port.names.join(", ") : kind(port);
 }
 
 /** A Schüco bus is shared by several inverters: a port that a resource uses can be used on. */
@@ -48,7 +53,9 @@ function blocked(port: SerialPortInfo): boolean {
           />
           <span class="what">
             <b>{{ title(port) }}</b>
+            <span v-if="port.names?.length">{{ kind(port) }}</span>
             <span v-if="port.serial">{{ t("wizard.port.serial", { serial: port.serial }) }}</span>
+            <span v-if="port.usb_port" data-test="usb-socket">{{ t("wizard.port.usb_socket", { socket: port.usb_port }) }}</span>
             <span class="tech data">{{ port.path }}</span>
             <span v-if="reusable(port)" class="reuse">{{ t("wizard.port.reuse", { by: busyBy(port) }) }}</span>
             <span v-else-if="port.busy !== null" class="why">{{ t("wizard.port.busy", { by: busyBy(port) }) }}</span>

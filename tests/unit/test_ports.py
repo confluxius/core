@@ -33,8 +33,10 @@ def tree(tmp_path, monkeypatch):
         dev = tmp_path / "dev"
         proc = tmp_path / "proc"
 
-        def usb_tty(self, name, vid="0403", pid="6001", serial=None, product="FT232R USB UART"):
-            usb = self.sysfs / "devices" / f"usb-{name}"
+        def usb_tty(
+            self, name, vid="0403", pid="6001", serial=None, product="FT232R USB UART", usb=None
+        ):
+            usb = self.sysfs / "devices" / (usb or f"usb-{name}")
             interface = usb / "1.0"
             interface.mkdir(parents=True)
             (usb / "idVendor").write_text(vid + "\n")
@@ -54,6 +56,19 @@ def tree(tmp_path, monkeypatch):
             (directory / alias).write_text("")
             links[directory / alias] = target
             return directory / alias
+
+        def own(self, name, target):
+            """A link right in /dev, as a udev rule with SYMLINK+= makes it."""
+            self.dev.mkdir(exist_ok=True)
+            (self.dev / name).write_text("")
+            links[self.dev / name] = target
+            return self.dev / name
+
+        def uart(self, name):
+            entry = self.sysfs / "class" / "tty" / name / "device"
+            (entry / "driver").mkdir(parents=True)
+            self.dev.mkdir(exist_ok=True)
+            return self.dev / name
 
     return Tree()
 
@@ -280,6 +295,8 @@ def test_cli_lists_ports_without_config(monkeypatch, capsys, tmp_path):
                 "serial": "A1B2",
                 "description": "USB",
                 "busy": None,
+                "names": [],
+                "usb_port": None,
             }
         ]
     }
@@ -314,3 +331,59 @@ def test_configured_resource_is_public_and_matches_names():
     assert configured_resource("COM3", {"\\\\.\\com3": "z"}, windows=True) == "z"
     assert configured_resource("/dev/a", {"/dev/b": "z"}, also=("/dev/b",), windows=False) == "z"
     assert configured_resource("/dev/a", {"/dev/b": "z"}, windows=False) is None
+
+
+def test_an_own_name_in_dev_comes_first_and_is_the_stable_name(tree):
+    target = tree.usb_tty("ttyUSB0", serial="A1B2")
+    tree.alias("by-id", "usb-FTDI_FT232R-if00-port0", target)
+    own = tree.own("zaehler-heizung", target)
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.device == str(own)
+    assert port.names == ("zaehler-heizung",)
+
+
+def test_an_own_name_for_the_internal_uart(tree):
+    target = tree.uart("ttyAMA0")
+    tree.own("schueco", target)
+    tree.own("serial0", target)  # the Raspberry Pi's own alias is no name a person gave
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.device == str(tree.dev / "schueco")
+    assert port.names == ("schueco",)
+
+
+def test_several_own_names_are_all_shown_sorted(tree):
+    target = tree.usb_tty("ttyUSB0")
+    tree.own("wechselrichter", target)
+    tree.own("bus-dach", target)
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.names == ("bus-dach", "wechselrichter")
+    assert port.device == str(tree.dev / "bus-dach")
+
+
+def test_a_configured_own_name_marks_the_port_busy(tree):
+    target = tree.uart("ttyAMA0")
+    own = tree.own("schueco", target)
+    [port] = list_ports(tree.sysfs, tree.dev, {str(own): "schueco_bus"}, proc=tree.proc)
+    assert port.busy == "resource:schueco_bus"
+
+
+def test_without_own_names_nothing_changes(tree):
+    target = tree.usb_tty("ttyUSB0")
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.names == ()
+    assert port.device == str(target)
+
+
+@pytest.mark.parametrize(
+    ("usb", "socket"), [("1-1.2", "1.2"), ("3-2", "2"), ("1-1.4.3", "1.4.3"), ("usb-x", None)]
+)
+def test_the_usb_socket_comes_from_the_usb_device(tree, usb, socket):
+    tree.usb_tty("ttyUSB0", usb=usb)
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.usb_port == socket
+
+
+def test_the_internal_uart_has_no_usb_socket(tree):
+    tree.uart("ttyAMA0")
+    [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
+    assert port.usb_port is None

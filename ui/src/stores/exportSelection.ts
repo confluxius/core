@@ -21,8 +21,11 @@ export function storedChoice(selection: ExportSelection | null, uid: string): Ch
   return selection.devices?.[uid] ?? (selection.new_devices ? "all" : "none");
 }
 
-const asText = (choice: Choice): string =>
-  typeof choice === "string" ? choice : choice.length === 0 ? "none" : JSON.stringify([...choice].sort());
+function asText(choice: Choice): string {
+  if (typeof choice === "string") return choice;
+  if (choice.length === 0) return "none";
+  return JSON.stringify([...choice].sort((a, b) => a.localeCompare(b)));
+}
 
 export function sameChoice(a: Choice, b: Choice): boolean {
   return asText(a) === asText(b);
