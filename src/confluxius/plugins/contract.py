@@ -271,6 +271,8 @@ def _required_modules(requires: Iterable[str]) -> frozenset[str]:
     by_distribution: dict[str, set[str]] = {}
     for module, distributions in packages_distributions().items():
         for distribution in distributions:
+            if not distribution:  # a half-written dist-info has no name
+                continue
             by_distribution.setdefault(canonicalize_name(distribution), set()).add(module)
     modules: set[str] = set()
     for text in requires:

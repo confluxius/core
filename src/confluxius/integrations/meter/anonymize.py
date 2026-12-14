@@ -128,7 +128,8 @@ def _hide_texts(node: object, payload: bytearray) -> None:
         _hide_texts(child, payload)
     if len(node) < _ENTRY_FIELDS:
         return
-    code = _obis(node[0])
+    name, *_ = node
+    code = _obis(name)
     if code is None or _cde(code) == _FIRMWARE:
         return
     for value in node[_ENTRY_FIELDS - 1 :]:
