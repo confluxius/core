@@ -107,7 +107,9 @@ def test_type_and_divisor(name):
 @pytest.mark.parametrize("name", LIMITS)
 def test_the_plausible_limits(name):
     plausible = load().points[name].stages["plausible"]
-    assert (plausible["min"], plausible["max"]) == pytest.approx(LIMITS[name])
+    low, high = LIMITS[name]
+    assert plausible["min"] == low
+    assert plausible["max"] == high
 
 
 def test_the_32_bit_values_have_the_low_word_first():
