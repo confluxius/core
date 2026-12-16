@@ -2,7 +2,7 @@
 # its own unit ID), written by hand from the "CCGX Modbus-TCP register list" 3.81. Value = raw /
 # Scalefactor; the consumed amp hours have the Scalefactor -10 and are always negative. The GX
 # refuses a request that touches a register without a value: no gap is bridged, the temperature
-# (only with a sensor) is read apart from the current, and the time to go (not every monitor has
+# (without a sensor the GX sends 0, seen at a SmartShunt) is read apart from the current, and the time to go (not every monitor has
 # it) lies apart anyway. The time to go comes in hours; 0 (charging or at rest) is no value. Read only.
 # Field-tested on 16.12.2026: a user compared the values with the Remote Console at a Cerbo GX
 # (Modbus TCP, confluxius 0.6.0, this profile unchanged).

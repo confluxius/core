@@ -503,7 +503,7 @@ Der GX ist das Tor zu den Victron-Geräten dahinter. Jeder **Dienst** des GX ant
 | --- | --- | --- |
 | Gesamtsystem | Batterie (Spannung, Strom, Leistung, Ladezustand, Zustand, entnommene Ladung, Restlaufzeit), Netz L1–L3, Verbrauch L1–L3, PV-Leistung (DC), Seriennummer (MAC des GX) | 100, schlägt der Assistent vor |
 | MPPT-Laderegler | Batteriespannung, Ladestrom, Ladephase, PV-Spannung, PV-Strom, PV-Leistung, Ertrag heute, Fehlercode | vom GX vergeben, je Regler eine |
-| Batteriewächter (SmartShunt, BMV) | Spannung, Strom, Temperatur (nur mit Fühler), entnommene Ladung, Ladezustand, Restlaufzeit | vom GX vergeben |
+| Batteriewächter (SmartShunt, BMV) | Spannung, Strom, Temperatur (ohne Fühler 0 °C), entnommene Ladung, Ladezustand, Restlaufzeit | vom GX vergeben |
 
 Auch eine Batterie mit eigenem BMS am CAN-Bus des GX (etwa Pylontech) erscheint als Batterie-Dienst und lässt sich mit dem Profil „Batteriewächter“ lesen. Restlaufzeit und entnommene Ladung liefert sie meist nicht; diese Werte bleiben dann leer.
 
@@ -517,11 +517,11 @@ Auch eine Batterie mit eigenem BMS am CAN-Bus des GX (etwa Pylontech) erscheint 
 
 confluxius fragt nur Register ab, für die Victron einen Wert nennt, und überbrückt keine Lücken. Werte, die nicht jedes Gerät hat (Temperatur, Restlaufzeit), fragt es einzeln ab. Fehlt einem Gerät ein Wert, bleibt dieser „nicht verfügbar“, die übrigen kommen trotzdem.
 
-Die **Restlaufzeit** steht in Stunden. Während die Batterie lädt oder ruht (Strom 0 A), meldet der GX keine Restlaufzeit; der Wert ist dann „nicht verfügbar“. Die **entnommene Ladung** ist wie in VictronConnect negativ: −134,2 Ah heißt, seit der letzten Vollladung wurden 134,2 Ah entnommen. Die **PV-Leistung** des Ladereglers kommt aus dem 32-Bit-Register und reicht damit auch für große Regler über 6,5 kW.
+Die **Restlaufzeit** steht in Stunden. Während die Batterie lädt oder ruht (Strom 0 A), meldet der GX keine Restlaufzeit; der Wert ist dann „nicht verfügbar“. Die **entnommene Ladung** ist wie in VictronConnect negativ: −134,2 Ah heißt, seit der letzten Vollladung wurden 134,2 Ah entnommen. Die **Temperatur** des Batteriewächters gibt es nur mit einem Temperaturfühler. Ohne Fühler meldet der GX nicht „kein Wert“, sondern 0 °C (an einem SmartShunt ohne Fühler so beobachtet); confluxius kann das nicht von echten 0 °C unterscheiden und zeigt 0 °C. In der Geräteliste steht die Temperatur ab Werk nicht unter den angezeigten Werten (siehe [Angezeigte Werte ändern](geraet-aendern-entfernen.md#angezeigte-werte-ändern)); bei Exporten wählen Sie sie ohne Fühler am besten ab. Die **PV-Leistung** des Ladereglers kommt aus dem 32-Bit-Register und reicht damit auch für große Regler über 6,5 kW.
 
 #### Noch offen
 
-Nicht dabei sind der MultiPlus und andere Wechselrichter (`vebus`), Generator, Tanks und das Schreiben (etwa ESS-Sollwerte). Geprüft sind an einem Cerbo GX das Gesamtsystem, ein MPPT-Laderegler und ein Batteriewächter; ob jeder GX alle Werte so liefert, wie die Liste sie beschreibt, ist offen. Die Temperatur des Batteriewächters stand dort auf 0 °C; ob das ein fehlender Fühler war, ist noch nicht geklärt.
+Nicht dabei sind der MultiPlus und andere Wechselrichter (`vebus`), Generator, Tanks und das Schreiben (etwa ESS-Sollwerte). Geprüft sind an einem Cerbo GX das Gesamtsystem, ein MPPT-Laderegler und ein Batteriewächter; ob jeder GX alle Werte so liefert, wie die Liste sie beschreibt, ist offen.
 
 ## Stromzähler und Messmodule
 
