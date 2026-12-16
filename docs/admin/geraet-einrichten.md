@@ -493,7 +493,7 @@ Ohne Gerät nicht prüfbar waren: ob alle Reihen jedes dieser Register kennen un
 
 ### Victron (GX)
 
-Victron-Systeme werden über ein **GX-Gerät** (Cerbo GX, Venus GX, Color Control GX) per **Modbus TCP** gelesen und **nie beschrieben**. Die Profile stammen aus Victrons Registerliste („CCGX Modbus-TCP register list“ 3.81) und sind **ungeprüft**: Sie wurden an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einige Werte mit der Remote Console oder dem VRM-Portal. Rückmeldungen sind besonders willkommen.
+Victron-Systeme werden über ein **GX-Gerät** (Cerbo GX, Venus GX, Color Control GX) per **Modbus TCP** gelesen und **nie beschrieben**. Die Profile stammen aus Victrons Registerliste („CCGX Modbus-TCP register list“ 3.81) und sind **an einem Gerät geprüft**: Ein Anwender hat alle drei im Dezember 2026 mit confluxius 0.6.0 unverändert an seinem Cerbo GX gelesen und mit der Anzeige verglichen (Gesamtsystem, MPPT-Laderegler, Batteriewächter). Vergleichen Sie trotzdem nach dem Anlegen einige Werte mit der Remote Console oder dem VRM-Portal.
 
 #### Ein Gerät je Dienst
 
@@ -517,11 +517,11 @@ Auch eine Batterie mit eigenem BMS am CAN-Bus des GX (etwa Pylontech) erscheint 
 
 confluxius fragt nur Register ab, für die Victron einen Wert nennt, und überbrückt keine Lücken. Werte, die nicht jedes Gerät hat (Temperatur, Restlaufzeit), fragt es einzeln ab. Fehlt einem Gerät ein Wert, bleibt dieser „nicht verfügbar“, die übrigen kommen trotzdem.
 
-Die **Restlaufzeit** steht in Stunden. Während die Batterie lädt, meldet der GX keine Restlaufzeit; der Wert ist dann „nicht verfügbar“. Die **entnommene Ladung** ist wie in VictronConnect negativ: −134,2 Ah heißt, seit der letzten Vollladung wurden 134,2 Ah entnommen. Die **PV-Leistung** des Ladereglers kommt aus dem 32-Bit-Register und reicht damit auch für große Regler über 6,5 kW.
+Die **Restlaufzeit** steht in Stunden. Während die Batterie lädt oder ruht (Strom 0 A), meldet der GX keine Restlaufzeit; der Wert ist dann „nicht verfügbar“. Die **entnommene Ladung** ist wie in VictronConnect negativ: −134,2 Ah heißt, seit der letzten Vollladung wurden 134,2 Ah entnommen. Die **PV-Leistung** des Ladereglers kommt aus dem 32-Bit-Register und reicht damit auch für große Regler über 6,5 kW.
 
 #### Noch offen
 
-Nicht dabei sind der MultiPlus und andere Wechselrichter (`vebus`), Generator, Tanks und das Schreiben (etwa ESS-Sollwerte). Ohne Gerät nicht prüfbar war, ob jeder GX alle Werte so liefert, wie die Liste sie beschreibt.
+Nicht dabei sind der MultiPlus und andere Wechselrichter (`vebus`), Generator, Tanks und das Schreiben (etwa ESS-Sollwerte). Geprüft sind an einem Cerbo GX das Gesamtsystem, ein MPPT-Laderegler und ein Batteriewächter; ob jeder GX alle Werte so liefert, wie die Liste sie beschreibt, ist offen. Die Temperatur des Batteriewächters stand dort auf 0 °C; ob das ein fehlender Fühler war, ist noch nicht geklärt.
 
 ## Stromzähler und Messmodule
 

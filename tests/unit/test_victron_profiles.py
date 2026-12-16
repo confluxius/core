@@ -169,9 +169,9 @@ def test_battery_state_texts():
 
 
 @pytest.mark.parametrize("key", PROFILES)
-def test_never_writes_and_is_unverified(key):
+def test_never_writes_and_is_field_tested(key):
     profile = load(key)
-    assert profile.verification == "unverified"
+    assert profile.verification == "field_tested"
     assert profile.write_points() == {}
 
 

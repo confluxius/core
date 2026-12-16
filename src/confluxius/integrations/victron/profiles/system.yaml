@@ -2,10 +2,12 @@
 # Modbus-TCP register list" 3.81. Every value is in the holding table; value = raw / Scalefactor of
 # the list (a negative one turns the sign). The GX refuses a request that touches a register
 # without a value: no gap is bridged and the time to go, which a system without battery monitor
-# lacks, is read alone. Read only, not yet tested at a device.
+# lacks, is read alone. Read only.
+# Field-tested on 16.12.2026: a user compared the values with the Remote Console at a Cerbo GX
+# (Modbus TCP, confluxius 0.6.0, this profile unchanged).
 manufacturer: Victron Energy
 model: GX (system)
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: big

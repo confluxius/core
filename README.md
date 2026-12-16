@@ -44,6 +44,7 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter) | Internet |
 | Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1500TL-X) und S-Serie mit Firmware „G.“ (das Setzen der Leistungsgrenze ist noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
 | Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
+| Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
 
 **Noch an keinem Gerät geprüft** – nach den Unterlagen der Hersteller gebaut. Vergleichen Sie die Werte mit der Anzeige Ihres Geräts.
 
@@ -65,7 +66,6 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
 | Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |
 | MPP Solar / Voltronic mit Protokoll PI30 (Axpert, PIP, MAX, Sorotec Revo), nur lesen | RS232 (USB-Seriell-Adapter oder Netzwerk-Wandler) |
-| Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
 | Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |
 
 Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).

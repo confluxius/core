@@ -51,7 +51,7 @@ Unter „Stammdaten“ stellen Sie Name der Anlage (Pflichtfeld), Sprache der Pl
 
 ## Übersicht
 
-Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde („Version 0.1.1 ist aktuell · geprüft am 8.12., 09:40 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem Befehl `sudo confluxius-update` zum Kopieren. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
+Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.6.0 ist aktuell · geprüft am 16.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem Befehl `sudo confluxius-update` zum Kopieren. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
 
 - **Prozessorlast**, **Taktrate**, **Arbeitsspeicher**, **Auslagerungsspeicher** („nicht eingerichtet“, wenn das System keinen hat), **Speicherplatz** des Datenverzeichnisses und **Datenbank** (Größe, bei gesetzter Grenze „von“ der Grenze). Wo es einen Anteil gibt, zeigt ein Balken ihn.
 - **Sonnenaufgang** und **Sonnenuntergang** von heute als Uhrzeit („08:03 Uhr“) am Standort der Anlage, in der Ortszeit des Standorts und nicht der des Browsers. Ohne Standort in den Stammdaten oder in Polartag und Polarnacht steht dort „nicht verfügbar“.
@@ -70,7 +70,7 @@ Der Assistent „+ Gerät einrichten“ baut sich aus den Angaben der Plugins au
 
 ## Steuerung
 
-Mit der Steuerung schalten Sie Geräte aus der Geräteliste. Sie ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben. Bedienen darf nur die Rolle `operator`; ein `viewer` sieht die Werte wie bisher und den Hauptschalter, kann aber nichts schalten. Die Rolle liest die Oberfläche nach jedem Neuladen neu; solange sie unbekannt ist, gilt sie als nicht berechtigt.
+Mit der Steuerung schalten Sie Geräte aus der Geräteliste und setzen Werte, etwa die Leistungsgrenze eines Wechselrichters. Sie ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben. Bedienen darf nur die Rolle `operator`; ein `viewer` sieht die Werte wie bisher und den Hauptschalter, kann aber nichts schalten. Die Rolle liest die Oberfläche nach jedem Neuladen neu; solange sie unbekannt ist, gilt sie als nicht berechtigt.
 
 **Hauptschalter.** Unter „Stammdaten“ steht die Gruppe „Steuerung“ mit „Aus“ und „Ein“. Die Änderung wirkt sofort, ohne Neustart, auch auf wartende Befehle. Steht `control` in der YAML-Datei, ist der Schalter nur lesbar und sagt, wo man ihn ändert. Kann „Aus“ nicht gespeichert werden, bleibt die Steuerung trotzdem aus, und die Seite sagt, dass ein Neustart sie wieder einschalten kann. Die Stammdaten teilen sich die Konfigurationsversion mit dem Schalter: Haben Sie dort etwas eingetippt und schalten dann, bleibt die Eingabe stehen, und das Speichern der Stammdaten geht danach durch.
 
@@ -85,6 +85,7 @@ Mit der Steuerung schalten Sie Geräte aus der Geräteliste. Sie ist ab Werk **a
 | Licht | Ein/Aus wie ein Schalter und ein Schieber für die Helligkeit (1 bis 100) |
 | Licht mit Tor/Tür | nur „Aus“ und die Helligkeit, nie „Ein“ (die Plattform lehnt es ab) |
 | Rollladen | „Auf“, „Stopp“, „Ab“, bei kalibriertem Rollladen ein Schieber für die Position (0 bis 100) |
+| Wert (etwa eine Leistungsgrenze) | ein Eingabefeld mit Einheit oder eine Auswahlliste und „Setzen“; ein Wert außerhalb der erlaubten Grenzen oder Schritte wird nicht gesendet, der Hinweis nennt die Grenzen |
 
 Schieber senden beim Loslassen, nicht beim Ziehen. Ist das Gerät nicht erreichbar oder sind seine Werte nicht aktuell, sind alle Elemente außer „Stopp“ gesperrt, und der Grund steht dabei. Ist die Steuerung aus, steht dort „Steuerung ist ausgeschaltet“.
 

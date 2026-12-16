@@ -128,7 +128,7 @@ def test_a_second_service_of_the_gx_is_tested_over_the_running_connection(tmp_pa
         assert answer["ok"] is True, answer
         values = {row["point"]: row for row in answer["entities"]}
         assert values["pv_power"]["value"] == "180"
-        assert answer["profile_check"]["required"] is True  # the profile is unverified
+        assert answer.get("profile_check") is None  # the profile is field-tested: no check step
         assert proxy.connections == 1  # borrowed, not a connection of its own
         await asyncio.sleep(1.5)  # the running device keeps reading
         state = app.states.get(uid)

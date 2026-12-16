@@ -2,10 +2,12 @@
 # its own unit ID), written by hand from the "CCGX Modbus-TCP register list" 3.81. Value = raw /
 # Scalefactor. The GX refuses a request that touches a register without a value: no gap is
 # bridged, so the reserved registers 782/783 are never read, and 773/774 (VE.Can chargers only)
-# are not read at all. Read only, not yet tested at a device.
+# are not read at all. Read only.
+# Field-tested on 16.12.2026: a user compared the values with the Remote Console at a Cerbo GX
+# (Modbus TCP, confluxius 0.6.0, this profile unchanged).
 manufacturer: Victron Energy
 model: MPPT solar charger (GX)
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: big

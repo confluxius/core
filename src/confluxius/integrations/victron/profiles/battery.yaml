@@ -3,10 +3,12 @@
 # Scalefactor; the consumed amp hours have the Scalefactor -10 and are always negative. The GX
 # refuses a request that touches a register without a value: no gap is bridged, the temperature
 # (only with a sensor) is read apart from the current, and the time to go (not every monitor has
-# it) lies apart anyway. The time to go comes in hours; 0 means charging and is no value. Read only, not yet tested at a device.
+# it) lies apart anyway. The time to go comes in hours; 0 (charging or at rest) is no value. Read only.
+# Field-tested on 16.12.2026: a user compared the values with the Remote Console at a Cerbo GX
+# (Modbus TCP, confluxius 0.6.0, this profile unchanged).
 manufacturer: Victron Energy
 model: Battery monitor (GX)
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: big
