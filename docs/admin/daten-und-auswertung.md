@@ -2,6 +2,43 @@
 
 Teil der Anleitung [Betrieb aus den Quellen](betrieb-aus-quellen.md), die Grundbetrieb, Konfiguration und Start beschreibt.
 
+## Inhalt
+
+- [Datenbank](#datenbank)
+  - [Sicherung](#sicherung)
+  - [Prüfung beim Start und beschädigte Datei](#prüfung-beim-start-und-beschädigte-datei)
+  - [Zu neues Schema](#zu-neues-schema)
+  - [Letzte Zustände](#letzte-zustände)
+  - [Einstellungen](#einstellungen)
+- [Historie (Rohwerte)](#historie-rohwerte)
+  - [Einstellungen](#einstellungen-1)
+  - [Speicherstrategien](#speicherstrategien)
+  - [Überschlagsrechnung](#überschlagsrechnung)
+  - [Welche Stufe?](#welche-stufe)
+  - [Senden aus der Historie](#senden-aus-der-historie)
+  - [Verhalten bei Störungen](#verhalten-bei-störungen)
+  - [Export nach InfluxDB](#export-nach-influxdb)
+- [Statistik (Stunden)](#statistik-stunden)
+  - [Einstellungen](#einstellungen-2)
+  - [Was gezählt wird](#was-gezählt-wird)
+  - [Stundenraster und Ortszeit](#stundenraster-und-ortszeit)
+  - [Verhalten bei Störungen](#verhalten-bei-störungen-1)
+- [Bilanz (Energiefluss)](#bilanz-energiefluss)
+  - [Rollen zuordnen](#rollen-zuordnen)
+  - [Summe und Doppelmessung](#summe-und-doppelmessung)
+  - [Rechnung](#rechnung)
+  - [Lücken und Abdeckung](#lücken-und-abdeckung)
+  - [Prüfung beim Start](#prüfung-beim-start)
+  - [Grenzen](#grenzen)
+- [Tagesabschlüsse](#tagesabschlüsse)
+  - [Einstellungen](#einstellungen-3)
+  - [Wann ein Tag festgeschrieben wird](#wann-ein-tag-festgeschrieben-wird)
+  - [Rollen, Zeitzone und Wartezeit](#rollen-zeitzone-und-wartezeit)
+  - [Wenn `closings.db` nicht geöffnet werden kann oder beschädigt ist](#wenn-closingsdb-nicht-geöffnet-werden-kann-oder-beschädigt-ist)
+- [Reihen (Preise und Prognosen)](#reihen-preise-und-prognosen)
+  - [Einstellungen](#einstellungen-4)
+  - [Wenn `series.db` nicht geöffnet werden kann oder beschädigt ist](#wenn-seriesdb-nicht-geöffnet-werden-kann-oder-beschädigt-ist)
+
 ## Datenbank
 
 Die Plattform speichert Registry, zuletzt bekannte Zustände und die Rohhistorie in einer SQLite-Datenbank. Sie heißt `confluxius.db` und liegt im Datenverzeichnis. Zu ihr gehören die WAL-Dateien `confluxius.db-wal` und `confluxius.db-shm`; alle drei Dateien bilden zusammen den Datenbestand. Die Datenbank läuft im Modus WAL mit `synchronous=NORMAL`: Bei Stromausfall gehen höchstens die letzten Transaktionen verloren, die Datei bleibt konsistent.

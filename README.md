@@ -119,7 +119,7 @@ Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal 
 | Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
 | Regeln | [Automationen](docs/admin/automationen.md) |
 | Datensicherung | [Sicherung und Wiederherstellung](docs/admin/sicherung.md) |
-| Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md), [Daten und Auswertung](docs/admin/daten-und-auswertung.md), [Steuerung](docs/admin/steuerung.md), [Plugins und Integrationen](docs/admin/plugins-und-integrationen.md), [Ressourcen und Verbindungen](docs/admin/ressourcen-und-verbindungen.md), [Sicherung im Detail](docs/admin/sicherung-technik.md) |
+| Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md), [Daten und Auswertung](docs/admin/daten-und-auswertung.md), [Steuerung](docs/admin/steuerung.md), [Plugins und Integrationen](docs/admin/plugins-und-integrationen.md), [Ressourcen und Verbindungen](docs/admin/ressourcen-und-verbindungen.md), [Exporte und Internetdienste](docs/admin/exporte-und-dienste.md), [Testen mit dem Simulator](docs/admin/testen-mit-simulator.md), [Sicherung im Detail](docs/admin/sicherung-technik.md) |
 | Programmierschnittstelle | [Status-API](docs/api/status-api-v1.md) |
 | Eigene Plugins | [Handbuch für Plugin-Entwickler](docs/plugin-entwickler/handbuch.md) |
 

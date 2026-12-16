@@ -6,6 +6,29 @@ Vier Beispielplugins liegen unter `examples/plugins/`, je eines pro Art: `exampl
 
 Plugin-Code importiert nur die Standardbibliothek, das Paket `confluxius.plugin_api`, das eigene Paket `confluxius_plugins.<id>` und die im Manifest unter `requires` genannten Pakete. Alles andere aus `confluxius` ist nicht Teil der API; das Vertragstest-Kit meldet es als Fehler. Eine Ausnahme gilt nur für mitgelieferte Plugins unter `src/confluxius/integrations/<id>/` (siehe „Erlaubte Importe“).
 
+## Inhalt
+
+- [Aufbau eines Plugin-Verzeichnisses](#aufbau-eines-plugin-verzeichnisses)
+- [Manifest](#manifest)
+- [Die vier Arten](#die-vier-arten)
+- [Der Kontext](#der-kontext)
+- [Lebenszyklus](#lebenszyklus)
+- [Verbindungen und Transaktionen](#verbindungen-und-transaktionen)
+- [Formularvertrag](#formularvertrag)
+- [Profilformat](#profilformat)
+- [Lesen durch die Plattform](#lesen-durch-die-plattform)
+- [Prüfsummen und Rahmung](#prüfsummen-und-rahmung)
+- [Übersetzungen und Namensräume](#übersetzungen-und-namensräume)
+- [Vertragstest-Kit](#vertragstest-kit)
+- [API-Version und Stabilität](#api-version-und-stabilität)
+- [Binäre Abhängigkeiten](#binäre-abhängigkeiten)
+- [Einrichtung im Assistenten (neu in 0.15.0)](#einrichtung-im-assistenten-neu-in-0150)
+- [Anzeige in der Geräteliste (neu in 0.16.0)](#anzeige-in-der-geräteliste-neu-in-0160)
+- [Dienst mit Gerät (neu in 0.17.0)](#dienst-mit-gerät-neu-in-0170)
+- [Werte beobachten (neu in 0.18.0)](#werte-beobachten-neu-in-0180)
+- [Aus der Historie senden (neu in 0.22.0)](#aus-der-historie-senden-neu-in-0220)
+- [Kompatibilitätsliste](#kompatibilitätsliste)
+
 ## Aufbau eines Plugin-Verzeichnisses
 
 Ein Plugin ist ein Verzeichnis; sein Name entspricht üblicherweise der Plugin-Kennung (maßgeblich ist die Kennung im Manifest):

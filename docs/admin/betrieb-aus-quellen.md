@@ -303,6 +303,8 @@ Die Einzelheiten stehen in eigenen Dateien:
 - [Sicherung: technische Einzelheiten](sicherung-technik.md)
 - [Plugins, Geräte und berechnete Werte](plugins-und-integrationen.md)
 - [Ressourcen und Verbindungen](ressourcen-und-verbindungen.md)
+- [Exporte und Internetdienste](exporte-und-dienste.md)
+- [Testen mit dem Simulator](testen-mit-simulator.md)
 
 ## Neustart aus der Oberfläche
 

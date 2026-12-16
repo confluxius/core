@@ -2,6 +2,23 @@
 
 Teil der Anleitung [Betrieb aus den Quellen](betrieb-aus-quellen.md), die Grundbetrieb, Konfiguration und Start beschreibt.
 
+## Inhalt
+
+- [Plugins](#plugins)
+  - [Abschnitt `plugins`](#abschnitt-plugins)
+  - [Abschnitt `integrations`](#abschnitt-integrations)
+  - [Standort und Zeitzone (`location`)](#standort-und-zeitzone-location)
+  - [Nachts erwartet offline (`availability`)](#nachts-erwartet-offline-availability)
+  - [Zeitpläne (`schedules`)](#zeitpläne-schedules)
+  - [Schüco SGI einrichten](#schüco-sgi-einrichten)
+  - [Lesen nach Profil](#lesen-nach-profil)
+  - [Verbindung testen](#verbindung-testen)
+  - [Zustände einer Instanz](#zustände-einer-instanz)
+  - [Testplugin `stall_test`](#testplugin-stall_test)
+- [Berechnete Werte](#berechnete-werte)
+  - [Anlegen und ändern in der Oberfläche](#anlegen-und-ändern-in-der-oberfläche)
+  - [Konfiguration von Hand](#konfiguration-von-hand)
+
 ## Plugins
 
 Plugins erweitern die Plattform um Protokolle, Geräte, Dienste und Exporte. Ab Werk ist **keine Instanz konfiguriert**; es läuft nur, was unter `integrations` steht. Im Diagnosemodus laufen nie Plugins. Wie ein Plugin aufgebaut ist, steht im Plugin-Entwicklerhandbuch (`docs/plugin-entwickler/handbuch.md`).

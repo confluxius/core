@@ -2,6 +2,26 @@
 
 Diese Referenz richtet sich an Entwickler der Weboberfläche und an alle, die den Zustand der Plattform von außen lesen wollen. Es gibt keine automatisch erzeugte Beschreibung (kein OpenAPI, keine Swagger-Seite); diese Datei ist die Referenz.
 
+## Inhalt
+
+- [Grundsätze](#grundsätze)
+- [Werte](#werte)
+- [Fehlerhülle](#fehlerhülle)
+- [Sprache der Texte](#sprache-der-texte)
+- [Kodierung der Geräte-Kennung im Pfad](#kodierung-der-geräte-kennung-im-pfad)
+- [Anmeldung](#anmeldung)
+- [Befehle](#befehle)
+- [Endpunkte](#endpunkte)
+  - System und Anmeldung: [`GET /api/v1/health`](#get-apiv1health), [`GET /api/v1/logs`](#get-apiv1logs), [`GET /api/v1/ui/start`](#get-apiv1uistart), [Wiederherstellen in der Ersteinrichtung: `/api/v1/restore`](#wiederherstellen-in-der-ersteinrichtung-apiv1restore), [`GET /api/v1/system`](#get-apiv1system), [`POST /api/v1/system/restart`](#post-apiv1systemrestart)
+  - Geräte und Werte: [`GET /api/v1/devices`](#get-apiv1devices), [`GET /api/v1/devices/{uid}`](#get-apiv1devicesuid), [`GET /api/v1/devices/{uid}/diagnostics`](#get-apiv1devicesuiddiagnostics), [`GET /api/v1/devices/{uid}/raw-values`](#get-apiv1devicesuidraw-values), [`GET /api/v1/entities`](#get-apiv1entities), [`GET /api/v1/entities/{entity_id}`](#get-apiv1entitiesentity_id), [`GET /api/v1/states`](#get-apiv1states), [`GET /api/v1/states/{entity_id}`](#get-apiv1statesentity_id), [`GET /api/v1/history/{entity_id}`](#get-apiv1historyentity_id), [`GET /api/v1/statistics/{entity_id}`](#get-apiv1statisticsentity_id), [`GET /api/v1/plugins`](#get-apiv1plugins), [`GET /api/v1/series`](#get-apiv1series), [`GET /api/v1/series/{instance}/{name}`](#get-apiv1seriesinstancename), [`GET /api/v1/series/{instance}/{name}/versions`](#get-apiv1seriesinstancenameversions)
+  - Bilanz: [`GET /api/v1/balance`](#get-apiv1balance), [`GET /api/v1/balance/now`](#get-apiv1balancenow), [`GET /api/v1/balance/assignment`](#get-apiv1balanceassignment), [`GET /api/v1/balance/closings`](#get-apiv1balanceclosings), [`GET /api/v1/balance/closings/{day}`](#get-apiv1balanceclosingsday)
+  - Einrichten, ändern, entfernen: [`GET /api/v1/integrations`](#get-apiv1integrations), [`GET /api/v1/config/master`](#get-apiv1configmaster), [`PUT /api/v1/config/master`](#put-apiv1configmaster), [`GET /api/v1/config/timezones`](#get-apiv1configtimezones), [`GET /api/v1/setup/plugins`](#get-apiv1setupplugins), [`POST /api/v1/setup/test`](#post-apiv1setuptest), [`GET /api/v1/setup/catalog`](#get-apiv1setupcatalog), [`POST /api/v1/setup/check`](#post-apiv1setupcheck), [`POST /api/v1/integrations`](#post-apiv1integrations), [`GET /api/v1/integrations/{id}`](#get-apiv1integrationsid), [`PATCH /api/v1/integrations/{id}`](#patch-apiv1integrationsid), [`DELETE /api/v1/integrations/{id}`](#delete-apiv1integrationsid), [Einrichtungsassistent „Mein Gerät fehlt“: `/api/v1/setup/submission/…`](#einrichtungsassistent-mein-gerät-fehlt-apiv1setupsubmission)
+  - Steuerung und Automationen: [`GET /api/v1/outputs`](#get-apiv1outputs), [`GET /api/v1/control`](#get-apiv1control), [`PUT /api/v1/control`](#put-apiv1control), [`GET /api/v1/automations`](#get-apiv1automations), [`GET /api/v1/automations/{id}`](#get-apiv1automationsid), [`PUT /api/v1/automations/{id}`](#put-apiv1automationsid), [`DELETE /api/v1/automations/{id}`](#delete-apiv1automationsid), [`PATCH /api/v1/automations/{id}`](#patch-apiv1automationsid)
+  - Exporte: [`GET /api/v1/exports`](#get-apiv1exports), [`PUT /api/v1/exports/selection`](#put-apiv1exportsselection)
+  - Sicherung: [`GET /api/v1/backups`](#get-apiv1backups), [`POST /api/v1/backups`](#post-apiv1backups), [`PUT /api/v1/backups/settings`](#put-apiv1backupssettings), [`GET /api/v1/backups/{name}`](#get-apiv1backupsname)
+  - Ereignisse: [`GET /api/v1/events`](#get-apiv1events)
+- [Ereignisstrom](#ereignisstrom)
+
 ## Grundsätze
 
 - **Überwiegend lesend.** Die Datenendpunkte antworten auf `GET` (und, wie bei Starlette üblich, auf `HEAD`). Ändern lassen sich nur die in dieser Referenz beschriebenen Dinge, darunter Anmeldung und Benutzer, die Konfiguration (Stammdaten, Geräte, Exporte, Freigaben, Hauptschalter) und Befehle. Eine Methode, die ein Pfad nicht annimmt, ergibt 405 `method_not_allowed`.
