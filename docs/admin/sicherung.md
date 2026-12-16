@@ -122,4 +122,4 @@ Näheres steht im Log (unter Linux: `journalctl -u confluxius`).
 
 ## Mehr dazu
 
-Technische Einzelheiten (Aufbau der Datei, Einstellungen in `confluxius.yaml`, Stichwörter der Fehlermeldungen, Schnittstelle) stehen in [Betrieb aus den Quellen](betrieb-aus-quellen.md#sicherung-und-wiederherstellung).
+Technische Einzelheiten (Aufbau der Datei, Einstellungen in `confluxius.yaml`, Stichwörter der Fehlermeldungen, Schnittstelle) stehen in [Sicherung: technische Einzelheiten](sicherung-technik.md).

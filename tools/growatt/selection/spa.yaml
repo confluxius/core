@@ -12,7 +12,7 @@ variant:
   options: {max_gap: 100}
   setup:
     min_pause_seconds: 0.85
-    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1, address: 1}
     hints: [setup.address, setup.night, setup.dongle]
 helpers:
   - {name: dtc, register: 43, table: holding, type: u16}

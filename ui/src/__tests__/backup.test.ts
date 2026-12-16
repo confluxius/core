@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import BackupView from "../views/BackupView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, defined, instance, type Routes } from "./helpers";
 
 const LIST = "GET /api/v1/backups";
 const RUN = "POST /api/v1/backups";
@@ -33,16 +33,16 @@ function doc(overrides: Record<string, unknown> = {}) {
 }
 
 async function open(
-  routes: Record<string, unknown> = {},
+  routes: Routes = {},
   { role = "operator", first = doc() }: { role?: "operator" | "viewer"; first?: object } = {},
 ) {
-  const api = mockApi({ [LIST]: reply(200, first), ...(routes as Record<string, Response>) });
+  const api = mockApi({ [LIST]: reply(200, first), ...routes });
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
   session.token = "tok";
   session.role = role;
-  session.start = { ...START, language: "de", restart_available: false } as never;
+  session.start = { ...START, language: "de", restart_available: false };
   const wrapper = mount(BackupView, { global: { plugins: [pinia] } });
   await flushPromises();
   return { wrapper, api, session };
@@ -160,10 +160,10 @@ describe("backup page, download", () => {
     const { wrapper, api } = await open({ [FILE]: () => new Response("bytes") });
     await wrapper.get("[data-test=download]").trigger("click");
     await flushPromises();
-    const call = api.fetchMock.mock.calls.find(([url]) => url.endsWith(NAME))!;
+    const call = defined(api.fetchMock.mock.calls.find(([url]) => url.endsWith(NAME)));
     expect(call[0]).toBe(`/api/v1/backups/${NAME}`);
     expect(call[0]).not.toContain("tok");
-    expect((call[1]!.headers as Headers).get("Authorization")).toBe("Bearer tok");
+    expect(instance(defined(call[1]).headers, Headers).get("Authorization")).toBe("Bearer tok");
     expect(clicked).toEqual([{ href: "blob:made", download: NAME }]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:made");
@@ -195,7 +195,7 @@ describe("backup page, settings", () => {
     await wrapper.get("#backup-keep").setValue("3");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === SAVE)!.body).toEqual({ base_revision: 4, values: { keep: 3 } });
+    expect(defined(api.calls.find((c) => c.key === SAVE)).body).toEqual({ base_revision: 4, values: { keep: 3 } });
     expect(wrapper.get("[data-test=saved]").text()).toContain("Neustart");
   });
 
@@ -214,7 +214,7 @@ describe("backup page, settings", () => {
     await flushPromises();
     expect(count(api.calls, LIST)).toBe(2);
     expect(wrapper.find("[data-test=stale]").exists()).toBe(true);
-    expect((wrapper.get("#backup-keep").element as HTMLInputElement).value).toBe("7");
+    expect(instance(wrapper.get("#backup-keep").element, HTMLInputElement).value).toBe("7");
   });
 
   it("shows the findings of the configuration check", async () => {

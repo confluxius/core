@@ -40,6 +40,7 @@ from confluxius.core.registry import Registry, RegistryError, device_uid
 from confluxius.core.state import Quality, StateManager
 from confluxius.plugin_api import EntityType, OutputAction, OutputKind, WriteRefused
 from confluxius.plugins.host import PluginHost
+from confluxius.plugins.profile_writer import Writer
 
 log = logging.getLogger(__name__)
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -203,7 +204,7 @@ class HostExecutor:
     async def execute(self, command: CommandView) -> ExecutionResult:
         target = command.target
         uid = device_uid(target.integration, target.device_key)
-        plugin = self._host.writer(uid)
+        plugin: Writer | None = self._host.writer(uid)
         if plugin is None:  # the instance ended (its write points are gone with it)
             return Failed("device_unavailable")
         # the write point as it is now, with its limits: a device recognised anew may have
@@ -220,7 +221,7 @@ class HostExecutor:
             code = refusal.code
             ok = isinstance(code, str) and _CODE.fullmatch(code) is not None
             return Failed(code if ok else "write_refused")
-        return Written(result.readback)
+        return Written(result.readback, unchanged=result.unchanged)
 
 
 class StateBridge:

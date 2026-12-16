@@ -106,9 +106,23 @@ def verified_source(tmp_path):
     source = tmp_path / "sdm120.yaml"
     text = SOURCE.read_text(encoding="utf-8")
     text = text.replace("verification: unverified", "verification: verified_document")
+    # a float register has no exact encoding, so the points that get write limits are integers
+    text = text.replace(
+        "{decode: {type: f32}, plausible: {min: 0, max: 500}}",
+        "{decode: {type: u16}, plausible: {min: 0, max: 500}}",
+    )
+    text = text.replace(
+        "{decode: {type: f32}, plausible: {min: 0, max: 120}}",
+        "{decode: {type: u16}, plausible: {min: 0, max: 120}}",
+    )
+    text = (
+        text[: text.index("test_cases:")]
+        + "test_cases:\n  - {variant: modbus, point: voltage, raw: {voltage: [2302]}, expected: '2302'}\n"
+    )
     text = text.replace(
         "plausible: {min: 0, max: 500}}",
-        "plausible: {min: 0, max: 500}}\n    write: {minimum: 0, maximum: 1}",
+        "plausible: {min: 0, max: 500}}\n"
+        "    write: {minimum: 0, maximum: 1, min_interval_seconds: 60, address: {address: 100}}",
     )
     source.write_text(text, encoding="utf-8")
     return source
@@ -132,8 +146,9 @@ def test_a_changed_copy_of_a_verified_profile_writes_nothing(tmp_path):
 @pytest.mark.parametrize(
     "line",
     [
-        "    write: {minimum: 0, maximum: 9}\n",  # added to a point that has none
-        "    write: {minimum: -5, maximum: 99}\n",
+        # added to a point that has none
+        "    write: {minimum: 0, maximum: 9, min_interval_seconds: 60, address: {address: 100}}\n",
+        "    write: {minimum: 5, maximum: 99, min_interval_seconds: 60, address: {address: 100}}\n",
     ],
 )
 def test_a_write_the_plugin_does_not_have_is_dropped(tmp_path, line):
@@ -269,3 +284,33 @@ def test_the_check_of_the_files_knows_the_variant_an_entry_names(tmp_path):
     assert check_files(tmp_path, CATALOG, {"keller": "modbus"}) == []
     (found,) = check_files(tmp_path, CATALOG, {"keller": "rtu"})
     assert found.code == "variant_unknown" and found.line
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("address: {address: 100}}", "address: {address: 101}}"),
+        ("address: {address: 100}}", "address: {address: 100}, readback: voltage}"),
+        (
+            "min_interval_seconds: 60, address: {address: 100}}",
+            "min_interval_seconds: 300, address: {address: 100}, persistent: true}",
+        ),
+    ],
+    ids=["address", "readback", "persistent"],
+)
+def test_a_changed_write_spec_drops_the_write_and_its_spec(tmp_path, old, new):
+    source = verified_source(tmp_path)
+    made(tmp_path, source=source)
+    edit(tmp_path, old, new)
+    result = made(tmp_path, source=source)
+    point = result.profile.points["voltage"]
+    assert not result.modified  # write: is not part of the hash
+    assert point.write is None and point.write_spec is None
+    assert result.profile.write_points() == {}
+
+
+def test_an_unchanged_copy_keeps_write_and_spec(tmp_path):
+    result = made(tmp_path, source=verified_source(tmp_path))
+    point = result.profile.points["voltage"]
+    assert point.write is not None and point.write_spec is not None
+    assert "voltage" in result.profile.write_points()

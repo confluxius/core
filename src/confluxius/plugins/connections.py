@@ -14,6 +14,7 @@ from confluxius.plugin_api import (
     CommunicationError,
     Message,
     PointReader,
+    PointWriter,
     Priority,
     ProtocolAdapter,
     Stream,
@@ -70,7 +71,11 @@ class ManagedConnection:
 
     @asynccontextmanager
     async def transaction(
-        self, priority: Priority = Priority.SCHEDULED, *, contiguous: bool = False
+        self,
+        priority: Priority = Priority.SCHEDULED,
+        *,
+        contiguous: bool = False,
+        respect_health: bool = False,
     ) -> AsyncIterator[Any]:
         try:
             session = self._manager.session(self._resource)
@@ -83,6 +88,7 @@ class ManagedConnection:
             self._address,
             priority,
             contiguous=contiguous,
+            respect_health=respect_health,
             timing=self._timing,
             max_wait=max_wait,
         ) as link:
@@ -103,6 +109,16 @@ class ManagedConnection:
             return self._adapter.reader(self._adapter_name)
         except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
             log.error("adapter %s: reader failed: %s", self._adapter_name, type(error).__name__)
+            return None
+
+    def writer(self) -> PointWriter | None:
+        """The adapter's point writer for this connection's adapter name, if it has one."""
+        if self._adapter is None:
+            return None
+        try:
+            return self._adapter.writer(self._adapter_name)
+        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
+            log.error("adapter %s: writer failed: %s", self._adapter_name, type(error).__name__)
             return None
 
     def stream(self) -> Stream:

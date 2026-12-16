@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { attachment, masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, SETUP_SHELLY, START, type SentIntegration, type SentTest } from "./helpers";
+import { attachment, masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, SETUP_SHELLY, START, defined, instance, isSentIntegration, isSentTest, shaped } from "./helpers";
 
 const SHELLY_FORM = [
   {
@@ -151,9 +151,9 @@ describe("a network device", () => {
   it("asks for address, port (default 80) and access", async () => {
     const { wrapper } = await open();
     await toNetwork(wrapper);
-    expect((wrapper.get("[data-test=net-port]").element as HTMLInputElement).placeholder).toBe("80");
+    expect(instance(wrapper.get("[data-test=net-port]").element, HTMLInputElement).placeholder).toBe("80");
     expect(wrapper.find("[data-test=net-username]").exists()).toBe(true);
-    expect((wrapper.get("[data-test=net-password]").element as HTMLInputElement).type).toBe("password");
+    expect(instance(wrapper.get("[data-test=net-password]").element, HTMLInputElement).type).toBe("password");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
     await wrapper.get("[data-test=net-host]").setValue("192.168.1.30");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
@@ -191,7 +191,7 @@ describe("a network device", () => {
     await click(wrapper, "[data-test=wizard-next]"); // form:main
     expect(wrapper.text()).toContain("Abfrageintervall");
     await click(wrapper, "[data-test=wizard-next]"); // test
-    const test = api.calls.find((c) => c.key === "POST /api/v1/setup/test")!;
+    const test = defined(api.calls.find((c) => c.key === "POST /api/v1/setup/test"));
     expect(test.body).toEqual({
       plugin: "shelly",
       settings: {},
@@ -201,7 +201,7 @@ describe("a network device", () => {
     await click(wrapper, "[data-test=wizard-next]"); // summary
     expect(wrapper.get("[data-test=summary]").text()).not.toContain("geheim");
     await click(wrapper, "[data-test=create]");
-    const created = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const created = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(created.resource).toMatchObject({ kind: "http", adapter: "http", host: "192.168.1.30", password: "geheim" });
     expect(created.integration.connection).toEqual({ resource: created.resource?.id });
     // reset after success; it follows the change of page, which loads the page first
@@ -249,7 +249,7 @@ describe("a network device", () => {
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=wizard-next]");
     expect(tests()).toHaveLength(2);
-    expect((nth(tests(), 1).body as SentTest).resource.host).toBe("192.168.1.99");
+    expect(shaped(nth(tests(), 1).body, isSentTest).resource.host).toBe("192.168.1.99");
     await click(wrapper, "[data-test=wizard-back]");
     await click(wrapper, "[data-test=wizard-back]");
     await wrapper.get("[data-test=net-password]").setValue("neu");
@@ -264,7 +264,7 @@ describe("a network device", () => {
     await wrapper.get("[data-test=net-host]").setValue("192.168.1.30");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=wizard-next]");
-    const body = sentBody<SentTest>(api, "POST /api/v1/setup/test");
+    const body = sentBody(api, "POST /api/v1/setup/test", isSentTest);
     expect(body.resource.port).toBe(80);
   });
 
@@ -350,7 +350,7 @@ describe("a service with presets", () => {
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
     await wrapper.get("[data-test=preset-ch]").setValue(true);
     await click(wrapper, "[data-test=wizard-next]");
-    const test = api.calls.find((c) => c.key === "POST /api/v1/setup/test")!;
+    const test = defined(api.calls.find((c) => c.key === "POST /api/v1/setup/test"));
     expect(test.body).toEqual({ plugin: "wetter", settings: {}, preset: "ch" });
   });
 
@@ -359,7 +359,7 @@ describe("a service with presets", () => {
     const { wrapper, api, wizard } = await open({ "POST /api/v1/setup/test": reply(200, GOOD) }, one);
     await click(wrapper, "[data-test=kind-wetter]");
     expect(wizard.steps).toEqual(["kind", "test", "name", "summary"]);
-    expect(api.calls.find((c) => c.key === "POST /api/v1/setup/test")!.body).toEqual({
+    expect(defined(api.calls.find((c) => c.key === "POST /api/v1/setup/test")).body).toEqual({
       plugin: "wetter",
       settings: {},
       preset: "de",
@@ -390,8 +390,8 @@ describe("the form step of a plugin", () => {
     await click(wrapper, "[data-test=kind-streng]");
     expect(wrapper.text()).toContain("Standort");
     expect(wrapper.find("#sf-nur_wenn").exists()).toBe(false);
-    expect((wrapper.get("#sf-geheim").element as HTMLInputElement).type).toBe("password");
-    expect((wrapper.get("#sf-geheim").element as HTMLInputElement).value).toBe("");
+    expect(instance(wrapper.get("#sf-geheim").element, HTMLInputElement).type).toBe("password");
+    expect(instance(wrapper.get("#sf-geheim").element, HTMLInputElement).value).toBe("");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
     await wrapper.get("#sf-standort").setValue("x");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();

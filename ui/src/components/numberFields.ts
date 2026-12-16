@@ -21,23 +21,36 @@ export function rangeChoices(field: SetupField): number[] | null {
   return Array.from({ length: span + 1 }, (_, i) => minimum + i);
 }
 
+type NumberProblem = { key: string; params: Record<string, number> };
+
+const problem = (key: string, params: Record<string, number> = {}): NumberProblem => ({
+  key: `form.number.${key}`,
+  params,
+});
+
+/** A number outside the bounds of its field; null when it is inside (or there are none). */
+function rangeProblem(value: number, minimum: number | null, maximum: number | null): NumberProblem | null {
+  if (minimum !== null && maximum !== null) {
+    return value >= minimum && value <= maximum ? null : problem("between", { minimum, maximum });
+  }
+  if (minimum !== null) return value >= minimum ? null : problem("at_least", { minimum });
+  if (maximum !== null) return value <= maximum ? null : problem("at_most", { maximum });
+  return null;
+}
+
 /** What is wrong with the entry of a number field, as a text key and the bounds to name in it.
  * Only a hint: what counts is the check of the platform. */
 export function numberProblem(
   field: SetupField,
   value: unknown,
-): { key: string; params: Record<string, number> } | null {
+): NumberProblem | null {
   if (field.kind !== "integer" && field.kind !== "number") return null;
   if (value === undefined || value === null) return null;
-  const found = (key: string, params: Record<string, number> = {}) => ({ key: `form.number.${key}`, params });
   if (typeof value !== "number") {
     // "5.000" in a whole number field is kept as typed
     const numeric = typeof value === "string" && Number.isFinite(Number(value.trim().replace(",", ".")));
-    return found(numeric && field.kind === "integer" ? "whole" : "not_a_number");
+    return problem(numeric && field.kind === "integer" ? "whole" : "not_a_number");
   }
-  if (field.kind === "integer" && !Number.isInteger(value)) return found("whole");
-  const { minimum, maximum } = field;
-  if ((minimum === null || value >= minimum) && (maximum === null || value <= maximum)) return null;
-  if (minimum !== null && maximum !== null) return found("between", { minimum, maximum });
-  return minimum !== null ? found("at_least", { minimum }) : found("at_most", { maximum: maximum as number });
+  if (field.kind === "integer" && !Number.isInteger(value)) return problem("whole");
+  return rangeProblem(value, field.minimum, field.maximum);
 }

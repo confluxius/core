@@ -10,7 +10,7 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { masterDoc, mockApi, reply, START } from "./helpers";
+import { masterDoc, mockApi, reply, START, defined, instance, text, type Routes } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -34,7 +34,7 @@ const INTEGRATIONS = {
 };
 const DETAILS = { id: "zaehler_iskra", revision: 7, plugin: "meter", address: "3", entities: { p1: { role: "grid_import" } } };
 
-function routes(extra: Record<string, unknown> = {}) {
+function routes(extra: Routes = {}): Routes {
   return {
     "GET /api/v1/ui/start": reply(200, { ...START, restart_available: true }),
     "GET /api/v1/devices": reply(200, DEVICES),
@@ -45,12 +45,12 @@ function routes(extra: Record<string, unknown> = {}) {
     "GET /api/v1/integrations/zaehler_iskra": reply(200, DETAILS),
     "GET /api/v1/exports": reply(200, { revision: 7, items: [] }),
     ...extra,
-  } as Record<string, Response>;
+  };
 }
 
 let asViewer = false;
 
-async function open(extra: Record<string, unknown> = {}) {
+async function open(extra: Routes = {}) {
   const api = mockApi(routes(extra));
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -102,7 +102,7 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
     expect(sent.body).toEqual({ base_revision: 7, changes: { entities: { p1: { role: "grid_export" } } } });
   });
 
@@ -127,7 +127,7 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test=edit-address]").setValue("5");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
     expect(sent.body).toEqual({ base_revision: 7, changes: { address: 5 } });
   });
 
@@ -139,11 +139,11 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");
     await flushPromises();
     const field = wrapper.get("[data-test=edit-title]");
-    expect((field.element as HTMLInputElement).value).toBe("Wärmepumpe");
+    expect(instance(field.element, HTMLInputElement).value).toBe("Wärmepumpe");
     await field.setValue("  Heizung ");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
     expect(sent.body).toEqual({ base_revision: 7, changes: { title: "Heizung" } });
   });
 
@@ -168,7 +168,7 @@ describe("change and remove devices", () => {
     await wrapper.get("form").trigger("submit");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(api.calls.filter((c) => c.key.startsWith("PATCH")).length).toBe(1);
+    expect(api.calls.filter((c) => c.key.startsWith("PATCH"))).toHaveLength(1);
     finish(reply(200, { ok: true, state: "running", revision: 8, restart_required: false }));
     await flushPromises();
   });
@@ -231,7 +231,7 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test=confirm-remove]").trigger("click");
     await flushPromises();
     expect(wrapper.find("[data-test=spinner]").exists()).toBe(true);
-    const sent = api.calls.find((c) => c.key === "DELETE /api/v1/integrations/zaehler_iskra")!;
+    const sent = defined(api.calls.find((c) => c.key === "DELETE /api/v1/integrations/zaehler_iskra"));
     expect(sent.body).toEqual({ base_revision: 7 }); // the revision the dialog was read at
     finish(reply(200, { ok: true, revision: 3, restart_required: false }));
     await flushPromises();
@@ -268,7 +268,7 @@ describe("change and remove devices", () => {
     });
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");
     await flushPromises();
-    const roles = wrapper.get("[data-test=roles]").element as HTMLDetailsElement;
+    const roles = instance(wrapper.get("[data-test=roles]").element, HTMLDetailsElement);
     expect(roles.open).toBe(false);
     expect(wrapper.get("label[for='role-meter:a-p1']").text()).toBe("Energie 1");
   });
@@ -277,7 +277,7 @@ describe("change and remove devices", () => {
     const { wrapper } = await open();
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");
     await flushPromises();
-    expect((wrapper.get("[data-test=roles]").element as HTMLDetailsElement).open).toBe(true);
+    expect(instance(wrapper.get("[data-test=roles]").element, HTMLDetailsElement).open).toBe(true);
   });
 
   it("edits the address and a role and sends only what changed", async () => {
@@ -287,14 +287,14 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");
     await flushPromises();
     const address = wrapper.get("[data-test=edit-address]");
-    expect((address.element as HTMLInputElement).value).toBe("3");
-    expect((wrapper.get("[data-test=edit-role-p1]").element as HTMLSelectElement).value).toBe("grid_import");
+    expect(instance(address.element, HTMLInputElement).value).toBe("3");
+    expect(instance(wrapper.get("[data-test=edit-role-p1]").element, HTMLSelectElement).value).toBe("grid_import");
     expect(wrapper.find("[data-test=edit-role-p2]").exists()).toBe(false); // no energy or power value
     await address.setValue("5");
     await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    const sent = api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra")!;
+    const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
     expect(sent.body).toEqual({
       base_revision: 7,
       changes: { address: "5", entities: { p1: { role: "grid_export" } } },
@@ -311,6 +311,32 @@ describe("change and remove devices", () => {
     expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
   });
 
+  it("names the device that uses an address already when the platform refuses it", async () => {
+    const issue = {
+      path: ["integrations", 0, "connection", "address"],
+      code: "address_taken",
+      params: { address: "9", device: "Batteriewächter" },
+      message: "x",
+      hint: "",
+    };
+    const { wrapper } = await open({
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(422, {
+        error: { code: "invalid", params: {}, message: "x" },
+        issues: [issue],
+        rolled_back: false,
+      }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test=edit-address]").setValue("9");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=action-error]").text()).toContain(
+      "Die Adresse 9 ist an dieser Verbindung schon an das Gerät „Batteriewächter“ vergeben.",
+    );
+    expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("9");
+  });
+
   it("keeps the input and says why when a change is refused and undone", async () => {
     const { wrapper } = await open({
       "PATCH /api/v1/integrations/zaehler_iskra": reply(502, {
@@ -325,16 +351,16 @@ describe("change and remove devices", () => {
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(wrapper.get("[data-test=action-error]").text()).toContain("zurückgenommen");
-    expect((wrapper.get("[data-test=edit-address]").element as HTMLInputElement).value).toBe("9");
+    expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("9");
   });
 });
 
 describe("restart button", () => {
-  async function button(restartAvailable: boolean, extra: Record<string, unknown> = {}) {
+  async function button(restartAvailable: boolean, extra: Routes = {}) {
     const api = mockApi({
       "GET /api/v1/ui/start": reply(200, { ...START, restart_available: restartAvailable }),
       ...extra,
-    } as Record<string, Response>);
+    });
     setActivePinia(createPinia());
     const session = useSession();
     session.token = "tok";
@@ -353,7 +379,7 @@ describe("restart button", () => {
     await wrapper.get("[data-test=restart-button]").trigger("click");
     await wrapper.get("[data-test=restart-button]").trigger("click");
     await flushPromises();
-    expect(api.calls.filter((c) => c.key === "POST /api/v1/system/restart").length).toBe(1);
+    expect(api.calls.filter((c) => c.key === "POST /api/v1/system/restart")).toHaveLength(1);
   });
 
   it("restarts after the click and shows the waiting state", async () => {
@@ -374,7 +400,7 @@ describe("link to the log", () => {
     const link = wrapper.get("[data-test=edit-logs-link]");
     expect(link.attributes("href")).toBe("/protokoll?q=zaehler_iskra");
     expect(link.text()).toBe("Protokoll zu diesem Gerät");
-    expect(en["devices.edit.logs" as keyof typeof en]).toBe("Log of this device");
+    expect(text(en, "devices.edit.logs")).toBe("Log of this device");
   });
 });
 
@@ -416,8 +442,8 @@ describe("choose the values shown for a device", () => {
     expect(section.attributes("open")).toBeUndefined();
     expect(section.text()).toContain("Bezug");
     expect(section.text()).toContain("Summe der Leistung");
-    expect((wrapper.get("[data-test='display-check-p1']").element as HTMLInputElement).checked).toBe(true);
-    expect((wrapper.get("[data-test='display-check-sum:power']").element as HTMLInputElement).checked).toBe(false);
+    expect(instance(wrapper.get("[data-test='display-check-p1']").element, HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test='display-check-sum:power']").element, HTMLInputElement).checked).toBe(false);
   });
 
   it("separates the shown values from the others, each row with a checkbox and a name", async () => {
@@ -449,7 +475,7 @@ describe("choose the values shown for a device", () => {
     await wrapper.get("[data-test='display-check-p1']").setValue(false);
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p2"] } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p2"] } } });
   });
 
   it("changes the order with up", async () => {
@@ -457,7 +483,7 @@ describe("choose the values shown for a device", () => {
     await wrapper.get("[data-test='display-up-p2']").trigger("click");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p2", "p1"] } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p2", "p1"] } } });
   });
 
   it("adds a newly checked value at the end", async () => {
@@ -465,7 +491,7 @@ describe("choose the values shown for a device", () => {
     await wrapper.get("[data-test='display-check-sum:power']").setValue(true);
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: ["p1", "p2", "sum:power"] } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p1", "p2", "sum:power"] } } });
   });
 
   it("sends null to go back to the default", async () => {
@@ -473,7 +499,7 @@ describe("choose the values shown for a device", () => {
     await wrapper.get("[data-test=display-reset]").trigger("click");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
-    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { display: { a: null } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: null } } });
   });
 
   it("sends nothing when the display is unchanged", async () => {
@@ -490,14 +516,14 @@ describe("choose the values shown for a device", () => {
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(patches(api)).toHaveLength(1);
-    expect(patches(api)[0]!.body).toEqual({ base_revision: 7, changes: { title: "Zähler Keller", display: { a: ["p1"] } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { title: "Zähler Keller", display: { a: ["p1"] } } });
   });
 
   it("allows at most twelve values", async () => {
     const many = Array.from({ length: 14 }, (_, i) => `q${i}`);
     const { wrapper } = await edit({ points: many.slice(0, 12), source: "plugin", available: many });
-    expect((wrapper.get("[data-test='display-check-q12']").element as HTMLInputElement).disabled).toBe(true);
-    expect((wrapper.get("[data-test='display-check-q0']").element as HTMLInputElement).disabled).toBe(false);
+    expect(instance(wrapper.get("[data-test='display-check-q12']").element, HTMLInputElement).disabled).toBe(true);
+    expect(instance(wrapper.get("[data-test='display-check-q0']").element, HTMLInputElement).disabled).toBe(false);
     expect(wrapper.find("[data-test=display-max]").exists()).toBe(true);
   });
 
@@ -525,12 +551,13 @@ describe("choose the values shown for a device", () => {
   });
 });
 
+const NO_CHOICES: string[] = [];
 const FIELD = {
   required: false,
   default: null,
   minimum: null,
   maximum: null,
-  choices: [] as string[],
+  choices: NO_CHOICES,
   label: "",
   help: "",
   secret: false,
@@ -564,7 +591,7 @@ const WEATHER_DETAILS = {
 const PATCH_OK = reply(200, { ok: true, state: "running", revision: 8, restart_required: false });
 const PATCH_KEY = "PATCH /api/v1/integrations/zaehler_iskra";
 
-async function openSettings(extra: Record<string, unknown> = {}, details: Record<string, unknown> = WEATHER_DETAILS) {
+async function openSettings(extra: Routes = {}, details: Record<string, unknown> = WEATHER_DETAILS) {
   const found = await open({
     "GET /api/v1/setup/plugins": reply(200, PLUGINS),
     "GET /api/v1/integrations/zaehler_iskra": reply(200, details),
@@ -592,9 +619,9 @@ describe("settings of the plugin in the edit dialog", () => {
       "Ort",
       "Zugangsschlüssel *",
     ]);
-    expect((wrapper.get("#sf-units").element as HTMLSelectElement).value).toBe("metric"); // default
-    expect((wrapper.get("#sf-interval_hours").element as HTMLInputElement).value).toBe("3"); // stored
-    expect((wrapper.get("#sf-city").element as HTMLInputElement).value).toBe("Berlin");
+    expect(instance(wrapper.get("#sf-units").element, HTMLSelectElement).value).toBe("metric"); // default
+    expect(instance(wrapper.get("#sf-interval_hours").element, HTMLInputElement).value).toBe("3"); // stored
+    expect(instance(wrapper.get("#sf-city").element, HTMLInputElement).value).toBe("Berlin");
     expect(wrapper.find("#sf-note").exists()).toBe(false); // visible_when
   });
 
@@ -624,21 +651,21 @@ describe("settings of the plugin in the edit dialog", () => {
     const { wrapper, api } = await openSettings();
     await wrapper.get("#sf-interval_hours").setValue("12");
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { interval_hours: 12 } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { settings: { interval_hours: 12 } } });
   });
 
   it("sends the default-valued field only after it was changed", async () => {
     const { wrapper, api } = await openSettings();
     await wrapper.get("#sf-units").setValue("imperial");
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { units: "imperial" } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { settings: { units: "imperial" } } });
   });
 
   it("sends null for an optional field that was cleared", async () => {
     const { wrapper, api } = await openSettings();
     await wrapper.get("#sf-city").setValue("");
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { city: null } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { settings: { city: null } } });
   });
 
   it("goes along with the other groups in one request", async () => {
@@ -646,7 +673,7 @@ describe("settings of the plugin in the edit dialog", () => {
     await wrapper.get("[data-test=edit-title]").setValue("Wetter Haus");
     await wrapper.get("#sf-interval_hours").setValue("12");
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { title: "Wetter Haus", settings: { interval_hours: 12 } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { title: "Wetter Haus", settings: { interval_hours: 12 } } });
   });
 
   it("shows a secret as set, sends it only after Ändern and a typed text", async () => {
@@ -665,7 +692,7 @@ describe("settings of the plugin in the edit dialog", () => {
     await wrapper.get("[data-test=secret-change-appid]").trigger("click");
     await wrapper.get("#sf-appid").setValue("geheim-123");
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { appid: "geheim-123" } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { settings: { appid: "geheim-123" } } });
   });
 
   it("says not set for a secret without a value", async () => {
@@ -689,7 +716,7 @@ describe("settings of the plugin in the edit dialog", () => {
     await wrapper.get("#sf-units").setValue("metric"); // hides the note
     expect(wrapper.find("#sf-note").exists()).toBe(false);
     await save(wrapper);
-    expect(sentOf(api)!.body).toEqual({ base_revision: 7, changes: { settings: { units: "metric" } } });
+    expect(defined(sentOf(api)).body).toEqual({ base_revision: 7, changes: { settings: { units: "metric" } } });
   });
 
   it("asks for a required field instead of sending it empty", async () => {
@@ -744,7 +771,7 @@ describe("settings of the plugin in the edit dialog", () => {
     ["start_failed", 502, "Neustart"],
   ])("explains %s in plain words and keeps the dialog open", async (code, status, word) => {
     const { wrapper } = await openSettings({
-      [PATCH_KEY]: reply(status as number, { error: { code, params: {}, message: "x" }, issues: [], rolled_back: false }),
+      [PATCH_KEY]: reply(status, { error: { code, params: {}, message: "x" }, issues: [], rolled_back: false }),
     });
     await wrapper.get("#sf-interval_hours").setValue("12");
     await save(wrapper);
@@ -779,8 +806,8 @@ describe("settings of the plugin in the edit dialog", () => {
       "devices.action.error.secret_store_unavailable",
     ];
     for (const key of keys) {
-      expect((de as Record<string, string>)[key], key).toBeTruthy();
-      expect((en as Record<string, string>)[key], key).toBeTruthy();
+      expect(text(de, key), key).toBeTruthy();
+      expect(text(en, key), key).toBeTruthy();
     }
   });
 });
@@ -879,14 +906,14 @@ describe("send the data of a device to", () => {
         revision,
         items: [target(), target({ id: "ha", title: "HA", selection: { new_devices: true, devices: { "meter:b": other } } })],
       }),
-      [PUT]: () => answers.shift()!(),
+      [PUT]: () => defined(answers.shift())(),
     });
     await press(wrapper, "sendto-meter:b");
     await choice(wrapper).setValue("none");
     await press(wrapper, "save-sendto");
     expect(wrapper.get("[data-test=action-error]").text()).toContain("inzwischen woanders geändert");
-    expect((choice(wrapper).element as HTMLSelectElement).value).toBe("none");
-    expect((wrapper.get("[data-test='choice-ha']").element as HTMLSelectElement).value).toBe("none");
+    expect(instance(choice(wrapper).element, HTMLSelectElement).value).toBe("none");
+    expect(instance(wrapper.get("[data-test='choice-ha']").element, HTMLSelectElement).value).toBe("none");
     await press(wrapper, "save-sendto");
     expect(sent(api, PUT).at(-1)).toEqual({ base_revision: 9, targets: { keller: { devices: { "meter:b": "none" } } } });
   });
@@ -917,7 +944,7 @@ describe("send the data of a device to", () => {
     await choice(wrapper).setValue("none");
     await press(wrapper, "cancel-sendto");
     await press(wrapper, "sendto-meter:b");
-    expect((choice(wrapper).element as HTMLSelectElement).value).toBe("all");
+    expect(instance(choice(wrapper).element, HTMLSelectElement).value).toBe("all");
   });
 
   it("says why the targets cannot be read", async () => {

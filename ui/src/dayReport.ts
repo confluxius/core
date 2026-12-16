@@ -51,8 +51,9 @@ export function summarizeDay(items: StatisticsReply["items"]): Omit<DayStat, "po
   };
 }
 
+/** The one request the day report makes: the client of the platform fits, and so does a test. */
 interface Getter {
-  get<T>(path: string): Promise<T>;
+  get(path: string): Promise<StatisticsReply>;
 }
 
 /** The statistics of the last 24 hours before `now`, one request per value; a value whose
@@ -68,7 +69,7 @@ export async function loadDay(
     entities.map(async ({ point, entity_id, unit }) => {
       try {
         const path = `/api/v1/statistics/${encodeURIComponent(entity_id)}?period=hour&from=${from}&to=${to}`;
-        const day = summarizeDay((await api.get<StatisticsReply>(path)).items);
+        const day = summarizeDay((await api.get(path)).items);
         return day === null ? null : { point, unit, ...day };
       } catch {
         return null;

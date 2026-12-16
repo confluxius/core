@@ -3,13 +3,20 @@ selection, and the comparison with the register lists of the community project. 
 our own, in the format of the manufacturer's table; nothing of the document itself."""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 import yaml
 
 from confluxius.core.catalog import default_catalog
 from confluxius.plugins.profiles import load_profile
-from tools.growatt.build_profile import BuildError, build_profile
+from tools.growatt.build_profile import (
+    HOLDING_LIST,
+    BuildError,
+    HoldingRow,
+    build_profile,
+    load_holding,
+)
 from tools.growatt.compare_community import community_registers, compare
 from tools.growatt.extract_spf import parse_spf_rows, spf_input_section
 from tools.growatt.extract_v139 import (
@@ -498,3 +505,117 @@ def test_the_selection_names_a_field_test():
 def test_a_selection_cannot_claim_more_than_a_field_test():
     with pytest.raises(BuildError):
         built({**SELECTION, "verification": "device_reported"})
+
+
+# --- holding registers that may be written --------------------------------------------------------
+
+WRITE = {"minimum": 0, "maximum": 100, "step": 1, "persistent": True, "min_interval_seconds": 300}
+RATE_POINT = {
+    "register": 3,
+    "table": "holding",
+    "doc_name": "Active P Rate",
+    "name": "active_power_rate",
+    "entity": {"class": "other", "type": "number", "unit": "%"},
+    "write": WRITE,
+}
+
+
+def holding_rows(access="W"):
+    return {
+        3: HoldingRow(3, "Active P Rate", access, 0, 100, "%", "255: power is not limited"),
+    }
+
+
+def with_rate(**changes):
+    return {**SELECTION, "points": [*SELECTION["points"], {**RATE_POINT, **changes}]}
+
+
+def test_a_holding_point_with_write_is_built(tmp_path):
+    text = build_profile(with_rate(), rows(), holding_rows())
+    document = yaml.safe_load(text)
+    rate = document["points"]["active_power_rate"]
+    assert rate["write"] == WRITE
+    assert rate["stages"] == {"decode": {"type": "u16"}}
+    assert rate["entity"]["entity_type"] == "number" and rate["entity"]["unit"] == "%"
+    assert document["variants"]["modbus"]["points"]["active_power_rate"] == {
+        "address": 3,
+        "table": "holding",
+    }
+    path = tmp_path / "test_family.yaml"
+    path.write_text(text.replace("verification: unverified", "verification: field_tested"))
+    profile, problems = load_profile(path, default_catalog(), allow_unverified=True)
+    assert problems == []
+    assert set(profile.write_points()) == {"active_power_rate"}
+
+
+def test_a_holding_point_not_in_the_list_is_refused():
+    with pytest.raises(BuildError, match="holding register 4"):
+        build_profile(with_rate(register=4), rows(), holding_rows())
+
+
+def test_a_holding_point_with_another_name_is_refused():
+    with pytest.raises(BuildError, match="Reactive P Rate"):
+        build_profile(with_rate(doc_name="Reactive P Rate"), rows(), holding_rows())
+
+
+def test_a_write_outside_the_documented_range_is_refused():
+    with pytest.raises(BuildError, match="0 to 100"):
+        build_profile(with_rate(write={**WRITE, "maximum": 120}), rows(), holding_rows())
+
+
+def test_writing_a_read_only_holding_register_is_refused():
+    with pytest.raises(BuildError, match="read only"):
+        build_profile(with_rate(), rows(), holding_rows(access="R"))
+
+
+def test_an_input_point_with_write_is_refused():
+    point = {**SELECTION["points"][0], "write": WRITE}
+    with pytest.raises(BuildError, match="holding"):
+        build_profile({**SELECTION, "points": [point]}, rows(), holding_rows())
+
+
+def test_a_holding_point_without_a_list_is_refused():
+    with pytest.raises(BuildError, match="holding register 3"):
+        build_profile(with_rate(), rows())
+
+
+def test_the_holding_list_of_the_repository_has_the_power_limit():
+    listed = load_holding(HOLDING_LIST)
+    assert listed[3] == HoldingRow(3, "Active P Rate", "W", 0, 100, "%", listed[3].note)
+
+
+# --- the shipped profiles are what their selections say ------------------------------------------
+
+SELECTIONS = sorted(
+    (Path(__file__).resolve().parents[2] / "tools" / "growatt" / "selection").glob("*.yaml")
+)
+PROFILE_DIR = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "confluxius"
+    / "integrations"
+    / "growatt"
+    / "profiles"
+)
+
+
+@pytest.mark.parametrize("selection_path", SELECTIONS, ids=lambda p: p.stem)
+def test_a_shipped_profile_keeps_what_its_selection_says(selection_path):
+    """Without the manufacturer's table the build cannot run here; what the selection alone
+    decides (setup, addresses, types, write limits, verification) must stand in the profile, so a
+    hand edit of the profile that a rebuild would undo is caught."""
+    selection = yaml.safe_load(selection_path.read_text(encoding="utf-8"))
+    profile = yaml.safe_load((PROFILE_DIR / f"{selection['key']}.yaml").read_text(encoding="utf-8"))
+    variant = dict(selection["variant"])
+    built = profile["variants"][variant.pop("name")]
+    assert profile["verification"] == selection.get("verification", "unverified")
+    assert built["setup"] == variant["setup"]
+    for item in selection["points"]:
+        point = profile["points"][item["name"]]
+        assert built["points"][item["name"]] == {
+            "address": item["register"],
+            "table": item.get("table", "input"),
+        }, item["name"]
+        kind = item.get("type") or ("u32" if item.get("pair") else "u16")
+        assert point["stages"]["decode"] == {"type": kind}, item["name"]
+        assert point.get("write") == item.get("write"), item["name"]

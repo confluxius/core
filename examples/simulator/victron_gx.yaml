@@ -1,0 +1,53 @@
+# A Victron GX (Cerbo GX) for the Modbus simulator, with three services under their own unit IDs:
+#   100  com.victronenergy.system       profile "Gesamtsystem"
+#   226  com.victronenergy.solarcharger profile "MPPT-Laderegler"
+#   225  com.victronenergy.battery      profile "Batteriewächter (SmartShunt, BMV)"
+# Start: python -m confluxius.simulator tcp --host 0.0.0.0 --port 5020 --registers 0
+#        --values examples/simulator/victron_gx.yaml
+# Only the registers of the register list 3.81 that the profiles read are here; like a real GX the
+# simulator refuses any request that touches another register (reserved ones included).
+# The scene: late afternoon, a little PV, the battery covers part of the load (it discharges).
+# Signed values are in two's complement (65536 + value). Every value can be written (FC06/FC16).
+units:
+  100:
+    holding:
+      # serial number (MAC of the GX) as text, two characters per register; made up: "c0ffee123456"
+      800: 0x6330
+      801: 0x6666
+      802: 0x6565
+      803: 0x3132
+      804: 0x3334
+      805: 0x3536
+      817: 420 # consumption L1, W
+      818: 310 # consumption L2, W
+      819: 280 # consumption L3, W
+      820: 150 # grid L1, W (positive = import)
+      821: 126 # grid L2, W
+      822: 110 # grid L3, W
+      840: 522 # battery voltage, 52.2 V
+      841: 65451 # battery current, -8.5 A (discharging)
+      842: 65092 # battery power, -444 W
+      843: 64 # state of charge, %
+      844: 2 # battery state: 0 idle, 1 charging, 2 discharging
+      845: 1342 # consumed amp hours, -134.2 Ah
+      846: 450 # time to go, 12.5 h (0 while charging)
+      850: 180 # PV power (DC), W
+  226:
+    holding:
+      771: 5225 # battery voltage, 52.25 V
+      772: 34 # charge current, 3.4 A
+      775: 3 # charge state: 0 off, 2 fault, 3 bulk, 4 absorption, 5 float, ...
+      776: 9050 # PV voltage, 90.5 V
+      777: 20 # PV current, 2.0 A
+      784: 125 # yield today, 12.5 kWh
+      788: 0 # error code, 0 = no error
+      792: 0 # PV power, W (32 bit: high word)
+      793: 180 #                   (low word)
+  225:
+    holding:
+      259: 5190 # battery voltage, 51.90 V
+      261: 65451 # battery current, -8.5 A
+      262: 215 # battery temperature, 21.5 °C
+      265: 1342 # consumed amp hours, -134.2 Ah
+      266: 640 # state of charge, 64.0 %
+      303: 450 # time to go, 12.5 h

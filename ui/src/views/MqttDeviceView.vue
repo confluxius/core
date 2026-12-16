@@ -59,7 +59,6 @@ const removeGuard = router.beforeEach((to, from) => {
 function holdUnload(event: BeforeUnloadEvent): void {
   if (!editor.dirty || !session.token) return;
   event.preventDefault();
-  event.returnValue = "";
 }
 
 onMounted(() => {

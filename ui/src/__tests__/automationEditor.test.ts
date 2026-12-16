@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AutomationRule } from "../api/types";
 import { errorTarget, useAutomationEditor } from "../stores/automationEditor";
 import { useSession } from "../stores/session";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, readPath, type Routes } from "./helpers";
 
 const LIST = "GET /api/v1/automations";
 const OUTPUTS = "GET /api/v1/outputs";
@@ -30,14 +30,14 @@ const master = (latitude: number | null = 52.5) => ({
   restart_required: false,
   sections: { location: { value: { latitude, longitude: 13.4, elevation: 0, timezone: "UTC" } } },
 });
-const routes = (list: unknown = doc(), more: Record<string, unknown> = {}) =>
+const routes = (list: unknown = doc(), more: Routes = {}): Routes =>
   ({
     [LIST]: reply(200, list),
     [OUTPUTS]: reply(200, { control_active: true, items: [] }),
     [ENTITIES]: reply(200, { items: [{ uid: "u", entity_id: "a", device_uid: "d" }] }),
     [MASTER]: reply(200, master()),
     ...more,
-  }) as never;
+  });
 
 function editor() {
   setActivePinia(createPinia());
@@ -108,7 +108,6 @@ describe("opening", () => {
 });
 
 describe("saving", () => {
-  const PUT_NEW = "PUT /api/v1/automations/morgens";
 
   it("a new rule gets an id from its name that is not taken, and the revision that was read", async () => {
     const store = editor();
@@ -122,7 +121,7 @@ describe("saving", () => {
     store.form.triggers = [{ kind: "time", at: "07:00", days: [] }];
     store.form.actions = [{ device: "d", output: "o", do: "on", value: null }];
     expect(await store.save()).toBe(true);
-    const sent = api.calls.find((c) => c.key.startsWith("PUT"))!;
+    const sent = defined(api.calls.find((c) => c.key.startsWith("PUT")));
     expect(sent.key).toBe("PUT /api/v1/automations/morgens_2");
     expect(sent.body).toMatchObject({ base_revision: 7, rule: { id: "morgens_2", name: "Morgens" } });
   });
@@ -137,7 +136,7 @@ describe("saving", () => {
     await store.open("abends");
     store.form.name = "Spät";
     expect(await store.save()).toBe(true);
-    expect(api.calls.find((c) => c.key.startsWith("PUT"))!.key).toBe("PUT /api/v1/automations/abends");
+    expect(defined(api.calls.find((c) => c.key.startsWith("PUT"))).key).toBe("PUT /api/v1/automations/abends");
   });
 
   it("a refused rule shows where the mistake is", async () => {
@@ -156,7 +155,7 @@ describe("saving", () => {
       routes(doc(), {
         // the first read has revision 7, every later one 9 (the rules changed meanwhile)
         [LIST]: () => reply(200, doc([rule()], { revision: reads++ === 0 ? 7 : 9 })),
-        "PUT /api/v1/automations/abends": () => answers.shift()!,
+        "PUT /api/v1/automations/abends": () => defined(answers.shift()),
       }),
     );
     await store.open("abends");
@@ -166,7 +165,7 @@ describe("saving", () => {
     expect(store.form.name).toBe("Mein Name");
     expect(await store.save()).toBe(true);
     const puts = api.calls.filter((c) => c.key.startsWith("PUT"));
-    expect(puts.map((c) => (c.body as { base_revision: number }).base_revision)).toEqual([7, 9]);
+    expect(puts.map((c) => readPath(c.body, "base_revision"))).toEqual([7, 9]);
   });
 
   it("rules from the file are not sent", async () => {
@@ -189,7 +188,7 @@ describe("removing", () => {
     );
     await store.open("abends");
     expect(await store.remove()).toBe(true);
-    const sent = api.calls.find((c) => c.key.startsWith("DELETE"))!;
+    const sent = defined(api.calls.find((c) => c.key.startsWith("DELETE")));
     expect(sent.body).toEqual({ base_revision: 7 });
   });
 });

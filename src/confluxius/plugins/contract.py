@@ -38,7 +38,7 @@ from confluxius.core.display import MAX_DEFAULT, check_display
 from confluxius.core.processing import StageFailure, evaluate_group, plain, reverse
 from confluxius.core.scheduler import point_addresses, reader_options
 from confluxius.i18n import Translator, missing_keys
-from confluxius.plugin_api.contracts import Plugin, PluginKind, Value
+from confluxius.plugin_api.contracts import Plugin, PluginKind, Value, WritePoint
 from confluxius.plugin_api.forms import check_form
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
 from confluxius.plugin_api.profile import (
@@ -136,6 +136,7 @@ def check_plugin(directory: Path, *, catalog: Catalog | None = None) -> list[Fin
 
     profiles, profile_findings = _profile_load_findings(directory, manifest, catalog)
     findings += _translation_findings(directory, manifest, plugin_class, profiles)
+    findings += _state_text_findings(directory, profiles)
     findings += _platform_findings(manifest)
     findings += _form_findings(plugin_class, len(profiles))
     findings += profile_findings
@@ -389,6 +390,55 @@ def _translation_findings(
         findings += [
             Finding("hint", "incomplete_language", f"locales/{language}.json lacks {key}")
             for key in keys
+        ]
+    return findings
+
+
+_MAX_STATES = 32  # a write point with more steps than this is a number, not a choice
+
+
+def _state_codes(write: WritePoint) -> list[str]:
+    """The codes a switch can take: the listed values, or every step from minimum to maximum
+    when the step is 1 and there are at most 32 of them; empty for a free number."""
+    if write.values:
+        values = list(write.values)
+    elif write.step == 1 and write.maximum - write.minimum < _MAX_STATES:
+        values = [write.minimum + index for index in range(int(write.maximum - write.minimum) + 1)]
+    else:
+        return []
+    return [format(value.normalize(), "f") for value in values]
+
+
+def _locale_keys(file: Path) -> set[str] | None:
+    """The keys of one language file; None when it is missing or unreadable (reported by
+    `_translation_findings`)."""
+    try:
+        texts = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return set(texts) if isinstance(texts, dict) else None
+
+
+def _state_text_findings(directory: Path, profiles: list[DeviceProfile]) -> list[Finding]:
+    """A German and an English text for every state of a switch: `value.<point>.<code>` (or the
+    plugin-wide `value.<code>`) in the language files of the plugin."""
+    wanted = [
+        (point.name, code)
+        for profile in profiles
+        for point in profile.points.values()
+        if point.write is not None
+        for code in _state_codes(point.write)
+    ]
+    wanted = list(dict.fromkeys(wanted))
+    findings = []
+    for language in ("en", "de"):
+        present = _locale_keys(directory / "locales" / f"{language}.json")
+        if present is None:
+            continue
+        findings += [
+            Finding("error", "write_state_text_missing", f"locales/{language}.json lacks {key}")
+            for name, code in wanted
+            if (key := f"value.{name}.{code}") not in present and f"value.{code}" not in present
         ]
     return findings
 

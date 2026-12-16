@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MasterEditor from "../components/MasterEditor.vue";
 import { useSession } from "../stores/session";
 import { language, translateIssue } from "../text";
-import { masterDoc, mockApi, reply, START, ZONES } from "./helpers";
+import { masterDoc, mockApi, reply, START, ZONES, defined, instance, type Routes, readPath } from "./helpers";
 
 const GET = "GET /api/v1/config/master";
 const PUT = "PUT /api/v1/config/master";
@@ -12,8 +12,8 @@ const ZONE_LIST = "GET /api/v1/config/timezones";
 
 let asViewer = false;
 
-async function open(routes: Record<string, unknown>, props: Record<string, unknown> = {}) {
-  const api = mockApi({ [ZONE_LIST]: reply(200, ZONES), ...(routes as Record<string, Response>) });
+async function open(routes: Routes, props: Record<string, unknown> = {}) {
+  const api = mockApi({ [ZONE_LIST]: reply(200, ZONES), ...routes });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -54,9 +54,9 @@ describe("master data editor", () => {
 
   it("shows the saved values", async () => {
     const { wrapper } = await open({ [GET]: reply(200, masterDoc()) });
-    expect((wrapper.get("#master-name").element as HTMLInputElement).value).toBe("Mein Haus");
-    expect((wrapper.get("#master-timezone").element as HTMLSelectElement).value).toBe("Europe/Berlin");
-    expect((wrapper.get("#master-latitude").element as HTMLInputElement).value).toBe("51.2");
+    expect(instance(wrapper.get("#master-name").element, HTMLInputElement).value).toBe("Mein Haus");
+    expect(instance(wrapper.get("#master-timezone").element, HTMLSelectElement).value).toBe("Europe/Berlin");
+    expect(instance(wrapper.get("#master-latitude").element, HTMLInputElement).value).toBe("51.2");
   });
 
   it("save sends base revision and values", async () => {
@@ -64,7 +64,7 @@ describe("master data editor", () => {
     const { wrapper, api } = await open({ [GET]: reply(200, masterDoc()), [PUT]: saved });
     await wrapper.get("#master-name").setValue("Neues Haus");
     await submit(wrapper);
-    const put = api.calls.find((c) => c.key === PUT)!;
+    const put = defined(api.calls.find((c) => c.key === PUT));
     expect(put.body).toEqual({
       base_revision: 2,
       values: {
@@ -96,7 +96,7 @@ describe("master data editor", () => {
     const { wrapper, api } = await open({ [GET]: reply(200, masterDoc()), [PUT]: reply(409, stale) });
     await wrapper.get("#master-name").setValue("Mein Entwurf");
     await submit(wrapper);
-    expect((wrapper.get("#master-name").element as HTMLInputElement).value).toBe("Mein Entwurf");
+    expect(instance(wrapper.get("#master-name").element, HTMLInputElement).value).toBe("Mein Entwurf");
     expect(wrapper.get("[data-test=stale]").text()).toContain("5");
     api.fetchMock.mockClear();
     await wrapper.get("[data-test=reload]").trigger("click");
@@ -160,8 +160,8 @@ describe("master data editor", () => {
     const { wrapper, api } = await open({ [GET]: reply(200, masterDoc()), [PUT]: saved });
     await wrapper.get("#master-latitude").setValue("51,25");
     await submit(wrapper);
-    const put = api.calls.find((c) => c.key === PUT)!;
-    expect((put.body as { values: { location: { latitude: number } } }).values.location.latitude).toBe(51.25);
+    const put = defined(api.calls.find((c) => c.key === PUT));
+    expect(readPath(put.body, "values", "location", "latitude")).toBe(51.25);
   });
 
   it("out of range coordinates are flagged", async () => {
@@ -174,9 +174,10 @@ describe("master data editor", () => {
 
   it("proposes the browser time zone while none is set", async () => {
     const doc = masterDoc({ location: { value: { latitude: null, longitude: null, elevation: 0, timezone: null }, source: "default", editable: true } });
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Europe/Vienna" } as never);
+        const options = new Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "Europe/Vienna" });
     const { wrapper } = await open({ [GET]: reply(200, doc) });
-    expect((wrapper.get("#master-timezone").element as HTMLSelectElement).value).toBe("Europe/Vienna");
+    expect(instance(wrapper.get("#master-timezone").element, HTMLSelectElement).value).toBe("Europe/Vienna");
   });
 
   it("the browser group is left out during the first-time setup", async () => {
@@ -200,7 +201,7 @@ describe("a viewer cannot change the master data", () => {
   it("sees the values locked, no save button, and says why", async () => {
     asViewer = true;
     const { wrapper } = await open({ [GET]: reply(200, masterDoc()) });
-    expect((wrapper.get("#master-name").element as HTMLInputElement).disabled).toBe(true);
+    expect(instance(wrapper.get("#master-name").element, HTMLInputElement).disabled).toBe(true);
     expect(wrapper.find("button[type=submit]").exists()).toBe(false);
     expect(wrapper.find("[data-test=read-only-note]").exists()).toBe(true);
   });

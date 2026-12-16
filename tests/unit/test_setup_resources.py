@@ -107,15 +107,18 @@ class FakeSetup:
             {"id": "bus", "host": "h", "port": 502, "adapter": "modbus_tcp", "serial_bus": False}
         ]
 
+    def taken_addresses(self, resource_id):
+        return [{"address": "225", "id": "shunt", "title": resource_id}]
 
-def call(token):
+
+def call(token, url=URL):
     translator = Translator()
     translator.load_namespace("core", CORE_LOCALES)
     app = create_app(
         FakeProvider(), translator, auth=FakeGate(), setup=FakeSetup(), language=lambda: "de"
     )
     headers = {} if token is None else {"Authorization": f"Bearer {token}"}
-    return asyncio.run(request(app, URL, method="GET", headers=headers))
+    return asyncio.run(request(app, url, method="GET", headers=headers))
 
 
 @pytest.mark.parametrize("token,status", [(None, 401), (VIEWER, 403), (OPERATOR, 200)])
@@ -169,3 +172,33 @@ def test_the_route_lists_the_http_resources_with_kind_http():
     answer = asyncio.run(request(app, URL + "?kind=http", method="GET", headers=headers))
     assert answer.json() == {"items": WithHttp().http_resources()}
     assert call(OPERATOR).json() == {"items": FakeSetup().resources()}  # without kind: still tcp
+
+
+# --- the taken addresses: a second device at one connection needs an address of its own ----------
+
+
+def test_the_route_gives_the_taken_addresses_of_a_connection():
+    answer = call(OPERATOR, f"{URL}?taken=gx").json()
+    assert answer == {"items": [{"address": "225", "id": "shunt", "title": "gx"}]}
+
+
+def test_the_taken_addresses_of_every_kind_of_connection_with_the_device_named(tmp_path):
+    service = service_of(tmp_path)
+    service.configured = lambda: [
+        {
+            "id": "shunt",
+            "title": "Batteriewächter",
+            "connection": {"resource": "gx", "address": 225},
+        },
+        {"id": "mppt", "connection": {"resource": "gx", "address": "226"}},
+        {"id": "sgi", "connection": {"resource": "port", "address": 1}},
+        {"id": "meter", "connection": {"resource": "gx", "address": ""}},  # none
+        {"id": "twice", "connection": {"resource": "gx", "address": " 225 "}},  # the first holds it
+        {"id": "loose"},
+    ]
+    assert service.taken_addresses("gx") == [
+        {"address": "225", "id": "shunt", "title": "Batteriewächter"},
+        {"address": "226", "id": "mppt", "title": "mppt"},
+    ]
+    assert service.taken_addresses("port") == [{"address": "1", "id": "sgi", "title": "sgi"}]
+    assert service.taken_addresses("nowhere") == []

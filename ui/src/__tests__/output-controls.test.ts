@@ -6,7 +6,7 @@ import OutputControls from "../components/OutputControls.vue";
 import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, nth, reply } from "./helpers";
+import { mockApi, nth, reply, instance } from "./helpers";
 
 const DEVICE = {
   uid: "d1", integration: "shelly", device_key: "AABB", name: "Hof", manufacturer: "Shelly", model: "Plug",
@@ -276,15 +276,15 @@ describe("operating outputs", () => {
       routes: { "POST /api/v1/commands": reply(202, OK), "GET /api/v1/commands/7": reply(200, cmdRec(7, "confirmed")) },
     });
     const slider = () => w.get("[data-test=output-roller_0-position]");
-    expect((slider().element as HTMLInputElement).value).toBe("40");
-    (slider().element as HTMLInputElement).value = "70";
+    expect(instance(slider().element, HTMLInputElement).value).toBe("40");
+    instance(slider().element, HTMLInputElement).value = "70";
     await slider().trigger("change");
     expect(w.get("[role=alertdialog]").attributes("aria-label")).toBe("Rollladen: Position 70 %?");
     expect(posts()).toHaveLength(0);
     await w.get("[data-test=confirm-cancel]").trigger("click");
-    expect((slider().element as HTMLInputElement).value).toBe("40");
+    expect(instance(slider().element, HTMLInputElement).value).toBe("40");
     expect(posts()).toHaveLength(0);
-    (slider().element as HTMLInputElement).value = "70";
+    instance(slider().element, HTMLInputElement).value = "70";
     await slider().trigger("change");
     await w.get("[data-test=confirm-ok]").trigger("click");
     await settle();

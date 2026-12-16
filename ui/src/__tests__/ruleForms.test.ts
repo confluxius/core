@@ -1,26 +1,26 @@
+import { defined, instance, entityRecord } from "./helpers";
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import ConditionForm from "../components/rules/ConditionForm.vue";
 import EntityPicker from "../components/rules/EntityPicker.vue";
 import TriggerForm from "../components/rules/TriggerForm.vue";
-import type { EntityRecord } from "../stores/devices";
 import type { FormCond, FormTrigger } from "../stores/ruleForm";
 import { limitValid } from "../stores/ruleForm";
 import { language } from "../text";
 
 const entities = [
-  { uid: "1", entity_id: "sensor.pv", device_uid: "d", name_text: "PV-Leistung" },
-  { uid: "2", entity_id: "sensor.soc", device_uid: "d", name_text: "Batterie", name: "Akku" },
-  { uid: "3", entity_id: "sensor.temp", device_uid: "d" },
-] as EntityRecord[];
+  entityRecord({ uid: "1", entity_id: "sensor.pv", device_uid: "d", name_text: "PV-Leistung" }),
+  entityRecord({ uid: "2", entity_id: "sensor.soc", device_uid: "d", name_text: "Batterie", name: "Akku" }),
+  entityRecord({ uid: "3", entity_id: "sensor.temp", device_uid: "d" }),
+];
 
 beforeEach(() => {
   language.value = "de";
 });
 
 const last = (wrapper: ReturnType<typeof mount>) => {
-  const events = wrapper.emitted("update:modelValue")!;
-  return events[events.length - 1]![0];
+  const events = defined(wrapper.emitted("update:modelValue"));
+  return defined(events[events.length - 1])[0];
 };
 
 describe("TriggerForm", () => {
@@ -127,10 +127,10 @@ describe("EntityPicker", () => {
 
   it("shows the name of the chosen value; one that is gone is shown as unknown", () => {
     const known = mount(EntityPicker, { props: { modelValue: "sensor.pv", entities } });
-    expect((known.get("[data-test=entity-search]").element as HTMLInputElement).value).toBe("PV-Leistung");
+    expect(instance(known.get("[data-test=entity-search]").element, HTMLInputElement).value).toBe("PV-Leistung");
     const gone = mount(EntityPicker, { props: { modelValue: "sensor.weg", entities } });
     expect(gone.get("[data-test=entity-unknown]").text()).toContain("nicht");
-    expect((gone.get("[data-test=entity-search]").element as HTMLInputElement).value).toBe("sensor.weg");
+    expect(instance(gone.get("[data-test=entity-search]").element, HTMLInputElement).value).toBe("sensor.weg");
   });
 });
 
@@ -162,9 +162,9 @@ describe("the small things of the review", () => {
     });
     const input = wrapper.get("[data-test=entity-search]");
     await input.setValue("zzz");
-    expect((input.element as HTMLInputElement).value).toBe("zzz");
+    expect(instance(input.element, HTMLInputElement).value).toBe("zzz");
     await wrapper.get(".picker").trigger("focusout", { relatedTarget: null });
-    expect((input.element as HTMLInputElement).value).toBe("PV-Leistung");
+    expect(instance(input.element, HTMLInputElement).value).toBe("PV-Leistung");
     wrapper.unmount();
   });
 

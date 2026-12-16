@@ -8,6 +8,10 @@ export const MAX_ENTRIES = 2000;
 const FIRST_LIMIT = 200;
 const POLL_LIMIT = 2000;
 
+function hidden(): boolean {
+  return document.visibilityState === "hidden";
+}
+
 /** The log of the platform, followed live by asking for what is new once a second. */
 export const useLogs = defineStore("logs", () => {
   const session = useSession();
@@ -36,9 +40,6 @@ export const useLogs = defineStore("logs", () => {
     );
   });
 
-  function hidden(): boolean {
-    return document.visibilityState === "hidden";
-  }
 
   async function reload(): Promise<void> {
     const mine = ++generation;
@@ -99,7 +100,7 @@ export const useLogs = defineStore("logs", () => {
 
   function start(): void {
     void reload();
-    if (timer === null) timer = setInterval(() => void poll(), POLL_MS);
+    timer ??= setInterval(() => void poll(), POLL_MS);
     if (!listening) {
       document.addEventListener("visibilitychange", onVisibility);
       listening = true;

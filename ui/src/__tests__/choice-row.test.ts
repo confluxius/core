@@ -1,3 +1,4 @@
+import { instance } from "./helpers";
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Choice } from "../api/types";
@@ -48,7 +49,7 @@ describe("the choice of one row", () => {
     const { wrapper, emitted, select, box } = open("none");
     await select().setValue("some");
     expect(emitted().at(-1)).toEqual([]);
-    expect((select().element as HTMLSelectElement).value).toBe("some");
+    expect(instance(select().element, HTMLSelectElement).value).toBe("some");
     expect(wrapper.text()).toContain("Ohne Häkchen wird nichts gesendet.");
     await box("e").setValue(true);
     expect(emitted().at(-1)).toEqual(["e"]);
@@ -58,7 +59,7 @@ describe("the choice of one row", () => {
   it("a stored value the device does not have stays until somebody unticks it", async () => {
     const { wrapper, emitted, box } = open(["weg"], ["weg"]);
     expect(wrapper.text()).toContain("derzeit nicht vorhanden");
-    expect((box("weg").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(box("weg").element, HTMLInputElement).checked).toBe(true);
     await box("p").setValue(true);
     expect(emitted().at(-1)).toEqual(["p", "weg"]);
     await box("weg").setValue(false);
@@ -69,8 +70,8 @@ describe("the choice of one row", () => {
 
   it("a locked row cannot be changed", () => {
     const { select, box } = open(["p"], ["p"], true);
-    expect((select().element as HTMLSelectElement).disabled).toBe(true);
-    expect((box("p").element as HTMLInputElement).disabled).toBe(true);
+    expect(instance(select().element, HTMLSelectElement).disabled).toBe(true);
+    expect(instance(box("p").element, HTMLInputElement).disabled).toBe(true);
   });
 });
 

@@ -5,7 +5,7 @@ import type { CompareRow } from "../compareChoice";
 import DeviceProfileCheck from "../components/DeviceProfileCheck.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, bodyOf, readPath } from "./helpers";
 
 function r(point: string, comparable: boolean): CompareRow {
   return { point, label: point, value: "5", unit: "W", comparable };
@@ -46,6 +46,6 @@ describe("the question in the list of devices", () => {
     expect(wrapper.find("[data-test=question-row-a]").exists()).toBe(true);
     await wrapper.get("[data-test=question-yes]").trigger("click");
     await flushPromises();
-    expect((api.calls.find((c) => c.key === "POST /api/v1/setup/profile-check")?.body as { compared: string[] }).compared).toEqual(["a"]);
+    expect(readPath(bodyOf(api, "POST /api/v1/setup/profile-check"), "compared")).toEqual(["a"]);
   });
 });

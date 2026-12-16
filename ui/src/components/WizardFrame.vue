@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { t } from "../text";
 
-defineProps<{ steps: string[]; current: number; busy?: boolean; canNext?: boolean; labels?: string[]; wide?: boolean }>();
+// noCancel: a last step whose own button ends the wizard needs no second way out
+defineProps<{
+  steps: string[];
+  current: number;
+  busy?: boolean;
+  canNext?: boolean;
+  labels?: string[];
+  wide?: boolean;
+  noCancel?: boolean;
+}>();
 defineEmits<{ back: []; next: []; cancel: [] }>();
 </script>
 
@@ -19,7 +28,7 @@ defineEmits<{ back: []; next: []; cancel: [] }>();
     </ol>
     <div class="body"><slot /></div>
     <div class="actions">
-      <button class="btn" type="button" data-test="wizard-cancel" @click="$emit('cancel')">{{ t("wizard.cancel") }}</button>
+      <button v-if="!noCancel" class="btn" type="button" data-test="wizard-cancel" @click="$emit('cancel')">{{ t("wizard.cancel") }}</button>
       <span class="spacer" />
       <button v-if="current > 0" class="btn" type="button" :disabled="busy" data-test="wizard-back" @click="$emit('back')">
         {{ t("wizard.back") }}

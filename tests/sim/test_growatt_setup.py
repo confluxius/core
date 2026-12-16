@@ -91,6 +91,7 @@ def test_the_wizard_offers_both_ways_over_the_network(tmp_path):
     assert [mode["key"] for mode in attachment["tcp_modes"]] == ["modbus_tcp", "rtu_over_tcp"]
     assert plugin["setup"]["steps"] == ["profile", "connection", "address", "test", "name"]
     assert [profile["key"] for profile in plugin["profiles"]] == [
+        "legacy_v305",
         "mic_min_tl_x",
         "min_tl_xh",
         "mod_tl3_x",
@@ -102,6 +103,7 @@ def test_the_wizard_offers_both_ways_over_the_network(tmp_path):
     ]
     verification = {profile["key"]: profile["verification"] for profile in plugin["profiles"]}
     assert verification.pop("mic_min_tl_x") == "field_tested"  # compared at a device
+    assert verification.pop("legacy_v305") == "field_tested"  # compared at two devices
     assert set(verification.values()) == {"unverified"}
 
 

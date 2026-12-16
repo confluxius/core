@@ -27,7 +27,9 @@ function lastFired(value: string | null): string {
 }
 
 /** After a refused change the box must show the stored state again, whatever Vue thinks. */
-async function toggle(id: string, stored: boolean, box: HTMLInputElement): Promise<void> {
+async function toggle(id: string, stored: boolean, event: Event): Promise<void> {
+  const box = event.target;
+  if (!(box instanceof HTMLInputElement)) return;
   await automations.setEnabled(id, box.checked);
   const now = automations.items.find((item) => item.rule.id === id);
   box.checked = (now ? now.rule.enabled !== false : stored);
@@ -90,7 +92,7 @@ async function toggle(id: string, stored: boolean, box: HTMLInputElement): Promi
             :checked="item.rule.enabled !== false"
             :disabled="automations.fromYaml"
             :data-test="`enabled-${item.rule.id}`"
-            @change="toggle(item.rule.id, item.rule.enabled !== false, $event.target as HTMLInputElement)"
+            @change="toggle(item.rule.id, item.rule.enabled !== false, $event)"
           />
           {{ t("automations.enabled") }}
         </label>

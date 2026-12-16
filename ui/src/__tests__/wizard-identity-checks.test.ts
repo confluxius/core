@@ -1,3 +1,4 @@
+import type { TestResult } from "../api/types";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +23,7 @@ const PLUGINS = {
   ],
 };
 
-function tested(checks?: string[]) {
+function tested(checks?: string[]): TestResult {
   return {
     ok: true,
     problem: null,
@@ -55,7 +56,7 @@ async function atTest(checks?: string[]) {
   wizard.resource = { kind: "serial", device: "/dev/ttyUSB0", adapter: "schueco" };
   wizard.address = 1;
   await flushPromises(); // the watch of the connection data runs now, not after the result is set
-  wizard.testResult = tested(checks) as never;
+  wizard.testResult = tested(checks);
   wizard.step = wizard.steps.indexOf("test");
   await flushPromises();
   return { wrapper, wizard };
@@ -81,7 +82,7 @@ describe("the warnings of the identity check at the test step", () => {
 
   it("shows both warnings when both apply", async () => {
     const { wrapper } = await atTest(["model_mismatch", "firmware_out_of_range"]);
-    expect(wrapper.findAll("[data-test^=identity-warning-]").length).toBe(2);
+    expect(wrapper.findAll("[data-test^=identity-warning-]")).toHaveLength(2);
   });
 
   it("says nothing for an unknown firmware", async () => {

@@ -4,7 +4,8 @@ import OutputSettings from "../components/OutputSettings.vue";
 import type { OutputItem, OutputKind } from "../api/types";
 import { draftOf, type OutputDraft } from "../stores/outputDraft";
 import { language } from "../text";
-import { nth } from "./helpers";
+import { isRecord } from "../guards";
+import { defined, nth, shaped } from "./helpers";
 
 function item(key: string, kind: OutputKind | null, settings: Partial<OutputItem["settings"]> = {}, extra: Partial<OutputItem> = {}): OutputItem {
   return {
@@ -27,6 +28,10 @@ function open(drafts: OutputDraft[], props: Record<string, unknown> = {}) {
   return mount(OutputSettings, { props: { drafts, readonly: false, ...props } });
 }
 
+const DRAFT_KEYS = ["deviceKey", "key", "allowed", "attached", "confirm", "name"];
+const isDraftList = (value: unknown): value is OutputDraft[] =>
+  Array.isArray(value) && value.every((d) => isRecord(d) && DRAFT_KEYS.every((k) => k in d));
+
 beforeEach(() => {
   language.value = "de";
 });
@@ -38,8 +43,8 @@ describe("output settings", () => {
     expect(allow.attributes("disabled")).toBeDefined();
     expect(w.text()).toContain("Erst wählen, was angeschlossen ist.");
     await w.get("[data-test=output-attached-relay_0]").setValue("door");
-    const emitted = w.emitted("update:drafts") as OutputDraft[][][];
-    const next = nth(nth(emitted, emitted.length - 1), 0);
+    const emitted = defined(w.emitted("update:drafts"));
+    const next = shaped(nth(nth(emitted, emitted.length - 1), 0), isDraftList);
     expect(nth(next, 0).attached).toBe("door");
     expect(nth(next, 0).confirm).toBe(true);
   });

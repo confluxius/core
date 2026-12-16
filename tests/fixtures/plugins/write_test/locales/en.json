@@ -1,0 +1,9 @@
+{
+  "name": "Write test",
+  "description": "A profile device with write points, for tests only.",
+  "entity.power_limit": "Power limit",
+  "entity.mode": "Mode",
+  "value.mode.0": "Load first",
+  "value.mode.1": "Battery first",
+  "value.mode.2": "Feed in"
+}

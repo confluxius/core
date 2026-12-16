@@ -18,6 +18,7 @@ from confluxius.config.secret_store import SecretStore
 from confluxius.config.validation import ConfigIssue
 from confluxius.config.versions import ConfigVersions, see_through
 from confluxius.config_service import Issue, issue_of
+from confluxius.connection_addresses import address_key, holder, label
 from confluxius.core.endpoints import default_port
 from confluxius.core.export_selection import (
     ExportSelection,
@@ -455,6 +456,9 @@ class IntegrationService:
         self._settings_schema = settings_schema  # plugin id -> its settings schema; None: unknown
         self._versions = versions
         self._hooks = hooks
+        # the integration entries the platform runs with, from every file (also the ones written
+        # by hand): their addresses are taken too. Set by who runs devices.
+        self.configured: Callable[[], Iterable[Mapping[str, Any]]] = lambda: ()
         self._settings = settings
         self._translator = translator
         self._lock = asyncio.Lock()  # one add at a time: the second sees the new revision
@@ -780,7 +784,7 @@ class IntegrationService:
             return AddResult(False, "stale_revision", active=before)
         clean = versions.loaded_revision == before  # no other change waits for a restart
         previous = await self._content(before)
-        issues = self._review_new(previous, integration)
+        issues = self._new_entry_issues(previous, integration)
         if issues:
             return AddResult(False, "invalid", issues=issues)
         if resource is not None and self._is_server_target(integration):
@@ -842,6 +846,42 @@ class IntegrationService:
                 if reserved:
                     return reserved
         return self._review(plugin, integration_id, settings, None, len(entries))
+
+    def _new_entry_issues(
+        self, previous: Mapping[str, Any], integration: Mapping[str, object]
+    ) -> tuple[Issue, ...]:
+        """Why a new entry must not be saved: its settings, else an address in use."""
+        issues = self._review_new(previous, integration)
+        if issues:
+            return issues
+        taken = self._address_taken(previous, integration, len(previous.get("integrations", [])))
+        return tuple(issue for issue in (taken,) if issue is not None)
+
+    def _address_taken(
+        self, previous: Mapping[str, Any], integration: Mapping[str, Any], index: int
+    ) -> Issue | None:
+        """A device at a connection and address another device uses already: it would read
+        that device a second time. Devices of every file count, the ones of other files too."""
+        connection = integration.get("connection")
+        if not isinstance(connection, Mapping):
+            return None
+        saved = list(previous.get("integrations", []))
+        ids = {entry.get("id") for entry in saved}
+        others = [*saved, *(e for e in self.configured() if e.get("id") not in ids)]
+        found = holder(
+            others,
+            connection.get("resource"),
+            connection.get("address"),
+            str(integration.get("id")),
+        )
+        if found is None:
+            return None
+        path = ("integrations", index, "connection", "address")
+        params = {"address": address_key(connection.get("address")), "device": label(found)}
+        language = str(self._settings().get("language", "en"))
+        return issue_of(
+            ConfigIssue("", path, None, "address_taken", params), language, self._translator
+        )
 
     def _reserved_base_topic(
         self, plugin: str, schema: Field, settings: Mapping[str, object], index: int
@@ -1537,6 +1577,9 @@ class IntegrationService:
         refused = self._refused_for(entry, changes)
         if refused is not None:
             return refused
+        refused = self._refused_address(previous, entry, changes)
+        if refused is not None:
+            return refused
         changed = dict(entry)
         fresh: dict[str, str] = {}  # secret field -> new clear text, written only when all is valid
         replaced: list[str] = []  # secret fields the change sets or removes
@@ -1567,6 +1610,18 @@ class IntegrationService:
         else:  # the old ones were never touched; the new ones go unless a version still names them
             await self._drop_unused_secrets(written.values())
         return result
+
+    def _refused_address(
+        self, previous: Mapping[str, Any], entry: Mapping[str, Any], changes: Mapping[str, object]
+    ) -> ChangeResult | None:
+        """A new address another device at the connection uses. Only a new address can clash:
+        a clash the entry has already stays as it was."""
+        if "address" not in changes:
+            return None
+        connection = {**(entry.get("connection") or {}), "address": changes["address"]}
+        index = previous["integrations"].index(entry)
+        taken = self._address_taken(previous, {**entry, "connection": connection}, index)
+        return None if taken is None else ChangeResult(False, "invalid", issues=(taken,))
 
     def _refused_for(
         self, entry: Mapping[str, Any], changes: Mapping[str, object]

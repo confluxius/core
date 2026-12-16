@@ -1,3 +1,4 @@
+import { text } from "./helpers";
 import { describe, expect, it } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
@@ -22,10 +23,10 @@ describe("what a history target says about itself, in words", () => {
     ["toString", "unknown", "warn", "Zustand unbekannt", "state unknown"],
     [null, "none", "idle", "keine Angabe", "no information"],
   ])("%s", (state, name, tone, german, english) => {
-    const found = deliveryStatus(delivery({ state: state as string | null }));
+    const found = deliveryStatus(delivery({ state }));
     const key = `exports.delivery.status.${name}`;
     expect(found).toEqual({ key, tone });
-    expect([(de as Record<string, string>)[key], (en as Record<string, string>)[key]]).toEqual([german, english]);
+    expect([text(de, key), text(en, key)]).toEqual([german, english]);
   });
 });
 
@@ -91,7 +92,7 @@ describe("the status of a history target in the list", () => {
   });
   it("an entry without the key is a target at a broker", () => {
     const old = exportTarget();
-    delete (old as { delivery?: unknown }).delivery;
+    Reflect.deleteProperty(old, "delivery");
     expect(statusOf(old)).toEqual({ key: "exports.status.connected", tone: "ok" });
   });
 });

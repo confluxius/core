@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OutputItem, OutputKind } from "../api/types";
-import { confirmDefault, draftOf, outputsChange, shownInSettings, withAttached } from "../stores/outputDraft";
+import { confirmDefault, draftOf, outputsChange, withAttached } from "../stores/outputDraft";
 import { nth } from "./helpers";
 
 function item(key: string, kind: OutputKind | null, settings: Partial<OutputItem["settings"]> = {}, extra: Partial<OutputItem> = {}): OutputItem {
@@ -53,13 +53,5 @@ describe("output draft", () => {
   it("no change gives null", () => {
     const drafts = [draftOf(item("relay_0", "switch"))];
     expect(outputsChange(drafts, drafts.map((d) => ({ ...d })))).toBeNull();
-  });
-
-  it("an output of kind value is not shown, an unknown one is", () => {
-    expect(shownInSettings(item("x", "value"))).toBe(false);
-    expect(shownInSettings(item("x", null))).toBe(true);
-    expect(shownInSettings(item("x", "switch"))).toBe(true);
-    expect(shownInSettings(item("x", "light"))).toBe(true);
-    expect(shownInSettings(item("x", "roller"))).toBe(true);
   });
 });

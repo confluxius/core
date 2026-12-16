@@ -1,21 +1,29 @@
 <script setup lang="ts">
+import { asText } from "../../asText";
 import { computed } from "vue";
 import { useWizard } from "../../stores/wizard";
 import { t } from "../../text";
 
 const wizard = useWizard();
+/** Where the device is reached: host and port, the preset, or the serial port. */
+function whereText(): string {
+  if (wizard.attachmentKind === "network") {
+    if (wizard.chosenPreset) return wizard.chosenPreset.label;
+    return wizard.portNumber ? `${wizard.host.trim()}:${wizard.portNumber}` : wizard.host.trim();
+  }
+  if (wizard.attachmentKind === "tcp") {
+    const mode = wizard.chosenTcpMode ? ` (${wizard.chosenTcpMode.label})` : "";
+    return `${wizard.host.trim()}:${wizard.tcpPort ?? ""}${mode}`;
+  }
+  return wizard.resource?.device ?? wizard.existingResource;
+}
+
 const rows = computed(() => [
   [t("wizard.summary.name"), wizard.name],
   [t("wizard.summary.type"), wizard.plugins.find((p) => p.id === wizard.pluginId)?.name ?? wizard.pluginId],
   [
     t("wizard.summary.port"),
-    wizard.attachmentKind === "network"
-      ? wizard.chosenPreset
-        ? wizard.chosenPreset.label
-        : `${wizard.host.trim()}${wizard.portNumber ? `:${wizard.portNumber}` : ""}`
-      : wizard.attachmentKind === "tcp"
-        ? `${wizard.host.trim()}:${wizard.tcpPort ?? ""}${wizard.chosenTcpMode ? ` (${wizard.chosenTcpMode.label})` : ""}`
-        : (wizard.resource?.device ?? wizard.existingResource),
+    whereText(),
   ],
   [
     t("wizard.summary.line"),
@@ -23,7 +31,7 @@ const rows = computed(() => [
       ? `${wizard.resource.baudrate} ${wizard.resource.bytesize}${wizard.resource.parity}${wizard.resource.stopbits}`
       : "",
   ],
-  [t("wizard.summary.format"), String(wizard.settings.format ?? "")],
+  [t("wizard.summary.format"), asText(wizard.settings.format)],
   [t("wizard.summary.address"), wizard.address === null ? "" : String(wizard.address)],
   [t("wizard.summary.shared"), wizard.existingResource],
 ]);

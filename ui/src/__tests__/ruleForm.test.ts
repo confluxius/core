@@ -1,3 +1,4 @@
+import { defined } from "./helpers";
 import { describe, expect, it } from "vitest";
 import type { AutomationRule } from "../api/types";
 import { emptyForm, fromRule, ruleId, toRule } from "../stores/ruleForm";
@@ -16,7 +17,7 @@ const base = (extra: Partial<AutomationRule> = {}): AutomationRule => ({
 function roundTrip(rule: AutomationRule): AutomationRule {
   const form = fromRule(rule);
   expect(form).not.toBeNull();
-  return toRule(form!, rule.id);
+  return toRule(defined(form), rule.id);
 }
 
 describe("round trip", () => {
@@ -94,7 +95,7 @@ describe("the condition key", () => {
 });
 
 describe("a rule the editor cannot show", () => {
-  const cannot: [string, Partial<AutomationRule> | Record<string, unknown>][] = [
+  const cannot: [string, Partial<AutomationRule> & Record<string, unknown>][] = [
     ["all inside all", { condition: { all: [{ all: [{ sun: { is: "day" } }] }] } }],
     ["any", { condition: { any: [{ sun: { is: "day" } }] } }],
     ["not over all", { condition: { not: { all: [{ sun: { is: "day" } }] } } }],
@@ -105,7 +106,7 @@ describe("a rule the editor cannot show", () => {
     ["an unknown key of the rule", { note: "x" }],
   ];
   it.each(cannot)("%s gives null", (_name, change) => {
-    expect(fromRule({ ...base(), ...change } as AutomationRule)).toBeNull();
+    expect(fromRule({ ...base(), ...change })).toBeNull();
   });
 });
 
@@ -156,16 +157,17 @@ describe("what the review found", () => {
 
 describe("the small things of the review", () => {
   it("a condition that is null counts as no condition", () => {
-    const rule = { ...base(), condition: null } as unknown as AutomationRule;
+    const rule: AutomationRule = { ...base(), condition: null };
     const form = fromRule(rule);
     expect(form).not.toBeNull();
-    expect("condition" in toRule(form!, "r")).toBe(false);
+    expect("condition" in toRule(defined(form), "r")).toBe(false);
   });
 
   it("a whole number the browser cannot hold exactly is not shown for editing", () => {
     const rule: AutomationRule = {
       id: "r",
       name: "R",
+      // eslint-disable-next-line no-loss-of-precision -- the lost precision is what this test is about
       trigger: [{ value: { entity: "a", above: 12345678901234567890 } }],
       action: [action],
     };

@@ -6,7 +6,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, defined } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -53,19 +53,19 @@ describe("device groups", () => {
   it("each visible group is a fieldset with its title and count in the legend", async () => {
     const wrapper = await open();
     const frames = wrapper.findAll("fieldset.group");
-    expect(frames.length).toBe(2);
-    const meter = frames.find((f) => f.attributes("data-plugin") === "meter")!;
+    expect(frames).toHaveLength(2);
+    const meter = defined(frames.find((f) => f.attributes("data-plugin") === "meter"));
     expect(meter.element.firstElementChild?.tagName).toBe("LEGEND");
     expect(meter.get("legend .n").text()).toBe("2");
     expect(meter.get("legend").text()).toMatch(/\S+\s+2$/);
-    expect(meter.findAll("li.row").length).toBe(2);
+    expect(meter.findAll("li.row")).toHaveLength(2);
     expect(wrapper.find("section.group h2").exists()).toBe(false);
   });
 
   it("a filtered list shows only the frame of that group", async () => {
     const wrapper = await open();
-    await wrapper.findAll(".chip").find((c) => c.text().includes("Shelly") || c.text().toLowerCase().includes("shelly"))!.trigger("click");
-    expect(wrapper.findAll("fieldset.group").length).toBe(1);
+    await defined(wrapper.findAll(".chip").find((c) => c.text().includes("Shelly") || c.text().toLowerCase().includes("shelly"))).trigger("click");
+    expect(wrapper.findAll("fieldset.group")).toHaveLength(1);
   });
 
   it("an empty list shows the hint and no frame", async () => {

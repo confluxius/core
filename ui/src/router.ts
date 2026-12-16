@@ -1,5 +1,27 @@
-import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+  type RouterHistory,
+} from "vue-router";
 import { useSession } from "./stores/session";
+
+/** Where a page that needs a sign-in or a role sends the person; true: it may be shown. */
+async function signedInRoute(
+  to: RouteLocationNormalized,
+  session: ReturnType<typeof useSession>,
+): Promise<true | RouteLocationRaw> {
+  if (to.meta.auth && !session.token) return { name: "login" };
+  if (to.meta.auth && session.role === null) {
+    await session.loadRole();
+    if (!session.token) return { name: "login" };
+  }
+  // pages that change something are of no use to a viewer: back to the list they belong to
+  if (to.meta.operator && session.readOnly) return { name: String(to.meta.list) };
+  if (to.name === "login" && session.token) return { name: "overview" };
+  return true;
+}
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -125,15 +147,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       return pending || session.settingUp ? true : { name: "login" };
     }
     if (pending) return { name: "setup" };
-    if (to.meta.auth && !session.token) return { name: "login" };
-    if (to.meta.auth && session.role === null) {
-      await session.loadRole();
-      if (!session.token) return { name: "login" };
-    }
-    // pages that change something are of no use to a viewer: back to the list they belong to
-    if (to.meta.operator && session.readOnly) return { name: String(to.meta.list) };
-    if (to.name === "login" && session.token) return { name: "overview" };
-    return true;
+    return signedInRoute(to, session);
   });
 
   return router;

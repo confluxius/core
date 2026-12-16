@@ -1,11 +1,12 @@
+import { defined } from "./helpers";
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { OutputItem } from "../api/types";
+import type { OutputItem, OutputKind, OutputSettings } from "../api/types";
 import ActionForm from "../components/rules/ActionForm.vue";
 import type { FormAction } from "../stores/ruleForm";
 import { language } from "../text";
 
-const out = (key: string, kind: string, settings: Record<string, unknown> = {}): OutputItem =>
+const out = (key: string, kind: OutputKind, settings: Partial<OutputSettings> = {}): OutputItem =>
   ({
     device_uid: "dev",
     device_key: "dk",
@@ -18,7 +19,7 @@ const out = (key: string, kind: string, settings: Record<string, unknown> = {}):
     withdrawn: false,
     blocked: null,
     values: [],
-  }) as OutputItem;
+  });
 
 const OUTPUTS = [
   out("relay", "switch"),
@@ -35,8 +36,8 @@ beforeEach(() => {
 });
 
 const last = (wrapper: ReturnType<typeof mount>) => {
-  const events = wrapper.emitted("update:modelValue")!;
-  return events[events.length - 1]![0];
+  const events = defined(wrapper.emitted("update:modelValue"));
+  return defined(events[events.length - 1])[0];
 };
 const mountForm = (modelValue: FormAction) => mount(ActionForm, { props: { modelValue, outputs: OUTPUTS } });
 const choose = (wrapper: ReturnType<typeof mount>, key: string) =>
@@ -75,7 +76,7 @@ describe("ActionForm", () => {
       mountForm({ device: "dev", output: key, do: "", value: null })
         .findAll("[data-test=action-do] option")
         .map((o) => o.attributes("value"))
-        .filter((v) => v);
+        .filter(Boolean);
     expect(doOptions("relay")).toEqual(["on", "off", "pulse"]);
     expect(doOptions("lamp")).toEqual(["on", "off", "level"]);
     expect(doOptions("roller")).toEqual(["up", "down", "stop", "position"]);

@@ -31,9 +31,9 @@ async function search(): Promise<void> {
       language: language.value,
     });
     hits.value = answer.items;
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    error.value = translateError(caught);
+  } catch (error_) {
+    if (!(error_ instanceof ApiError)) throw error_;
+    error.value = translateError(error_);
   } finally {
     busy.value = false;
   }

@@ -63,7 +63,7 @@ describe("ApiClient", () => {
   it("error body becomes code and params", async () => {
     const body = { error: { code: "stale_revision", params: { active: 5 }, message: "Changed" } };
     const { api } = client(vi.fn().mockResolvedValue(reply(409, body)));
-    const error = await api.get("/x").catch((e: ApiError) => e);
+    const error = await api.get("/x").catch((error_: ApiError) => error_);
     expect(error).toMatchObject({
       status: 409,
       code: "stale_revision",

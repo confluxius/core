@@ -26,7 +26,7 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 - **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
 - **Energiebilanz:** Erzeugung, Verbrauch, Bezug und Einspeisung je Zeitraum, abrufbar über die Programmierschnittstelle
 - **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
-- **Schalten und Automatisieren:** Regeln mit Auslösern, Bedingungen und Aktionen. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
+- **Schalten und Automatisieren:** Ausgänge schalten und Werte setzen, etwa die Leistungsgrenze eines Growatt-Wechselrichters; Regeln mit Auslösern, Bedingungen und Aktionen. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
 - **Sichern:** täglich eine verschlüsselte Sicherung, die sich auf einem neuen Gerät wiederherstellen lässt
 - **Erweitern:** Geräte und Ziele sind Plugins; fehlende Geräte lassen sich aus der Oberfläche heraus einreichen
 - Oberfläche auf Deutsch und Englisch, mit Benutzern und einer nur lesenden Rolle
@@ -42,6 +42,8 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Shelly, Generationen 1 und 2 | Netzwerk |
 | Tasmota-Schalter und -Sensoren | Netzwerk |
 | aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter) | Internet |
+| Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1500TL-X) und S-Serie mit Firmware „G.“ (das Setzen der Leistungsgrenze ist noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
+| Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 
 **Noch an keinem Gerät geprüft** – nach den Unterlagen der Hersteller gebaut. Vergleichen Sie die Werte mit der Anzeige Ihres Geräts.
 
@@ -57,13 +59,13 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Sungrow-Hybridwechselrichter für Häuser (Reihe SH) | Modbus (Netzwerk oder RS485) |
 | Huawei-Wechselrichter SUN2000 (MAP0, M1, M0, L0) | Modbus (Netzwerk oder RS485) |
 | SolarEdge-Wechselrichter für Häuser | Modbus (Netzwerk oder RS485) |
-| Growatt-Wechselrichter | Modbus (RS485 oder Netzwerk) |
+| Growatt-Wechselrichter der übrigen Reihen | Modbus (RS485 oder Netzwerk) |
 | Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
-| Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 | Peacefair PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) | Modbus (RS485 oder USB-TTL-Adapter, auch Netzwerk) |
 | Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
 | Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |
 | MPP Solar / Voltronic mit Protokoll PI30 (Axpert, PIP, MAX, Sorotec Revo), nur lesen | RS232 (USB-Seriell-Adapter oder Netzwerk-Wandler) |
+| Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
 | Beliebige Geräte, die per MQTT melden (an einem echten Broker nur mit Testnachrichten erprobt) | MQTT-Broker |
 
 Die einzelnen Modelle stehen unter [Gerät einrichten](docs/admin/geraet-einrichten.md). Ihr Gerät fehlt, oder ein ungeprüftes Profil läuft bei Ihnen? Beides hilft weiter: [Ein fehlendes Gerät einreichen](docs/admin/geraet-einrichten.md#ein-fehlendes-gerät-einreichen) und [Rückmeldung zum Profil](docs/admin/geraet-einrichten.md#rückmeldung-zum-profil).
@@ -114,10 +116,10 @@ Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal 
 | --- | --- |
 | Installieren, aktualisieren, entfernen | [Installation](docs/admin/installation.md) |
 | Bedienung im Browser | [Weboberfläche](docs/admin/oberflaeche.md) |
-| Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [im Netzwerk](docs/admin/geraet-einrichten-netzwerk.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
+| Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
 | Regeln | [Automationen](docs/admin/automationen.md) |
 | Datensicherung | [Sicherung und Wiederherstellung](docs/admin/sicherung.md) |
-| Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md) |
+| Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md), [Daten und Auswertung](docs/admin/daten-und-auswertung.md), [Steuerung](docs/admin/steuerung.md), [Plugins und Integrationen](docs/admin/plugins-und-integrationen.md), [Ressourcen und Verbindungen](docs/admin/ressourcen-und-verbindungen.md), [Sicherung im Detail](docs/admin/sicherung-technik.md) |
 | Programmierschnittstelle | [Status-API](docs/api/status-api-v1.md) |
 | Eigene Plugins | [Handbuch für Plugin-Entwickler](docs/plugin-entwickler/handbuch.md) |
 
@@ -142,6 +144,7 @@ python -m confluxius
 python -m pytest
 ruff check .
 npm --prefix ui test
+npm --prefix ui run lint
 ```
 
 Ohne echte Hardware helfen die Simulatoren (`python -m confluxius.simulator`) und die [Beispielplugins](examples/README.md).

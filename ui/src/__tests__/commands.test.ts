@@ -78,7 +78,7 @@ describe("sending a command", () => {
     expect(commands.locked(OUT)).toBe(false);
     const polled = gets(api, 7).length;
     await vi.advanceTimersByTimeAsync(POLL_MS * 5);
-    expect(gets(api, 7).length).toBe(polled);
+    expect(gets(api, 7)).toHaveLength(polled);
     expect(posts(api)).toHaveLength(1);
     expect(nth(posts(api), 0).body).toEqual({ entity_id: "switch.relay_0_pulse", setpoint: "1" });
   });
@@ -156,7 +156,7 @@ describe("sending a command", () => {
     });
     await commands.send(OUT, STOP, "1", true);
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(gets(api, 8).length).toBe(1);
+    expect(gets(api, 8)).toHaveLength(1);
     expect(commands.latest(OUT)?.id).toBe(8);
     expect(commands.latest(OUT)?.phase).toBe("confirmed");
   });
@@ -210,7 +210,7 @@ describe("sending a command", () => {
     const polled = gets(api, 7).length;
     useSession().token = null;
     await vi.advanceTimersByTimeAsync(POLL_MS * 5);
-    expect(gets(api, 7).length).toBe(polled);
+    expect(gets(api, 7)).toHaveLength(polled);
     expect(commands.locked(OUT)).toBe(false);
   });
 });

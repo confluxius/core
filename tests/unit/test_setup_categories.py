@@ -17,6 +17,7 @@ SECTIONS = {
         "sma",
         "solaredge",
         "sungrow",
+        "victron",
     },
     "meter": {"carlo_gavazzi", "eastron", "emlog", "meter", "peacefair"},
     "switch": {"shelly", "tasmota"},
@@ -27,7 +28,7 @@ id: sample
 version: 0.1.0
 kind: device
 entry: plugin:Sample
-api: ">=0.31,<0.32"
+api: ">=0.32,<0.33"
 platforms: [linux-aarch64]
 """
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { fieldValue } from "../../eventTarget";
 import BusySpinner from "../BusySpinner.vue";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useSession } from "../../stores/session";
 import { useWizard } from "../../stores/wizard";
 import { t } from "../../text";
@@ -12,15 +13,18 @@ const tcp = computed(() => wizard.attachmentKind === "tcp");
 /** The address in the field is the factory one that the profile suggests. */
 const suggested = computed(() => wizard.suggestedAddress !== null && wizard.address === wizard.suggestedAddress);
 
+onMounted(() => void wizard.loadTakenAddresses());
+
 const LAST_ADDRESS = 8;
 const querying = ref(false);
 const queried = ref(false);
 const found = ref<number[]>([]);
 
 function onInput(event: Event): void {
-  const text = (event.target as HTMLInputElement).value.trim();
+  const text = fieldValue(event).trim();
   const parsed = Number(text);
-  wizard.address = text === "" ? null : Number.isInteger(parsed) ? parsed : text;
+  if (text === "") wizard.address = null;
+  else wizard.address = Number.isInteger(parsed) ? parsed : text;
 }
 
 /** Asks every address of the bus once. Only on an explicit click: this sends on the bus. */
@@ -75,6 +79,14 @@ function wizardBody(): Record<string, unknown> {
       <span class="help">{{ t(tcp ? "wizard.address.unit_help" : "wizard.address.help") }}</span>
       <span v-if="suggested" class="help" data-test="address-suggested">{{ t("wizard.address.suggested") }}</span>
     </div>
+    <p v-if="wizard.addressHolder" class="note bad" data-test="address-taken">
+      {{
+        t(tcp ? "wizard.address.taken_unit" : "wizard.address.taken", {
+          address: wizard.addressHolder.address,
+          device: wizard.addressHolder.title,
+        })
+      }}
+    </p>
     <div v-if="!tcp && wizard.existingResource === ''" class="query">
       <p class="note warn" data-test="bus-warning">{{ t("wizard.address.bus_warning") }}</p>
       <button class="btn" type="button" :disabled="querying" data-test="query-bus" @click="queryBus">

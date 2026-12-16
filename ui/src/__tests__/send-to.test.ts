@@ -1,3 +1,4 @@
+import { defined, instance } from "./helpers";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -16,9 +17,9 @@ function reads(details: number[], targets: number[]) {
   const calls = { details: 0, exports: 0 };
   return {
     calls,
-    read: async () => ({ revision: details[Math.min(calls.details++, details.length - 1)]! }),
+    read: async () => ({ revision: defined(details[Math.min(calls.details++, details.length - 1)]) }),
     exports: async (): Promise<ExportsReply> => ({
-      revision: targets[Math.min(calls.exports++, targets.length - 1)]!, items: [],
+      revision: defined(targets[Math.min(calls.exports++, targets.length - 1)]), items: [],
     }),
   };
 }
@@ -71,10 +72,10 @@ describe("send the data of a device to", () => {
     ]);
     expect(wrapper.text()).toContain("Daten senden an");
     expect(wrapper.text()).toContain("MQTT im Keller");
-    expect((wrapper.get("[data-test='choice-keller']").element as HTMLSelectElement).value).toBe("none");
-    expect((wrapper.get("[data-test='choice-ha']").element as HTMLSelectElement).value).toBe("all");
+    expect(instance(wrapper.get("[data-test='choice-keller']").element, HTMLSelectElement).value).toBe("none");
+    expect(instance(wrapper.get("[data-test='choice-ha']").element, HTMLSelectElement).value).toBe("all");
     await wrapper.get("[data-test='choice-ha']").setValue("some");
-    expect(wrapper.emitted("update:picks")!.at(-1)![0]).toEqual({ ha: ["p", "e", "u"] });
+    expect(defined(defined(wrapper.emitted("update:picks")).at(-1))[0]).toEqual({ ha: ["p", "e", "u"] });
   });
 
   it("a target of the file has no field, and its lists are named", async () => {

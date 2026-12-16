@@ -166,57 +166,63 @@ def install_writes(device, *, roller_arrives=True):
     like the real one (a roller only after `arrive()` unless `roller_arrives`)."""
     routes = device.routes
     pending = []
-
-    def truth(value):
-        return str(value).lower() in ("1", "y", "t", "true", "on")
-
     if "/status" in routes:  # generation 1
-        status = routes["/status"]
-        for i in range(len(status.get("relays", []))):
-            device.handlers[f"/relay/{i}"] = lambda q, i=i: (
-                status["relays"][i].update(ison=q["turn"] == "on") or status["relays"][i]
-            )
-        for i in range(len(status.get("lights", []))):
-
-            def light(q, i=i):
-                if "turn" in q:
-                    status["lights"][i]["ison"] = q["turn"] == "on"
-                if "brightness" in q:
-                    status["lights"][i]["brightness"] = int(q["brightness"])
-                return status["lights"][i]
-
-            device.handlers[f"/light/{i}"] = light
-        for i in range(len(status.get("rollers", []))):
-
-            def roller(q, i=i):
-                if "roller_pos" not in q:  # open, close, stop: nothing to follow here
-                    return {"state": "open"}
-                move = lambda: status["rollers"][i].update(current_pos=int(q["roller_pos"]))
-                move() if roller_arrives else pending.append(move)
-                return {"state": "open"}
-
-            device.handlers[f"/roller/{i}"] = roller
+        _install_gen1(device, routes["/status"], pending, roller_arrives)
     else:
-        status = routes["/rpc/Shelly.GetStatus"]
-        device.handlers["/rpc/Switch.Set"] = lambda q: (
-            status[f"switch:{q['id']}"].update(output=truth(q["on"])) or {"was_on": False}
-        )
-
-        def light2(q):
-            node = status[f"light:{q['id']}"]
-            if "on" in q:
-                node["output"] = truth(q["on"])
-            if "brightness" in q:
-                node["brightness"] = int(q["brightness"])
-
-        device.handlers["/rpc/Light.Set"] = light2
-
-        def cover(q):
-            node = status[f"cover:{q['id']}"]
-            move = lambda: node.update(current_pos=int(q["pos"]))
-            move() if roller_arrives else pending.append(move)
-
-        device.handlers["/rpc/Cover.GoToPosition"] = cover
+        _install_gen2(device, routes["/rpc/Shelly.GetStatus"], pending, roller_arrives)
     for verb in ("Open", "Close", "Stop"):
         device.handlers[f"/rpc/Cover.{verb}"] = lambda q: {}
     device.arrive = lambda: [move() for move in pending] and pending.clear()
+
+
+def _truth(value):
+    return str(value).lower() in ("1", "y", "t", "true", "on")
+
+
+def _install_gen1(device, status, pending, roller_arrives):
+    for i in range(len(status.get("relays", []))):
+        device.handlers[f"/relay/{i}"] = lambda q, i=i: (
+            status["relays"][i].update(ison=q["turn"] == "on") or status["relays"][i]
+        )
+    for i in range(len(status.get("lights", []))):
+
+        def light(q, i=i):
+            if "turn" in q:
+                status["lights"][i]["ison"] = q["turn"] == "on"
+            if "brightness" in q:
+                status["lights"][i]["brightness"] = int(q["brightness"])
+            return status["lights"][i]
+
+        device.handlers[f"/light/{i}"] = light
+    for i in range(len(status.get("rollers", []))):
+
+        def roller(q, i=i):
+            if "roller_pos" not in q:  # open, close, stop: nothing to follow here
+                return {"state": "open"}
+            move = lambda: status["rollers"][i].update(current_pos=int(q["roller_pos"]))
+            move() if roller_arrives else pending.append(move)
+            return {"state": "open"}
+
+        device.handlers[f"/roller/{i}"] = roller
+
+
+def _install_gen2(device, status, pending, roller_arrives):
+    device.handlers["/rpc/Switch.Set"] = lambda q: (
+        status[f"switch:{q['id']}"].update(output=_truth(q["on"])) or {"was_on": False}
+    )
+
+    def light2(q):
+        node = status[f"light:{q['id']}"]
+        if "on" in q:
+            node["output"] = _truth(q["on"])
+        if "brightness" in q:
+            node["brightness"] = int(q["brightness"])
+
+    device.handlers["/rpc/Light.Set"] = light2
+
+    def cover(q):
+        node = status[f"cover:{q['id']}"]
+        move = lambda: node.update(current_pos=int(q["pos"]))
+        move() if roller_arrives else pending.append(move)
+
+    device.handlers["/rpc/Cover.GoToPosition"] = cover

@@ -1,9 +1,11 @@
+import { isRecord } from "../guards";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { OutputItem, OutputsReply, ProfileCheckEntry, ProfileInUse, SetupField, SetupPlugin } from "../api/types";
 import { openEventStream, type StreamEvent } from "../api/stream";
 import { useSession } from "./session";
-import { buildValues, isButton, reading, type DisplayValue } from "./display";
+import { buildValues, isButton, type DisplayValue } from "./display";
+import { instanceFields, lastSeenOf, mainValueOf, statusOf } from "./deviceView";
 import { t } from "../text";
 
 export interface DeviceRecord {
@@ -49,8 +51,8 @@ export interface StateRecord {
 }
 /** Whether data from the event stream has the shape of a state; anything else is left out. */
 export function isStateRecord(data: unknown): data is StateRecord {
-  if (typeof data !== "object" || data === null) return false;
-  const record = data as Record<string, unknown>;
+  if (!isRecord(data)) return false;
+  const record = data;
   const flags = record.flags;
   const flagsFit = flags === undefined || (Array.isArray(flags) && flags.every((flag) => typeof flag === "string"));
   return flagsFit && ["entity_uid", "value_type", "received_at", "quality"].every((key) => typeof record[key] === "string");
@@ -130,8 +132,6 @@ export interface DeviceGroup {
   devices: DeviceView[];
 }
 
-const POWER_UNITS = ["W", "kW"];
-const ENERGY_UNITS = ["Wh", "kWh", "MWh"];
 const MIN_RELOAD_MS = 2000;
 const COMPUTED_PREFIX = "computed:";
 // the reasons are read once the changes of one computation are over
@@ -139,8 +139,6 @@ const REASONS_AFTER_MS = 1000;
 // After an instance changed its state its devices register a moment later (a restart after a
 // change): the lists are read again twice, then it is quiet.
 const AFTER_STATE_MS = [2000, 10000];
-
-const PROBLEM_STATES = ["failed", "rejected", "config_invalid", "retrying"];
 
 /** The heading of the devices of one plugin. */
 export function groupTitle(plugin: string): string {
@@ -246,115 +244,72 @@ export const useDevices = defineStore("devices", () => {
     return entities.value.filter((e) => e.device_uid === deviceUid);
   }
 
-  function apply(event: StreamEvent): void {
-    const data = event.data as Record<string, unknown>;
-    if (event.event === "snapshot") {
-      const items = (data.items ?? []) as StateRecord[];
-      states.value = Object.fromEntries(items.map((x) => [x.entity_uid, x]));
-      if (fresh) Object.assign(fresh, states.value);
-    } else if (event.event === "state" && isStateRecord(data)) {
-      const record = data;
-      const known = states.value[record.entity_uid];
-      if (record.entity_uid.startsWith(COMPUTED_PREFIX) && (!known || !judgedAlike(known, record))) {
-        readReasonsSoon();
-      }
-      states.value = { ...states.value, [record.entity_uid]: record };
-      if (fresh) fresh[record.entity_uid] = record;
-      // a value of an entity that is not listed yet: a device appeared (learned from its data)
-      const now = Date.now();
-      if (
-        loaded.value &&
-        !entities.value.some((e) => e.uid === record.entity_uid) &&
-        now - lastReload > MIN_RELOAD_MS
-      ) {
-        lastReload = now;
-        void loadAll().catch(() => undefined);
-      }
-    } else if (event.event === "plugin") {
-      const id = String(data.instance);
-      const known = integrations.value[id];
-      integrations.value = {
-        ...integrations.value,
-        [id]: { ...known, id, plugin: String(data.plugin ?? known?.plugin ?? ""), state: String(data.state) },
-      };
-      reloadSoonAfterStateChange();
+  function applySnapshot(data: Record<string, unknown>): void {
+    // a record of another shape is left out, as in a single state event
+    const items = Array.isArray(data.items) ? data.items.filter(isStateRecord) : [];
+    states.value = Object.fromEntries(items.map((x) => [x.entity_uid, x]));
+    if (fresh) Object.assign(fresh, states.value);
+  }
+
+  function applyState(record: StateRecord): void {
+    const known = states.value[record.entity_uid];
+    if (record.entity_uid.startsWith(COMPUTED_PREFIX) && (!known || !judgedAlike(known, record))) {
+      readReasonsSoon();
+    }
+    states.value = { ...states.value, [record.entity_uid]: record };
+    if (fresh) fresh[record.entity_uid] = record;
+    // a value of an entity that is not listed yet: a device appeared (learned from its data)
+    const now = Date.now();
+    if (
+      loaded.value &&
+      !entities.value.some((e) => e.uid === record.entity_uid) &&
+      now - lastReload > MIN_RELOAD_MS
+    ) {
+      lastReload = now;
+      void loadAll().catch(() => undefined);
     }
   }
 
-  function profileProblemOf(instance: string | null | undefined): string {
-    const problem = instance ? integrations.value[instance]?.problem : null;
-    return problem?.code.startsWith("device_profile_") ? problem.message : "";
+  /** A changed state of an instance; an event without the instance and its state as text is left out. */
+  function applyPlugin(data: Record<string, unknown>): void {
+    const { instance: id, state } = data;
+    if (typeof id !== "string" || typeof state !== "string") return;
+    const known = integrations.value[id];
+    const plugin = typeof data.plugin === "string" ? data.plugin : (known?.plugin ?? "");
+    integrations.value = { ...integrations.value, [id]: { ...known, id, plugin, state } };
+    reloadSoonAfterStateChange();
+  }
+
+  function apply(event: StreamEvent): void {
+    const data = isRecord(event.data) ? event.data : {};
+    if (event.event === "snapshot") applySnapshot(data);
+    else if (event.event === "state" && isStateRecord(data)) applyState(data);
+    else if (event.event === "plugin") applyPlugin(data);
   }
 
   function view(device: DeviceRecord): DeviceView {
     const own = entities.value.filter((e) => e.device_uid === device.uid && !isButton(e));
-    const power = own.find((e) => POWER_UNITS.includes(e.unit ?? "") && states.value[e.uid]);
-    const powerState = power ? states.value[power.uid] : undefined;
-    const seen = own
-      .map((e) => states.value[e.uid]?.received_at)
-      .filter((x): x is string => typeof x === "string")
-      .sort()
-      .pop();
     const integration = instanceOf(device);
-    const instanceState = integration?.state ?? "unknown";
-
-    let status: DeviceView["status"] = "unknown";
-    let stateKey = `devices.state.${instanceState}`;
-    if (PROBLEM_STATES.includes(instanceState)) {
-      status = "problem";
-    } else if (instanceState === "running") {
-      const stale = own.some((e) => {
-        const s = states.value[e.uid];
-        return s !== undefined && s.quality !== "valid";
-      });
-      if (stale && powerState && powerState.quality !== "valid") {
-        stateKey = "devices.state.quality";
-      } else if (own.length > 0 && !own.some((e) => states.value[e.uid])) {
-        stateKey = "devices.state.waiting";
-      } else {
-        status = "ok";
-        stateKey = "devices.state.running";
-      }
-    }
-    const energy = own.find((e) => ENERGY_UNITS.includes(e.unit ?? "") && states.value[e.uid]);
-    const energyState = energy ? states.value[energy.uid] : undefined;
     const modelText = [device.manufacturer, device.model].filter(Boolean).join(" ");
+    // only what the API says: the fallback of `instanceOf` may name another instance of the
+    // plugin, and an action must never hit that
+    const record = device.instance ? integrations.value[device.instance] : undefined;
     return {
       uid: device.uid,
       device_key: device.device_key,
       display: device.display ?? null,
-      problems: ((device.instance && integrations.value[device.instance]?.value_problems) || []).map((p) => {
-        const found = own.find((e) => e.point === p.point);
-        return { point: p.point, name: found?.name || found?.name_text || p.point, message: p.message };
-      }),
       name: device.name ?? device.device_key,
       detail: modelText,
       model: device.model ?? "",
       firmware: device.firmware ?? "",
       connection: [...new Set([device.integration, integration?.plugin].filter(Boolean))].join(" · "),
       values: buildValues(device, entities.value, states.value, t),
-      mainValue:
-        power && powerState && powerState.value !== null
-          ? { value: String(powerState.value), unit: power.unit ?? "" }
-          : energy && energyState && energyState.value !== null
-            ? { ...reading(String(energyState.value), energy.unit ?? ""), reading: true }
-            : null,
-      status,
-      stateKey,
+      mainValue: mainValueOf(own, states.value),
+      ...statusOf(own, states.value, integration?.state ?? "unknown"),
       integration: device.integration,
-      lastSeen: seen ?? null,
-      // only what the API says: the fallback of `instanceOf` may name another instance of the
-      // plugin, and an action must never hit that
+      lastSeen: lastSeenOf(own, states.value),
       instance: device.instance ?? null,
-      editable: device.instance ? integrations.value[device.instance]?.editable === true : false,
-      profileCheck: (device.instance && integrations.value[device.instance]?.profile_check_state) || "not_required",
-      feedback: (device.instance && integrations.value[device.instance]?.feedback) || null,
-      attachment: (device.instance && integrations.value[device.instance]?.attachment) || "unknown",
-      profileRecord: (device.instance && integrations.value[device.instance]?.profile_check) || null,
-      profileInUse: (device.instance && integrations.value[device.instance]?.profile_in_use) || null,
-      profileFile: (device.instance && integrations.value[device.instance]?.profile_file) || "",
-      profileNewer: (device.instance && integrations.value[device.instance]?.profile_newer) === true,
-      profileProblem: profileProblemOf(device.instance),
+      ...instanceFields(record, own),
     };
   }
 

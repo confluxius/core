@@ -2,6 +2,7 @@
  * lies over what is stored and counts only where it differs, so that reading again never
  * overwrites an input and a save that arrived leaves the draft by itself. */
 import type { Choice, ExportSelection, ExportTarget, TargetChange, Tone } from "../api/types";
+import { hasPoint } from "../components/hasPoint";
 import { pointText } from "../components/pointText";
 import type { EntityRecord } from "./devices";
 import { isButton } from "./display";
@@ -117,10 +118,11 @@ export function pointRows(
   before?: Choice,
 ): { point: string; label: string; present: boolean }[] {
   const rows = own
-    .filter((e) => !e.orphaned && e.point && !isButton(e))
+    .filter(hasPoint)
+    .filter((e) => !e.orphaned && !isButton(e))
     .map((e) => ({
-      point: e.point as string,
-      label: e.name || e.name_text || pointText(own, e.point as string),
+      point: e.point,
+      label: e.name || e.name_text || pointText(own, e.point),
       present: true,
     }));
   const named = [choice, before].flatMap((x) => (Array.isArray(x) ? x : []));
@@ -146,7 +148,7 @@ export function deviceChange(
   return changed.length > 0 ? Object.fromEntries(changed) : null;
 }
 
-const FAILED = ["failed", "rejected", "config_invalid", "retrying"];
+const FAILED = new Set(["failed", "rejected", "config_invalid", "retrying"]);
 
 /** "running" alone does not mean that anything arrives: only the broker connection says that,
  * or, of a target that sends from the history, what it says itself. */
@@ -159,7 +161,7 @@ export function statusOf(target: ExportTarget): { key: string; tone: Tone } {
       ? { key: "exports.status.connected", tone: "ok" }
       : { key: "exports.status.disconnected", tone: "bad" };
   }
-  if (FAILED.includes(target.state ?? "")) return { key: "exports.status.failed", tone: "bad" };
+  if (FAILED.has(target.state ?? "")) return { key: "exports.status.failed", tone: "bad" };
   const off = target.state === null || target.state === "stopped";
   if (!off) return { key: "exports.status.starting", tone: "warn" };
   // one that waits for the restart is no trouble

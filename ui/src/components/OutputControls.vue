@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import { setValueOf, fieldValue } from "../eventTarget";
 import { computed, ref } from "vue";
 import type { OutputValue } from "../api/types";
 import { outcomeText, actionLabel } from "../stores/commandState";
 import { useCommands } from "../stores/commands";
 import { useDevices, type DeviceView } from "../stores/devices";
-import { panelsOf, type ControlButton, type OutputPanel } from "../stores/outputView";
+import {
+  panelsOf,
+  refusalOf,
+  valueInWords,
+  type ControlButton,
+  type OutputPanel,
+  type ValueControl,
+  type ValueRefusal,
+} from "../stores/outputView";
 import { useSession } from "../stores/session";
 import { t } from "../text";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -35,6 +44,55 @@ interface Pending {
 const pending = ref<Pending | null>(null);
 /** What the slider of an output is set to while the user drags it; absent: follow the device. */
 const dragged = ref<Record<string, number>>({});
+
+/** What a value output is set to in its field, before it is sent; absent: what the device holds. */
+const drafts = ref<Record<string, string>>({});
+/** Why the last attempt to send a value was refused, per output. */
+const refused = ref<Record<string, ValueRefusal>>({});
+
+function draftOf(panel: OutputPanel, control: ValueControl): string {
+  const first = control.kind === "choice" ? (control.options[0]?.value ?? "") : "";
+  // a value the device holds that could not be sent (255: "not limited") fills no field
+  const now = control.value !== null && refusalOf(control, control.value) === null ? control.value : null;
+  return drafts.value[panel.id] ?? now ?? first;
+}
+
+/** A number field is sent only once a value stands in it; there is no preset. */
+function valueUnset(panel: OutputPanel, control: ValueControl): boolean {
+  return draftOf(panel, control) === "";
+}
+
+function edit(panel: OutputPanel, event: Event): void {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return;
+  drafts.value = { ...drafts.value, [panel.id]: field.value };
+  const rest = { ...refused.value };
+  delete rest[panel.id];
+  refused.value = rest;
+}
+
+function hint(panel: OutputPanel, control: ValueControl): string {
+  const why = refused.value[panel.id];
+  if (why === undefined) return "";
+  return t(`outputs.value.hint.${why}`, { min: control.min, max: control.max, step: control.step ?? "" });
+}
+
+function sendValue(panel: OutputPanel, control: ValueControl): void {
+  if (disabled(panel, false)) return;
+  const text = draftOf(panel, control);
+  const why = refusalOf(control, text);
+  if (why !== null) {
+    refused.value = { ...refused.value, [panel.id]: why };
+    return;
+  }
+  const label = valueInWords(control, text);
+  const run = () => void commands.send(panel.id, outputValue(control.entityId, null), text, false);
+  if (panel.confirm) {
+    pending.value = { panel: panel.id, text: `${panel.name}: ${label}?`, label, action: run, undo: () => undefined };
+  } else {
+    run();
+  }
+}
 
 function keyOf(panel: OutputPanel): string {
   return panel.id.slice(panel.id.lastIndexOf("/") + 1);
@@ -87,14 +145,14 @@ function shownSlider(panel: OutputPanel): number {
 function slide(panel: OutputPanel, event: Event): void {
   const slider = panel.slider;
   if (!slider || disabled(panel, false)) return;
-  const value = Number((event.target as HTMLInputElement).value);
+  const value = Number(fieldValue(event));
   dragged.value = { ...dragged.value, [panel.id]: value };
   const label = actionLabel(slider.action, String(value));
   const undo = () => {
     const rest = { ...dragged.value };
     delete rest[panel.id];
     dragged.value = rest;
-    (event.target as HTMLInputElement).value = String(slider.value ?? slider.min);
+    setValueOf(event, String(slider.value ?? slider.min));
   };
   const run = () => {
     void commands.send(panel.id, outputValue(slider.entityId, null), String(value), false);
@@ -115,7 +173,7 @@ function confirmPending(): void {
   if (!p) return;
   // the output may have been locked while the question stood open (lost answer, unreachable)
   const panel = panels.value.find((x) => x.id === p.panel);
-  if (!panel || panel.mode !== "controls" || disabled(panel, false)) {
+  if (panel?.mode !== "controls" || disabled(panel, false)) {
     p.undo();
     return;
   }
@@ -182,6 +240,50 @@ function status(panel: OutputPanel): { text: string; lost: boolean } | null {
             }}</span>
           </div>
         </div>
+        <div v-if="panel.value" class="value">
+          <select
+            v-if="panel.value.kind === 'choice'"
+            :value="draftOf(panel, panel.value)"
+            :disabled="disabled(panel, false)"
+            :aria-label="`${panel.name}: ${t('outputs.value.field')}`"
+            :data-test="`output-${keyOf(panel)}-value`"
+            @change="edit(panel, $event)"
+          >
+            <option v-for="option in panel.value.options" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+          <input
+            v-else
+            type="number"
+            :min="panel.value.min"
+            :max="panel.value.max"
+            :step="panel.value.step ?? 'any'"
+            :value="draftOf(panel, panel.value)"
+            :disabled="disabled(panel, false)"
+            :aria-label="`${panel.name}: ${t('outputs.value.field')}`"
+            :data-test="`output-${keyOf(panel)}-value`"
+            @input="edit(panel, $event)"
+          />
+          <span v-if="panel.value.kind === 'number' && panel.value.unit" class="unit">{{ panel.value.unit }}</span>
+          <button
+            class="btn"
+            type="button"
+            :disabled="disabled(panel, false) || valueUnset(panel, panel.value)"
+            :data-test="`output-${keyOf(panel)}-value-send`"
+            @click="sendValue(panel, panel.value)"
+          >
+            {{ t("outputs.value.send") }}
+          </button>
+        </div>
+        <p
+          v-if="panel.value && hint(panel, panel.value)"
+          class="note bad"
+          role="alert"
+          :data-test="`output-${keyOf(panel)}-value-hint`"
+        >
+          {{ hint(panel, panel.value) }}
+        </p>
         <ConfirmDialog
           v-if="pending && pending.panel === panel.id"
           :text="pending.text"
@@ -239,6 +341,17 @@ function status(panel: OutputPanel): { text: string; lost: boolean } | null {
 .btn {
   font-size: 13px;
   padding: 6px 12px;
+}
+.value {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.unit {
+  color: var(--fg-dim);
+  font-size: 12.5px;
 }
 .slide {
   margin-top: 8px;

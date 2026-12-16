@@ -36,7 +36,7 @@ _ID = re.compile(r"[a-z0-9_]{1,64}")
 _CLOCK = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 _DAYS = {"mo": 0, "di": 1, "mi": 2, "do": 3, "fr": 4, "sa": 5, "so": 6}
 _SUN_EVENTS = ("sunrise", "sunset")
-_ACTIONS = ("on", "off", "pulse", "up", "down", "stop", "position", "level")
+_ACTIONS = ("on", "off", "pulse", "up", "down", "stop", "position", "level", "set")
 _WITH_VALUE = ("position", "level")
 _RULE_KEYS = frozenset(
     {"id", "name", "enabled", "min_interval_seconds", "trigger", "condition", "action"}
@@ -105,7 +105,7 @@ class OutputAction:
     device: str
     output: str
     do: str
-    value: int | None
+    value: Decimal | int | None  # int for position and level, a number for set
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,18 +279,24 @@ def _action(node: object) -> OutputAction:
     if set(body) - {"device", "output", "do", "value"} or body.get("do") not in _ACTIONS:
         raise _Bad("")
     do = str(body["do"])
-    value = body.get("value")
-    if do in _WITH_VALUE:
-        if not _is_int(value) or not 0 <= value <= 100:
-            raise _Bad("")
-    elif "value" in body:
-        raise _Bad("")
     return OutputAction(
-        _text(body.get("device")),
-        _text(body.get("output")),
-        do,
-        int(value) if do in _WITH_VALUE else None,  # type: ignore[arg-type]
+        _text(body.get("device")), _text(body.get("output")), do, _action_value(do, body)
     )
+
+
+def _action_value(do: str, body: Mapping) -> Decimal | int | None:
+    """The `value` of an action: a whole number 0..100 for position and level, any finite
+    number for set (its limits are checked by the command path), none for the others."""
+    if do == "set":
+        return _decimal(body.get("value"))
+    if do not in _WITH_VALUE:
+        if "value" in body:
+            raise _Bad("")
+        return None
+    value = body.get("value")
+    if not _is_int(value) or not 0 <= value <= 100:
+        raise _Bad("")
+    return int(value)
 
 
 def _items(raw: object, limit: int, empty: str, many: str, wrong: str) -> list:

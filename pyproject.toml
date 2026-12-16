@@ -52,5 +52,23 @@ pythonpath = ["src", ".", "src/confluxius/integrations/awattar/tests"]
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# the defaults plus groups that find real defects; complexity as Sonar's limit (S3776)
+extend-select = ["B", "ASYNC", "SIM", "C90", "UP"]
+ignore = [
+    "ASYNC109",  # a timeout parameter is part of the transport and plugin API
+    "ASYNC110",  # polling a stop event and a task together, there is no single event
+    "B027",      # optional hooks: an empty default is the point
+    "SIM105",    # try/except/pass reads as plainly as contextlib.suppress
+    "SIM108",    # would build nested conditional expressions (Sonar S3358)
+    "SIM300",    # takes constants for expected values and swaps them (Sonar S3415)
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ASYNC240"]  # tests may touch the file system inside async functions
+
 [tool.ruff.format]
 exclude = ["*.md"]  # Ruff 0.17 formats code blocks in Markdown; the plans are working notes

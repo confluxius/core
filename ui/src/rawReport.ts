@@ -2,6 +2,7 @@
  * out line by line. Numbers of registers, bits and bytes go as they are; every text goes through
  * `scrub`. */
 
+import { asText } from "./asText";
 import type { RawBlock, RawGroup, RawPoint, RawRequest, RawValues } from "./api/types";
 import { NUMBER, scrub } from "./profileReport";
 
@@ -21,7 +22,10 @@ const ADDRESS_TEXT: Record<string, (a: Address, known: readonly string[]) => str
   register: (a) => `${a.table} ${a.address}${times(a.width)}`,
   // a path is no host name: `getinformation.php` stays; the platform has cut query and host
   path: (a, known) => `Anfrage ${scrub(String(a.request), true, known)} · Pfad ${scrub(String(a.path), true, known)}`,
-  field: (a) => `${a.command} Feld ${a.field}${a.char === null ? "" : ` Zeichen ${a.char}`}`,
+  field: (a) => {
+    const char = a.char === null ? "" : ` Zeichen ${asText(a.char)}`;
+    return `${a.command} Feld ${a.field}${char}`;
+  },
   offset: (a) => `Daten-ID ${a.command} Byte ${a.offset}${times(a.width)}`,
 };
 // the address alone does not say how these are decoded
@@ -30,14 +34,14 @@ const TYPED = new Set(["register", "offset"]);
 const cut = (items: string[]): string =>
   items.length > SHOWN ? `${items.slice(0, SHOWN).join(" ")} … (+${items.length - SHOWN})` : items.join(" ");
 
-const asList = (raw: unknown) => raw as unknown[];
+const asList = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
 const hex = (word: unknown) => `0x${Number(word).toString(16).toUpperCase().padStart(4, "0")}`;
 
 const RAW_TEXT: Partial<Record<RawPoint["raw_kind"], (raw: unknown, known: readonly string[]) => string>> = {
   words: (raw) => cut(asList(raw).map(hex)),
   bits: (raw) => cut(asList(raw).map((bit) => (bit ? "1" : "0"))),
   bytes: (raw) => cut(String(raw).toUpperCase().match(/.{1,2}/g) ?? []),
-  number: (raw) => String(raw),
+  number: String,
   text: (raw, known) => scrub(String(raw), false, known),
 };
 
@@ -71,7 +75,8 @@ function nameText(p: RawPoint, known: readonly string[]): string {
   if (p.role === "helper") return `${p.point} · Hilfswert`;
   if (p.raw_kind === "text_withheld") return p.point;
   const why = p.reason ?? (p.quality === "valid" ? null : p.quality);
-  return `${p.point} = ${valueText(p, known)}${why ? ` (${why})` : ""}`;
+  const reason = why ? ` (${why})` : "";
+  return `${p.point} = ${valueText(p, known)}${reason}`;
 }
 
 function pointLine(p: RawPoint, addressing: string, known: readonly string[]): string {
@@ -99,8 +104,7 @@ export function rawSection(block: RawBlock, known: readonly string[]): string[] 
   const orders = Object.entries(block.defaults).map(([name, order]) => `, ${name} ${order}`);
   const lines = [`Rohdaten (letzter Lesedurchlauf, Adressierung ${block.addressing}${orders.join("")}):`];
   for (const group of block.groups) {
-    lines.push("", groupLine(group));
-    lines.push(...group.requests.map((r) => requestLine(r, block.addressing, known)));
+    lines.push("", groupLine(group), ...group.requests.map((r) => requestLine(r, block.addressing, known)));
     const points = block.points.filter((p) => p.group === group.group);
     lines.push(...points.map((p) => pointLine(p, block.addressing, known)));
   }

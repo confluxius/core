@@ -8,7 +8,7 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import ComputedEditorView from "../views/ComputedEditorView.vue";
-import { masterDoc, mockApi, nth, reply, START, type SentChange } from "./helpers";
+import { masterDoc, mockApi, nth, reply, START, defined, instance, readPath, type Routes } from "./helpers";
 
 const DETAILS_PATH = "GET /api/v1/integrations/calc";
 const PATCH = "PATCH /api/v1/integrations/calc";
@@ -20,12 +20,12 @@ const lost = () => {
 };
 
 /** What the platform holds; the tests change it as a save or another window would. */
-const platform = {
+const platform: { revision: number; title: string; choices: Record<string, string>; exportsRevision: number | null } = {
   revision: 7,
   title: "Meine Werte",
   /** The choice for the computed device, by target. */
-  choices: {} as Record<string, string>,
-  exportsRevision: null as number | null,
+  choices: {},
+  exportsRevision: null,
 };
 const details = () =>
   reply(200, {
@@ -67,7 +67,7 @@ const checked = (init: RequestInit) => {
 
 let wrapper: VueWrapper | null = null;
 
-async function open(routes: Record<string, unknown> = {}, path = "/geraete/berechnet/calc") {
+async function open(routes: Routes = {}, path = "/geraete/berechnet/calc") {
   const api = mockApi({
     "GET /api/v1/ui/start": reply(200, START),
     "GET /api/v1/devices": reply(200, { items: [WR, CALC] }),
@@ -87,7 +87,7 @@ async function open(routes: Record<string, unknown> = {}, path = "/geraete/berec
     [DETAILS_PATH]: details,
     "GET /api/v1/exports": exportsReply,
     ...routes,
-  } as never);
+  });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -99,8 +99,8 @@ async function open(routes: Record<string, unknown> = {}, path = "/geraete/berec
   return { api, router, editor: useComputedEditor() };
 }
 
-const part = (name: string) => wrapper!.get(`[data-test='${name}']`);
-const has = (name: string) => wrapper!.find(`[data-test='${name}']`).exists();
+const part = (name: string) => defined(wrapper).get(`[data-test='${name}']`);
+const has = (name: string) => defined(wrapper).find(`[data-test='${name}']`).exists();
 const save = async () => {
   await part("editor-save").trigger("click");
   await flushPromises();
@@ -109,8 +109,8 @@ const choose = async (id: string, value: string) => {
   await part(`choice-${id}`).setValue(value);
   await flushPromises();
 };
-const shown = (id: string) => (part(`choice-${id}`).element as HTMLSelectElement).value;
-const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as SentChange);
+const shown = (id: string) => instance(part(`choice-${id}`).element, HTMLSelectElement).value;
+const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
 const KELLER_NONE = { keller: { devices: { "computed:calc": "none" } } };
 
 let confirm: ReturnType<typeof vi.fn>;
@@ -156,14 +156,14 @@ describe("send the data of computed values", () => {
     await part("editor-title").setValue("Anders");
     await save();
     const sent = nth(calls(api, PATCH), 0);
-    expect(sent.changes.exports).toEqual(KELLER_NONE);
-    expect(sent.changes.title).toBe("Anders");
-    expect(sent.changes.settings).toBeDefined();
+    expect(readPath(sent, "changes", "exports")).toEqual(KELLER_NONE);
+    expect(readPath(sent, "changes", "title")).toBe("Anders");
+    expect(readPath(sent, "changes", "settings")).toBeDefined();
   });
 
   it("a lost answer to a choice alone is not saved without the choice", async () => {
     const answers = [lost, done(() => (platform.choices.keller = "none"))];
-    const { api, editor } = await open({ [PATCH]: () => answers.shift()!() });
+    const { api, editor } = await open({ [PATCH]: () => defined(answers.shift())() });
     await choose("keller", "none");
     await save();
     expect(has("editor-saved")).toBe(false);
@@ -215,7 +215,7 @@ describe("send the data of computed values", () => {
       },
       done(),
     ];
-    const { api } = await open({ [PATCH]: () => answers.shift()!() });
+    const { api } = await open({ [PATCH]: () => defined(answers.shift())() });
     await choose("keller", "none");
     await save();
     expect(shown("keller")).toBe("none");
@@ -246,7 +246,7 @@ describe("send the data of computed values", () => {
     expect(part("send-unavailable").text()).toContain("gerade nicht verfügbar");
     await part("editor-title").setValue("Anders");
     await save();
-    expect(nth(calls(api, PATCH), 0).changes.exports).toBeUndefined();
+    expect(readPath(nth(calls(api, PATCH), 0), "changes")).not.toHaveProperty("exports");
   });
 
   it("an open pick is not left out silently when the targets stop matching", async () => {
@@ -266,7 +266,7 @@ describe("send the data of computed values", () => {
     expect(part("editor-failure").text()).toContain("Daten senden an");
     platform.exportsRevision = null; // they match again: the next save takes the pick along
     await save();
-    expect(nth(calls(api, PATCH), 1).changes.exports).toEqual(KELLER_NONE);
+    expect(readPath(nth(calls(api, PATCH), 1), "changes", "exports")).toEqual(KELLER_NONE);
   });
 
   it("says a device that is gone in readable words", async () => {
@@ -285,7 +285,7 @@ describe("send the data of computed values", () => {
     const { router, editor } = await open();
     await choose("keller", "none");
     await router.push("/geraete");
-    expect(wrapper!.find("[data-test=confirm-dialog]").exists()).toBe(true);
+    expect(defined(wrapper).find("[data-test=confirm-dialog]").exists()).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("computed-edit");
     await editor.reload();

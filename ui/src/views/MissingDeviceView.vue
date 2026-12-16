@@ -5,7 +5,6 @@ import StepCapture from "../components/missing/StepCapture.vue";
 import StepDevice from "../components/missing/StepDevice.vue";
 import StepLink from "../components/missing/StepLink.vue";
 import StepPreview from "../components/missing/StepPreview.vue";
-import SaveActions from "../components/missing/SaveActions.vue";
 import StepSave from "../components/missing/StepSave.vue";
 import WizardFrame from "../components/WizardFrame.vue";
 import { useSubmission } from "../stores/submission";
@@ -57,6 +56,7 @@ function leave(): void {
       :current="store.step"
       :busy="store.busy"
       :can-next="canNext"
+      :no-cancel="store.key === 'save'"
       @back="store.back()"
       @next="store.next()"
       @cancel="leave"
@@ -82,7 +82,6 @@ function leave(): void {
         >
           {{ t("missing.capture.button") }}
         </button>
-        <SaveActions v-else-if="store.key === 'save'" />
       </template>
       <template #final>
         <button v-if="store.key === 'save'" class="btn" type="button" data-test="done" @click="leave">

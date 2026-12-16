@@ -1,3 +1,4 @@
+import { isRecord } from "../guards";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, nth, reply, START } from "./helpers";
+import { mockApi, nth, reply, START, type Routes, shaped, readPath } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -48,7 +49,7 @@ function sequence(...items: (() => Response)[]) {
   return () => nth(items, Math.min(i++, items.length - 1))();
 }
 
-async function open(extra: Record<string, unknown> = {}, role: "operator" | "viewer" = "operator") {
+async function open(extra: Routes = {}, role: "operator" | "viewer" = "operator") {
   const api = mockApi({
     "GET /api/v1/ui/start": reply(200, { ...START, restart_available: true }),
     "GET /api/v1/devices": reply(200, DEVICES),
@@ -59,7 +60,7 @@ async function open(extra: Record<string, unknown> = {}, role: "operator" | "vie
     "GET /api/v1/integrations/hof": reply(200, DETAILS),
     "GET /api/v1/exports": reply(200, { revision: 7, items: [] }),
     "GET /api/v1/outputs?device=meter%3Aa": reply(200, { control_active: true, items: [OWN] }),
-    ...(extra as Record<string, Response>),
+    ...extra,
   });
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -111,7 +112,7 @@ describe("outputs in the edit dialog", () => {
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(patches(api)).toHaveLength(1);
-    expect(Object.keys((nth(patches(api), 0).body as { changes: object }).changes)).toEqual(["outputs"]);
+    expect(Object.keys(shaped(readPath(nth(patches(api), 0).body, "changes"), isRecord))).toEqual(["outputs"]);
     expect(wrapper.find("form").exists()).toBe(false);
   });
 
@@ -152,6 +153,48 @@ describe("outputs in the edit dialog", () => {
     expect(wrapper.get("[data-test=output-allow-relay_0]").attributes("disabled")).toBeDefined();
     expect(api.calls.some((c) => c.key === "GET /api/v1/outputs?device=meter%3Ab")).toBe(false);
     expect(wrapper.find("[data-test='outputs-meter:a']").exists()).toBe(false);
+  });
+
+  it("a value the device keeps is released with one tick: its only choice is set by itself", async () => {
+    const limit = out("meter:a", "active_power_rate", "hof", "AABB", true, {
+      kind: "value",
+      attached_choices: ["other"],
+      values: [{ entity_id: "growatt.limit", point: "active_power_rate", entity_type: "number", action: null, writable: true, limits: null }],
+    });
+    const { wrapper, api } = await open({
+      [PATCH]: ok(8),
+      "GET /api/v1/entities": reply(200, {
+        items: [{ uid: "e1", entity_id: "growatt.limit", device_uid: "meter:a", unit: "%", measurement_class: "other", name_text: "Leistungsgrenze" }],
+      }),
+      "GET /api/v1/outputs?device=meter%3Aa": reply(200, { control_active: true, items: [limit] }),
+    });
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=output-settings] legend").text()).toBe("Leistungsgrenze");
+    expect(wrapper.find("[data-test=output-attached-active_power_rate]").exists()).toBe(false);
+    // without the choice the name takes the whole width, the two ticks sit in one row below it
+    expect(wrapper.get("[data-test=output-name-active_power_rate]").element.closest(".field")?.classList.contains("wide")).toBe(true);
+    const row = wrapper.get("[data-test=output-settings] .checks");
+    expect(row.find("[data-test=output-allow-active_power_rate]").exists()).toBe(true);
+    expect(row.find("[data-test=output-confirm-active_power_rate]").exists()).toBe(true);
+    const name = wrapper.get("[data-test=output-name-active_power_rate]");
+    expect(name.attributes("placeholder")).toBe("Leistungsgrenze");
+    expect(wrapper.text()).toContain("Name (freiwillig)");
+    await wrapper.get("[data-test=output-allow-active_power_rate]").setValue(true);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(nth(patches(api), 0).body).toEqual({
+      base_revision: 7,
+      changes: { outputs: { AABB: { active_power_rate: { allowed: true, attached: "other", confirm: false, name: "" } } } },
+    });
+  });
+
+  it("an output with several choices still asks what is attached", async () => {
+    const { wrapper } = await open();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test=output-attached-relay_0]").exists()).toBe(true);
+    expect(wrapper.get("[data-test=output-allow-relay_0]").attributes("disabled")).toBeDefined();
   });
 
   it("a viewer sees no switching section", async () => {

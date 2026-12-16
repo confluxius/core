@@ -7,7 +7,7 @@ import { listValues } from "../stores/display";
 import { useSession } from "../stores/session";
 import { language, t } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, instance } from "./helpers";
 
 vi.mock("../clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("../stores/display", async (original) => {
@@ -79,10 +79,10 @@ type Page = Awaited<ReturnType<typeof open>>;
 const get = (w: Page, id: string) => w.get(`[data-test='${id}']`);
 async function unfold(w: Page, uid: string): Promise<void> {
   const details = get(w, `ids-${uid}`);
-  (details.element as HTMLDetailsElement).open = true;
+  instance(details.element, HTMLDetailsElement).open = true;
   await details.trigger("toggle");
 }
-const row = (w: Page, id: string) => get(w, `id-row-sensor.${id}`).text().replace(/\s+/g, " ");
+const row = (w: Page, id: string) => get(w, `id-row-sensor.${id}`).text().replaceAll(/\s+/g, " ");
 async function copy(w: Page, id: string): Promise<void> {
   await get(w, `copy-sensor.${id}`).trigger("click");
   await flushPromises();
@@ -95,7 +95,7 @@ async function copy2(w: Page, id: string): Promise<void> {
 }
 async function fold(w: Page, uid: string): Promise<void> {
   const details = get(w, `ids-${uid}`);
-  (details.element as HTMLDetailsElement).open = false;
+  instance(details.element, HTMLDetailsElement).open = false;
   await details.trigger("toggle");
 }
 
@@ -118,7 +118,7 @@ describe("the values and ids of a device", () => {
     const lists = w.findAll("details[data-test^='ids-']");
     expect(lists.map((x) => x.attributes("data-test"))).toEqual(["ids-a", "ids-b"]);
     for (const list of lists) {
-      expect((list.element as HTMLDetailsElement).open).toBe(false);
+      expect(instance(list.element, HTMLDetailsElement).open).toBe(false);
       expect(list.get("summary").text()).toBe("Werte und Kennungen");
     }
     expect(w.text()).not.toContain("sensor.");
@@ -144,7 +144,7 @@ describe("the values and ids of a device", () => {
     await unfold(w, "a");
     useDevices().apply({ event: "state", data: state("a:a_power", "-900") });
     await flushPromises();
-    expect((get(w, "ids-a").element as HTMLDetailsElement).open).toBe(true);
+    expect(instance(get(w, "ids-a").element, HTMLDetailsElement).open).toBe(true);
     expect(row(w, "a_power")).toContain("−900 W");
   });
 
@@ -152,7 +152,7 @@ describe("the values and ids of a device", () => {
     const w = await open();
     await unfold(w, "a");
     const details = get(w, "ids-a");
-    (details.element as HTMLDetailsElement).open = false;
+    instance(details.element, HTMLDetailsElement).open = false;
     await details.trigger("toggle");
     expect(w.text()).not.toContain("sensor.");
   });

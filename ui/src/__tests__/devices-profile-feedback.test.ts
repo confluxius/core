@@ -6,7 +6,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, instance, bodyOf, readPath } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -73,7 +73,7 @@ describe("the feedback on a profile in the list of devices", () => {
     expect(text).toContain("mod_tl3x");
     expect(text).toContain("pv_power");
     expect(text).not.toContain("Dach");
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("names how the device is attached, as the platform reports it", async () => {
@@ -127,7 +127,7 @@ describe("the feedback on a profile in the list of devices", () => {
   it("starts at does-not-work where the profile is no longer confirmed, even without a record", async () => {
     const wrapper = await open("unconfirmed", null);
     await wrapper.get("[data-test=profile-feedback-d1]").trigger("click");
-    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-fails]").element, HTMLInputElement).checked).toBe(true);
     expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("growatt");
   });
 });
@@ -208,7 +208,7 @@ describe("checking an unverified profile from the list of devices", () => {
     });
     expect(wrapper.find("[data-test=check-saved]").exists()).toBe(true);
     expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("keeps the device unconfirmed and says so when the confirmation cannot be stored", async () => {
@@ -224,7 +224,7 @@ describe("checking an unverified profile from the list of devices", () => {
     const wrapper = await unconfirmed();
     await wrapper.get("[data-test=question-no]").trigger("click");
     await flushPromises();
-    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-fails]").element, HTMLInputElement).checked).toBe(true);
     expect(wrapper.calls.some((c) => c.key === "POST /api/v1/setup/profile-check")).toBe(false);
     const again = await unconfirmed();
     await again.get("[data-test=question-later]").trigger("click");
@@ -243,7 +243,7 @@ describe("checking an unverified profile from the list of devices", () => {
     await wrapper.get("[data-test=question-yes]").trigger("click");
     await flushPromises();
     expect(wrapper.calls.some((c) => c.key === "POST /api/v1/setup/profile-check")).toBe(false);
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("asks again after a changed firmware and shows the report only after the answer", async () => {
@@ -254,7 +254,7 @@ describe("checking an unverified profile from the list of devices", () => {
     expect(wrapper.find("[data-test=feedback-dialog]").exists()).toBe(false);
     await wrapper.get("[data-test=question-no]").trigger("click");
     await flushPromises();
-    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-fails]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("takes model and firmware from the device list before the device told them to the profile", async () => {
@@ -262,9 +262,9 @@ describe("checking an unverified profile from the list of devices", () => {
     await wrapper.get("[data-test=question-yes]").trigger("click");
     await flushPromises();
     expect(wrapper.get("[data-test=feedback-preview]").text()).toContain("Firmware: GH1.0");
-    const body = wrapper.calls.find((c) => c.key === "POST /api/v1/setup/profile-check")?.body as Record<string, unknown>;
-    expect(body.model).toBe("EX");
-    expect(body.firmware).toBe("GH1.0");
+    const body = bodyOf(wrapper, "POST /api/v1/setup/profile-check");
+    expect(readPath(body, "model")).toBe("EX");
+    expect(readPath(body, "firmware")).toBe("GH1.0");
   });
 
   it("opens only the report for a device whose profile file was changed", async () => {

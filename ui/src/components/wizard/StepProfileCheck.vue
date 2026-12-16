@@ -15,6 +15,10 @@ const confirmed = computed(() => wizard.profileCheckRecord !== null);
 const mismatch = ref(false);
 const feedbackOpen = ref(false);
 const otherProfile = computed(() => wizard.steps.includes("profile"));
+const showOther = computed(() => mismatch.value && otherProfile.value);
+const showFeedback = computed(
+  () => (confirmed.value || Boolean(block.value?.problem) || mismatch.value) && wizard.feedbackInput !== null && !feedbackOpen.value,
+);
 
 async function answer(given: "yes" | "no" | "later"): Promise<void> {
   await wizard.answerCheck(given);
@@ -53,16 +57,12 @@ function shown(row: ProfileCheckPoint): string {
     <p v-if="wizard.error && !wizard.busy" class="note bad" role="alert" data-test="check-error">
       {{ t("wizard.check.error") }}
     </p>
-    <div v-if="block.problem || mismatch" class="row">
-      <button v-if="mismatch && otherProfile" class="btn" type="button" data-test="check-other-profile" @click="chooseOtherProfile()">
+    <!-- "Weiter" below goes on with this profile; these are the other ways from here, in one row -->
+    <div v-if="showOther || showFeedback" class="row">
+      <button v-if="showOther" class="btn" type="button" data-test="check-other-profile" @click="chooseOtherProfile()">
         {{ t("wizard.check.other_profile") }}
       </button>
-      <button class="btn" type="button" data-test="check-create-anyway" @click="wizard.next()">
-        {{ t("wizard.check.create_anyway") }}
-      </button>
-    </div>
-    <div v-if="(confirmed || block.problem || mismatch) && wizard.feedbackInput && !feedbackOpen" class="row">
-      <button class="btn" type="button" data-test="check-feedback" @click="feedbackOpen = true">
+      <button v-if="showFeedback" class="btn" type="button" data-test="check-feedback" @click="feedbackOpen = true">
         {{ t("feedback.offer") }}
       </button>
     </div>

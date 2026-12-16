@@ -1,3 +1,4 @@
+import { issuesOf } from "../guards";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { ApiError } from "../api/client";
@@ -31,16 +32,16 @@ export const useMaster = defineStore("master", () => {
         { base_revision: doc.value?.revision ?? null, values },
       );
       return { ok: true, restartRequired: reply.restart_required };
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      const issues = Array.isArray(caught.body.issues) ? (caught.body.issues as Issue[]) : [];
-      if (caught.code === "stale_revision") {
-        const active = caught.params.active;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const issues = issuesOf(error.body);
+      if (error.code === "stale_revision") {
+        const active = error.params.active;
         return { ok: false, kind: "stale", active: typeof active === "number" ? active : null, issues };
       }
-      if (caught.code === "section_owned_by_yaml") return { ok: false, kind: "yaml", issues };
-      if (caught.code === "invalid") return { ok: false, kind: "invalid", issues };
-      return { ok: false, kind: "other", issues, error: caught };
+      if (error.code === "section_owned_by_yaml") return { ok: false, kind: "yaml", issues };
+      if (error.code === "invalid") return { ok: false, kind: "invalid", issues };
+      return { ok: false, kind: "other", issues, error: error };
     }
   }
 

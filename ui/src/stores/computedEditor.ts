@@ -1,5 +1,7 @@
 /** The editor of one computed device: reading it, the draft, checking it while it is typed and
  * saving it. The draft lives here and not in the page, so that it outlasts an expired session. */
+import { isRecord, issuesOf } from "../guards";
+import { asText } from "../asText";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
@@ -61,9 +63,37 @@ interface Change {
 type CardFinding = CardResult["findings"][number];
 
 /** After these the platform may have seen the new keys: they are not used again. */
-const TAKEN_BACK = ["start_failed", "stop_failed", "resource_unavailable"];
+const TAKEN_BACK = new Set(["start_failed", "stop_failed", "resource_unavailable"]);
 
+// a copy as JSON: the drafts are reactive (structuredClone refuses a proxy) and leave out what
+// is undefined, which the comparisons with the saved device rely on
+// the copy has the type of what was copied: JSON keeps plain data as it is
+// eslint-disable-next-line unicorn/prefer-structured-clone, @typescript-eslint/consistent-type-assertions
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+function explain(error: ApiError): string {
+  if (asText(error.params.name).startsWith("targets.")) return exportError(error).join(" ");
+  if (error.status === 403) return t("computed.editor.error.forbidden");
+  if (error.code === "start_failed") {
+    return t(error.body.rolled_back === true ? "computed.editor.error.rolled_back" : "devices.action.error.restart_needed");
+  }
+  if (error.code === "resource_unavailable") return t("computed.editor.error.rolled_back");
+  for (const key of [`computed.editor.error.${error.code}`, `devices.action.error.${error.code}`]) {
+    const text = t(key);
+    if (text !== key) return text;
+  }
+  return translateError({ code: error.code, params: error.params, message: error.message });
+}
+
+function findingOf(issue: Issue, index: number, at: number, shown: { message: string; hint: string }): Finding {
+  const field = issue.path[at + 2];
+  const row = issue.path[at + 3];
+  return {
+    severity: "error", code: issue.code, index, field: field === undefined ? null : String(field),
+    input: typeof row === "number" ? row : null, params: issue.params ?? {},
+    message: shown.message, hint: shown.hint,
+  };
+}
 
 /** JSON text with the keys of every object in order. */
 function canonical(value: unknown): string {
@@ -79,11 +109,10 @@ const sameValues = (a: ValueDraft[], b: ValueDraft[]) => canonical(toSettings(a)
 function readValues(details: Details): ValueDraft[] | null {
   const values = details.settings?.values;
   if (details.plugin !== "computed" || !Array.isArray(values) || values.length === 0) return null;
-  const isObject = (x: unknown) => typeof x === "object" && x !== null && !Array.isArray(x);
   const readable = values.every((value) => {
-    if (!isObject(value) || typeof (value as Record<string, unknown>).key !== "string") return false;
-    const inputs = (value as Record<string, unknown>).inputs;
-    return inputs === undefined || (Array.isArray(inputs) && inputs.every(isObject));
+    if (!isRecord(value) || typeof value.key !== "string") return false;
+    const inputs = value.inputs;
+    return inputs === undefined || (Array.isArray(inputs) && inputs.every(isRecord));
   });
   return readable ? fromStored(values) : null;
 }
@@ -151,7 +180,9 @@ export const useComputedEditor = defineStore("computedEditor", () => {
   );
   const ownEntities = computed(() => (device.value ? devices.entitiesOf(device.value.uid) : []));
   // the base of a new device is only what the page started with: nothing of it is saved
-  const storedKeys = computed(() => new Set(isNew.value ? [] : base.value.values.map((v) => v.key)));
+  /** The values as saved; none for a new device. */
+  const savedValues = (): ValueDraft[] => (isNew.value ? [] : base.value.values);
+  const storedKeys = computed(() => new Set(savedValues().map((v) => v.key)));
   const knownUids = computed(() => new Set(devices.entities.map((e) => e.uid)));
   const locked = (key: string) => isLocked(key, instance.value, storedKeys.value, knownUids.value);
   const storedValue = (key: string) => base.value.values.find((v) => v.key === key);
@@ -221,7 +252,7 @@ export const useComputedEditor = defineStore("computedEditor", () => {
   /* ---- checking ---- */
 
   const currentCheck = () =>
-    status.value === "ready" ? sendable(values.value, isNew.value ? [] : base.value.values) : null;
+    status.value === "ready" ? sendable(values.value, savedValues()) : null;
   const signature = computed(() => JSON.stringify(toSettings(values.value)));
   watch(signature, (now) => {
     if (now === checked) return;
@@ -304,9 +335,54 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     showGaps.value = false;
   }
 
+  /** A new device starts with one empty value; false: the load is no longer this one. */
+  async function fillNew(isMine: () => boolean): Promise<boolean> {
+    const revision = await activeRevision();
+    if (!isMine()) return false;
+    const first = newValue();
+    values.value = [first];
+    base.value = { revision, title: "", values: copy([first]), entities: {}, display: {} };
+    openKey.value = first.key;
+    return true;
+  }
+
+  /** A saved device is read with its exports; false: the load is over (not this one, or unreadable). */
+  async function fillStored(id: string, isMine: () => boolean): Promise<boolean> {
+    const pair = await readWithExports(() => read(id), readExports);
+    if (!isMine()) return false;
+    const details = pair.details;
+    exportTargets.value = pair.exports?.items ?? null;
+    exportsStale.value = pair.exports === null;
+    const stored = readValues(details);
+    if (!stored) {
+      status.value = "unreadable";
+      return false;
+    }
+    title.value = details.title ?? "";
+    values.value = copy(stored);
+    base.value = savedOf(details, stored);
+    return true;
+  }
+
+  function loadRefused(caught: ApiError, id: string | null): void {
+    if (caught.status === 404 && id !== null) {
+      // the platform gives no details of a device of the configuration file
+      const listed = devices.loaded ? devices.instanceState(id) : null;
+      status.value = listed === null ? "gone" : "locked";
+    } else {
+      status.value = "error";
+      failure.value = [explain(caught)];
+    }
+  }
+
+  /** The draft on the page is the one asked for and can be taken up again. */
+  function resumable(id: string | null): boolean {
+    return loaded && status.value === "ready" && (id === null ? isNew.value : id === instance.value);
+  }
+
   /** null: a new device. A draft that was kept for this one is taken up again. */
   async function load(id: string | null): Promise<void> {
-    if (loaded && status.value === "ready" && (id === null ? isNew.value : id === instance.value)) {
+    if (resumable(id)) {
       restored.value = true;
       busy.value = false;
       startChecking();
@@ -325,39 +401,12 @@ export const useComputedEditor = defineStore("computedEditor", () => {
       ]);
       if (!isMine()) return;
       catalog.value = found;
-      if (id === null) {
-        const revision = await activeRevision();
-        if (!isMine()) return;
-        const first = newValue();
-        values.value = [first];
-        base.value = { revision, title: "", values: copy([first]), entities: {}, display: {} };
-        openKey.value = first.key;
-      } else {
-        const pair = await readWithExports(() => read(id), readExports);
-        if (!isMine()) return;
-        const details = pair.details;
-        exportTargets.value = pair.exports?.items ?? null;
-        exportsStale.value = pair.exports === null;
-        const stored = readValues(details);
-        if (!stored) {
-          status.value = "unreadable";
-          return;
-        }
-        title.value = details.title ?? "";
-        values.value = copy(stored);
-        base.value = savedOf(details, stored);
-      }
-    } catch (caught) {
+      const filled = id === null ? await fillNew(isMine) : await fillStored(id, isMine);
+      if (!filled) return;
+    } catch (error) {
       if (!isMine()) return;
-      if (!(caught instanceof ApiError)) throw caught;
-      if (caught.status === 404 && id !== null) {
-        // the platform gives no details of a device of the configuration file
-        const listed = devices.loaded ? devices.instanceState(id) : null;
-        status.value = listed === null ? "gone" : "locked";
-      } else {
-        status.value = "error";
-        failure.value = [explain(caught)];
-      }
+      if (!(error instanceof ApiError)) throw error;
+      loadRefused(error, id);
       return;
     }
     status.value = "ready";
@@ -373,8 +422,9 @@ export const useComputedEditor = defineStore("computedEditor", () => {
 
   function update(next: ValueDraft): void {
     const at = values.value.findIndex((v) => v.key === next.key);
-    if (at < 0) return;
-    const fewer = next.inputs.length < values.value[at]!.inputs.length;
+    const old = values.value[at];
+    if (!old) return;
+    const fewer = next.inputs.length < old.inputs.length;
     values.value[at] = next;
     delete refusals.value[next.key];
     if (fewer) checker?.forgetRows(next.key);
@@ -394,8 +444,8 @@ export const useComputedEditor = defineStore("computedEditor", () => {
 
   function copyOf(key: string): void {
     const at = values.value.findIndex((v) => v.key === key);
-    if (at < 0 || values.value.length >= MAX_VALUES) return;
-    const source = values.value[at]!;
+    const source = values.value[at];
+    if (!source || values.value.length >= MAX_VALUES) return;
     const made = copyValue(source, t("computed.editor.copy_name", { name: source.name }));
     values.value.splice(at + 1, 0, made);
     openKey.value = made.key;
@@ -416,7 +466,8 @@ export const useComputedEditor = defineStore("computedEditor", () => {
   function renewKeys(): void {
     const at = values.value.findIndex((v) => v.key === openKey.value);
     values.value = rekey(values.value, instance.value, storedKeys.value);
-    if (at >= 0) openKey.value = values.value[at]!.key;
+    const open = values.value[at];
+    if (open) openKey.value = open.key;
     refusals.value = {};
   }
 
@@ -438,7 +489,7 @@ export const useComputedEditor = defineStore("computedEditor", () => {
 
   /** Takes the targets over if they are of the version the draft is built on. */
   function takeExports(found: ExportsReply | null, revision: number | null): void {
-    if (!found || found.revision !== revision) {
+    if (found?.revision !== revision) {
       exportsStale.value = true;
       return;
     }
@@ -456,8 +507,8 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     let found: ExportsReply | null = null;
     try {
       found = await readExports();
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
     }
     if (mine === generation) takeExports(found, base.value.revision);
   }
@@ -469,8 +520,8 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     let found: ExportsReply;
     try {
       found = await readExports();
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       return "unreadable";
     }
     return holdsChange(found.items, sent.exports) ? "yes" : "no";
@@ -478,18 +529,44 @@ export const useComputedEditor = defineStore("computedEditor", () => {
 
   /* ---- saving ---- */
 
-  function explain(error: ApiError): string {
-    if (String(error.params.name ?? "").startsWith("targets.")) return exportError(error).join(" ");
-    if (error.status === 403) return t("computed.editor.error.forbidden");
-    if (error.code === "start_failed") {
-      return t(error.body.rolled_back === true ? "computed.editor.error.rolled_back" : "devices.action.error.restart_needed");
+
+  /** The roles of the given points as they are to be stored. */
+  function rolesOf(points: string[]): Record<string, { role: string }> {
+    const stored: Record<string, { role: string }> = {};
+    for (const point of points) {
+      const role = roles.value[point];
+      if (role !== undefined) stored[point] = { role };
     }
-    if (error.code === "resource_unavailable") return t("computed.editor.error.rolled_back");
-    for (const key of [`computed.editor.error.${error.code}`, `devices.action.error.${error.code}`]) {
-      const text = t(key);
-      if (text !== key) return text;
+    return stored;
+  }
+
+  /** The roles to store with the change; undefined when none changed. */
+  function changedEntities(): Change["entities"] {
+    if (changedRoles.value.length === 0) return undefined;
+    return {
+      ...base.value.entities,
+      ...rolesOf(changedRoles.value),
+    };
+  }
+
+  /** The display to store with the change; undefined: none. A string says why it cannot be sent. */
+  function changedDisplay(): Change["display"] | string {
+    const deviceKey = device.value?.device_key;
+    if (!deviceKey) return undefined;
+    const gone = new Set(
+      isNew.value
+        ? []
+        : base.value.values.map((v) => v.key).filter((key) => !values.value.some((v) => v.key === key)),
+    );
+    const shown = selection.value.filter((token) => !gone.has(token));
+    if (displayChanged.value) {
+      if (resetDisplay.value) return { [deviceKey]: null };
+      if (selection.value.length === 0) return t("devices.edit.display.empty");
+      return { [deviceKey]: shown.length > 0 ? shown : null };
     }
-    return translateError({ code: error.code, params: error.params, message: error.message });
+    // a stored choice of which nothing is left would show nothing: back to the usual display
+    const emptied = gone.size > 0 && shown.length === 0 && device.value?.display?.source === "config";
+    return emptied ? { [deviceKey]: null } : undefined;
   }
 
   /** The change to send, or null if there is none. A string says why it cannot be sent. */
@@ -507,33 +584,15 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     };
     const exported = exportsChange();
     if (exported) result.exports = exported;
-    const roleChange = changedRoles.value.length > 0;
-    if (roleChange) {
-      result.entities = {
-        ...base.value.entities,
-        ...Object.fromEntries(changedRoles.value.map((p) => [p, { role: roles.value[p]! }])),
-      };
-    }
-    const deviceKey = device.value?.device_key;
-    const gone = new Set(
-      isNew.value
-        ? []
-        : base.value.values.map((v) => v.key).filter((key) => !values.value.some((v) => v.key === key)),
-    );
-    const shown = selection.value.filter((token) => !gone.has(token));
-    // a stored choice of which nothing is left would show nothing: back to the usual display
-    const emptied = gone.size > 0 && shown.length === 0 && device.value?.display?.source === "config";
-    if (deviceKey && displayChanged.value) {
-      if (resetDisplay.value) result.display = { [deviceKey]: null };
-      else if (selection.value.length === 0) return t("devices.edit.display.empty");
-      else result.display = { [deviceKey]: shown.length > 0 ? shown : null };
-    } else if (deviceKey && emptied) {
-      result.display = { [deviceKey]: null };
-    }
+    const entities = changedEntities();
+    if (entities) result.entities = entities;
+    const display = changedDisplay();
+    if (typeof display === "string") return display;
+    if (display) result.display = display;
     const nothing =
       name === base.value.title &&
       sameValues(values.value, base.value.values) &&
-      !roleChange &&
+      !entities &&
       !result.display &&
       !result.exports;
     return nothing && !isNew.value ? null : result;
@@ -561,35 +620,30 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     );
   }
 
-  /** The platform has the change: from here on the page edits the saved device. */
-  async function adopt(sent: Change, revision: number | null, details: Details | null): Promise<void> {
-    const mine = generation;
-    let found = details;
-    if (!found) {
-      try {
-        found = await read(instance.value);
-      } catch {
-        found = null; // what was sent is what is saved; roles and display stay as known
-      }
+  /** The saved device, read again; null when it cannot be read. */
+  async function readOrNull(): Promise<Details | null> {
+    try {
+      return await read(instance.value);
+    } catch {
+      return null; // what was sent is what is saved; roles and display stay as known
     }
-    if (mine !== generation) return;
-    const entities = found?.entities ?? sent.entities ?? base.value.entities;
-    const display = found?.display ?? base.value.display;
-    const untouched = title.value.trim() === sent.title;
-    // what was chosen while the save ran stays a change
-    const now = { roles: { ...roles.value }, selection: selectionEdit.value, reset: resetDisplay.value };
-    base.value = {
+  }
+
+  function savedBase(sent: Change, revision: number | null, found: Details | null): typeof base.value {
+    return {
       revision: revision ?? found?.revision ?? base.value.revision,
       title: sent.title,
       values: copy(sent.values),
-      entities,
-      display,
+      entities: found?.entities ?? sent.entities ?? base.value.entities,
+      display: found?.display ?? base.value.display,
     };
-    if (untouched) title.value = sent.title;
-    isNew.value = false;
-    pending = null;
-    changedElsewhere.value = false;
-    resetEdits();
+  }
+
+  /** What was chosen while the save ran stays a change. */
+  function keepLaterEdits(
+    sent: Change,
+    now: { roles: Record<string, string>; selection: string[] | null; reset: boolean },
+  ): void {
     sendPicks.value = Object.fromEntries(
       Object.entries(sendPicks.value).filter(
         ([id, pick]) => canonical(pick) !== canonical(sent.shown.picks[id] ?? null),
@@ -600,6 +654,23 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     );
     if (canonical(now.selection) !== canonical(sent.shown.selection)) selectionEdit.value = now.selection;
     if (now.reset !== sent.shown.reset) resetDisplay.value = now.reset;
+  }
+
+  /** The platform has the change: from here on the page edits the saved device. */
+  async function adopt(sent: Change, revision: number | null, details: Details | null): Promise<void> {
+    const mine = generation;
+    const found = details ?? (await readOrNull());
+    if (mine !== generation) return;
+    const untouched = title.value.trim() === sent.title;
+    // what was chosen while the save ran stays a change
+    const now = { roles: { ...roles.value }, selection: selectionEdit.value, reset: resetDisplay.value };
+    base.value = savedBase(sent, revision, found);
+    if (untouched) title.value = sent.title;
+    isNew.value = false;
+    pending = null;
+    changedElsewhere.value = false;
+    resetEdits();
+    keepLaterEdits(sent, now);
     failure.value = [];
     try {
       await devices.loadAll();
@@ -618,9 +689,9 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     let found: Details;
     try {
       found = await read(instance.value);
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      return caught.status === 404 ? "missing" : "unreachable";
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return error.status === 404 ? "missing" : "unreachable";
     }
     if (!holds(found, sent)) return "other";
     const arrived = await exportsArrived(sent);
@@ -632,66 +703,73 @@ export const useComputedEditor = defineStore("computedEditor", () => {
   /** No answer, or one that is not of the platform (a proxy between them). */
   const lost = (error: ApiError) => error.status === 0 || error.code.startsWith("http_5");
 
-  async function addRefused(error: ApiError, sent: Change): Promise<void> {
-    if (lost(error) || error.code === "stale_revision" || error.code === "id_taken") {
-      const earlier = pending;
-      if (lost(error)) pending = sent;
-      let found = await adoptIfSaved(sent);
-      // an earlier try may have arrived, and the draft was changed since
-      if (found === "other" && earlier) found = await adoptIfSaved(earlier);
-      if (found === "adopted" || found === "unreachable") {
-        if (found === "unreachable") failure.value = [explain(error)];
-        return;
-      }
-      if (found === "other") {
-        renewInstance();
-        failure.value = [t("computed.editor.error.id_taken")];
-      } else {
-        failure.value = [lost(error) ? explain(error) : t("computed.editor.error.stale_new")];
-      }
-      if (error.code === "stale_revision") {
-        base.value.revision = await activeRevision();
-      }
+  /** An adding that was lost or refused: it may have arrived all the same, as this draft or an
+   * earlier one. */
+  async function addSettled(error: ApiError, sent: Change): Promise<void> {
+    const earlier = pending;
+    if (lost(error)) pending = sent;
+    let found = await adoptIfSaved(sent);
+    // an earlier try may have arrived, and the draft was changed since
+    if (found === "other" && earlier) found = await adoptIfSaved(earlier);
+    if (found === "adopted") return;
+    if (found === "unreachable") {
+      failure.value = [explain(error)];
       return;
     }
-    await refusedSave(error, sent);
+    if (found === "other") {
+      renewInstance();
+      failure.value = [t("computed.editor.error.id_taken")];
+    } else {
+      failure.value = [lost(error) ? explain(error) : t("computed.editor.error.stale_new")];
+    }
+    if (error.code === "stale_revision") base.value.revision = await activeRevision();
+  }
+
+  async function addRefused(error: ApiError, sent: Change): Promise<void> {
+    if (lost(error) || error.code === "stale_revision" || error.code === "id_taken") await addSettled(error, sent);
+    else await refusedSave(error, sent);
+  }
+
+  /** What the stored device says about a change that was lost or refused as out of date. */
+  async function judgeStored(error: ApiError, sent: Change, details: Details, found: ExportsReply | null): Promise<void> {
+    const arrived = holds(details, sent) ? await exportsArrived(sent) : "no";
+    if (arrived === "unreadable") {
+      failure.value = [explain(error)];
+    } else if (holds(details, sent) && arrived === "yes") {
+      await adopt(sent, details.revision, details);
+    } else if (unchanged(details)) {
+      base.value.revision = details.revision;
+      takeExports(found, details.revision);
+      failure.value = [lost(error) ? explain(error) : t("computed.editor.error.stale_same")];
+    } else {
+      changedElsewhere.value = true;
+      failure.value = [t("computed.editor.error.stale_other")];
+    }
+  }
+
+  async function changeSettled(error: ApiError, sent: Change): Promise<void> {
+    let pair: Awaited<ReturnType<typeof readWithExports<Details>>>;
+    try {
+      pair = await readWithExports(() => read(instance.value), readExports);
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      if (error_.status === 404) status.value = "gone";
+      else failure.value = [explain(error)];
+      return;
+    }
+    await judgeStored(error, sent, pair.details, pair.exports);
   }
 
   async function changeRefused(error: ApiError, sent: Change): Promise<void> {
-    if (lost(error) || error.code === "stale_revision") {
-      let details: Details;
-      let found: ExportsReply | null;
-      try {
-        ({ details, exports: found } = await readWithExports(() => read(instance.value), readExports));
-      } catch (caught) {
-        if (!(caught instanceof ApiError)) throw caught;
-        if (caught.status === 404) status.value = "gone";
-        else failure.value = [explain(error)];
-        return;
-      }
-      const arrived = holds(details, sent) ? await exportsArrived(sent) : "no";
-      if (arrived === "unreadable") {
-        failure.value = [explain(error)];
-      } else if (holds(details, sent) && arrived === "yes") {
-        await adopt(sent, details.revision, details);
-      } else if (unchanged(details)) {
-        base.value.revision = details.revision;
-        takeExports(found, details.revision);
-        failure.value = [lost(error) ? explain(error) : t("computed.editor.error.stale_same")];
-      } else {
-        changedElsewhere.value = true;
-        failure.value = [t("computed.editor.error.stale_other")];
-      }
-      return;
-    }
-    await refusedSave(error, sent);
+    if (lost(error) || error.code === "stale_revision") await changeSettled(error, sent);
+    else await refusedSave(error, sent);
   }
 
   /** A refusal of the platform. After a start or stop that failed it matters whether the change
    * was taken back: if it could not be, it is saved, and sending it again with other keys would
    * add a second device or break the history of the values. */
   async function refusedSave(error: ApiError, sent: Change): Promise<void> {
-    if (!TAKEN_BACK.includes(error.code)) {
+    if (!TAKEN_BACK.has(error.code)) {
       refused(error, sent);
       return;
     }
@@ -725,55 +803,67 @@ export const useComputedEditor = defineStore("computedEditor", () => {
         if (mine === generation && unchanged(details)) base.value.revision = details.revision;
       }
       if (mine === generation) await refreshExports();
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       // the next save finds out that its base is old
     }
   }
 
+  /** What the refusal says, sorted: by card, by name for the top, and the rest. */
+  interface Sorted {
+    others: string[];
+    // the values that stand in the way, by name: their cards may be far from the button
+    blocking: Set<string>;
+    placed: Record<string, CardFinding[]>;
+  }
+
+
+  /** One issue of a refusal goes to the card of its value, or to the others. */
+  function sortIssue(issue: Issue, sent: Change, into: Sorted): void {
+    const shown = translateIssue(issue);
+    const at = Array.isArray(issue.path) ? issue.path.indexOf("values") : -1;
+    const index = at >= 0 ? Number(issue.path[at + 1] ?? Number.NaN) : Number.NaN;
+    const value = Number.isInteger(index) ? sent.values[index] : undefined;
+    if (value === undefined) {
+      into.others.push(shown.message);
+      return;
+    }
+    const key = value.key;
+    into.blocking.add(t("computed.editor.error.value_line", {
+      name: value.name, message: shown.message,
+    }));
+    const finding = findingOf(issue, index, at, shown);
+    const rows = (value: ValueDraft | undefined) => value?.inputs.length;
+    const moved = rows(values.value.find((v) => v.key === key)) !== rows(sent.values[index]);
+    const cards = into.placed[key] ?? [];
+    into.placed[key] = cards;
+    cards.push({ ...finding, inputRow: moved ? null : finding.input });
+  }
+
+  /** The cards keep what was said about them under their new keys. */
+  function renewKeysKeeping(placed: Record<string, CardFinding[]>): void {
+    const before = values.value.map((v) => v.key);
+    renewKeys();
+    refusals.value = Object.fromEntries(
+      before.flatMap((key, n) => {
+        const cards = placed[key];
+        const now = values.value[n];
+        return cards && now ? [[now.key, cards]] : [];
+      }),
+    );
+  }
+
   /** A save the platform refused: the inputs stay, what it says goes to its place. */
   function refused(error: ApiError, sent: Change): void {
-    const issues = error.code === "invalid" && Array.isArray(error.body.issues) ? (error.body.issues as Issue[]) : [];
-    const others: string[] = [];
-    // the values that stand in the way, by name: their cards may be far from the button
-    const blocking = new Set<string>();
-    const placed: Record<string, CardFinding[]> = {};
-    for (const issue of issues) {
-      const shown = translateIssue(issue);
-      const at = Array.isArray(issue.path) ? issue.path.indexOf("values") : -1;
-      const index = at >= 0 ? Number(issue.path[at + 1] ?? NaN) : NaN;
-      const key = Number.isInteger(index) ? sent.values[index]?.key : undefined;
-      if (key === undefined) {
-        others.push(shown.message);
-        continue;
-      }
-      blocking.add(t("computed.editor.error.value_line", {
-        name: sent.values[index]!.name, message: shown.message,
-      }));
-      const field = issue.path[at + 2];
-      const row = issue.path[at + 3];
-      const finding: Finding = {
-        severity: "error", code: issue.code, index, field: field === undefined ? null : String(field),
-        input: typeof row === "number" ? row : null, params: issue.params ?? {},
-        message: shown.message, hint: shown.hint,
-      };
-      const rows = (value: ValueDraft | undefined) => value?.inputs.length;
-      const moved = rows(values.value.find((v) => v.key === key)) !== rows(sent.values[index]);
-      (placed[key] ??= []).push({ ...finding, inputRow: moved ? null : finding.input });
-    }
-    const lead = blocking.size > 0 ? t("computed.editor.error.invalid_values") : explain(error);
-    failure.value = [lead, ...blocking, ...others];
-    refusals.value = placed;
-    const first = values.value.find((v) => placed[v.key]);
+    const issues = error.code === "invalid" ? issuesOf(error.body) : [];
+    const sorted: Sorted = { others: [], blocking: new Set<string>(), placed: {} };
+    for (const issue of issues) sortIssue(issue, sent, sorted);
+    const lead = sorted.blocking.size > 0 ? t("computed.editor.error.invalid_values") : explain(error);
+    failure.value = [lead, ...sorted.blocking, ...sorted.others];
+    refusals.value = sorted.placed;
+    const first = values.value.find((v) => sorted.placed[v.key]);
     if (first) openKey.value = first.key;
-    if (TAKEN_BACK.includes(error.code) || issues.some((i) => i.code === "key_used")) {
-      // the cards keep what was said about them under their new keys
-      const before = values.value.map((v) => v.key);
-      renewKeys();
-      refusals.value = Object.fromEntries(
-        before.flatMap((key, n) => (placed[key] ? [[values.value[n]!.key, placed[key]!]] : [])),
-      );
-    }
+    if (TAKEN_BACK.has(error.code) || issues.some((i) => i.code === "key_used")) renewKeysKeeping(sorted.placed);
   }
 
   /** What stops a save before anything is sent. */
@@ -791,10 +881,8 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     return true;
   }
 
-  async function save(): Promise<boolean> {
-    if (busy.value || status.value !== "ready" || changedElsewhere.value) return false;
-    failure.value = [];
-    refusals.value = {};
+  /** The answer of a save that sends nothing; null: it sends. */
+  async function notSent(): Promise<boolean | null> {
     if (!isNew.value && !dirty.value) return true;
     if (incomplete()) return false;
     if (exportsStale.value && Object.keys(sendPicks.value).length > 0) {
@@ -805,6 +893,37 @@ export const useComputedEditor = defineStore("computedEditor", () => {
         return false;
       }
     }
+    return null;
+  }
+
+  function send(sent: Change, adding: boolean): Promise<SaveReply> {
+    const settings = { values: toSettings(sent.values) };
+    if (adding) {
+      return api().send<SaveReply>("POST", "/api/v1/integrations", {
+        base_revision: base.value.revision,
+        integration: { id: instance.value, plugin: "computed", title: sent.title, settings },
+      });
+    }
+    return api().send<SaveReply>("PATCH", path(instance.value), {
+      base_revision: base.value.revision,
+      changes: changesOf(sent, settings),
+    });
+  }
+
+  /** A refused save: whether the platform has the change all the same. */
+  async function saveRefused(caught: ApiError, sent: Change, adding: boolean, mine: number): Promise<boolean> {
+    if (mine !== generation || session.token === null) return false;
+    if (adding) await addRefused(caught, sent);
+    else await changeRefused(caught, sent);
+    return mine === generation && saved.value;
+  }
+
+  async function save(): Promise<boolean> {
+    if (busy.value || status.value !== "ready" || changedElsewhere.value) return false;
+    failure.value = [];
+    refusals.value = {};
+    const early = await notSent();
+    if (early !== null) return early;
     const sent = change();
     if (typeof sent === "string") {
       failure.value = [sent];
@@ -815,27 +934,15 @@ export const useComputedEditor = defineStore("computedEditor", () => {
     busy.value = true;
     saved.value = false;
     const adding = isNew.value;
-    const settings = { values: toSettings(sent.values) };
     try {
-      const reply = adding
-        ? await api().send<SaveReply>("POST", "/api/v1/integrations", {
-            base_revision: base.value.revision,
-            integration: { id: instance.value, plugin: "computed", title: sent.title, settings },
-          })
-        : await api().send<SaveReply>("PATCH", path(instance.value), {
-            base_revision: base.value.revision,
-            changes: changesOf(sent, settings),
-          });
+      const reply = await send(sent, adding);
       if (mine !== generation) return false;
       if (reply.restart_required === true) restartNeeded.value = true;
       await adopt(sent, reply.revision, null);
       return true;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (mine !== generation || session.token === null) return false;
-      if (adding) await addRefused(caught, sent);
-      else await changeRefused(caught, sent);
-      return mine === generation && saved.value;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return await saveRefused(error, sent, adding, mine);
     } finally {
       if (mine === generation) busy.value = false;
     }

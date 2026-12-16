@@ -1,0 +1,23 @@
+/* The ways a report leaves: sending directly in a box of its own, the other ways below once it failed. */
+.send-way {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 12px;
+}
+.send-way > h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.send-way .buttons,
+.send-close {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.send-close {
+  justify-content: flex-end;
+}

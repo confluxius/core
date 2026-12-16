@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { checkedOf } from "../eventTarget";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
@@ -9,6 +10,7 @@ import { actionText, conditionText, formTriggerText } from "../stores/automation
 import { valueName, valueText } from "../stores/ruleNames";
 import { useAutomationEditor, type Section } from "../stores/automationEditor";
 import { useAutomations } from "../stores/automations";
+import { refusalOf, valueControlOf } from "../stores/outputView";
 import { limitValid, type FormAction, type FormCond, type FormTrigger } from "../stores/ruleForm";
 import { useSession } from "../stores/session";
 import { t } from "../text";
@@ -62,23 +64,28 @@ const intervalBad = computed(() => {
 const complete = computed(() => {
   const f = form.value;
   const filled = (text: string) => text.trim() !== "";
-  const triggerFine = (x: FormTrigger) =>
-    x.kind === "time"
-      ? filled(x.at)
-      : x.kind === "value"
-        ? filled(x.entity) && limitValid(x.op, x.limit)
-        : true;
-  const conditionFine = (x: FormCond) =>
-    x.kind === "between"
-      ? filled(x.from) && filled(x.to)
-      : x.kind === "value"
-        ? filled(x.entity) && limitValid(x.op, x.limit)
-        : true;
+  const triggerFine = (x: FormTrigger): boolean => {
+    if (x.kind === "time") return filled(x.at);
+    if (x.kind === "value") return filled(x.entity) && limitValid(x.op, x.limit);
+    return true;
+  };
+  const conditionFine = (x: FormCond): boolean => {
+    if (x.kind === "between") return filled(x.from) && filled(x.to);
+    if (x.kind === "value") return filled(x.entity) && limitValid(x.op, x.limit);
+    return true;
+  };
+  /** A value to set that the output's limits refuse cannot be saved. */
+  const setRefused = (a: FormAction): boolean => {
+    const output = editor.outputs.find((o) => o.device_uid === a.device && o.key === a.output);
+    const control = a.do === "set" && output && a.value !== null ? valueControlOf(output, editor.entities, null) : null;
+    return control !== null && refusalOf(control, String(a.value)) !== null;
+  };
   const actionFine = (a: FormAction) =>
     a.device !== "" &&
     a.output !== "" &&
     a.do !== "" &&
-    ((a.do !== "position" && a.do !== "level") || a.value !== null);
+    ((a.do !== "position" && a.do !== "level" && a.do !== "set") || a.value !== null) &&
+    !setRefused(a);
   return (
     filled(f.name) &&
     !intervalBad.value &&
@@ -123,7 +130,10 @@ function move(i: number, by: -1 | 1): void {
   const list = form.value.actions;
   const other = i + by;
   if (other < 0 || other >= list.length) return;
-  [list[i], list[other]] = [list[other]!, list[i]!];
+  const [first, second] = [list[i], list[other]];
+  if (first === undefined || second === undefined) return;
+  list[i] = second;
+  list[other] = first;
   forget("action");
 }
 
@@ -162,10 +172,10 @@ const switchedOn = computed(() => {
 
 async function toggleUnsupported(event: Event): Promise<void> {
   if (ruleId.value === null) return;
-  await automations.setEnabled(ruleId.value, (event.target as HTMLInputElement).checked);
+  await automations.setEnabled(ruleId.value, checkedOf(event));
 }
 const nameOf = (id: string): string => valueName(id, editor.entities, editor.devices);
-const valueOf = (id: string, code: string): string => valueText(id, code, editor.entities);
+const fieldValue = (id: string, code: string): string => valueText(id, code, editor.entities);
 </script>
 
 <template>
@@ -224,12 +234,12 @@ const valueOf = (id: string, code: string): string => valueText(id, code, editor
             :data-bad="bad('trigger', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ formTriggerText(trigger, nameOf, valueOf) }}</span>
+              <span class="text">{{ formTriggerText(trigger, nameOf, fieldValue) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf, valueOf)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf, fieldValue)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
                   {{ opened[`trigger-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf, valueOf)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf, fieldValue)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -275,12 +285,12 @@ const valueOf = (id: string, code: string): string => valueText(id, code, editor
             :data-bad="bad('condition', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ conditionText(cond, nameOf, valueOf) }}</span>
+              <span class="text">{{ conditionText(cond, nameOf, fieldValue) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf, valueOf)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf, fieldValue)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
                   {{ opened[`condition-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf, valueOf)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf, fieldValue)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -325,14 +335,14 @@ const valueOf = (id: string, code: string): string => valueText(id, code, editor
             :data-bad="bad('action', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ actionText(action, editor.outputs, editor.devices) }}</span>
+              <span class="text">{{ actionText(action, editor.outputs, editor.devices, editor.entities) }}</span>
               <span v-if="editable" class="acts">
                 <button v-if="i > 0" class="btn" type="button" :title="t('automations.editor.move_up')" :aria-label="t('automations.editor.move_up')" :data-test="`up-action-${i}`" @click="move(i, -1)">↑</button>
                 <button v-if="i < form.actions.length - 1" class="btn" type="button" :title="t('automations.editor.move_down')" :aria-label="t('automations.editor.move_down')" :data-test="`down-action-${i}`" @click="move(i, 1)">↓</button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${actionText(action, editor.outputs, editor.devices)}`" :data-test="`edit-action-${i}`" @click="flip(`action-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${actionText(action, editor.outputs, editor.devices, editor.entities)}`" :data-test="`edit-action-${i}`" @click="flip(`action-${i}`)">
                   {{ opened[`action-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${actionText(action, editor.outputs, editor.devices)}`" :data-test="`remove-action-${i}`" @click="form.actions.splice(i, 1); forget('action')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${actionText(action, editor.outputs, editor.devices, editor.entities)}`" :data-test="`remove-action-${i}`" @click="form.actions.splice(i, 1); forget('action')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -340,7 +350,7 @@ const valueOf = (id: string, code: string): string => valueText(id, code, editor
             <ActionForm
               v-if="editable && opened[`action-${i}`]"
               :model-value="action"
-              :outputs="editor.outputs" :devices="editor.devices"
+              :outputs="editor.outputs" :devices="editor.devices" :entities="editor.entities"
               @update:model-value="form.actions[i] = $event"
             />
           </li>

@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
 from datetime import date, timedelta
+from itertools import pairwise
 
 import pytest
 
@@ -81,7 +82,7 @@ def test_answering_device_stays_awake_into_the_night(profile):
         await clock.advance(120)
         stats = scheduler.stats("dev")["main"]
         await stop(task)
-        gaps = [b - a for a, b in zip(reader.starts, reader.starts[1:])]
+        gaps = [b - a for a, b in pairwise(reader.starts)]
         assert max(gaps) <= 10.0 + 1e-6  # no night pause at the start of the night
         assert reader.starts[-1] > 110.0
         assert stats.night == "awake"

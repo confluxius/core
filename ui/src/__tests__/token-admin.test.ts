@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TokenAdmin from "../components/TokenAdmin.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, type Routes } from "./helpers";
 
 const LIST = "GET /api/v1/auth/tokens";
 const CREATE = "POST /api/v1/auth/tokens";
@@ -15,8 +15,8 @@ const ITEMS = {
   ],
 };
 
-async function open(routes: Record<string, unknown>) {
-  const api = mockApi({ [LIST]: reply(200, ITEMS), ...(routes as Record<string, Response>) });
+async function open(routes: Routes) {
+  const api = mockApi({ [LIST]: reply(200, ITEMS), ...routes });
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
@@ -53,7 +53,7 @@ describe("api tokens", () => {
     const made = { id: 3, user: null, role: "viewer", label: "Skript", created_at: "x", expires_at: null, last_used_at: null, token: "SECRET-TOKEN" };
     const { wrapper, api } = await open({ [CREATE]: reply(201, made) });
     await create(wrapper);
-    expect(api.calls.find((c) => c.key === CREATE)!.body).toEqual({ role: "viewer", label: "Skript" });
+    expect(defined(api.calls.find((c) => c.key === CREATE)).body).toEqual({ role: "viewer", label: "Skript" });
     expect(wrapper.get("[data-test=token-secret]").text()).toContain("SECRET-TOKEN");
     await wrapper.get("[data-test=token-copy]").trigger("click");
     expect(write).toHaveBeenCalledWith("SECRET-TOKEN");
@@ -75,7 +75,7 @@ describe("api tokens", () => {
     await wrapper.get("[data-test=confirm-ok]").trigger("click");
     await flushPromises();
     expect(api.calls.some((c) => c.key === "DELETE /api/v1/auth/tokens/2")).toBe(true);
-    expect(api.calls.filter((c) => c.key === LIST).length).toBe(2);
+    expect(api.calls.filter((c) => c.key === LIST)).toHaveLength(2);
   });
 
   it("needs a label", async () => {
@@ -131,6 +131,6 @@ describe("api tokens, double click", () => {
     await form.trigger("submit");
     await form.trigger("submit");
     await flushPromises();
-    expect(api.calls.filter((c) => c.key === CREATE).length).toBe(1);
+    expect(api.calls.filter((c) => c.key === CREATE)).toHaveLength(1);
   });
 });

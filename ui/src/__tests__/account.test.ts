@@ -4,17 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AccountView from "../views/AccountView.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, instance, type Routes } from "./helpers";
 
 const PASSWORD = "POST /api/v1/auth/password";
 const OLD = "correct horse";
 const NEW = "a different secret";
 
-async function open(routes: Record<string, unknown>, role: "operator" | "viewer" = "operator") {
+async function open(routes: Routes, role: "operator" | "viewer" = "operator") {
   const api = mockApi({
     "GET /api/v1/auth/users": reply(200, { items: [] }),
     "GET /api/v1/auth/tokens": reply(200, { items: [] }),
-    ...(routes as Record<string, Response>),
+    ...routes,
   });
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -50,7 +50,7 @@ describe("account page, own password", () => {
     const { wrapper, api } = await open({ [PASSWORD]: reply(204) });
     await fill(wrapper);
     await submit(wrapper);
-    const sent = api.calls.find((c) => c.key === PASSWORD)!;
+    const sent = defined(api.calls.find((c) => c.key === PASSWORD));
     expect(sent.body).toEqual({ current: OLD, new: NEW });
   });
 
@@ -84,14 +84,14 @@ describe("account page, own password", () => {
     await fill(wrapper);
     await submit(wrapper);
     expect(wrapper.get("[data-test=password-done]").text()).toContain("anderen Geräten");
-    expect((wrapper.get("#account-current").element as HTMLInputElement).value).toBe("");
-    expect((wrapper.get("#account-new").element as HTMLInputElement).value).toBe("");
+    expect(instance(wrapper.get("#account-current").element, HTMLInputElement).value).toBe("");
+    expect(instance(wrapper.get("#account-new").element, HTMLInputElement).value).toBe("");
   });
 
   it("a viewer sees only the password section", async () => {
     const { wrapper, api } = await open({}, "viewer");
     expect(wrapper.find("[data-test=users-section]").exists()).toBe(false);
     expect(wrapper.find("[data-test=tokens-section]").exists()).toBe(false);
-    expect(api.calls.length).toBe(0);
+    expect(api.calls).toHaveLength(0);
   });
 });

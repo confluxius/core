@@ -1,5 +1,7 @@
 # Beispiele
 
+Unter `examples/simulator/` liegen Werte-Dateien für den Modbus-Simulator, etwa `victron_gx.yaml` für einen Victron GX (Aufruf im Administratorhandbuch, Abschnitt „Victron GX nachbilden“).
+
 Die Beispielplugins unter `examples/plugins/` gehören nicht zum ausgelieferten Programm, sie zeigen Plugin-Autoren je eine Plugin-Art. Um sie zu nutzen, trägst du den Ordner `examples/plugins` in `plugins.search_paths` der Datei `confluxius.yaml` ein. Danach lassen sie sich wie jedes andere Plugin unter `integrations` als Instanz anlegen.
 
 **Warnung:** `stall_test` blockiert absichtlich die Ereignisschleife und ist nur für den Test der Schleifenüberwachung gedacht. Niemals in einer echten Installation aktivieren.

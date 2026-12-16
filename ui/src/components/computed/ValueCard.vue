@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isOneOf } from "../../guards";
+import { fieldValue } from "../../eventTarget";
 import { computed } from "vue";
 import type { CatalogReply } from "../../api/types";
 import type { CardResult } from "../../stores/computedCheck";
@@ -30,7 +32,7 @@ const emit = defineEmits<{ "update:value": [value: ValueDraft]; toggle: []; copy
 
 const BEHAVIORS: Behavior[] = ["measurement", "total_increasing", "total_resetting"];
 /** The fields that show their findings beside them. */
-const PLACED = ["name", "measurement_class", "unit", "value_behavior", "formula"];
+const PLACED = new Set(["name", "measurement_class", "unit", "value_behavior", "formula"]);
 
 const id = (part: string) => `cv-${props.value.key}-${part}`;
 function change(patch: Partial<ValueDraft>): void {
@@ -65,6 +67,10 @@ const units = computed(() => {
 const counter = computed(() => props.value.value_behavior !== "measurement");
 /** Asked only where a counter is possible, or where one is set that is not. */
 const showBehavior = computed(() => knownClass.value?.counter === true || counter.value);
+
+function setBehavior(text: string): void {
+  if (isOneOf(BEHAVIORS, text)) change({ value_behavior: text });
+}
 
 function setClass(measurementClass: string): void {
   const allowed = unitsOf(measurementClass);
@@ -102,7 +108,7 @@ const atRow = (row: number) => findings.value.filter((f) => f.field === "inputs"
 const elsewhere = computed(() =>
   findings.value.filter(
     (f) =>
-      !PLACED.includes(f.field ?? "") &&
+      !PLACED.has(f.field ?? "") &&
       !(f.field === "inputs" && f.inputRow !== null && f.inputRow < props.value.inputs.length) ||
       (f.field === "value_behavior" && !showBehavior.value),
   ),
@@ -155,7 +161,7 @@ const jump = computed(() => needsJumpWarning(props.value, props.before, props.lo
           autocomplete="off"
           :aria-invalid="gapText('name') || at('name').length ? 'true' : undefined"
           data-test="value-name"
-          @input="change({ name: ($event.target as HTMLInputElement).value })"
+          @input="change({ name: fieldValue($event) })"
         />
         <span v-if="gapText('name')" class="err" role="alert" data-test="gap-name">{{ gapText("name") }}</span>
         <FindingList v-if="at('name').length" :findings="at('name')" data-test="findings-name" />
@@ -164,21 +170,21 @@ const jump = computed(() => needsJumpWarning(props.value, props.before, props.lo
       <div class="kinds">
         <div class="field">
           <label :for="id('class')">{{ t("computed.card.class") }}</label>
-          <select :id="id('class')" :value="value.measurement_class" :disabled="locked" data-test="value-class" @change="setClass(($event.target as HTMLSelectElement).value)">
+          <select :id="id('class')" :value="value.measurement_class" :disabled="locked" data-test="value-class" @change="setClass(fieldValue($event))">
             <option v-for="choice in classes" :key="choice.key" :value="choice.key">{{ choice.text }}</option>
           </select>
           <FindingList v-if="at('measurement_class').length" :findings="at('measurement_class')" data-test="findings-measurement_class" />
         </div>
         <div class="field">
           <label :for="id('unit')">{{ t("computed.card.unit") }}</label>
-          <select :id="id('unit')" :value="value.unit" :disabled="locked" data-test="value-unit" @change="change({ unit: ($event.target as HTMLSelectElement).value })">
+          <select :id="id('unit')" :value="value.unit" :disabled="locked" data-test="value-unit" @change="change({ unit: fieldValue($event) })">
             <option v-for="choice in units" :key="choice.unit" :value="choice.unit">{{ choice.text }}</option>
           </select>
           <FindingList v-if="at('unit').length" :findings="at('unit')" data-test="findings-unit" />
         </div>
         <div v-if="showBehavior" class="field">
           <label :for="id('behavior')">{{ t("computed.card.behavior") }}</label>
-          <select :id="id('behavior')" :value="value.value_behavior" :disabled="locked" data-test="value-behavior" @change="change({ value_behavior: ($event.target as HTMLSelectElement).value as Behavior })">
+          <select :id="id('behavior')" :value="value.value_behavior" :disabled="locked" data-test="value-behavior" @change="setBehavior(fieldValue($event))">
             <option v-for="behavior in BEHAVIORS" :key="behavior" :value="behavior">{{ t(`computed.behavior.${behavior}`) }}</option>
           </select>
           <FindingList v-if="at('value_behavior').length" :findings="at('value_behavior')" data-test="findings-value_behavior" />
@@ -192,7 +198,7 @@ const jump = computed(() => needsJumpWarning(props.value, props.before, props.lo
         <div v-for="(input, row) in value.inputs" :key="row" class="input-row">
           <div class="field short">
             <label :for="id(`iname-${row}`)">{{ t("computed.card.input.name") }}</label>
-            <input :id="id(`iname-${row}`)" class="data" :value="input.name" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" :data-test="`input-name-${row}`" @input="setInput(row, { name: ($event.target as HTMLInputElement).value })" />
+            <input :id="id(`iname-${row}`)" class="data" :value="input.name" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" :data-test="`input-name-${row}`" @input="setInput(row, { name: fieldValue($event) })" />
           </div>
           <div class="field">
             <label :for="id(`source-${row}`)">{{ t("computed.card.input.source") }}</label>
@@ -200,7 +206,7 @@ const jump = computed(() => needsJumpWarning(props.value, props.before, props.lo
           </div>
           <div class="field replacement">
             <label :for="id(`replacement-${row}`)">{{ t("computed.card.input.replacement") }}</label>
-            <input :id="id(`replacement-${row}`)" :value="input.replacement" :disabled="counter" inputmode="decimal" autocomplete="off" :data-test="`input-replacement-${row}`" @input="setInput(row, { replacement: ($event.target as HTMLInputElement).value })" />
+            <input :id="id(`replacement-${row}`)" :value="input.replacement" :disabled="counter" inputmode="decimal" autocomplete="off" :data-test="`input-replacement-${row}`" @input="setInput(row, { replacement: fieldValue($event) })" />
             <button v-if="counter && input.replacement !== ''" class="btn small" type="button" :data-test="`input-replacement-remove-${row}`" @click="setInput(row, { replacement: '' })">
               {{ t("computed.card.input.replacement.remove") }}
             </button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldValue } from "../../eventTarget";
 import { computed } from "vue";
 import { useWizard } from "../../stores/wizard";
 import { rolesForUnit } from "../roles";
@@ -19,7 +20,7 @@ function roleText(role: string): string {
 }
 
 function setRole(point: string, event: Event): void {
-  wizard.roles = { ...wizard.roles, [point]: (event.target as HTMLSelectElement).value };
+  wizard.roles = { ...wizard.roles, [point]: fieldValue(event) };
 }
 </script>
 

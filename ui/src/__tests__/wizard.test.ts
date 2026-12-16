@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, START, type SentIntegration } from "./helpers";
+import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, START, defined, isSentIntegration } from "./helpers";
 
 const PLUGINS = {
   items: [{ id: "meter", name: "Zähler", form: [], suggested_roles: { obis_1_0_1_8_0_255: "grid_import" }, setup: SETUP_METER }],
@@ -57,7 +57,7 @@ describe("wizard store", () => {
     const wizard = store();
     await wizard.listen("/dev/ttyUSB0");
     expect(wizard.listenResult?.found).toEqual({ baudrate: 9600, format: "sml" });
-    expect(api.calls.find((c) => c.key.startsWith("POST"))!.body).toEqual({ device: "/dev/ttyUSB0" });
+    expect(defined(api.calls.find((c) => c.key.startsWith("POST"))).body).toEqual({ device: "/dev/ttyUSB0" });
     expect(wizard.busy).toBe(false);
   });
 
@@ -89,7 +89,7 @@ describe("wizard store", () => {
     wizard.settings = { format: "sml" };
     wizard.address = 2;
     await wizard.runTest();
-    expect(api.calls.find((c) => c.key === "POST /api/v1/setup/test")!.body).toEqual({
+    expect(defined(api.calls.find((c) => c.key === "POST /api/v1/setup/test")).body).toEqual({
       plugin: "meter",
       resource: { kind: "serial_stream", device: "/dev/ttyUSB0", baudrate: 9600 },
       settings: { format: "sml" },
@@ -106,7 +106,7 @@ describe("wizard store", () => {
     wizard.settings = { format: "sml" };
     const outcome = await wizard.create();
     expect(outcome).toEqual({ ok: true, state: "running", id: "netzuebergabe" });
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "netzuebergabe",
@@ -126,7 +126,7 @@ describe("wizard store", () => {
     wizard.existingResource = "bus1";
     wizard.address = 2;
     await wizard.create();
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.resource).toBeUndefined();
     expect(body.integration.connection).toEqual({ resource: "bus1", address: 2 });
   });

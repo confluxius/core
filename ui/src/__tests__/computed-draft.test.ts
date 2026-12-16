@@ -1,3 +1,4 @@
+import { defined } from "./helpers";
 import { describe, expect, it } from "vitest";
 import {
   copyValue,
@@ -67,7 +68,7 @@ describe("stored values", () => {
 });
 
 describe("a typed replacement", () => {
-  const inputs = (replacement: string) => toSettings([value({ inputs: [input("a", "u:a", replacement)] })])[0]!.inputs;
+  const inputs = (replacement: string) => defined(toSettings([value({ inputs: [input("a", "u:a", replacement)] })])[0]).inputs;
 
   it("is a number, with a comma or a point", () => {
     expect(inputs("2,5")).toEqual([{ name: "a", source: "u:a", replacement: 2.5 }]);
@@ -85,7 +86,7 @@ describe("a typed replacement", () => {
 
   it("keeps an input the formula does not use", () => {
     const two = value({ inputs: [input("a", "u:a"), input("b", "u:b", "1")] });
-    expect(toSettings([two])[0]!.inputs).toHaveLength(2);
+    expect(defined(toSettings([two])[0]).inputs).toHaveLength(2);
   });
 });
 
@@ -102,24 +103,24 @@ describe("keys", () => {
     const reading = (key: string, source: string) => value({ key, inputs: [input("a", source)] });
     const draft = [reading("old", ownUid("g", "new")), reading("new", "u:a"), reading("other", ownUid("g", "new"))];
     const renewed = rekey(draft, "g", new Set(["old"]));
-    expect(renewed[0]!.key).toBe("old");
-    const key = renewed[1]!.key;
+    expect(defined(renewed[0]).key).toBe("old");
+    const key = defined(renewed[1]).key;
     expect(key).not.toBe("new");
-    expect(renewed[2]!.key).not.toBe("other");
-    expect(renewed[0]!.inputs[0]!.source).toBe(ownUid("g", key));
-    expect(renewed[2]!.inputs[0]!.source).toBe(ownUid("g", key));
-    expect(draft[1]!.key).toBe("new"); // the given draft is not changed
+    expect(defined(renewed[2]).key).not.toBe("other");
+    expect(defined(defined(renewed[0]).inputs[0]).source).toBe(ownUid("g", key));
+    expect(defined(defined(renewed[2]).inputs[0]).source).toBe(ownUid("g", key));
+    expect(defined(draft[1]).key).toBe("new"); // the given draft is not changed
   });
 
   it("a copy has its own key, the same inputs and formula", () => {
-    const original = fromStored(stored)[0]!;
+    const original = defined(fromStored(stored)[0]);
     const copy = copyValue(original, "PV gesamt (Kopie)");
     expect(copy.key).not.toBe(original.key);
     expect(copy.name).toBe("PV gesamt (Kopie)");
     expect(copy.formula).toBe(original.formula);
     expect(copy.inputs).toEqual(original.inputs);
-    copy.inputs[0]!.name = "z";
-    expect(original.inputs[0]!.name).toBe("a");
+    defined(copy.inputs[0]).name = "z";
+    expect(defined(original.inputs[0]).name).toBe("a");
   });
 });
 

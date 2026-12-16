@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { EntityRecord } from "../../stores/devices";
-import { compareOps, pickedEntity, type Compare, type FormTrigger } from "../../stores/ruleForm";
+import { fieldValue } from "../../eventTarget";
+import { isOneOf } from "../../guards";
+import { COMPARES, compareOps, pickedEntity, type FormTrigger } from "../../stores/ruleForm";
 import { t } from "../../text";
 import EntityPicker from "./EntityPicker.vue";
 
@@ -17,27 +19,46 @@ function clamp(text: string, low: number, high: number): number {
 
 /** Above and below take a number only; a comma counts as the decimal point. */
 function numeric(text: string): string {
-  return text.replace(",", ".").replace(/[^0-9.eE+-]/g, "");
+  return text.replace(",", ".").replaceAll(/[^0-9.eE+-]/g, "");
 }
 
-function change(patch: Record<string, unknown>): void {
-  emit("update:modelValue", { ...props.modelValue, ...patch } as FormTrigger);
+type Of<K extends FormTrigger["kind"]> = Extract<FormTrigger, { kind: K }>;
+const SUN_EVENTS = ["sunrise", "sunset"] as const;
+
+/** A change applies only to the kind of trigger it belongs to. */
+function changeTime(patch: Partial<Of<"time">>): void {
+  const now = props.modelValue;
+  if (now.kind === "time") emit("update:modelValue", { ...now, ...patch });
+}
+
+function changeSun(patch: Partial<Of<"sun">>): void {
+  const now = props.modelValue;
+  if (now.kind === "sun") emit("update:modelValue", { ...now, ...patch });
+}
+
+function changeValue(patch: Partial<Of<"value">>): void {
+  const now = props.modelValue;
+  if (now.kind === "value") emit("update:modelValue", { ...now, ...patch });
+}
+
+function sunEvent(text: string): void {
+  if (isOneOf(SUN_EVENTS, text)) changeSun({ event: text });
 }
 
 function toggleDay(day: string): void {
   if (props.modelValue.kind !== "time") return;
   const days = props.modelValue.days;
-  change({ days: days.includes(day) ? days.filter((d) => d !== day) : [...days, day] });
+  changeTime({ days: days.includes(day) ? days.filter((d) => d !== day) : [...days, day] });
 }
 
 function limit(text: string): void {
   if (props.modelValue.kind !== "value") return;
-  change({ limit: props.modelValue.op === "equals" ? text : numeric(text) });
+  changeValue({ limit: props.modelValue.op === "equals" ? text : numeric(text) });
 }
 
-function operator(op: Compare): void {
-  if (props.modelValue.kind !== "value") return;
-  change({ op, limit: op === "equals" ? props.modelValue.limit : numeric(props.modelValue.limit) });
+function operator(op: string): void {
+  if (props.modelValue.kind !== "value" || !isOneOf(COMPARES, op)) return;
+  changeValue({ op, limit: op === "equals" ? props.modelValue.limit : numeric(props.modelValue.limit) });
 }
 </script>
 
@@ -46,7 +67,7 @@ function operator(op: Compare): void {
     <template v-if="modelValue.kind === 'time'">
       <label class="field">
         <span>{{ t("automations.editor.field.at") }}</span>
-        <input type="time" :value="modelValue.at" data-test="trigger-at" @input="change({ at: ($event.target as HTMLInputElement).value })" />
+        <input type="time" :value="modelValue.at" data-test="trigger-at" @input="changeTime({ at: fieldValue($event) })" />
       </label>
       <div class="field">
         <span>{{ t("automations.editor.field.days") }}</span>
@@ -71,7 +92,7 @@ function operator(op: Compare): void {
     <template v-else-if="modelValue.kind === 'sun'">
       <label class="field">
         <span>{{ t("automations.editor.field.event") }}</span>
-        <select :value="modelValue.event" data-test="trigger-event" @change="change({ event: ($event.target as HTMLSelectElement).value })">
+        <select :value="modelValue.event" data-test="trigger-event" @change="sunEvent(fieldValue($event))">
           <option value="sunrise">{{ t("automations.editor.field.sunrise") }}</option>
           <option value="sunset">{{ t("automations.editor.field.sunset") }}</option>
         </select>
@@ -84,7 +105,7 @@ function operator(op: Compare): void {
           max="180"
           :value="modelValue.offset"
           data-test="trigger-offset"
-          @input="change({ offset: clamp(($event.target as HTMLInputElement).value, -180, 180) })"
+          @input="changeSun({ offset: clamp(fieldValue($event), -180, 180) })"
         />
       </label>
       <p v-if="!hasLocation" class="note warn" data-test="no-location">{{ t("automations.editor.field.no_location") }}</p>
@@ -93,11 +114,11 @@ function operator(op: Compare): void {
     <template v-else>
       <div class="field">
         <span>{{ t("automations.editor.field.entity") }}</span>
-        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="change(pickedEntity($event, entities))" />
+        <EntityPicker :model-value="modelValue.entity" :entities="entities" @update:model-value="changeValue(pickedEntity($event, entities))" />
       </div>
       <label class="field">
         <span>{{ t("automations.editor.field.op") }}</span>
-        <select :value="modelValue.op" data-test="trigger-op" @change="operator(($event.target as HTMLSelectElement).value as Compare)">
+        <select :value="modelValue.op" data-test="trigger-op" @change="operator(fieldValue($event))">
           <option v-for="op in compareOps(modelValue.entity, entities, modelValue.op)" :key="op" :value="op">{{ t(`automations.editor.field.trigger_op.${op}`) }}</option>
         </select>
       </label>
@@ -108,7 +129,7 @@ function operator(op: Compare): void {
           :inputmode="modelValue.op === 'equals' ? 'text' : 'decimal'"
           :value="modelValue.limit"
           data-test="trigger-limit"
-          @input="limit(($event.target as HTMLInputElement).value)"
+          @input="limit(fieldValue($event))"
         />
       </label>
       <label class="field">
@@ -119,7 +140,7 @@ function operator(op: Compare): void {
           max="1440"
           :value="modelValue.forMinutes"
           data-test="trigger-for"
-          @input="change({ forMinutes: clamp(($event.target as HTMLInputElement).value, 0, 1440) })"
+          @input="changeValue({ forMinutes: clamp(fieldValue($event), 0, 1440) })"
         />
       </label>
     </template>

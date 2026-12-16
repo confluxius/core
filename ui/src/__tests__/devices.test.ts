@@ -91,6 +91,15 @@ describe("device store", () => {
     expect(nth(nth(devices.groups, 0).devices, 0).mainValue).toBeNull();
   });
 
+  it("a snapshot keeps the states and leaves out what has no shape of one", async () => {
+    const { devices } = await loaded();
+    const broken = { ...state("e2", "sensor.sgi_leistung", "99"), received_at: null };
+    devices.apply({ event: "snapshot", data: { items: [broken, "nonsense", state("e2", "sensor.sgi_leistung", "10")] } });
+    expect(nth(nth(devices.groups, 1).devices, 0).mainValue?.value).toBe("10");
+    devices.apply({ event: "snapshot", data: { items: "nonsense" } });
+    expect(nth(nth(devices.groups, 1).devices, 0).mainValue).toBeNull();
+  });
+
   it("plugin event changes the status", async () => {
     const { devices } = await loaded();
     devices.apply({ event: "plugin", data: { instance: "garage", plugin: "shelly", state: "running", code: null } });
@@ -98,6 +107,24 @@ describe("device store", () => {
     expect(gate.status).toBe("unknown"); // running, but no value has arrived yet
     expect(gate.stateKey).toBe("devices.state.waiting");
     expect(devices.problemCount).toBe(0);
+  });
+
+  it("a plugin event with an object in place of the text is left out", async () => {
+    const { devices } = await loaded();
+    const before = nth(nth(devices.groups, 2).devices, 0).stateKey;
+    const problems = devices.problemCount;
+    devices.apply({ event: "plugin", data: { instance: "garage", plugin: "shelly", state: { bad: true } } });
+    devices.apply({ event: "plugin", data: { instance: { bad: true }, plugin: "shelly", state: "failed" } });
+    expect(nth(nth(devices.groups, 2).devices, 0).stateKey).toBe(before);
+    expect(devices.problemCount).toBe(problems);
+  });
+
+  it("a plugin event without a plugin keeps the known one", async () => {
+    const { devices } = await loaded();
+    devices.apply({ event: "plugin", data: { instance: "garage", plugin: { bad: true }, state: "running" } });
+    const gate = nth(nth(devices.groups, 2).devices, 0);
+    expect(nth(devices.groups, 2).plugin).toBe("shelly");
+    expect(gate.stateKey).toBe("devices.state.waiting");
   });
 
   it("problem status carries the last values time", async () => {

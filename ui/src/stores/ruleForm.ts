@@ -1,3 +1,5 @@
+import { textsOf } from "../guards";
+import { trimUnderscores } from "../idText";
 import type { EntityRecord } from "./devices";
 import type { AutomationRule } from "../api/types";
 
@@ -6,7 +8,8 @@ import type { AutomationRule } from "../api/types";
  * cannot show without losing something gives `null`: it is then never opened for editing.
  */
 
-export type Compare = "above" | "below" | "equals";
+export const COMPARES = ["above", "below", "equals"] as const;
+export type Compare = (typeof COMPARES)[number];
 
 export type FormTrigger =
   | { kind: "time"; at: string; days: string[] }
@@ -92,29 +95,36 @@ function onlyEntry(node: unknown): [string, unknown] | null {
   return entries.length === 1 && entry !== undefined ? entry : null;
 }
 
+function timeTrigger(body: Obj): FormTrigger | null {
+  if (!keys(body, ["at"], ["days"]) || typeof body.at !== "string") return null;
+  const raw = body.days ?? [];
+  const days = textsOf(raw);
+  if (!Array.isArray(raw) || days.length !== raw.length) return null;
+  return { kind: "time", at: body.at, days };
+}
+
+function sunTrigger(body: Obj): FormTrigger | null {
+  if (!keys(body, ["event"], ["offset_minutes"])) return null;
+  if (body.event !== "sunrise" && body.event !== "sunset") return null;
+  const offset = body.offset_minutes ?? 0;
+  return typeof offset === "number" ? { kind: "sun", event: body.event, offset } : null;
+}
+
+function valueTrigger(body: Obj): FormTrigger | null {
+  const found = compareOf(body, ["for_minutes"]);
+  const minutes = body.for_minutes ?? 0;
+  if (!found || typeof minutes !== "number") return null;
+  return { kind: "value", entity: String(body.entity), ...found, forMinutes: minutes };
+}
+
 function triggerOf(node: unknown): FormTrigger | null {
   const entry = onlyEntry(node);
   if (entry === null) return null;
   const [kind, body] = entry;
   if (!isObj(body)) return null;
-  if (kind === "time") {
-    if (!keys(body, ["at"], ["days"]) || typeof body.at !== "string") return null;
-    const days = body.days ?? [];
-    if (!Array.isArray(days) || !days.every((d) => typeof d === "string")) return null;
-    return { kind: "time", at: body.at, days: days as string[] };
-  }
-  if (kind === "sun") {
-    if (!keys(body, ["event"], ["offset_minutes"])) return null;
-    if (body.event !== "sunrise" && body.event !== "sunset") return null;
-    const offset = body.offset_minutes ?? 0;
-    return typeof offset === "number" ? { kind: "sun", event: body.event, offset } : null;
-  }
-  if (kind === "value") {
-    const found = compareOf(body, ["for_minutes"]);
-    const minutes = body.for_minutes ?? 0;
-    if (!found || typeof minutes !== "number") return null;
-    return { kind: "value", entity: String(body.entity), ...found, forMinutes: minutes };
-  }
+  if (kind === "time") return timeTrigger(body);
+  if (kind === "sun") return sunTrigger(body);
+  if (kind === "value") return valueTrigger(body);
   return null;
 }
 
@@ -163,13 +173,14 @@ function actionOf(node: unknown): FormAction | null {
   if (typeof body.device !== "string" || typeof body.output !== "string" || typeof body.do !== "string") {
     return null;
   }
-  if (body.value !== undefined && typeof body.value !== "number") return null;
-  return { device: body.device, output: body.output, do: body.do, value: (body.value as number) ?? null };
+  const value = body.value;
+  if (value !== undefined && typeof value !== "number") return null;
+  return { device: body.device, output: body.output, do: body.do, value: value ?? null };
 }
 
 /** The form of a rule, or null when the editor cannot show it without losing something. */
 export function fromRule(rule: AutomationRule): RuleForm | null {
-  const raw = rule as unknown as Obj;
+  const raw: Obj = { ...rule };
   if (!keys(raw, ["id", "name", "trigger", "action"], ["enabled", "min_interval_seconds", "condition"])) {
     return null;
   }
@@ -246,27 +257,26 @@ const RESERVED = "neu";
 export function ruleId(name: string, taken: string[]): string {
   const plain = name
     .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/ß/g, "ss")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  const stem = (plain || "regel").slice(0, MAX_ID - 8).replace(/_+$/, "") || "regel";
+    .replaceAll("ä", "ae")
+    .replaceAll("ö", "oe")
+    .replaceAll("ü", "ue")
+    .replaceAll("ß", "ss")
+    .replaceAll(/[^a-z0-9]+/g, "_");
+  const stem = trimUnderscores(trimUnderscores(plain).slice(0, MAX_ID - 8)) || "regel";
   // "neu" is the address of the new-rule page: a rule of that id could never be opened
-  const blocked = [...taken, RESERVED];
-  if (!blocked.includes(stem)) return stem;
+  const blocked = new Set([...taken, RESERVED]);
+  if (!blocked.has(stem)) return stem;
   for (let n = 2; ; n++) {
     const candidate = `${stem}_${n}`;
-    if (!blocked.includes(candidate)) return candidate;
+    if (!blocked.has(candidate)) return candidate;
   }
 }
 
 /** Values that have no order: above and below say nothing about them. */
-const EQUAL_ONLY = ["text", "select"];
+const EQUAL_ONLY = new Set(["text", "select"]);
 
 const unordered = (id: string, entities: EntityRecord[]): boolean =>
-  EQUAL_ONLY.includes(entities.find((item) => item.entity_id === id)?.entity_type ?? "");
+  EQUAL_ONLY.has(entities.find((item) => item.entity_id === id)?.entity_type ?? "");
 
 /** The comparisons offered for a value; a stored one that does not fit stays to be seen. */
 export function compareOps(id: string, entities: EntityRecord[], current: Compare): Compare[] {

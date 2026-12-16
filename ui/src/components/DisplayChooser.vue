@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { checkedOf } from "../eventTarget";
 import { computed } from "vue";
 import { useDevices, type DeviceView } from "../stores/devices";
 import { t } from "../text";
@@ -32,7 +33,10 @@ function moveDisplay(token: string, by: -1 | 1): void {
   const at = list.indexOf(token);
   const to = at + by;
   if (at < 0 || to < 0 || to >= list.length) return;
-  [list[at], list[to]] = [list[to]!, list[at]!];
+  const [first, second] = [list[at], list[to]];
+  if (first === undefined || second === undefined) return;
+  list[at] = second;
+  list[to] = first;
   emit("update:selection", list);
 }
 </script>
@@ -58,7 +62,7 @@ function moveDisplay(token: string, by: -1 | 1): void {
           :checked="selection.includes(token)"
           :disabled="reset || (!selection.includes(token) && displayFull)"
           :data-test="`display-check-${token}`"
-          @change="toggleDisplay(token, ($event.target as HTMLInputElement).checked)"
+          @change="toggleDisplay(token, checkedOf($event))"
         />
         <label :for="`disp-${device.uid}-${token}`">{{ displayName(token) }}</label>
         <template v-if="selection.includes(token)">

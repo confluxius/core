@@ -1,5 +1,6 @@
 /** Adding an export target: its kind, its broker or server and what it gets. Passwords and
  * tokens live here and nowhere else, and are dropped with the wizard. */
+import { issuesOf } from "../guards";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
@@ -11,7 +12,7 @@ import { exportError } from "./exportErrors";
 import { sameChoice } from "./exportSelection";
 import { exportDevices, useExports } from "./exports";
 import { useSession } from "./session";
-import { slug } from "./wizard";
+import { freeIdOf, slug } from "./wizard";
 
 export const EXPORT_STEPS = ["kind", "connection", "send"];
 /** Refusals of the platform about the address of the broker: they belong to its field. */
@@ -143,8 +144,8 @@ export const useExportWizard = defineStore("exportWizard", () => {
     try {
       await useDevices().loadAll();
       if (mine === deviceReads) devicesState.value = "ready";
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       if (mine === deviceReads) devicesState.value = "failed";
     }
   }
@@ -204,6 +205,25 @@ export const useExportWizard = defineStore("exportWizard", () => {
     return { placed, others };
   }
 
+  function takeTestReply(reply: BrokerTestReply): void {
+    if (reply.problem !== "invalid_settings") {
+      testResult.value = reply;
+      return;
+    }
+    // no result of a test: nothing was sent, and there is no way around the findings
+    const { placed, others } = sortIssues(reply.issues ?? []);
+    fieldErrors.value = placed;
+    failure.value = others.length > 0 || Object.keys(placed).length > 0 ? others : [t("exports.error.test_failed")];
+  }
+
+  function testRefused(error: ApiError): void {
+    if (addressCodes().includes(error.code)) {
+      fieldErrors.value = { ...fieldErrors.value, host: exportError(error, server.value).join(" ") };
+    } else {
+      failure.value = exportError(error, server.value);
+    }
+  }
+
   async function runTest(): Promise<void> {
     if (testing.value || !testable.value) return;
     testing.value = true;
@@ -216,23 +236,10 @@ export const useExportWizard = defineStore("exportWizard", () => {
     const current = () => JSON.stringify(testBody()) === asked;
     try {
       const reply = await session.api.send<BrokerTestReply>("POST", "/api/v1/setup/test", body);
-      if (!current()) return;
-      if (reply.problem === "invalid_settings") {
-        // no result of a test: nothing was sent, and there is no way around the findings
-        const { placed, others } = sortIssues(reply.issues ?? []);
-        fieldErrors.value = placed;
-        failure.value = others.length > 0 || Object.keys(placed).length > 0 ? others : [t("exports.error.test_failed")];
-      } else {
-        testResult.value = reply;
-      }
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (!current()) return;
-      if (addressCodes().includes(caught.code)) {
-        fieldErrors.value = { ...fieldErrors.value, host: exportError(caught, server.value).join(" ") };
-      } else {
-        failure.value = exportError(caught, server.value);
-      }
+      if (current()) takeTestReply(reply);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (current()) testRefused(error);
     } finally {
       testing.value = false;
     }
@@ -261,14 +268,14 @@ export const useExportWizard = defineStore("exportWizard", () => {
     try {
       const reply = await session.api.get<ExportsReply>("/api/v1/exports");
       return reply.items.some((x) => x.id === id && x.plugin === plugin);
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       return false;
     }
   }
 
   function refused(caught: ApiError): void {
-    const issues = caught.code === "invalid" && Array.isArray(caught.body.issues) ? (caught.body.issues as Issue[]) : [];
+    const issues = caught.code === "invalid" ? issuesOf(caught.body) : [];
     const { placed, others } = sortIssues(issues);
     if (addressCodes().includes(caught.code)) placed.host = exportError(caught, server.value).join(" ");
     if (Object.keys(placed).length > 0) {
@@ -284,6 +291,34 @@ export const useExportWizard = defineStore("exportWizard", () => {
     if (caught.code === "invalid_parameter") void useDevices().loadAll().catch(() => undefined);
   }
 
+  /** The id to add under: the one of an earlier try, else a free one made from the name. */
+  async function idFor(targets: ExportsReply, kind: string): Promise<string> {
+    if (pendingId !== "") return pendingId;
+    const taken = await takenIds(targets);
+    return freeIdOf(slug(name.value) || kind, taken);
+  }
+
+  /** A refused or lost try: the id when the target is there all the same, else null and why. */
+  async function createRefused(caught: ApiError, id: string, kind: string): Promise<string | null> {
+    if (id !== "" && (lost(caught) || caught.code === "id_taken" || pendingId !== "")) {
+      // an earlier or this very try may have arrived: a second target must not come of it
+      if (await isThere(id, kind)) return id;
+      if (caught.code === "id_taken") {
+        refusedIds.add(id);
+        pendingId = "";
+        failure.value = [t("exports.add.id_taken")];
+        return null;
+      }
+      if (lost(caught)) {
+        pendingId = id;
+        failure.value = exportError(caught, server.value);
+        return null;
+      }
+    }
+    refused(caught);
+    return null;
+  }
+
   /** The id of the new target; null: it was not added, and the page says why. */
   async function create(): Promise<string | null> {
     if (busy.value || devicesState.value !== "ready") return null;
@@ -294,15 +329,8 @@ export const useExportWizard = defineStore("exportWizard", () => {
     let id = "";
     try {
       const targets = await session.api.get<ExportsReply>("/api/v1/exports");
-      if (pendingId !== "") {
-        if (targets.items.some((x) => x.id === pendingId && x.plugin === kind)) return pendingId;
-        id = pendingId;
-      } else {
-        const taken = await takenIds(targets);
-        const wanted = slug(name.value) || kind;
-        id = wanted;
-        for (let n = 2; taken.has(id); n += 1) id = `${wanted}_${n}`;
-      }
+      if (pendingId !== "" && targets.items.some((x) => x.id === pendingId && x.plugin === kind)) return pendingId;
+      id = await idFor(targets, kind);
       const resource = `${id}_${server.value ? "server" : "broker"}`;
       await session.api.send("POST", "/api/v1/integrations", {
         base_revision: targets.revision,
@@ -317,25 +345,9 @@ export const useExportWizard = defineStore("exportWizard", () => {
         resource: { id: resource, ...access() },
       });
       return id;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (id !== "" && (lost(caught) || caught.code === "id_taken" || pendingId !== "")) {
-        // an earlier or this very try may have arrived: a second target must not come of it
-        if (await isThere(id, kind)) return id;
-        if (caught.code === "id_taken") {
-          refusedIds.add(id);
-          pendingId = "";
-          failure.value = [t("exports.add.id_taken")];
-          return null;
-        }
-        if (lost(caught)) {
-          pendingId = id;
-          failure.value = exportError(caught, server.value);
-          return null;
-        }
-      }
-      refused(caught);
-      return null;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      return await createRefused(error, id, kind);
     } finally {
       busy.value = false;
     }

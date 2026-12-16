@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { issuesOf } from "../guards";
+import { asText } from "../asText";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { ApiError } from "../api/client";
-import type { Choice, ExportsReply, ExportTarget, Issue, OutputsReply, SetupField } from "../api/types";
+import type { Choice, ExportsReply, ExportTarget, OutputsReply, SetupField } from "../api/types";
 import { useDevices, type DeviceView } from "../stores/devices";
 import { exportError } from "../stores/exportErrors";
 import { readWithExports } from "../stores/exportPair";
 import { deviceChange, holdsChange, settlePicks } from "../stores/exportSelection";
-import { draftOf, outputsChange, shownInSettings, type OutputDraft } from "../stores/outputDraft";
+import { draftOf, outputsChange, type OutputDraft } from "../stores/outputDraft";
 import { useSession } from "../stores/session";
 import { t, translateIssue } from "../text";
 import BusySpinner from "./BusySpinner.vue";
@@ -41,7 +43,7 @@ interface Reply {
 }
 
 /** The kinds SchemaForm can show; a field of another kind (a group, a list) is left out. */
-const SETTING_KINDS = ["string", "integer", "number", "boolean", "choice"];
+const SETTING_KINDS = new Set(["string", "integer", "number", "boolean", "choice"]);
 
 const devices = useDevices();
 const session = useSession();
@@ -77,7 +79,7 @@ const outputsUnreadable = ref(false);
 
 const isOperator = computed(() => session.role === "operator");
 /** The outputs of a device from the configuration file: shown, never changed here. */
-const yamlOutputs = computed(() => devices.outputsOf(props.device.uid).filter(shownInSettings).map(draftOf));
+const yamlOutputs = computed(() => devices.outputsOf(props.device.uid).map((o) => draftOf(o, devices.entitiesOf(props.device.uid))));
 const canViewOutputs = computed(
   () => isOperator.value && !props.device.editable && Boolean(props.device.instance) && yamlOutputs.value.length > 0,
 );
@@ -121,7 +123,7 @@ function clearSettings(): void {
 async function loadSettings(found: Details): Promise<void> {
   clearSettings();
   try {
-    const fields = (await devices.formOf(found.plugin)).filter((f) => SETTING_KINDS.includes(f.kind));
+    const fields = (await devices.formOf(found.plugin)).filter((f) => SETTING_KINDS.has(f.kind));
     const values: Record<string, unknown> = {};
     for (const f of fields) {
       if (!f.secret && f.default !== null && f.default !== undefined) values[f.name] = f.default;
@@ -162,8 +164,8 @@ function placeIssues(caught: unknown): void {
   const errors: Record<string, string> = {};
   const shown = visibleFields(formFields.value, settingsValue.value);
   const elsewhere: string[] = [];
-  for (const issue of caught.body.issues as Issue[]) {
-    const at = Array.isArray(issue.path) ? issue.path.indexOf("settings") : -1;
+  for (const issue of issuesOf(caught.body)) {
+    const at = issue.path.indexOf("settings");
     const name = at >= 0 ? issue.path[at + 1] : undefined;
     const text = issue.code || issue.message ? translateIssue(issue).message : t("devices.action.error.invalid");
     if (typeof name === "string" && shown.some((f) => f.name === name)) errors[name] = text;
@@ -196,8 +198,8 @@ async function askRemove(): Promise<void> {
     details.value = await read(); // the revision the question is asked at
     mode.value = "remove";
     await focusDialog();
-  } catch (caught) {
-    failure.value = explain(caught);
+  } catch (error) {
+    failure.value = explain(error);
     mode.value = "remove";
   } finally {
     busy.value = false;
@@ -215,11 +217,11 @@ async function loadOutputs(): Promise<void> {
     const found = await session.api.get<OutputsReply>(
       `/api/v1/outputs?device=${encodeURIComponent(props.device.uid)}`,
     );
-    const drafts = found.items.filter(shownInSettings).map(draftOf);
+    const drafts = found.items.map((o) => draftOf(o, devices.entitiesOf(props.device.uid)));
     outputDrafts.value = drafts;
     outputBase.value = drafts.map((d) => ({ ...d }));
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
     outputsUnreadable.value = true;
   }
 }
@@ -260,57 +262,80 @@ async function openEdit(): Promise<void> {
     await loadOutputs();
     mode.value = "edit";
     await focusDialog();
-  } catch (caught) {
+  } catch (error) {
     mode.value = "edit";
     details.value = null;
-    failure.value = explain(caught);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
 }
 
-async function save(): Promise<void> {
-  if (!details.value || busy.value) return;
-  const changes: Record<string, unknown> = {};
-  const newTitle = title.value.trim();
-  if (newTitle !== (details.value.title ?? "")) changes.title = newTitle;
-  const original = details.value.address;
-  if (original !== null && address.value !== String(original)) {
-    const text = address.value.trim();
-    if (text === "") {
-      failure.value = t("devices.edit.address.empty");
-      return;
-    }
-    // the version keeps the type it had: a number stays a number
-    changes.address = typeof original === "number" && /^\d+$/.test(text) ? Number(text) : text;
-  }
-  const before = details.value.entities;
+/** The changed address; the text key of why it cannot be sent, else "". */
+function addressChange(found: Details, changes: Record<string, unknown>): string {
+  const original = found.address;
+  if (original === null || address.value === String(original)) return "";
+  const text = address.value.trim();
+  if (text === "") return "devices.edit.address.empty";
+  // the version keeps the type it had: a number stays a number
+  changes.address = typeof original === "number" && /^\d+$/.test(text) ? Number(text) : text;
+  return "";
+}
+
+function rolesChange(found: Details, changes: Record<string, unknown>): void {
   const changed = points.value.filter((p) => initialRoles.value[p] !== roles.value[p]);
   if (changed.length > 0) {
-    changes.entities = { ...before, ...Object.fromEntries(changed.map((p) => [p, { role: roles.value[p] }])) };
+    changes.entities = { ...found.entities, ...Object.fromEntries(changed.map((p) => [p, { role: roles.value[p] }])) };
   }
+}
+
+/** The changed display; the text key of why it cannot be sent, else "". */
+function displayChange(changes: Record<string, unknown>): string {
   const key = props.device.device_key;
-  if (key && props.device.display) {
-    if (resetDisplay.value) {
-      changes.display = { [key]: null };
-    } else if (!sameList(selection.value, props.device.display.points)) {
-      if (selection.value.length === 0) {
-        failure.value = t("devices.edit.display.empty");
-        return;
-      }
-      changes.display = { [key]: selection.value };
-    }
+  const display = props.device.display;
+  if (!key || !display) return "";
+  if (resetDisplay.value) {
+    changes.display = { [key]: null };
+    return "";
   }
-  if (formFields.value.length > 0) {
-    const settings = settingsChanges();
-    if (settings === null) {
-      failure.value = t("devices.edit.settings.required");
-      return;
-    }
-    if (Object.keys(settings).length > 0) changes.settings = settings;
-  }
+  if (sameList(selection.value, display.points)) return "";
+  if (selection.value.length === 0) return "devices.edit.display.empty";
+  changes.display = { [key]: selection.value };
+  return "";
+}
+
+/** The changed settings; the text key of why they cannot be sent, else "". */
+function settingsChange(changes: Record<string, unknown>): string {
+  if (formFields.value.length === 0) return "";
+  const settings = settingsChanges();
+  if (settings === null) return "devices.edit.settings.required";
+  if (Object.keys(settings).length > 0) changes.settings = settings;
+  return "";
+}
+
+/** What the dialog changes; a string is the text key of why it cannot be sent. */
+function changesOf(found: Details): Record<string, unknown> | string {
+  const changes: Record<string, unknown> = {};
+  const newTitle = title.value.trim();
+  if (newTitle !== (found.title ?? "")) changes.title = newTitle;
+  const refused = addressChange(found, changes);
+  if (refused) return refused;
+  rolesChange(found, changes);
+  const problem = displayChange(changes) || settingsChange(changes);
+  if (problem) return problem;
   const exported = exportsChange();
   if (exported) changes.exports = exported;
+  return changes;
+}
+
+async function save(): Promise<void> {
+  const found = details.value;
+  if (!found || busy.value) return;
+  const changes = changesOf(found);
+  if (typeof changes === "string") {
+    failure.value = t(changes);
+    return;
+  }
   const released = outputDrafts.value ? outputsChange(outputBase.value, outputDrafts.value) : null;
   if (Object.keys(changes).length === 0 && !released) {
     close();
@@ -343,9 +368,9 @@ async function saveWithOutputs(
       base_revision: details.value.revision ?? null,
       changes: { outputs: released },
     });
-  } catch (caught) {
-    failure.value = explain(caught);
-    placeOutputIssues(caught);
+  } catch (error) {
+    failure.value = explain(error);
+    placeOutputIssues(error);
     busy.value = false;
     return;
   }
@@ -373,7 +398,7 @@ async function saveWithOutputs(
 /** A problem the platform names as `changes.outputs.<device>.<output>…` is shown at the output. */
 function placeOutputIssues(caught: unknown): void {
   if (!(caught instanceof ApiError)) return;
-  const parts = String(caught.params.name ?? "").split(".");
+  const parts = asText(caught.params.name).split(".");
   if (parts[0] === "changes" && parts[1] === "outputs" && parts[3]) {
     outputErrors.value = { [parts[3]]: failure.value ?? "" };
   }
@@ -398,9 +423,9 @@ async function openSendTo(): Promise<void> {
     const found = await readExports();
     sendTargets.value = found.items;
     sendRevision.value = found.revision;
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    failure.value = exportError(caught).join(" ");
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    failure.value = exportError(error).join(" ");
   } finally {
     busy.value = false;
   }
@@ -424,9 +449,9 @@ async function saveSendTo(): Promise<void> {
     });
     if (reply?.restart_required === true) restartNeeded.value = true;
     close();
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    const said = exportError(caught).join(" ");
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    const said = exportError(error).join(" ");
     try {
       const found = await readExports();
       sendPicks.value = settlePicks(sendPicks.value, props.device.uid, sendTargets.value ?? [], found.items);
@@ -438,8 +463,8 @@ async function saveSendTo(): Promise<void> {
         close();
         return;
       }
-    } catch (again) {
-      if (!(again instanceof ApiError)) throw again;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
     }
     failure.value = said;
   } finally {
@@ -457,12 +482,12 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
     clearSettings();
     outputDrafts.value = null;
     await devices.loadAll();
-  } catch (caught) {
+  } catch (error) {
     // the platform names `changes.exports` for a wrong shape and `targets.<id>…` for the rest
     const aboutExports =
-      caught instanceof ApiError && /^(changes\.exports|targets\.)/.test(String(caught.params.name ?? ""));
-    failure.value = wrap(aboutExports ? exportError(caught).join(" ") : explain(caught));
-    placeIssues(caught);
+      error instanceof ApiError && /^(changes\.exports|targets\.)/.test(asText(error.params.name));
+    failure.value = wrap(aboutExports ? exportError(error).join(" ") : explain(error));
+    placeIssues(error);
   } finally {
     busy.value = false;
   }
@@ -682,7 +707,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
   flex-wrap: wrap;
 }
 .btn,
-:slotted(.btn) {
+.actions :deep(.btn) {
   font-size: 13px;
   padding: 3px 10px;
 }

@@ -6,7 +6,7 @@
     if (choice === "light" || choice === "dark") {
       document.documentElement.setAttribute("data-theme", choice);
     }
-  } catch (error) {
+  } catch {
     // storage not usable: stay on automatic
   }
 })();

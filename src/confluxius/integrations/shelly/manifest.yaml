@@ -3,7 +3,7 @@ version: 0.1.0
 kind: device
 category: switch
 entry: plugin:ShellyIntegration
-api: ">=0.31,<0.32"
+api: ">=0.32,<0.33"
 adapters: [http]
 entity_types: [sensor, switch, number, text, button]
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]

@@ -11,7 +11,7 @@ import { useSystem } from "../stores/system";
 import { language } from "../text";
 import OverviewView from "../views/OverviewView.vue";
 import { exportTarget, exportWorld } from "./exportHelpers";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, type Routes } from "./helpers";
 
 const GB = 1024 ** 3;
 const READING = {
@@ -58,7 +58,7 @@ const AUTOMATIONS = {
 
 let asViewer = false;
 
-async function open(routes: Record<string, unknown> = {}) {
+async function open(routes: Routes = {}) {
   const api = mockApi({
     ...exportWorld([
       exportTarget({ id: "keller", title: "MQTT im Keller" }),
@@ -70,7 +70,7 @@ async function open(routes: Record<string, unknown> = {}) {
     "GET /api/v1/integrations": reply(200, INTEGRATIONS),
     "GET /api/v1/automations": reply(200, AUTOMATIONS),
     ...routes,
-  } as never);
+  });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";

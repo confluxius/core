@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { checkedOf, fieldValue } from "../eventTarget";
+import { asText } from "../asText";
 import { computed, nextTick, ref } from "vue";
 import type { SetupField } from "../api/types";
 import { language, t } from "../text";
@@ -51,7 +53,7 @@ function isNumber(field: SetupField): boolean {
 
 /** What the list of a whole number with few values shows: the entry, or else the default. */
 function picked(field: SetupField): string {
-  return String(valueOf(field.name) ?? "");
+  return asText(valueOf(field.name));
 }
 
 /** A value outside the range stays in the list: nothing is replaced unseen. */
@@ -76,7 +78,7 @@ function shown(field: SetupField): string {
   const draft = drafts.value[field.name];
   // both kinds of numbers: writing "1" back for a typed "1," would turn "1,7" into 17
   if (isNumber(field) && draft !== undefined && typed(field, draft) === value) return draft;
-  return value === undefined || value === null ? "" : String(value);
+  return asText(value);
 }
 
 function set(name: string, value: unknown): void {
@@ -100,13 +102,13 @@ function typed(field: SetupField, text: string): unknown {
 }
 
 function onInput(field: SetupField, event: Event): void {
-  const text = (event.target as HTMLInputElement | HTMLSelectElement).value;
+  const text = fieldValue(event);
   drafts.value[field.name] = text;
   set(field.name, typed(field, text));
 }
 
 function onCheck(field: SetupField, event: Event): void {
-  set(field.name, (event.target as HTMLInputElement).checked);
+  set(field.name, checkedOf(event));
 }
 
 /** What the platform found at the field. */

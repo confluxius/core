@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldValue } from "../../eventTarget";
 import { computed } from "vue";
 import { valueGap, type MqttValue } from "../../stores/mqttDevice";
 import { t } from "../../text";
@@ -13,7 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ update: [value: MqttValue]; remove: [] }>();
 
 const gap = computed(() => props.showGaps && valueGap(props.value));
-const text = (event: Event) => (event.target as HTMLInputElement).value;
+const text = fieldValue;
 
 function change(part: Partial<MqttValue>): void {
   emit("update", { ...props.value, ...part });
@@ -41,7 +42,7 @@ function minutes(typed: string): void {
     </label>
     <label class="field">
       <span>{{ t("mqtt.value.type") }}</span>
-      <select :value="value.type" :disabled="locked" data-test="value-type" @change="change({ type: text($event) as MqttValue['type'] })">
+      <select :value="value.type" :disabled="locked" data-test="value-type" @change="change({ type: text($event) === 'text' ? 'text' : 'number' })">
         <option value="number">{{ t("mqtt.value.type.number") }}</option>
         <option value="text">{{ t("mqtt.value.type.text") }}</option>
       </select>

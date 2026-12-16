@@ -1,3 +1,4 @@
+import { instance } from "./helpers";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,8 +64,8 @@ describe("login view", () => {
     await wrapper.get("#login-password").setValue("wrong");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect((wrapper.get("#login-name").element as HTMLInputElement).value).toBe("someone");
-    expect((wrapper.get("#login-password").element as HTMLInputElement).value).toBe("wrong");
+    expect(instance(wrapper.get("#login-name").element, HTMLInputElement).value).toBe("someone");
+    expect(instance(wrapper.get("#login-password").element, HTMLInputElement).value).toBe("wrong");
   });
 
   it("uses the platform language from start", async () => {

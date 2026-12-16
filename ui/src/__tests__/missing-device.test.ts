@@ -9,7 +9,7 @@ import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
 import { kindOfUnit } from "../stores/submission";
 import MissingDeviceView from "../views/MissingDeviceView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, defined, instance, readPath, nth } from "./helpers";
 
 const CAPTURE = "POST /api/v1/setup/submission/capture";
 const CHECK = "POST /api/v1/setup/submission/check";
@@ -221,7 +221,7 @@ describe("a missing device", () => {
     await fill(wrapper, "reading-value-1", "5");
     await fill(wrapper, "reading-unit-1", "W");
     await capture(wrapper);
-    expect((sent(api)[0]?.body as { readings: unknown[] }).readings).toEqual([{ name: "Leistung", value: "5", unit: "W", kind: "power" }]);
+    expect(readPath(nth(sent(api), 0).body, "readings")).toEqual([{ name: "Leistung", value: "5", unit: "W", kind: "power" }]);
   });
 
   it("adds further captures to the same draft, at most three", async () => {
@@ -233,7 +233,7 @@ describe("a missing device", () => {
     await capture(wrapper);
     await click(wrapper, "wizard-next");
     await capture(wrapper);
-    expect((sent(api)[1]?.body as { draft: string }).draft).toBe("d1");
+    expect(readPath(nth(sent(api), 1).body, "draft")).toBe("d1");
     await capture(wrapper);
     expect(captureButton(wrapper).element.disabled).toBe(true);
   });
@@ -254,7 +254,7 @@ describe("a missing device", () => {
     expect(store.params.host).toBe("192.168.1.20");
     expect(wrapper.get<HTMLInputElement>("[data-test=reading-value-0]").element.value).toBe("7");
     await capture(wrapper);
-    expect((sent(api)[2]?.body as { draft: null }).draft).toBeNull();
+    expect(readPath(nth(sent(api), 2).body, "draft")).toBeNull();
   });
 
   it.each(["unknown", "other"])("skips the capture for %s: it goes on to the preview with an empty capture", async (choice) => {
@@ -266,8 +266,8 @@ describe("a missing device", () => {
     await wrapper.get(`[data-test=connection-${choice}]`).setValue(true);
     expect(wrapper.find("[data-test=plate-hints]").exists()).toBe(choice === "unknown");
     expect(store.steps).toEqual(["device", "link", "preview", "save"]);
-    store.readings[0]!.name = "Leistung";
-    store.readings[0]!.value = "3";
+    defined(store.readings[0]).name = "Leistung";
+    defined(store.readings[0]).value = "3";
     await click(wrapper, "wizard-next");
     expect(sent(api)).toHaveLength(1);
     expect(sent(api)[0]?.body).toMatchObject({ connection: "other", params: {}, readings: [] });
@@ -469,7 +469,7 @@ describe("the check when leaving the connection step", () => {
   it("separates what sends by itself from what answers only to requests", async () => {
     const { wrapper } = await started();
     await toLink(wrapper);
-    const label = (choice: string) => wrapper.get(`[data-test=connection-${choice}]`).element.closest("label")!.textContent ?? "";
+    const label = (choice: string) => defined(wrapper.get(`[data-test=connection-${choice}]`).element.closest("label")).textContent ?? "";
     expect(label("serial_listen")).toContain("Sendet von selbst");
     expect(label("serial_request")).toContain("Antwortet nur auf Anfragen");
     await wrapper.get("[data-test=connection-serial_listen]").setValue(true);
@@ -522,7 +522,7 @@ describe("the check when leaving the connection step", () => {
     await click(wrapper, "wizard-next");
     await capture(wrapper);
     expect(sent(api)[0]?.body).toMatchObject({ connection: "serial_listen", params: { device: "/dev/serial/by-id/free" } });
-    expect((sent(api)[0]?.body as { params: Record<string, unknown> }).params).not.toHaveProperty("settings");
+    expect(readPath(nth(sent(api), 0).body, "params")).not.toHaveProperty("settings");
   });
 
   it("asks nothing of a reading head, which is only listened to", async () => {
@@ -640,11 +640,11 @@ describe("a device with a PI protocol", () => {
   it("is asked at a serial port with 2400 baud by default", async () => {
     const { wrapper, api } = await started();
     await toLink(wrapper);
-    const label = wrapper.get("[data-test=connection-pi_query]").element.closest("label")!.textContent ?? "";
+    const label = defined(wrapper.get("[data-test=connection-pi_query]").element.closest("label")).textContent ?? "";
     expect(label).toContain("PI-Protokoll");
     await wrapper.get("[data-test=connection-pi_query]").setValue(true);
     expect(wrapper.get("[data-test=pi-help]").text()).toContain("stellt nichts ein");
-    expect((wrapper.get("[data-test=pi-baudrate]").element as HTMLInputElement).value).toBe("2400");
+    expect(instance(wrapper.get("[data-test=pi-baudrate]").element, HTMLInputElement).value).toBe("2400");
     expect(wrapper.find("[data-test=parity]").exists()).toBe(false);
     expect(next(wrapper).element.disabled).toBe(true);
     expect(wrapper.get("[data-test=link-problem]").text()).toBeTruthy();
@@ -661,7 +661,7 @@ describe("a device with a PI protocol", () => {
     await wrapper.get("[data-test=connection-pi_query]").setValue(true);
     await wrapper.get("[data-test=pi-via-network]").setValue(true);
     expect(wrapper.find("[data-test=port-COM1]").exists()).toBe(false);
-    expect((wrapper.get("[data-test=pi-port]").element as HTMLInputElement).value).toBe("8899");
+    expect(instance(wrapper.get("[data-test=pi-port]").element, HTMLInputElement).value).toBe("8899");
     expect(next(wrapper).element.disabled).toBe(true);
     await fill(wrapper, "pi-host", "192.168.1.40");
     await click(wrapper, "wizard-next");
@@ -714,7 +714,7 @@ describe("values read off a Modbus device", () => {
     expect(sent(api)).toHaveLength(0);
     expect(wrapper.get("[data-test=ask-readings]").text()).toContain("kaum zuordnen");
     await click(wrapper, "capture-without-readings");
-    expect((sent(api)[0]?.body as { readings: unknown[] }).readings).toEqual([]);
+    expect(readPath(nth(sent(api), 0).body, "readings")).toEqual([]);
     expect(wrapper.find("[data-test=ask-readings]").exists()).toBe(false);
     // the second capture of the same draft is not asked about again
     await click(wrapper, "wizard-next");

@@ -1,3 +1,5 @@
+import { isRecord } from "../guards";
+import { control, defined, instance, shaped } from "./helpers";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import SchemaForm from "../components/SchemaForm.vue";
@@ -81,13 +83,13 @@ describe("schema form", () => {
   it("emits typed values", async () => {
     const w = render({ format: "auto" });
     await w.get("#sf-interval").setValue("1,5");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ format: "auto", interval: 1.5 });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ format: "auto", interval: 1.5 });
     await w.get("#sf-count").setValue("7");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ format: "auto", count: 7 });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ format: "auto", count: 7 });
     await w.get("#sf-active").setValue(true);
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ format: "auto", active: true });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ format: "auto", active: true });
     await w.get("#sf-server_id").setValue("abc");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ format: "auto", server_id: "abc" });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ format: "auto", server_id: "abc" });
   });
 
   it.each([
@@ -111,37 +113,37 @@ describe("schema form", () => {
     });
     const input = w.get("#sf-interval");
     for (const key of text) {
-      await input.setValue((input.element as HTMLInputElement).value + key);
+      await input.setValue(instance(input.element, HTMLInputElement).value + key);
       await flushPromises();
     }
-    expect((input.element as HTMLInputElement).value).toBe(text);
+    expect(instance(input.element, HTMLInputElement).value).toBe(text);
     expect(model.interval).toBe(expected);
   });
 
   it("a whole number field never shows another number than it holds", async () => {
     const w = render();
     await w.get("#sf-count").setValue("7,5");
-    const model = w.emitted("update:modelValue")!.at(-1)![0] as Record<string, unknown>;
+    const model = shaped(defined(defined(w.emitted("update:modelValue")).at(-1))[0], isRecord);
     await w.setProps({ modelValue: model });
     // the same number, written as typed
-    expect(Number((w.get("#sf-count").element as HTMLInputElement).value.replace(",", "."))).toBe(model.count);
+    expect(Number(instance(w.get("#sf-count").element, HTMLInputElement).value.replace(",", "."))).toBe(model.count);
   });
 
   it("a value set from outside replaces the typed text", async () => {
     const w = render();
     await w.get("#sf-interval").setValue("1,50");
     await w.setProps({ modelValue: { interval: 1.5 } });
-    expect((w.get("#sf-interval").element as HTMLInputElement).value).toBe("1,50");
+    expect(instance(w.get("#sf-interval").element, HTMLInputElement).value).toBe("1,50");
     await w.setProps({ modelValue: { interval: 3 } });
-    expect((w.get("#sf-interval").element as HTMLInputElement).value).toBe("3");
+    expect(instance(w.get("#sf-interval").element, HTMLInputElement).value).toBe("3");
   });
 
   it("an emptied field leaves the value out, text that is no number stays as typed", async () => {
     const w = render({ interval: 2 });
     await w.get("#sf-interval").setValue("");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({});
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({});
     await w.get("#sf-interval").setValue("abc");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ interval: "abc" });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ interval: "abc" });
   });
 
   it("shows errors at the field", () => {
@@ -164,7 +166,7 @@ describe("secret fields with a status", () => {
     expect(w.find("#sf-appid").exists()).toBe(false);
     await w.get("[data-test=secret-change-appid]").trigger("click");
     expect(w.get("#sf-appid").attributes("type")).toBe("password");
-    expect((w.get("#sf-appid").element as HTMLInputElement).value).toBe("");
+    expect(instance(w.get("#sf-appid").element, HTMLInputElement).value).toBe("");
     expect(renderSecret({}, []).get("[data-test=secret-state-appid]").text()).toBe("nicht gesetzt");
   });
 
@@ -172,7 +174,7 @@ describe("secret fields with a status", () => {
     const w = mount(SchemaForm, { props: { fields: [SECRET], modelValue: {}, secretsSet: ["appid"] }, attachTo: document.body });
     expect(w.get("label").attributes("for")).toBeUndefined(); // no control with that id yet
     const group = w.get("[role=group]");
-    expect(document.getElementById(group.attributes("aria-labelledby")!)?.textContent).toContain("Schlüssel");
+    expect(document.getElementById(defined(group.attributes("aria-labelledby")))?.textContent).toContain("Schlüssel");
     await w.get("[data-test=secret-change-appid]").trigger("click");
     await flushPromises();
     expect(w.get("label").attributes("for")).toBe("sf-appid");
@@ -184,10 +186,10 @@ describe("secret fields with a status", () => {
     const w = renderSecret({}, ["appid"]);
     await w.get("[data-test=secret-change-appid]").trigger("click");
     await w.get("#sf-appid").setValue("neu");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ appid: "neu" });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ appid: "neu" });
     await w.setProps({ modelValue: { appid: "neu" } });
     await w.get("[data-test=secret-discard-appid]").trigger("click");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({});
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({});
     expect(w.find("#sf-appid").exists()).toBe(false);
   });
 
@@ -220,9 +222,9 @@ describe("number fields with bounds", () => {
     return w;
   }
   type Form = ReturnType<typeof bounded>;
-  const model = (w: Form) => w.emitted("update:modelValue")!.at(-1)![0] as Record<string, unknown>;
+  const model = (w: Form) => shaped(defined(defined(w.emitted("update:modelValue")).at(-1))[0], isRecord);
   const options = (w: Form, name: string) => w.findAll(`#sf-${name} option`).map((o) => o.attributes("value"));
-  const control = (w: Form, name: string) => w.get(`#sf-${name}`).element as HTMLInputElement;
+  const controlOf = (w: Form, name: string) => control(w.get(`#sf-${name}`).element);
   async function type(w: Form, name: string, text: string): Promise<void> {
     await w.get(`#sf-${name}`).setValue(text);
     await flushPromises();
@@ -234,9 +236,9 @@ describe("number fields with bounds", () => {
 
   it("a small whole range is a list", async () => {
     const w = bounded();
-    expect(control(w, "qos").tagName).toBe("SELECT");
+    expect(controlOf(w, "qos").tagName).toBe("SELECT");
     expect(options(w, "qos")).toEqual(["0", "1"]);
-    expect(control(w, "qos").value).toBe("0");
+    expect(controlOf(w, "qos").value).toBe("0");
     await type(w, "qos", "1");
     expect(model(w)).toEqual({ qos: 1 });
   });
@@ -251,15 +253,15 @@ describe("number fields with bounds", () => {
     expect(texts("qos")).toEqual([["0", "0: ohne"], ["1", "1: mit"], ["345", "345"]]);
     expect(texts("payload")).toEqual([["value", "value: nur der Wert"], ["json", "json: alles"]]);
     await w.get("#sf-qos").setValue("1");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ qos: 1 });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ qos: 1 });
     await w.get("#sf-payload").setValue("json");
-    expect(w.emitted("update:modelValue")!.at(-1)![0]).toEqual({ qos: 345, payload: "json" });
+    expect(defined(defined(w.emitted("update:modelValue")).at(-1))[0]).toEqual({ qos: 345, payload: "json" });
   });
 
   it("a list without default can stay empty", async () => {
     const w = bounded();
     expect(options(w, "level")).toEqual(["", "1", "2", "3", "4", "5"]);
-    expect(control(w, "level").value).toBe("");
+    expect(controlOf(w, "level").value).toBe("");
     await type(w, "level", "3");
     expect(model(w)).toEqual({ level: 3 });
     await type(w, "level", "");
@@ -267,12 +269,12 @@ describe("number fields with bounds", () => {
   });
 
   it("a wider range stays an input", () => {
-    expect(control(bounded(), "wide").tagName).toBe("INPUT");
+    expect(controlOf(bounded(), "wide").tagName).toBe("INPUT");
   });
 
   it("a stored value outside the list stays visible", () => {
     const w = bounded({ qos: 345 });
-    expect(control(w, "qos").value).toBe("345");
+    expect(controlOf(w, "qos").value).toBe("345");
     expect(options(w, "qos")).toEqual(["0", "1", "345"]);
     expect(hint(w, "qos")).toBe("Erlaubt ist 0 bis 1.");
     expect(w.emitted("update:modelValue")).toBeUndefined();
@@ -283,7 +285,7 @@ describe("number fields with bounds", () => {
     await type(w, "interval", "0,1");
     expect(hint(w, "interval")).toBe("Erlaubt ist 0,5 bis 3600.");
     expect(w.get("#sf-interval").attributes("aria-invalid")).toBe("true");
-    const described = w.get("#sf-interval").attributes("aria-describedby")!.split(" ");
+    const described = defined(w.get("#sf-interval").attributes("aria-describedby")).split(" ");
     expect(described).toHaveLength(2); // the help and the hint
     expect(described).toContain(w.get("[data-test=error-interval]").attributes("id"));
     await type(w, "interval", "2");
@@ -313,8 +315,8 @@ describe("number fields with bounds", () => {
 
   it("a whole number field keeps what is typed", async () => {
     const w = bounded();
-    for (const key of "1,7") await type(w, "floor", control(w, "floor").value + key);
-    expect(control(w, "floor").value).toBe("1,7");
+    for (const key of "1,7") await type(w, "floor", controlOf(w, "floor").value + key);
+    expect(controlOf(w, "floor").value).toBe("1,7");
     expect(model(w).floor).toBe(1.7);
     expect(hint(w, "floor")).toBe("Bitte eine ganze Zahl eingeben.");
   });
@@ -322,8 +324,8 @@ describe("number fields with bounds", () => {
   // a German thousands dot must not turn 5000 into 5 without a word
   it.each(["5.000", "8,000", "1.0"])("a whole number field never reads %s as a smaller number", async (text) => {
     const w = bounded();
-    for (const key of text) await type(w, "floor", control(w, "floor").value + key);
-    expect(control(w, "floor").value).toBe(text);
+    for (const key of text) await type(w, "floor", controlOf(w, "floor").value + key);
+    expect(controlOf(w, "floor").value).toBe(text);
     expect(model(w).floor).toBe(text); // not a number: the platform refuses it
     expect(hint(w, "floor")).toBe("Bitte eine ganze Zahl eingeben.");
   });
@@ -366,7 +368,7 @@ describe("number fields with bounds", () => {
     expect(model(w).interval).toBe(value);
     expect(read(w, "interval")).toBe(said);
     expect(w.get("#sf-interval").attributes("aria-invalid")).toBeUndefined();
-    expect(w.get("#sf-interval").attributes("aria-describedby")!.split(" ")).toContain(
+    expect(defined(w.get("#sf-interval").attributes("aria-describedby")).split(" ")).toContain(
       w.get("[data-test=read-as-interval]").attributes("id"),
     );
   });

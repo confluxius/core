@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 from confluxius.plugin_api.communication import Connection, Link
 from confluxius.plugin_api.forms import FieldError, Form, Option
 from confluxius.plugin_api.messages import BrokerProtocol, BrokerSettings
-from confluxius.plugin_api.reading import PointReader, PointResult, Raw
+from confluxius.plugin_api.reading import PointReader, PointResult, PointWriter, Raw
 from confluxius.plugin_api.schema import Field
 from confluxius.plugin_api.series import DEFAULT_RESOLUTION, Series, SeriesPoint, SeriesResult
 from confluxius.plugin_api.vocabulary import EntityDescription, Quality
@@ -70,6 +70,8 @@ class WriteResult:
     writing, `None` if the device cannot be read back."""
 
     readback: Decimal | None = None
+    #: True if the device already held the value and nothing was written
+    unchanged: bool = False
 
     def __post_init__(self) -> None:
         if self.readback is not None and not (
@@ -136,6 +138,8 @@ class WritePoint:
     kind: OutputKind | None = None  # None: switch if the output has a SWITCH point, else value
     # STOP counts only on a BUTTON point with limits 1 to 1, once per output
     action: OutputAction | None = None
+    # since 0.32.0: the allowed raw values when they have gaps; empty: every step in between
+    values: tuple[Decimal, ...] = ()
 
     def __post_init__(self) -> None:
         if not (self.minimum.is_finite() and self.maximum.is_finite()):
@@ -476,6 +480,10 @@ class ProtocolAdapter(Plugin):
 
     def reader(self, adapter: str) -> PointReader | None:
         """Return the point reader of an adapter, or `None` if it has none (the default)."""
+        return None
+
+    def writer(self, adapter: str) -> PointWriter | None:
+        """Return the point writer of an adapter, or `None` if it has none (the default)."""
         return None
 
 

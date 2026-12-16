@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { textsOf } from "../../guards";
 import BusySpinner from "../BusySpinner.vue";
 import { computed, onMounted } from "vue";
 import { useWizard } from "../../stores/wizard";
@@ -15,8 +16,24 @@ function shownTest(entity: TestEntity): string {
   return value ? shownValue(value) : "–";
 }
 
-const skipped = computed(() => wizard.existingResource !== "");
 const result = computed(() => wizard.testResult);
+/** The text of why the test failed; a tcp device names its unit id where the text has a variant. */
+const problemText = computed(() => {
+  const problem = result.value?.problem;
+  if (!problem) return "";
+  const key = `wizard.test.problem.${problem}`;
+  return wizard.attachmentKind === "tcp" && problem === "not_a_device" ? t(`${key}_unit`) : t(key);
+});
+/** The devices that use the connection now (the name of the connection may be that of one that
+ * was removed since); empty when they are not known. */
+const sharedWith = computed(() => [...new Set(wizard.takenAddresses.map((taken) => taken.title))]);
+/** The note on the shared connection; its verb follows how many devices read over it. */
+const sharedText = computed(() => {
+  const devices = sharedWith.value;
+  if (devices.length === 0) return t("wizard.test.shared_any");
+  const key = devices.length === 1 ? "wizard.test.shared" : "wizard.test.shared_many";
+  return t(key, { devices: devices.join(", ") });
+});
 const profile = computed(() => {
   const plugin = wizard.plugins.find((p) => p.id === wizard.pluginId);
   return plugin?.profiles?.find((p) => p.key === wizard.profile);
@@ -24,12 +41,18 @@ const profile = computed(() => {
 /** Only an inverter (solar power) is expected to be silent at night; a network device always
  * answers, and its test failing has another reason. */
 const quietAtNight = computed(() => wizard.attachmentKind !== "network" && profile.value?.produces_pv === true);
-const identity = computed(() => (result.value?.identity ?? null) as Record<string, string | null> | null);
+const identity = computed(() => result.value?.identity ?? null);
+/** "Create anyway" after a failed test: not for a network device (its test failing has another
+ * reason), and for an unverified profile only at a connection a running device uses already: that
+ * connection works, so the device itself is silent (at night) or its address is wrong. */
+const anyway = computed(
+  () => wizard.attachmentKind !== "network" && (!result.value?.profile_check || wizard.existingResource !== ""),
+);
 /** What does not fit between the device and the chosen class. A firmware the profile cannot read
  * is no reason to warn: most devices give it in a form no profile knows. */
 const WARNED = ["model_mismatch", "firmware_out_of_range"];
 const warnings = computed(() => {
-  const checks = (result.value?.identity as { checks?: string[] } | null | undefined)?.checks ?? [];
+  const checks = textsOf(result.value?.identity?.checks);
   return WARNED.filter((code) => checks.includes(code));
 });
 
@@ -41,9 +64,9 @@ async function run(): Promise<void> {
 }
 
 onMounted(() => {
-  if (!skipped.value && !wizard.testResult) void run();
+  if (!wizard.testResult) void run();
   // the name of the kind of device, and on a bus its address: "Eastron-Zähler (SDM) 2"
-  if (!wizard.name) wizard.name = `${wizard.plugin?.name ?? ""} ${wizard.address ?? ""}`.trim();
+  wizard.name ||= `${wizard.plugin?.name ?? ""} ${wizard.address ?? ""}`.trim();
 });
 </script>
 
@@ -53,11 +76,10 @@ onMounted(() => {
     <p v-if="wizard.httpShared" class="note" data-test="http-shared">
       {{ t("wizard.network.shared", { id: wizard.httpShared }) }}
     </p>
-    <p v-if="wizard.sharedUnverified" class="note" data-test="test-unverified-shared">
-      {{ t("wizard.check.shared") }}
+    <p v-if="wizard.existingResource" class="note" data-test="test-shared">
+      {{ sharedText }}
     </p>
-    <p v-else-if="skipped" class="note" data-test="test-skipped">{{ t("wizard.test.skipped") }}</p>
-    <p v-else-if="wizard.busy" class="help working" role="status" data-test="testing">
+    <p v-if="wizard.busy" class="help working" role="status" data-test="testing">
       <BusySpinner />{{ t("wizard.test.running") }}
     </p>
     <template v-else-if="result?.ok">
@@ -95,19 +117,18 @@ onMounted(() => {
       </ul>
     </template>
     <div v-else-if="result" data-test="test-failed">
-      <p>{{ t("wizard.test.failed") }}</p>
-      <p v-if="result.problem" class="note bad" role="alert" data-test="test-problem">
-        {{ t(`wizard.test.problem.${result.problem}`) }}
-      </p>
+      <!-- the reason says it all; without one the plain fact stands alone -->
+      <p v-if="problemText" class="note bad" role="alert" data-test="test-problem">{{ problemText }}</p>
+      <p v-else class="note bad" role="alert">{{ t("wizard.test.failed") }}</p>
       <p v-if="quietAtNight" class="help" data-test="test-night">{{ t("wizard.test.night") }}</p>
       <div class="row">
         <button class="btn" type="button" data-test="retry-test" @click="run()">{{ t("wizard.test.retry") }}</button>
         <button
-          v-if="wizard.attachmentKind !== 'network' && !result.profile_check"
+          v-if="anyway"
           class="btn"
           type="button"
           data-test="create-anyway"
-          @click="wizard.next()"
+          @click="wizard.createAnyway()"
         >
           {{ t("wizard.test.anyway") }}
         </button>

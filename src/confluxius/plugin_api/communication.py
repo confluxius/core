@@ -118,9 +118,14 @@ class Connection(Protocol):
     """What a device integration gets for its configured resource and address."""
 
     def transaction(
-        self, priority: Priority = Priority.SCHEDULED, *, contiguous: bool = False
+        self,
+        priority: Priority = Priority.SCHEDULED,
+        *,
+        contiguous: bool = False,
+        respect_health: bool = False,
     ) -> AbstractAsyncContextManager[Any]:
-        """Yield the adapter's client for one transaction."""
+        """Yield the adapter's client for one transaction. With `respect_health` a control
+        transaction is refused (`device_blocked`) too while the health check blocks the device."""
         ...
 
     def stream(self) -> Stream:

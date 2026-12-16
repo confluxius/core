@@ -107,7 +107,7 @@ def sun_times(
     angle = _hour_angle(latitude, declination, limit)
     if angle is None:
         return SunTimes(None, None, "night")
-    if angle == 180.0:
+    if angle >= 180.0:  # acos gives at most 180: the sun stays above the limit
         return SunTimes(None, None, "day")
     rising = noon - timedelta(minutes=4 * angle)
     setting = noon + timedelta(minutes=4 * angle)

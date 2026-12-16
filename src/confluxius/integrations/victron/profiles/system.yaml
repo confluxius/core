@@ -1,0 +1,97 @@
+# Victron GX, service com.victronenergy.system (unit ID 100), written by hand from the "CCGX
+# Modbus-TCP register list" 3.81. Every value is in the holding table; value = raw / Scalefactor of
+# the list (a negative one turns the sign). The GX refuses a request that touches a register
+# without a value: no gap is bridged and the time to go, which a system without battery monitor
+# lacks, is read alone. Read only, not yet tested at a device.
+manufacturer: Victron Energy
+model: GX (system)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+identify:
+  serial:
+    point: serial_text
+points:
+  serial_text:
+    helper: true
+    stages: {decode: {type: string}}
+  consumption_l1:
+    entity: {name: entity.consumption_l1, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u16}, plausible: {min: 0, max: 65535}}
+  consumption_l2:
+    entity: {name: entity.consumption_l2, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u16}, plausible: {min: 0, max: 65535}}
+  consumption_l3:
+    entity: {name: entity.consumption_l3, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u16}, plausible: {min: 0, max: 65535}}
+  grid_l1:
+    entity: {name: entity.grid_l1, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s16}}
+  grid_l2:
+    entity: {name: entity.grid_l2, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s16}}
+  grid_l3:
+    entity: {name: entity.grid_l3, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_import}
+    stages: {decode: {type: s16}}
+  battery_voltage:
+    entity: {name: entity.battery_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 100}}
+  battery_current:
+    entity: {name: entity.battery_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s16}, scale: {divisor: 10}}
+  battery_power:
+    entity: {name: entity.battery_power, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_charge}
+    stages: {decode: {type: s16}}
+  battery_soc:
+    entity: {name: entity.battery_soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: u16}, plausible: {min: 0, max: 100}}
+  battery_state:
+    entity: {name: entity.battery_state, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: u16}
+      map: {values: {0: idle, 1: charging, 2: discharging}}
+  battery_consumed_ah:
+    entity: {name: entity.battery_consumed_ah, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}, scale: {divisor: -10}}
+  battery_time_to_go:
+    entity: {name: entity.battery_time_to_go, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}, invalid: [0], scale: {divisor: 36}, normalize: {digits: 2}} # hours; 0 = charging
+  pv_dc_power:
+    entity: {name: entity.pv_dc_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u16}, plausible: {min: 0, max: 65535}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # the reserved registers 847-849 are never read
+    setup:
+      defaults: {address: 100}
+      hints: [setup.gx]
+    no_read_together:
+      - [battery_consumed_ah, battery_time_to_go]
+    points:
+      serial_text: {address: 800, table: holding, length: 6}
+      consumption_l1: {address: 817, table: holding}
+      consumption_l2: {address: 818, table: holding}
+      consumption_l3: {address: 819, table: holding}
+      grid_l1: {address: 820, table: holding}
+      grid_l2: {address: 821, table: holding}
+      grid_l3: {address: 822, table: holding}
+      battery_voltage: {address: 840, table: holding}
+      battery_current: {address: 841, table: holding}
+      battery_power: {address: 842, table: holding}
+      battery_soc: {address: 843, table: holding}
+      battery_state: {address: 844, table: holding}
+      battery_consumed_ah: {address: 845, table: holding}
+      battery_time_to_go: {address: 846, table: holding}
+      pv_dc_power: {address: 850, table: holding}
+test_cases:
+  # raw values of a user's Cerbo GX (feedback 15.12.2026): 52.2 V, SOC 35 %, idle
+  - {variant: modbus, point: battery_voltage, raw: {battery_voltage: [522]}, expected: "52.2"}
+  - {variant: modbus, point: battery_soc, raw: {battery_soc: [35]}, expected: "35"}
+  - {variant: modbus, point: battery_state, raw: {battery_state: [0]}, expected: idle}
+  - {variant: modbus, point: battery_current, raw: {battery_current: [65526]}, expected: "-1"}
+  - {variant: modbus, point: battery_consumed_ah, raw: {battery_consumed_ah: [1342]}, expected: "-134.2"}
+  - {variant: modbus, point: battery_time_to_go, raw: {battery_time_to_go: [90]}, expected: "2.50"}

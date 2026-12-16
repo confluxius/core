@@ -165,6 +165,7 @@ class Written:
     """The executor wrote the value; `readback` is what it read back, if it could."""
 
     readback: Decimal | None
+    unchanged: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +188,8 @@ def validate_setpoint(setpoint: Decimal, target: WriteTarget) -> str | None:
         return "out_of_range"
     if target.entity_type is EntityType.SWITCH and setpoint not in (0, 1):
         return "bad_step"
+    if point.values and setpoint not in point.values:
+        return "bad_value"
     if point.step is not None:
         # exact arithmetic: a result that would have to be rounded is not a multiple of the step
         with localcontext() as context:
@@ -213,6 +216,8 @@ def judge(
         return _S.FAILED, result.reason, None
     if button:
         return _S.CONFIRMED, None, None
+    if result.unchanged:
+        return _S.CONFIRMED, "unchanged", result.readback
     if result.readback is None or not result.readback.is_finite():
         return _S.UNCONFIRMED, "no_readback", None
     if within_tolerance(result.readback, setpoint, write_point.tolerance):

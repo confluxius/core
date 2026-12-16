@@ -15,9 +15,18 @@ const emit = defineEmits<{ saved: [restartRequired: boolean] }>();
 
 const master = useMaster();
 
-const form = reactive({
+interface MasterForm {
+  name: string;
+  language: Language;
+  timezone: string;
+  latitude: string;
+  longitude: string;
+  elevation: string;
+}
+
+const form = reactive<MasterForm>({
   name: "",
-  language: "de" as Language,
+  language: "de",
   timezone: "",
   latitude: "",
   longitude: "",
@@ -32,7 +41,7 @@ const stale = ref<{ active: number | null } | null>(null);
 const generic = ref("");
 /** Issues of the server that belong to no visible field (another section, a general rule). */
 const general = ref<string[]>([]);
-const SHOWN = ["name", "timezone", "latitude", "longitude", "elevation", "location"];
+const SHOWN = new Set(["name", "timezone", "latitude", "longitude", "elevation", "location"]);
 
 const sections = computed(() => master.doc?.sections ?? null);
 const session = useSession();
@@ -91,23 +100,28 @@ function clearErrors(): void {
   general.value = [];
 }
 
-function check(): MasterValues | null {
-  clearErrors();
-  const latitude = parseNumber(form.latitude);
-  const longitude = parseNumber(form.longitude);
-  const elevation = parseNumber(form.elevation);
+/** Marks what is wrong with the typed location; NaN: not a number. */
+function checkLocation(latitude: number | null, longitude: number | null, elevation: number | null): void {
   if (Number.isNaN(latitude) || (latitude !== null && Math.abs(latitude) > 90)) {
     errors.latitude = t("master.error.latitude");
   }
   if (Number.isNaN(longitude) || (longitude !== null && Math.abs(longitude) > 180)) {
     errors.longitude = t("master.error.longitude");
   }
-  if (edit.value.name && form.name.trim() === "") {
-    errors.name = t("master.error.name");
-  }
   if (Number.isNaN(elevation)) errors.elevation = t("master.error.elevation");
   if (!errors.latitude && !errors.longitude && (latitude === null) !== (longitude === null)) {
     errors[latitude === null ? "latitude" : "longitude"] = t("issue.location_incomplete");
+  }
+}
+
+function check(): MasterValues | null {
+  clearErrors();
+  const latitude = parseNumber(form.latitude);
+  const longitude = parseNumber(form.longitude);
+  const elevation = parseNumber(form.elevation);
+  checkLocation(latitude, longitude, elevation);
+  if (edit.value.name && form.name.trim() === "") {
+    errors.name = t("master.error.name");
   }
   if (Object.keys(errors).length) return null;
   return {
@@ -126,7 +140,7 @@ function place(issue: Issue): void {
   const field = issue.path[0] === "location" ? (issue.path[1] ?? "location") : issue.path[0];
   const key = typeof field === "string" ? field : "general";
   const shown = translateIssue(issue).message;
-  if (SHOWN.includes(key)) errors[key] = shown;
+  if (SHOWN.has(key)) errors[key] = shown;
   else general.value.push(shown);
 }
 
@@ -188,7 +202,6 @@ function followSavedLanguage(): void {
   if (session.start) session.start.language = form.language;
 }
 
-void props;
 </script>
 
 <template>

@@ -4,8 +4,8 @@ import en from "../locales/en.json";
 import { KNOWN_REASONS } from "../stores/commandState";
 
 const PREFIXES = ["command.", "control.", "outputs.", "commandlog.", "confirm."];
-const deKeys = de as Record<string, string>;
-const enKeys = en as Record<string, string>;
+const deKeys: Record<string, string> = de;
+const enKeys: Record<string, string> = en;
 
 function ours(catalog: Record<string, string>): string[] {
   return Object.keys(catalog).filter((k) => PREFIXES.some((p) => k.startsWith(p)));

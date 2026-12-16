@@ -14,7 +14,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import AddExportView from "../views/AddExportView.vue";
 import { EXPORT_PLUGINS, exportWorld, SERVER_PLUGIN } from "./exportHelpers";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, instance, text, readPath, type Routes } from "./helpers";
 
 const TEST = "POST /api/v1/setup/test";
 const ADD = "POST /api/v1/integrations";
@@ -29,14 +29,14 @@ const passed = () => reply(200, { ok: true, problem: null });
 let mounted: VueWrapper | null = null;
 let router: Router;
 
-async function open(routes: Record<string, unknown> = {}) {
+async function open(routes: Routes = {}) {
   const api = mockApi({
     ...exportWorld([]),
     "GET /api/v1/setup/plugins?kind=export": reply(200, { items: [...EXPORT_PLUGINS.items, SERVER_PLUGIN] }),
     [TEST]: passed,
     [ADD]: created,
     ...routes,
-  } as never);
+  });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -65,7 +65,7 @@ const click = async (w: Wrapper, name: string) => {
   await get(w, name).trigger("click");
   await settle();
 };
-const disabled = (w: Wrapper, name: string) => (get(w, name).element as HTMLButtonElement).disabled;
+const disabled = (w: Wrapper, name: string) => instance(get(w, name).element, HTMLButtonElement).disabled;
 const type = (w: Wrapper, name: string, value: string) => get(w, name).setValue(value);
 const field = async (w: Wrapper, name: string, value: string) => {
   await w.get(`#sf-${name}`).setValue(value);
@@ -155,10 +155,10 @@ describe("adding a target at a server", () => {
     await field(wrapper, "token", "abc123");
     await click(wrapper, "test-broker");
     const settings = { version: 2, org: "zuhause", bucket: "werte", token: "abc123" };
-    expect((sent(api, TEST)[0] as { settings: unknown }).settings).toStrictEqual(settings);
+    expect(readPath(sent(api, TEST), 0, "settings")).toStrictEqual(settings);
     await click(wrapper, "wizard-next");
     await click(wrapper, "create-export");
-    expect((sent(api, ADD)[0] as { integration: { settings: unknown } }).integration.settings).toStrictEqual(settings);
+    expect(readPath(sent(api, ADD), 0, "integration", "settings")).toStrictEqual(settings);
     expect(JSON.stringify(sent(api, ADD))).not.toContain("geheim-123");
   });
 
@@ -216,7 +216,7 @@ describe("adding a target at a server", () => {
     await toServer(wrapper);
     await fill(wrapper);
     await click(wrapper, "test-broker");
-    expect((get(wrapper, "export-advanced").element as HTMLDetailsElement).open).toBe(true);
+    expect(instance(get(wrapper, "export-advanced").element, HTMLDetailsElement).open).toBe(true);
     expect(get(wrapper, "error-retention_policy").text()).toBe("M pattern H pattern");
     for (const name of ["test-problem", "anyway", "test-ok"]) expect(find(wrapper, name).exists()).toBe(false);
     expect(disabled(wrapper, "wizard-next")).toBe(true);
@@ -248,7 +248,7 @@ describe("adding a target at a server", () => {
     const { wrapper } = await open();
     await toServer(wrapper);
     await fill(wrapper);
-    const details = () => get(wrapper, "export-advanced").element as HTMLDetailsElement;
+    const details = () => instance(get(wrapper, "export-advanced").element, HTMLDetailsElement);
     // as by a click: the event comes by itself a moment later, after the page has heard it
     const heard = new Promise((done) => details().addEventListener("toggle", done, { once: true }));
     details().open = true;
@@ -279,8 +279,8 @@ describe("adding a target at a server", () => {
     await fill(wrapper);
     await click(wrapper, "test-broker");
     const key = `exports.test.problem.server.${problem}`;
-    expect(get(wrapper, "test-problem").text()).toBe((de as Record<string, string>)[key]);
-    expect((en as Record<string, string>)[key]).toBeTruthy();
+    expect(get(wrapper, "test-problem").text()).toBe(text(de, key));
+    expect(text(en, key)).toBeTruthy();
     expect(wrapper.text()).not.toContain("Broker");
     expect(disabled(wrapper, "wizard-next")).toBe(true);
     await click(wrapper, "anyway");
@@ -288,7 +288,7 @@ describe("adding a target at a server", () => {
   });
 
   it("names the version where a login is refused", () => {
-    expect((de as Record<string, string>)["exports.test.problem.server.auth_failed"]).toContain("Version");
+    expect(text(de, "exports.test.problem.server.auth_failed")).toContain("Version");
   });
 
   it.each([
@@ -296,7 +296,7 @@ describe("adding a target at a server", () => {
     [422, "own_port", "Tragen Sie den Port der InfluxDB ein."],
     [422, "address_not_allowed", "Der Server muss im Heimnetz liegen"],
   ])("puts a refusal about the address at the address: %s %s", async (status, code, text) => {
-    const { wrapper } = await open({ [ADD]: () => refused(status as number, code as string) });
+    const { wrapper } = await open({ [ADD]: () => refused(status, code) });
     await toServer(wrapper);
     await fill(wrapper);
     await click(wrapper, "test-broker");
@@ -306,8 +306,8 @@ describe("adding a target at a server", () => {
     // what the platform refuses has not passed
     expect(find(wrapper, "test-ok").exists()).toBe(false);
     expect(disabled(wrapper, "wizard-next")).toBe(true);
-    expect((get(wrapper, "net-host").element as HTMLInputElement).value).toBe("192.168.1.20");
-    expect((wrapper.get("#sf-database").element as HTMLInputElement).value).toBe("confluxius");
+    expect(instance(get(wrapper, "net-host").element, HTMLInputElement).value).toBe("192.168.1.20");
+    expect(instance(wrapper.get("#sf-database").element, HTMLInputElement).value).toBe("confluxius");
   });
 
   it("ends the passed test where a setting is refused at adding", async () => {

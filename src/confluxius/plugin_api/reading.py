@@ -80,3 +80,20 @@ class PointReader(Protocol):
         """Run one request. A point the device refuses is missing from the result;
         `CommunicationError` aborts this request only."""
         ...
+
+
+class PointWriter(Protocol):
+    """Generic write operation of a protocol adapter for one addressing kind (plugin API
+    addition, like `PointReader`)."""
+
+    addressing: str
+
+    async def write(
+        self, client: Any, address: Mapping[str, Any], data: tuple[int, ...] | bool
+    ) -> None:
+        """Write the encoded `data` (register words, or a bit) at `address`.
+
+        Raises `ValueError` before anything is sent if the address cannot take that data,
+        `WriteRefused` if the device surely did not act on it; any other error leaves the
+        outcome unknown."""
+        ...

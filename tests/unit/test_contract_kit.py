@@ -515,26 +515,18 @@ def test_failing_test_case_is_reported(tmp_path):
     assert "expected 4999 got 5000" in failed[0].detail
 
 
-def test_write_point_must_round_trip(tmp_path):
+def test_write_point_must_not_round(tmp_path):
+    # a rounding stage has no exact inverse, so the profile of a write point may not use it
     plugin = copy_example(tmp_path, "example_device")
 
     def lossy(data):
-        # raw 15 -> 1.5 -> rounded to 2 -> reverse 2 * 10 = 20, not 15
         stages = data["points"]["charge_limit"]["stages"]
         stages["scale"] = {"divisor": 10}
         stages["normalize"] = {"digits": 0}
-        data["test_cases"].append(
-            {
-                "variant": "modbus",
-                "point": "charge_limit",
-                "raw": {"charge_limit": [15]},
-                "expected": "2",
-            }
-        )
 
     edit_profile(plugin, "ex_1000.yaml", lossy)
     findings = check_plugin(plugin)
-    assert any(f.code == "not_reversible" for f in findings)
+    assert any(f.code == "profile" and "write_not_reversible" in f.detail for f in findings)
 
 
 def test_missing_hint_translation(tmp_path):

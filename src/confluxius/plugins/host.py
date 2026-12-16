@@ -75,6 +75,7 @@ from confluxius.plugins.profile_check import (
     profile_content_hash,
     record_entry,
 )
+from confluxius.plugins.profile_writer import ProfileWriter, Writer
 from confluxius.plugins.source_watch import SourceGraph
 
 log = logging.getLogger(__name__)
@@ -202,6 +203,8 @@ class _Instance:
     # with their outputs resolved
     write_points: dict[str, Mapping[str, WritePoint]] = field(default_factory=dict)
     output_findings: set[str] = field(default_factory=set)  # warned once per code
+    # the writer of each device whose profile has write points and whose adapter can write
+    profile_writers: dict[str, ProfileWriter] = field(default_factory=dict)
 
 
 class PluginExited(Exception):
@@ -744,17 +747,19 @@ class PluginHost:
         inst = self._instances.get(owner) if owner is not None else None
         return {} if inst is None else inst.write_points.get(device_uid, {})
 
-    def writer(self, device_uid: str) -> DeviceIntegration | None:
-        """The running plugin that registered a device, if it can write (overrides
-        `DeviceIntegration.write`); None while its instance does not run."""
+    def writer(self, device_uid: str) -> Writer | None:
+        """What writes to a device: the running plugin that registered it if it overrides
+        `DeviceIntegration.write` (it keeps precedence), else the profile writer of the device
+        (a verified, unchanged profile with write points, an adapter that can write). None while
+        its instance does not run."""
         owner = self.device_owner(device_uid)
         inst = self._instances.get(owner) if owner is not None else None
         if inst is None or inst.state is not InstanceState.RUNNING:
             return None
         plugin = inst.plugin
-        if not isinstance(plugin, DeviceIntegration) or not writes(plugin):
-            return None
-        return plugin
+        if isinstance(plugin, DeviceIntegration) and writes(plugin):
+            return plugin
+        return inst.profile_writers.get(device_uid)
 
     def _note_write_points(
         self,
@@ -762,6 +767,7 @@ class PluginHost:
         context: HostContext,
         discovery: Discovery,
         profile: DeviceProfile | None,
+        variant: ProfileVariant | None,
     ) -> None:
         """Remember what the profile in use allows to be written and what it says about
         outputs, never what a discovery claims: the write points of an unverified profile are
@@ -769,10 +775,36 @@ class PluginHost:
         uid = device_uid(context.plugin_id, discovery.device_key)
         points, findings = _outputs_in_use(discovery, profile)
         inst.write_points[uid] = points
+        self._note_profile_writer(inst, uid, profile, variant)
         for code in findings:
             if code not in inst.output_findings:
                 inst.output_findings.add(code)
                 log.warning("plugin instance %s: outputs: %s", inst.config.id, code)
+
+    @staticmethod
+    def _note_profile_writer(
+        inst: _Instance, uid: str, profile: DeviceProfile | None, variant: ProfileVariant | None
+    ) -> None:
+        """Keep a writer for the device if the profile it is read by has write points (a
+        verified, unchanged one: `write_points()` is empty otherwise) and the adapter of its
+        connection has a point writer; drop it otherwise."""
+        inst.profile_writers.pop(uid, None)
+        connection = inst.config.connection
+        if (
+            profile is None
+            or variant is None
+            or connection is None
+            or inst.config.profile_modified
+            or not profile.write_points()
+        ):
+            return
+        reader = PluginHost._reader(inst)
+        writer = getattr(connection, "writer", lambda: None)()
+        if reader is None or writer is None:
+            return
+        inst.profile_writers[uid] = ProfileWriter(
+            profile=profile, variant=variant, connection=connection, reader=reader, writer=writer
+        )
 
     def _report_outputs(
         self, inst: _Instance, discovery: Discovery, profile: DeviceProfile | None
@@ -1024,7 +1056,7 @@ class PluginHost:
         plugin = inst.plugin
         if plugin is None:  # the release began
             return
-        self._note_write_points(inst, context, discovery, profile)
+        self._note_write_points(inst, context, discovery, profile, variant)
         # with no await in between: what is gone is locked before a command can reach it
         self._report_outputs(inst, discovery, profile)
         if self._scheduler is None:
@@ -1047,7 +1079,7 @@ class PluginHost:
         The first planning of an instance (`initial`) adds the jobs one by one: a group the
         reader cannot plan is skipped and the others run. A re-plan replaces all jobs at once
         or, if that fails, changes nothing. Never raises; a failure never fails the instance."""
-        self._note_write_points(inst, context, discovery, profile)
+        self._note_write_points(inst, context, discovery, profile, variant)
         if self._scheduler is None:
             return False
         try:
@@ -1414,6 +1446,7 @@ class PluginHost:
         later release by stop() finishes what was left."""
         await self._cancel_identity(inst)
         plugin, inst.plugin = inst.plugin, None
+        inst.profile_writers.clear()
         inst.write_points.clear()  # nothing can be written to a device whose instance ends
         if self._scheduler is not None:
             self._scheduler.remove(inst.config.id)  # before stop(): no read meets a stopped plugin

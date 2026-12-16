@@ -30,8 +30,8 @@ async function load(): Promise<void> {
   try {
     const all = (await session.api.get<{ items: TokenItem[] }>("/api/v1/auth/tokens")).items;
     tokens.value = all.filter((item) => item.user === null);
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
   }
 }
 
@@ -53,8 +53,8 @@ async function create(): Promise<void> {
     copied.value = null;
     label.value = "";
     await load();
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
   } finally {
     busy.value = false;
   }
@@ -71,8 +71,8 @@ async function revoke(): Promise<void> {
   error.value = "";
   try {
     await session.api.send("DELETE", `/api/v1/auth/tokens/${item.id}`);
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
   }
   await load();
 }

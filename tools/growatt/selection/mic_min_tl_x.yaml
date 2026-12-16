@@ -1,6 +1,8 @@
 # The core set of the Growatt MIC/MIN TL-X (single phase, no battery): which registers of the
 # input table (3000 to 3106) become which entities. The table itself is the manufacturer's and
 # stays out of the repository; this file only names, scales and limits what we read of it.
+# The power limit (holding 3) is checked against tools/growatt/holding_v139.yaml, not the input
+# table; it is the only point that may be written.
 # Build: python tools/growatt/build_profile.py tools/growatt/selection/mic_min_tl_x.yaml
 key: mic_min_tl_x
 manufacturer: Growatt
@@ -14,7 +16,7 @@ variant:
   options: {max_gap: 100}
   setup:
     min_pause_seconds: 0.85
-    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1}
+    defaults: {baudrate: 9600, bytesize: 8, parity: N, stopbits: 1, address: 1}
     hints: [setup.address, setup.night, setup.dongle]
 helpers:
   - {name: status_raw, register: 3000, table: input, type: u16}
@@ -73,6 +75,13 @@ points:
      entity: {class: temperature, unit: "°C"}, plausible: {min: -40, max: 150}}
   - {register: 3105, doc_name: Fault, name: fault_code, entity: {class: other}}
   - {register: 3106, doc_name: Warn, name: warning_code, entity: {class: other}}
+  # the power limit: holding 3 "Active P Rate", W, 0 to 100 percent of the rated power; the
+  # factory value 255 means "not limited" (shown as a text, cannot be written). Holding 2 decides
+  # whether the device keeps the value after a restart: a device setting, left alone, so the
+  # limit counts as persistent.
+  - {register: 3, table: holding, doc_name: Active P Rate, name: active_power_rate,
+     entity: {class: other, type: number, unit: "%"},
+     write: {minimum: 0, maximum: 100, step: 1, persistent: true, min_interval_seconds: 300}}
 test_cases:
   - {variant: modbus, point: ac_power, raw: {ac_power: [0, 32140]}, expected: "3214"}
   - {variant: modbus, point: energy_total, raw: {energy_total: [1, 0]}, expected: "6553.6"}

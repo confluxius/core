@@ -1,3 +1,4 @@
+import type { ProfileCheckPoint, ProfileCheckBlock, TestResult } from "../api/types";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +8,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, nth, reply, SETUP_SCHUECO, START } from "./helpers";
+import { masterDoc, mockApi, nth, reply, SETUP_SCHUECO, START, instance, readPath, bodyOf } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -32,7 +33,7 @@ const RECORD = {
   compared: ["ac_power"],
 };
 
-function row(point: string, extra: Record<string, unknown> = {}) {
+function row(point: string, extra: Partial<ProfileCheckPoint> = {}): ProfileCheckPoint {
   return {
     point,
     raw: "500",
@@ -44,7 +45,7 @@ function row(point: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function checkBlock(points: unknown[], problem: string | null = null) {
+function checkBlock(points: ProfileCheckPoint[], problem: string | null = null): ProfileCheckBlock {
   return {
     required: true,
     profile: "sgi",
@@ -55,7 +56,7 @@ function checkBlock(points: unknown[], problem: string | null = null) {
   };
 }
 
-function tested(profile_check?: unknown, ok = true) {
+function tested(profile_check?: ProfileCheckBlock, ok = true): TestResult {
   return {
     ok,
     problem: null,
@@ -96,7 +97,7 @@ async function open(extra: Record<string, Response> = {}) {
 }
 
 /** The wizard of the Schüco plugin, tested, standing on the step "check" (or "test"). */
-async function atCheck(result: unknown, extra: Record<string, Response> = {}, prepare?: (wizard: ReturnType<typeof useWizard>) => void) {
+async function atCheck(result: TestResult, extra: Record<string, Response> = {}, prepare?: (wizard: ReturnType<typeof useWizard>) => void) {
   const opened = await open(extra);
   const { wizard, wrapper } = opened;
   wizard.choosePlugin("schueco_inverter");
@@ -106,7 +107,7 @@ async function atCheck(result: unknown, extra: Record<string, Response> = {}, pr
   wizard.profile = "sgi";
   wizard.variant = "serial";
   await flushPromises(); // the watch of the connection data runs now, not after the result is set
-  wizard.testResult = result as never;
+  wizard.testResult = result;
   wizard.step = wizard.steps.indexOf("check");
   await flushPromises();
   return { ...opened, wrapper };
@@ -128,9 +129,9 @@ describe("the check step of the device wizard", () => {
   it("is there only for an unverified profile", async () => {
     const { wizard } = await open();
     wizard.choosePlugin("schueco_inverter");
-    wizard.testResult = tested() as never;
+    wizard.testResult = tested();
     expect(wizard.steps).toEqual(["kind", "connection", "address", "test", "name", "summary"]);
-    wizard.testResult = tested(checkBlock([row("ac_power")])) as never;
+    wizard.testResult = tested(checkBlock([row("ac_power")]));
     expect(wizard.steps).toEqual(["kind", "connection", "address", "test", "check", "name", "summary"]);
   });
 
@@ -189,7 +190,9 @@ describe("the check step of the device wizard", () => {
     const { wrapper, wizard } = await atCheck(tested(checkBlock([row("ac_power", { verdict: "not_read", comparable: false, raw: null, value: null })], "no_answer"), false));
     expect(wrapper.get("[data-test=check-problem]").text()).toContain("tagsüber");
     expect(wrapper.find("[data-test=question-yes]").exists()).toBe(false);
-    await click(wrapper, "[data-test=check-create-anyway]");
+    // no button of its own doubles "Weiter": going on creates the device with this profile
+    expect(wrapper.find("[data-test=check-create-anyway]").exists()).toBe(false);
+    await click(wrapper, "[data-test=wizard-next]");
     expect(wizard.steps[wizard.step]).toBe("name");
   });
 
@@ -220,14 +223,14 @@ describe("the check step of the device wizard", () => {
   it("opens the report preset to fails when the values do not match, and offers another profile", async () => {
     const { wrapper, wizard } = await atCheck(tested(checkBlock([row("ac_power")])), {}, (w) => {
       const plugin = nth(w.plugins, 0);
-      if (plugin.setup) plugin.setup = { ...plugin.setup, steps: ["connection", "profile", "address", "test", "name"] };
+      plugin.setup &&= { ...plugin.setup, steps: ["connection", "profile", "address", "test", "name"] };
       plugin.profiles = [
         { key: "sgi", manufacturer: "X", model: "Y", variants: [], verification: "unverified" },
         { key: "sgi_old", manufacturer: "X", model: "Z", variants: [], verification: "unverified" },
       ];
     });
     await click(wrapper, "[data-test=question-no]");
-    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-fails]").element, HTMLInputElement).checked).toBe(true);
     expect(wizard.profileCheckRecord).toBeNull();
     await click(wrapper, "[data-test=check-other-profile]");
     expect(wizard.steps[wizard.step]).toBe("profile");
@@ -237,7 +240,7 @@ describe("the check step of the device wizard", () => {
     const { wrapper, wizard } = await atCheck(tested(checkBlock([row("ac_power")])));
     await click(wrapper, "[data-test=question-no]");
     expect(wrapper.find("[data-test=check-other-profile]").exists()).toBe(false); // only one profile
-    await click(wrapper, "[data-test=check-create-anyway]");
+    await click(wrapper, "[data-test=wizard-next]");
     expect(wizard.steps[wizard.step]).toBe("name");
     expect(wizard.profileCheckRecord).toBeNull();
   });
@@ -267,10 +270,7 @@ describe("the check step of the device wizard", () => {
     wizard.name = "Dach";
     const outcome = await wizard.create();
     expect(outcome.ok).toBe(true);
-    const body = api.calls.find((c) => c.key === "POST /api/v1/integrations")?.body as {
-      integration: Record<string, unknown>;
-    };
-    expect(body.integration.profile_check).toEqual(RECORD);
+    expect(readPath(bodyOf(api, "POST /api/v1/integrations"), "integration", "profile_check")).toEqual(RECORD);
   });
 
   it("goes back to the test step to ask again, and does not jump to another step meanwhile", async () => {
@@ -295,22 +295,64 @@ describe("the check step of the device wizard", () => {
     expect(wizard.compared).toEqual([]);
   });
 
-  it("lets one go on at the test step when the port is in use and the profile is unverified", async () => {
-    const { wrapper, wizard } = await open();
+  it("tests an unverified profile over a connection in use and checks it afterwards", async () => {
+    const failed = tested(checkBlock([row("ac_power")], "no_answer"), false);
+    const { wrapper, wizard, api } = await open({ "POST /api/v1/setup/test": reply(200, failed) });
     wizard.choosePlugin("schueco_inverter");
-    nth(wizard.plugins, 0).profiles = [
-      { key: "sgi", manufacturer: "X", model: "Y", variants: [], verification: "unverified" },
-    ];
-    wizard.profile = "sgi";
     wizard.existingResource = "bus";
     wizard.address = 1;
     wizard.step = wizard.steps.indexOf("test");
     await flushPromises();
-    expect(wrapper.get("[data-test=test-unverified-shared]").text()).toContain("Geräteliste");
+    expect(api.calls.some((c) => c.key === "POST /api/v1/setup/test")).toBe(true);
+    // the devices at the connection are not known here: the note names none
+    expect(wrapper.get("[data-test=test-shared]").text()).toContain("ein anderes Gerät");
+    expect(wrapper.get("[data-test=test-shared]").text()).not.toContain("bus");
+    // a failed test of an unverified profile leads on to the check step, which tells why
+    expect(wizard.steps).toContain("check");
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
-    nth(nth(wizard.plugins, 0).profiles ?? [], 0).verification = "field_tested";
+  });
+
+  it("offers create-anyway when a test over a connection in use fails for a checked profile", async () => {
+    const { wrapper, wizard, api } = await open({ "POST /api/v1/setup/test": reply(200, tested(undefined, false)) });
+    wizard.choosePlugin("schueco_inverter");
+    wizard.existingResource = "bus";
+    wizard.address = 2;
+    wizard.step = wizard.steps.indexOf("test");
     await flushPromises();
-    expect(wrapper.find("[data-test=test-unverified-shared]").exists()).toBe(false);
+    expect(api.calls.some((c) => c.key === "POST /api/v1/setup/test")).toBe(true);
+    const before = wizard.step;
+    await wrapper.get("[data-test=create-anyway]").trigger("click");
+    expect(wizard.step).toBe(before + 1);
+  });
+
+  it("offers create-anyway for an unverified profile over a connection in use, past the check", async () => {
+    const failed = tested(checkBlock([row("ac_power", { verdict: "not_read", comparable: false })], "no_answer"), false);
+    const { wrapper, wizard } = await open({ "POST /api/v1/setup/test": reply(200, failed) });
+    wizard.choosePlugin("schueco_inverter");
+    wizard.existingResource = "bus";
+    wizard.address = 2;
+    wizard.step = wizard.steps.indexOf("test");
+    await flushPromises();
+    expect(wizard.steps).toContain("check");
+    await click(wrapper, "[data-test=create-anyway]");
+    expect(wizard.steps[wizard.step]).toBe("name");
+    expect(wizard.profileCheckRecord).toBeNull();
+  });
+
+  it("leads on from a failed test of an unverified profile to the check, which offers to create anyway", async () => {
+    const failed = tested(checkBlock([row("ac_power", { verdict: "not_read", comparable: false, raw: null, value: null })], "no_answer"), false);
+    const { wrapper, wizard } = await open({ "POST /api/v1/setup/test": reply(200, failed) });
+    wizard.choosePlugin("schueco_inverter");
+    wizard.resource = { kind: "serial", device: "/dev/ttyUSB0", adapter: "schueco" };
+    wizard.address = 1;
+    wizard.step = wizard.steps.indexOf("test");
+    await flushPromises();
+    expect(wrapper.find("[data-test=create-anyway]").exists()).toBe(false); // a new connection
+    await click(wrapper, "[data-test=wizard-next]");
+    expect(wizard.steps[wizard.step]).toBe("check");
+    expect(wrapper.get("[data-test=check-problem]").text()).toContain("tagsüber");
+    await click(wrapper, "[data-test=wizard-next]");
+    expect(wizard.steps[wizard.step]).toBe("name");
   });
 
   it("offers no create-anyway at a failed test of an unverified profile", async () => {
@@ -319,7 +361,7 @@ describe("the check step of the device wizard", () => {
     wizard.resource = { kind: "serial", device: "/dev/ttyUSB0", adapter: "schueco" };
     wizard.address = 1;
     await flushPromises();
-    wizard.testResult = tested(checkBlock([row("ac_power")], "no_answer"), false) as never;
+    wizard.testResult = tested(checkBlock([row("ac_power")], "no_answer"), false);
     wizard.step = wizard.steps.indexOf("test");
     await flushPromises();
     expect(wrapper.find("[data-test=test-failed]").exists()).toBe(true);

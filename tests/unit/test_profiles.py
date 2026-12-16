@@ -27,7 +27,8 @@ points:
   charge_limit:
     entity: {name: entity.charge_limit, entity_type: number, measurement_class: power, unit: W}
     stages: {decode: {type: u16}}
-    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50}
+    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50,
+            min_interval_seconds: 60}
 variants:
   modbus:
     transport: modbus
@@ -148,7 +149,8 @@ def test_unknown_unsupported_point_path(tmp_path):
 def test_helper_cannot_be_written(tmp_path):
     text = EXAMPLE.replace(
         "    stages: {decode: {type: s16}}\n  ac_power",
-        "    stages: {decode: {type: s16}}\n    write: {minimum: 0, maximum: 1}\n  ac_power",
+        "    stages: {decode: {type: s16}}\n"
+        "    write: {minimum: 0, maximum: 1, min_interval_seconds: 60}\n  ac_power",
     )
     _, problems = load(tmp_path, text)
     assert [(p.code, p.path) for p in problems] == [
@@ -360,7 +362,7 @@ def test_reference_to_postprocess_is_rejected(tmp_path):
 
 
 def test_write_not_reversible(tmp_path):
-    point = "    write: {minimum: 0, maximum: 10}\n"
+    point = "    write: {minimum: 0, maximum: 10, min_interval_seconds: 60}\n"
     stages = "{decode: {type: u16}, formula: {expr: 'p * 2'}}"
     _, p = first(tmp_path, mini(stages=stages, point_extra=point))
     assert p.code == "write_not_reversible"

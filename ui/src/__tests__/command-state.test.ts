@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 describe("command state in plain words", () => {
-  it.each(["requested", "validated", "queued", "sent", "pending_confirmation"] as CommandStateName[])(
+  it.each<CommandStateName>(["requested", "validated", "queued", "sent", "pending_confirmation"])(
     "%s is open",
     (state) => {
       expect(phaseOf(state)).toBe("open");
@@ -28,7 +28,8 @@ describe("command state in plain words", () => {
     expect(phaseOf("confirmed")).toBe("confirmed");
     expect(phaseOf("unconfirmed")).toBe("unconfirmed");
     expect(phaseOf("failed")).toBe("failed");
-    for (const s of ["confirmed", "unconfirmed", "failed", "rejected", "unknown"] as CommandStateName[]) {
+    const finished: CommandStateName[] = ["confirmed", "unconfirmed", "failed", "rejected", "unknown"];
+    for (const s of finished) {
       expect(FINAL.has(s)).toBe(true);
     }
   });

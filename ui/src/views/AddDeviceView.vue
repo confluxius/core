@@ -42,23 +42,30 @@ function requiredMissing(): boolean {
   });
 }
 
+/** The connection step is complete for the way the device is attached. */
+function connectionReady(): boolean {
+  if (wizard.attachmentKind === "") return false;
+  if (wizard.attachmentKind === "tcp") return wizard.tcpReady && wizard.tcpConflict === "";
+  if (wizard.attachmentKind === "network") {
+    if (wizard.attachment?.presets.length) return wizard.preset !== "";
+    return wizard.host.trim() !== "" && wizard.portNumber !== null;
+  }
+  return Boolean(wizard.resource?.device);
+}
+
 const canNext = computed(() => {
   if (key.value.startsWith("form:")) return !requiredMissing();
   switch (key.value) {
     case "connection":
-      if (wizard.attachmentKind === "") return false;
-      if (wizard.attachmentKind === "tcp") return wizard.tcpReady && wizard.tcpConflict === "";
-      if (wizard.attachmentKind === "network") {
-        if (wizard.attachment?.presets.length) return wizard.preset !== "";
-        return wizard.host.trim() !== "" && wizard.portNumber !== null;
-      }
-      return Boolean(wizard.resource?.device);
+      return connectionReady();
     case "detect":
       return wizard.listenResult?.found != null;
     case "address":
-      return wizard.address !== null && String(wizard.address).trim() !== "";
+      return wizard.address !== null && String(wizard.address).trim() !== "" && wizard.addressHolder === null;
     case "test":
-      return wizard.existingResource !== "" || wizard.testResult?.ok === true;
+      // an unverified profile has a check step after the test: it tells why a failed test failed
+      // (silent at night, wrong series) and offers to create the device anyway
+      return wizard.testResult?.ok === true || wizard.testResult?.profile_check?.required === true;
     case "profile":
       return wizard.profile !== "";
     case "name":

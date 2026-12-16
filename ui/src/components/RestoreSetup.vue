@@ -78,9 +78,9 @@ function apply(status: RestoreStatus): void {
 async function follow(): Promise<void> {
   try {
     apply(await restore.status());
-  } catch (caught) {
-    if (lost(caught)) later(follow);
-    else refused(caught);
+  } catch (error_) {
+    if (lost(error_)) later(follow);
+    else refused(error_);
   }
 }
 
@@ -103,10 +103,10 @@ async function findOut(): Promise<void> {
     const status = await restore.status();
     if (status.state === "confirmed") error.value = "";
     apply(status);
-  } catch (caught) {
-    if (lost(caught)) later(findOut);
-    else if (caught instanceof ApiError && caught.code === "already_set_up") await awaitRestart();
-    else refused(caught);
+  } catch (error_) {
+    if (lost(error_)) later(findOut);
+    else if (error_ instanceof ApiError && error_.code === "already_set_up") await awaitRestart();
+    else refused(error_);
   }
 }
 
@@ -158,9 +158,9 @@ async function withdraw(): Promise<void> {
   restore.remember(code.value);
   try {
     await restore.discard();
-  } catch (caught) {
-    if (caught instanceof ApiError && caught.code === "setup_code_invalid") restore.forget();
-    error.value = explain(caught);
+  } catch (error_) {
+    if (error_ instanceof ApiError && error_.code === "setup_code_invalid") restore.forget();
+    error.value = explain(error_);
     withdrawing = false;
     busy.value = false;
     later(awaitRestart);
@@ -176,7 +176,8 @@ async function withdraw(): Promise<void> {
 }
 
 function chosen(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+  const target = event.target;
+  file.value = target instanceof HTMLInputElement ? (target.files?.[0] ?? null) : null;
 }
 
 async function submit(): Promise<void> {
@@ -191,8 +192,8 @@ async function submit(): Promise<void> {
     const secret = password.value;
     password.value = "";
     apply(await restore.check(secret));
-  } catch (caught) {
-    unclear(caught);
+  } catch (error_) {
+    unclear(error_);
   }
 }
 
@@ -203,8 +204,8 @@ async function again(): Promise<void> {
     const secret = password.value;
     password.value = "";
     apply(await restore.check(secret));
-  } catch (caught) {
-    unclear(caught);
+  } catch (error_) {
+    unclear(error_);
   } finally {
     busy.value = false;
   }
@@ -215,9 +216,9 @@ async function confirm(): Promise<void> {
   error.value = "";
   try {
     pending((await restore.confirm()).restarting);
-  } catch (caught) {
-    error.value = explain(caught);
-    if (lost(caught)) {
+  } catch (error_) {
+    error.value = explain(error_);
+    if (lost(error_)) {
       phase.value = "waiting";
       later(findOut);
     }
@@ -231,10 +232,10 @@ async function cancel(): Promise<void> {
   busy.value = true;
   try {
     if (restore.code) await restore.discard();
-  } catch (caught) {
+  } catch (error_) {
     // a code that does not fit has nothing to give up
-    if (!(caught instanceof ApiError && caught.code === "setup_code_invalid")) {
-      error.value = explain(caught);
+    if (!(error_ instanceof ApiError && error_.code === "setup_code_invalid")) {
+      error.value = explain(error_);
       busy.value = false;
       return;
     }

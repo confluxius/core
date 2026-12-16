@@ -7,7 +7,6 @@ import { useAutomations } from "../stores/automations";
 import { useDevices } from "../stores/devices";
 import { statusOf } from "../stores/exportSelection";
 import { useExports } from "../stores/exports";
-import { useSession } from "../stores/session";
 import { useSystem } from "../stores/system";
 import { language, t } from "../text";
 
@@ -15,7 +14,6 @@ const system = useSystem();
 const devices = useDevices();
 const exports = useExports();
 const automations = useAutomations();
-const session = useSession();
 
 onMounted(() => {
   system.start();
@@ -82,6 +80,11 @@ const tiles = computed<Tile[]>(() => {
   }
   const pair = (used: number | null, total: number | null) =>
     used === null || total === null ? null : t("overview.of", { used: bytes(used), total: bytes(total) });
+  // limit 0: no size limit, then only the size is shown
+  const databaseText = (used: number | null, limit: number | null): string | null => {
+    if (used === null || limit === null) return null;
+    return limit === 0 ? bytes(used) : pair(used, limit);
+  };
   return [
     {
       name: "cpu",
@@ -117,13 +120,7 @@ const tiles = computed<Tile[]>(() => {
     {
       name: "database",
       label: t("overview.database"),
-      // limit 0: no size limit, then only the size is shown
-      value:
-        r.database_used === null || r.database_limit === null
-          ? null
-          : r.database_limit === 0
-            ? bytes(r.database_used)
-            : pair(r.database_used, r.database_limit),
+      value: databaseText(r.database_used, r.database_limit),
       percent: r.database_limit === 0 ? null : share(r.database_used, r.database_limit),
     },
     {

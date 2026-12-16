@@ -139,7 +139,8 @@ def test_extra_group_name_is_stable(ex_profile):
             )
         ]
 
-    assert names() == names()
+    first = names()
+    assert names() == first
 
 
 def test_device_entity_beats_integration_entity_beats_device_beats_integration():

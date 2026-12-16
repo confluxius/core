@@ -18,7 +18,7 @@ async function open(
 ) {
   const api = mockApi({
     "GET /api/v1/ui/start": reply(200, START),
-    "GET /api/v1/health": health as never,
+    "GET /api/v1/health": health,
     "GET /api/v1/system/update": update,
     "POST /api/v1/auth/logout": reply(204),
   });

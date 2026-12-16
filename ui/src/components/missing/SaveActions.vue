@@ -5,7 +5,7 @@ import { FEEDBACK_ADDRESS } from "../../profileReport";
 import { useSubmission } from "../../stores/submission";
 import { t } from "../../text";
 
-/** The actions of the last step, for the row of buttons of the wizard. */
+/** The other ways of the last step: mail, file and clipboard. Sending directly is in the step itself. */
 const store = useSubmission();
 
 // what an earlier visit of the step copied says nothing about the present text
@@ -13,17 +13,12 @@ store.copied = "";
 
 /** The mail names the device as the file does, so it follows what the person left in the file.
  * The link carries nothing else of the file: the text asks to paste or attach it. */
-const mail = computed(() => {
-  let name = "";
-  try {
-    const device = JSON.parse(store.text || "{}").device;
-    name = `${device?.manufacturer ?? ""} ${device?.model ?? ""}`.replace(/\p{C}+/gu, " ").trim();
-  } catch {
-    // the mail then names no device
-  }
-  const subject = `Neues Gerät: ${name}`.trim();
-  return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body(name))}`;
-});
+const mail = computed(
+  () =>
+    `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(store.subject)}&body=${encodeURIComponent(body(store.deviceName))}`,
+);
+/** After sending went wrong the mail is the way to go. */
+const mailFirst = computed(() => store.sendState === "failed" || store.sendState === "too_big");
 
 /** German like the subject: the mail is read by the maintainers. */
 function body(name: string): string {
@@ -57,7 +52,7 @@ function download(): void {
 </script>
 
 <template>
-  <button class="btn primary" type="button" :disabled="store.textProblem !== ''" data-test="download" @click="download">{{ t("missing.save.download") }}</button>
+  <a :class="['btn', { primary: mailFirst }]" :href="mail" data-test="mail">{{ t("missing.save.mail") }}</a>
+  <button class="btn" type="button" :disabled="store.textProblem !== ''" data-test="download" @click="download">{{ t("missing.save.download") }}</button>
   <button class="btn" type="button" :disabled="store.textProblem !== ''" data-test="copy" @click="copy">{{ t("missing.save.copy") }}</button>
-  <a class="btn" :href="mail" data-test="mail">{{ t("missing.save.mail") }}</a>
 </template>

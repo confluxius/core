@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { ProfileInUse, RawValues } from "../api/types";
+import { asText } from "../asText";
+import type { ProfileCheckEntry, ProfileInUse, RawValues } from "../api/types";
 import type { CompareRow } from "../compareChoice";
 import { loadDay } from "../dayReport";
 import DeviceProfileCheck from "../components/DeviceProfileCheck.vue";
+import { hasPoint } from "../components/hasPoint";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeviceActions from "../components/DeviceActions.vue";
@@ -32,6 +34,30 @@ const filter = ref<string>("all");
 // the device whose feedback dialog is open
 const feedbackFor = ref<string | null>(null);
 
+/** The profile the report names: the stored confirmation first, else the one the device reads with. */
+function reportedProfile(
+  record: ProfileCheckEntry | null,
+  used: ProfileInUse | null,
+): Pick<ProfileReportInput, "profile" | "variant" | "contentHash"> {
+  return {
+    profile: record?.profile || used?.profile || "unbekannt",
+    variant: record?.variant || used?.variant || "unbekannt",
+    contentHash: record?.content_hash || used?.content_hash || "unbekannt",
+  };
+}
+
+/** The device as it is now: after a firmware update the record names the old one. */
+function reportedDevice(
+  device: DeviceView,
+  record: ProfileCheckEntry | null,
+  used: ProfileInUse | null,
+): Pick<ProfileReportInput, "model" | "firmware"> {
+  return {
+    model: used?.model || device.model || record?.model || "",
+    firmware: used?.firmware || device.firmware || record?.firmware || "",
+  };
+}
+
 /** What the device list knows for the report: the stored confirmation, else the profile the
  * device reads with and what it told about itself. The name of the device is not part of it. */
 function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportInput, "verdict" | "note"> {
@@ -41,15 +67,11 @@ function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportIn
   const used = device.profileInUse;
   return {
     plugin,
-    profile: record?.profile || used?.profile || "unbekannt",
-    variant: record?.variant || used?.variant || "unbekannt",
-    contentHash: record?.content_hash || used?.content_hash || "unbekannt",
+    ...reportedProfile(record, used),
     modified: device.profileCheck === "modified",
     programVersion: session.start?.version ?? "",
     pluginVersion: null,
-    // the device as it is now: after a firmware update the record names the old one
-    model: used?.model || device.model || record?.model || "",
-    firmware: used?.firmware || device.firmware || record?.firmware || "",
+    ...reportedDevice(device, record, used),
     attachment: device.attachment,
     points: devicePoints(
       record?.compared ?? [],
@@ -78,14 +100,15 @@ function asksCheck(device: DeviceView): boolean {
 /** The current values of the device, to compare with its display: valid numbers other than 0. */
 function checkRows(device: DeviceView): CompareRow[] {
   return devices.entities
-    .filter((e) => e.device_uid === device.uid && e.point && !e.orphaned && e.entity_type !== "button")
+    .filter(hasPoint)
+    .filter((e) => e.device_uid === device.uid && !e.orphaned && e.entity_type !== "button")
     .map((e) => {
       const state = devices.states[e.uid];
-      const value = state?.value === null || state?.value === undefined ? null : String(state.value);
+      const value = state?.value === null || state?.value === undefined ? null : asText(state.value);
       const number = value !== null && NUMBER.test(value);
       return {
-        point: e.point as string,
-        label: e.name || e.name_text || (e.point as string),
+        point: e.point,
+        label: e.name || e.name_text || e.point,
         value: value ?? "–",
         unit: e.unit,
         comparable: state?.quality === "valid" && number && Number(value) !== 0,
@@ -94,8 +117,8 @@ function checkRows(device: DeviceView): CompareRow[] {
 }
 
 function deviceDay(device: DeviceView) {
-  const own = devices.entities.filter((e) => e.device_uid === device.uid && e.point && !e.orphaned);
-  return loadDay(session.api, own.map((e) => ({ point: e.point as string, entity_id: e.entity_id, unit: e.unit })), new Date());
+  const own = devices.entities.filter(hasPoint).filter((e) => e.device_uid === device.uid && !e.orphaned);
+  return loadDay(session.api, own.map((e) => ({ point: e.point, entity_id: e.entity_id, unit: e.unit })), new Date());
 }
 
 function loadRaws(uid: string): Promise<RawValues> {
@@ -113,13 +136,11 @@ const visible = computed(() =>
   devices.groups
     .map((g) => ({
       ...g,
-      devices: g.devices.filter((d) =>
-        filter.value === "all"
-          ? true
-          : filter.value === "problems"
-            ? d.status === "problem"
-            : g.plugin === filter.value,
-      ),
+      devices: g.devices.filter((d) => {
+        if (filter.value === "all") return true;
+        if (filter.value === "problems") return d.status === "problem";
+        return g.plugin === filter.value;
+      }),
     }))
     .filter((g) => g.devices.length > 0),
 );

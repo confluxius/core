@@ -1,8 +1,12 @@
+import { isOneOf, isRecord } from "../guards";
+import { asText } from "../asText";
+
 /** The draft of a computed device as the editor holds it. No Vue and no requests here: what the
  * values are, what goes to the platform and what is still missing on a card. Whether a value can
  * be computed is the platform's judgement, never made here. */
 
-export type Behavior = "measurement" | "total_increasing" | "total_resetting";
+const BEHAVIORS = ["measurement", "total_increasing", "total_resetting"] as const;
+export type Behavior = (typeof BEHAVIORS)[number];
 
 export interface InputDraft {
   name: string;
@@ -37,7 +41,7 @@ export const MAX_FORMULA = 200;
 export const INPUT_NAME = /^[a-z_][a-z0-9_]{0,31}$/;
 /** The functions of a formula: no input takes such a name. */
 const FUNCTIONS = ["min", "max", "abs", "round", "sum", "if"];
-const NUMBER = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$/;
+const NUMBER = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
 const CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 export function randomId(prefix: string, length: number, random: () => number = Math.random): string {
@@ -56,13 +60,17 @@ function without(record: Record<string, unknown>, keys: string[]): Record<string
 }
 
 function object(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return isRecord(value) ? value : null;
+}
+
+/** The platform knows only these; anything else counts as a measurement. */
+function behaviorOf(value: unknown): Behavior {
+  const shown = text(value);
+  return isOneOf(BEHAVIORS, shown) ? shown : "measurement";
 }
 
 function text(value: unknown): string {
-  return value === undefined || value === null ? "" : String(value);
+  return asText(value);
 }
 
 function inputOf(stored: Record<string, unknown>): InputDraft {
@@ -86,9 +94,9 @@ export function fromStored(values: unknown[]): ValueDraft[] {
         name: text(stored.name),
         measurement_class: text(stored.measurement_class) || "other",
         unit: text(stored.unit),
-        value_behavior: (text(stored.value_behavior) || "measurement") as Behavior,
+        value_behavior: behaviorOf(stored.value_behavior),
         formula: text(stored.formula),
-        inputs: inputs.flatMap((input) => (object(input) ? [inputOf(object(input)!)] : [])),
+        inputs: inputs.filter(isRecord).map(inputOf),
         rest: without(stored, [
           "key", "name", "measurement_class", "unit", "value_behavior", "formula", "inputs",
         ]),

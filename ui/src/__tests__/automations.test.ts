@@ -6,12 +6,11 @@ import { reasonText, resultText, summary } from "../stores/automationText";
 import { useAutomations } from "../stores/automations";
 import { useSession } from "../stores/session";
 import { valueText } from "../stores/ruleNames";
-import type { EntityRecord } from "../stores/devices";
 import { language, t } from "../text";
 import AutomationsView from "../views/AutomationsView.vue";
 import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "../router";
-import { mockApi, reply } from "./helpers";
+import { defined, instance, mockApi, reply, type Routes, text, catalogs, entityRecord } from "./helpers";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
 
@@ -45,8 +44,8 @@ const doc = (items: AutomationItem[] = [item()], extra: Record<string, unknown> 
   ...extra,
 });
 
-async function open(routes: Record<string, unknown>, role: "operator" | "viewer" = "operator") {
-  const api = mockApi(routes as never);
+async function open(routes: Routes, role: "operator" | "viewer" = "operator") {
+  const api = mockApi(routes);
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
@@ -69,7 +68,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the list of automations", () => {
   it("lists rules with trigger summary, last result and reason", async () => {
     const skipped = item({
-      status: { ...item().status!, result: "skipped", reason: "control_off" },
+      status: { ...defined(item().status), result: "skipped", reason: "control_off" },
     });
     const { wrapper } = await open({ [LIST]: reply(200, doc([skipped])) });
     const row = wrapper.get("[data-test=rule-abends]");
@@ -115,7 +114,7 @@ describe("the list of automations", () => {
   });
 
   it("incomplete rule shows its warning", async () => {
-    const broken = item({ status: { ...item().status!, incomplete: ["output_unknown"] } });
+    const broken = item({ status: { ...defined(item().status), incomplete: ["output_unknown"] } });
     const { wrapper } = await open({ [LIST]: reply(200, doc([broken])) });
     expect(wrapper.get("[data-test=incomplete]").text()).toContain("Unvollständig");
     expect(wrapper.get("[data-test=incomplete]").text()).toContain("Ausgang");
@@ -156,7 +155,7 @@ describe("the list of automations", () => {
 
   it("refreshes while open and stops when left", async () => {
     vi.useFakeTimers();
-    const api = mockApi({ [LIST]: reply(200, doc()) } as never);
+    const api = mockApi({ [LIST]: reply(200, doc()) });
     const pinia = createPinia();
     setActivePinia(pinia);
     useSession().token = "tok";
@@ -224,8 +223,8 @@ describe("the texts of automations", () => {
       "automations.incomplete.output_unknown",
     ];
     for (const key of keys) {
-      expect((de as Record<string, string>)[key], `de ${key}`).toBeTruthy();
-      expect((en as Record<string, string>)[key], `en ${key}`).toBeTruthy();
+      expect(text(de, key), `de ${key}`).toBeTruthy();
+      expect(text(en, key), `en ${key}`).toBeTruthy();
     }
   });
 });
@@ -239,7 +238,7 @@ describe("a refused switch", () => {
     const box = wrapper.get("[data-test=enabled-abends]");
     await box.setValue(false);
     await flushPromises();
-    expect((box.element as HTMLInputElement).checked).toBe(true);
+    expect(instance(box.element, HTMLInputElement).checked).toBe(true);
   });
 });
 
@@ -248,17 +247,17 @@ describe("the texts of the editor", () => {
     Object.keys(locale).filter((key) => /^automations?\.(editor|cond|do|output)\./.test(key)).sort();
 
   it("every editor key has a text in both languages, and the lists are the same", () => {
-    const german = editorKeys(de as Record<string, string>);
+    const german = editorKeys(de);
     expect(german.length).toBeGreaterThan(50);
-    expect(editorKeys(en as Record<string, string>)).toEqual(german);
+    expect(editorKeys(en)).toEqual(german);
     for (const key of german) {
-      expect((de as Record<string, string>)[key], `de ${key}`).toBeTruthy();
-      expect((en as Record<string, string>)[key], `en ${key}`).toBeTruthy();
+      expect(text(de, key), `de ${key}`).toBeTruthy();
+      expect(text(en, key), `en ${key}`).toBeTruthy();
     }
   });
 
   it("no text says any more that an editor is still to come", () => {
-    for (const locale of [de, en] as Record<string, string>[]) {
+    for (const locale of catalogs(de, en)) {
       expect(locale["automations.lead"]).not.toMatch(/Editor folgt|editor follows/i);
       expect(locale["automations.empty"]).not.toMatch(/Editor folgt|editor follows/i);
     }
@@ -288,7 +287,7 @@ describe("texts of choice values in rules", () => {
       entity === "sensor.wr_mode" && code === "battery" ? "Batterie" : code;
     expect(summary(stored, (id) => id, valueOf)).toContain("Batterie");
     expect(summary(stored)).toContain("battery");
-    const entities = [{ entity_id: "sensor.wr_mode", value_texts: { battery: "Batterie" } }] as unknown as EntityRecord[];
+    const entities = [entityRecord({ entity_id: "sensor.wr_mode", value_texts: { battery: "Batterie" } })];
     expect(valueText("sensor.wr_mode", "constructor", entities)).toBe("constructor");
     expect(valueText("sensor.wr_mode", "battery", entities)).toBe("Batterie");
     expect(stored.trigger[0]).toEqual({ value: { entity: "sensor.wr_mode", equals: "battery" } });

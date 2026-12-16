@@ -19,7 +19,7 @@ points:
   charge_limit:
     entity: {name: entity.charge_limit, entity_type: number, measurement_class: power, unit: W}
     stages: {decode: {type: u16}}
-    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50}
+    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50, min_interval_seconds: 60}
 variants:
   modbus:
     transport: modbus

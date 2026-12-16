@@ -12,9 +12,9 @@ export interface KindCard {
 
 export const SECTIONS = ["inverter", "meter", "switch", "service", "other"];
 
-export interface KindSection {
+export interface KindSection<C extends KindCard = KindCard> {
   key: string;
-  cards: KindCard[];
+  cards: C[];
 }
 
 const sectionOf = (card: KindCard): string => (SECTIONS.includes(card.category) ? card.category : "other");
@@ -25,7 +25,7 @@ function matches(card: KindCard, words: string[]): boolean {
 }
 
 /** Every word of the query must occur; empty sections are left out. */
-export function kindSections(cards: KindCard[], query: string, language: string): KindSection[] {
+export function kindSections<C extends KindCard>(cards: C[], query: string, language: string): KindSection<C>[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const found = cards.filter((card) => matches(card, words));
   return SECTIONS.map((key) => ({

@@ -1,0 +1,53 @@
+# Victron GX, service com.victronenergy.battery (SmartShunt or BMV battery monitor; the GX gives it
+# its own unit ID), written by hand from the "CCGX Modbus-TCP register list" 3.81. Value = raw /
+# Scalefactor; the consumed amp hours have the Scalefactor -10 and are always negative. The GX
+# refuses a request that touches a register without a value: no gap is bridged, the temperature
+# (only with a sensor) is read apart from the current, and the time to go (not every monitor has
+# it) lies apart anyway. The time to go comes in hours; 0 means charging and is no value. Read only, not yet tested at a device.
+manufacturer: Victron Energy
+model: Battery monitor (GX)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+points:
+  voltage:
+    entity: {name: entity.battery_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 100}}
+  current:
+    entity: {name: entity.battery_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s16}, scale: {divisor: 10}}
+  temperature:
+    entity: {name: entity.battery_temperature, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: s16}, scale: {divisor: 10}, plausible: {min: -50, max: 100}}
+  consumed_ah:
+    entity: {name: entity.battery_consumed_ah, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}, scale: {divisor: -10}}
+  soc:
+    entity: {name: entity.battery_soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 100}}
+  time_to_go:
+    entity: {name: entity.battery_time_to_go, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}, invalid: [0], scale: {divisor: 36}, normalize: {digits: 2}} # hours; 0 = charging
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # nothing undocumented is read
+    setup:
+      hints: [setup.gx]
+    no_read_together:
+      - [current, temperature]
+    points:
+      voltage: {address: 259, table: holding}
+      current: {address: 261, table: holding}
+      temperature: {address: 262, table: holding}
+      consumed_ah: {address: 265, table: holding}
+      soc: {address: 266, table: holding}
+      time_to_go: {address: 303, table: holding}
+test_cases:
+  - {variant: modbus, point: voltage, raw: {voltage: [5185]}, expected: "51.85"}
+  - {variant: modbus, point: current, raw: {current: [65526]}, expected: "-1"}
+  - {variant: modbus, point: consumed_ah, raw: {consumed_ah: [1342]}, expected: "-134.2"}
+  - {variant: modbus, point: soc, raw: {soc: [350]}, expected: "35"}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogEntry, LogPage } from "../api/types";
 import { MAX_ENTRIES, POLL_MS, useLogs } from "../stores/logs";
 import { useSession } from "../stores/session";
-import { mockApi, nth, reply } from "./helpers";
+import { mockApi, nth, reply, type Routes } from "./helpers";
 
 function entry(seq: number, extra: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -23,7 +23,7 @@ function page(from: number, to: number, last = to): LogPage {
 
 const FIRST = "GET /api/v1/logs?level=INFO&limit=200";
 
-function setup(routes: Record<string, Response | (() => Response)>) {
+function setup(routes: Routes) {
   const api = mockApi(routes);
   setActivePinia(createPinia());
   useSession().token = "tok";
@@ -83,7 +83,7 @@ describe("log store", () => {
     });
     await logs.reload();
     await logs.poll();
-    expect(logs.entries.length).toBe(MAX_ENTRIES);
+    expect(logs.entries).toHaveLength(MAX_ENTRIES);
     expect(nth(logs.entries, 0).seq).toBe(6);
     expect(nth(logs.entries, MAX_ENTRIES - 1).seq).toBe(MAX_ENTRIES + 5);
   });
@@ -116,7 +116,7 @@ describe("log store", () => {
     let release: (response: Response) => void = () => undefined;
     const slow = new Promise<Response>((resolve) => (release = resolve));
     const { api, logs } = setup({
-      [FIRST]: (() => slow) as unknown as () => Response,
+      [FIRST]: () => slow,
       [errors]: reply(200, page(7, 7)),
     });
     const old = logs.reload();
@@ -148,7 +148,7 @@ describe("log store", () => {
     logs.query = "CONFLUXIUS.METER";
     expect(logs.visible.map((e) => e.seq)).toEqual([2]);
     logs.query = "";
-    expect(logs.visible.length).toBe(3);
+    expect(logs.visible).toHaveLength(3);
   });
 
   it("start loads at once and polls every second; pause stops, resume polls at once", async () => {
@@ -161,10 +161,10 @@ describe("log store", () => {
     expect(logCalls(api)).toEqual([FIRST, poll1]);
     logs.setLive(false);
     await vi.advanceTimersByTimeAsync(3 * POLL_MS);
-    expect(api.calls.length).toBe(2);
+    expect(api.calls).toHaveLength(2);
     logs.setLive(true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.calls.length).toBe(3);
+    expect(api.calls).toHaveLength(3);
     logs.stop();
   });
 
@@ -222,7 +222,7 @@ describe("log store", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(logCalls(api)).toEqual([FIRST]); // the first load is not a poll
     await vi.advanceTimersByTimeAsync(3 * POLL_MS);
-    expect(api.calls.length).toBe(1);
+    expect(api.calls).toHaveLength(1);
     state.mockReturnValue("visible");
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(0);
@@ -239,6 +239,6 @@ describe("log store", () => {
     await vi.advanceTimersByTimeAsync(5 * POLL_MS);
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.calls.length).toBe(1);
+    expect(api.calls).toHaveLength(1);
   });
 });

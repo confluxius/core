@@ -1,0 +1,21 @@
+manufacturer: Test
+model: WT-1
+firmware: {from: "1.0", to: null}
+verification: field_tested
+defaults: {byte_order: big, word_order: big}
+points:
+  power_limit:
+    entity: {name: entity.power_limit, entity_type: number, measurement_class: battery_level, unit: "%"}
+    stages: {decode: {type: u16}}
+    write: {minimum: 0, maximum: 100, step: 1, persistent: true, min_interval_seconds: 300}
+  mode:
+    entity: {name: entity.mode, entity_type: number, measurement_class: other, unit: null}
+    stages: {decode: {type: u16}}
+    write: {minimum: 0, maximum: 3, step: 1, values: [0, 1, 2], min_interval_seconds: 300}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    points:
+      power_limit: {address: 3}
+      mode: {address: 4}

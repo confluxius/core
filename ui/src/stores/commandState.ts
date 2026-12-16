@@ -38,6 +38,7 @@ export const KNOWN_REASONS: readonly string[] = [
   "invalid_setpoint",
   "out_of_range",
   "bad_step",
+  "bad_value",
   "on_not_allowed",
   "conflict",
   "queue_full",
@@ -49,9 +50,11 @@ export const KNOWN_REASONS: readonly string[] = [
   "no_executor",
   "device_unavailable",
   "write_refused",
+  "write_target_mismatch",
   "timeout",
   "executor_error",
   "no_readback",
+  "unchanged",
   "superseded",
   "not_checkable",
   "reconciled_match",
@@ -60,6 +63,11 @@ export const KNOWN_REASONS: readonly string[] = [
   "auth_required",
   "device_changed",
   "device_rejected",
+  "device_rejected_function",
+  "device_rejected_address",
+  "device_rejected_value",
+  "device_unhealthy",
+  "value_not_representable",
   "device_unknown",
   "point_unknown",
   "rate_limited",
@@ -90,6 +98,7 @@ export function outcomeText(
     case "open":
       return t("command.outcome.open");
     case "confirmed":
+      if (reason !== null && reason !== "") return reasonText(reason, retryAfter);
       return button ? t("command.outcome.accepted") : "";
     case "unconfirmed":
       return t("command.outcome.unconfirmed");

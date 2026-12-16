@@ -110,7 +110,7 @@ set CONFLUXIUS_DATA_DIR=%cd%\data
 python\python.exe -m confluxius restore C:\Pfad\confluxius-backup-<Zeit>.cfxbackup --with-config
 ```
 
-Mehr dazu, auch zu den Grenzen: [Betrieb aus den Quellen](betrieb-aus-quellen.md).
+Mehr dazu, auch zu den Grenzen: [Sicherung und Wiederherstellung](sicherung.md) und [die technischen Einzelheiten](sicherung-technik.md).
 
 ## Wenn etwas nicht klappt
 

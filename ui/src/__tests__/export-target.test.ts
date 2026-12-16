@@ -11,7 +11,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import ExportTargetView from "../views/ExportTargetView.vue";
 import { delivery, exportTarget, exportWorld } from "./exportHelpers";
-import { mockApi, reply } from "./helpers";
+import { control, defined, instance, mockApi, reply, type Routes } from "./helpers";
 
 const SAVE = "PUT /api/v1/exports/selection";
 const REMOVE = "DELETE /api/v1/integrations/keller";
@@ -19,7 +19,8 @@ const refused = (status: number, code: string, params: Record<string, unknown> =
   reply(status, { error: { code, params, message: "FROM THE API" } });
 
 /** What the platform holds; a test changes it as another window or a save would. */
-const platform = { revision: 7, items: [exportTarget()] as ExportTarget[] };
+const items: ExportTarget[] = [exportTarget()];
+const platform = { revision: 7, items };
 const stored = (extra: Partial<ExportTarget>) => {
   platform.revision += 1;
   platform.items = [exportTarget({ ...platform.items[0], ...extra })];
@@ -30,12 +31,12 @@ let router: Router;
 
 let asViewer = false;
 
-async function open(routes: Record<string, unknown> = {}, id = "keller") {
+async function open(routes: Routes = {}, id = "keller") {
   const api = mockApi({
     ...exportWorld(),
     "GET /api/v1/exports": () => reply(200, { revision: platform.revision, items: platform.items }),
     ...routes,
-  } as never);
+  });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -59,8 +60,8 @@ type Wrapper = VueWrapper;
 const find = (w: Wrapper, name: string) => w.find(`[data-test='${name}']`);
 const get = (w: Wrapper, name: string) => w.get(`[data-test='${name}']`);
 const choose = (w: Wrapper, uid: string, value: string) => get(w, `choice-${uid}`).setValue(value);
-const shown = (w: Wrapper, uid: string) => (get(w, `choice-${uid}`).element as HTMLSelectElement).value;
-const disabled = (w: Wrapper, name: string) => (get(w, name).element as HTMLButtonElement).disabled;
+const shown = (w: Wrapper, uid: string) => instance(get(w, `choice-${uid}`).element, HTMLSelectElement).value;
+const disabled = (w: Wrapper, name: string) => control(get(w, name).element).disabled;
 const sent = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
 /** The pages of the routes are loaded on the way to them. */
 const settle = async () => {
@@ -107,7 +108,7 @@ describe("the page of a target", () => {
     expect(head).toContain("MQTT-Export");
     expect(head).toContain("verbunden");
     expect(head).toContain("192.168.1.10");
-    const counters = get(wrapper, "target-counters").text().replace(/\s+/g, " ");
+    const counters = get(wrapper, "target-counters").text().replaceAll(/\s+/g, " ");
     expect(counters).toContain("gesendet 4.210");
     expect(counters).toContain("wartend 2");
     expect(counters).toContain("verworfen 0");
@@ -123,7 +124,7 @@ describe("the page of a target", () => {
 
   const history = (extra: Partial<ExportTarget> = {}) =>
     stored({ plugin: "influxdb_export", connection: null, delivery: delivery(), ...extra });
-  const text = (w: Wrapper, name: string) => get(w, name).text().replace(/\s+/g, " ");
+  const text = (w: Wrapper, name: string) => get(w, name).text().replaceAll(/\s+/g, " ");
 
   it("shows for a history target what was sent last, how far behind it is and the three counters", async () => {
     history({
@@ -309,8 +310,8 @@ describe("the page of a target", () => {
   it("a target of the file is only shown", async () => {
     stored({ editable: false, selection: null, file_filter: true });
     const { wrapper } = await open();
-    expect((get(wrapper, "choice-m:a").element as HTMLSelectElement).disabled).toBe(true);
-    expect((get(wrapper, "new-devices").element as HTMLInputElement).disabled).toBe(true);
+    expect(instance(get(wrapper, "choice-m:a").element, HTMLSelectElement).disabled).toBe(true);
+    expect(instance(get(wrapper, "new-devices").element, HTMLInputElement).disabled).toBe(true);
     expect(find(wrapper, "save-selection").exists()).toBe(false);
     expect(find(wrapper, "remove-target").exists()).toBe(false);
     expect(wrapper.text()).toContain("steht in der Konfigurationsdatei");
@@ -363,7 +364,7 @@ describe("the page of a target", () => {
     await open();
     await router.push("/geraete");
     expect(router.currentRoute.value.path).toBe("/geraete");
-    mounted!.unmount();
+    defined(mounted).unmount();
     const { wrapper } = await open();
     await choose(wrapper, "m:a", "none");
     useSession().token = null;
@@ -397,7 +398,10 @@ describe("the page of a target", () => {
 });
 
 describe("the page of a target: after saving and when asking", () => {
-  const focused = () => (document.activeElement as HTMLElement | null)?.dataset.test;
+  const focused = () => {
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? active.dataset.test : undefined;
+};
 
   /** The save arrives, but the targets cannot be read until `up` is called. */
   async function savedUnread() {
@@ -536,7 +540,7 @@ describe("a viewer cannot change a target", () => {
     expect(find(wrapper, "read-only-note").exists()).toBe(true);
     const choices = wrapper.findAll("[data-test^='choice-']");
     expect(choices.length).toBeGreaterThan(0);
-    for (const c of choices) expect((c.element as HTMLSelectElement).disabled).toBe(true);
+    for (const c of choices) expect(instance(c.element, HTMLSelectElement).disabled).toBe(true);
   });
 
   it("an operator has the buttons and no note", async () => {

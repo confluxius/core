@@ -103,6 +103,7 @@ describe("a report too long for a mail link", () => {
     vi.mocked(copyText).mockResolvedValue(true);
     const wrapper = mount(ProfileFeedback, { props: { input: many } });
     expect(wrapper.get("[data-test=feedback-too-long]").text()).toContain("Zwischenablage");
+    expect(wrapper.find("[data-test=feedback-other] [data-test=feedback-too-long]").exists()).toBe(true);
     await wrapper.get("[data-test=feedback-mail]").trigger("click");
     expect(copyText).toHaveBeenCalledWith(buildReport({ ...many, verdict: "works", note: "", rawsMissing: true }));
   });

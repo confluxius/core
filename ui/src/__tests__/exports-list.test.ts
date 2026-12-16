@@ -9,12 +9,12 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import ExportsView from "../views/ExportsView.vue";
 import { delivery, EXPORT_PLUGINS, exportTarget, exportWorld } from "./exportHelpers";
-import { mockApi, reply } from "./helpers";
+import { defined, mockApi, reply, type Routes } from "./helpers";
 
 let asViewer = false;
 
-async function open(routes: Record<string, unknown> = {}) {
-  const api = mockApi({ ...exportWorld(), ...routes } as never);
+async function open(routes: Routes = {}) {
+  const api = mockApi({ ...exportWorld(), ...routes });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -121,15 +121,15 @@ describe("the list of the export targets", () => {
     const answer = (revision: number, id: string) => reply(200, { revision, items: [exportTarget({ id })] });
     const early = store.load();
     const late = store.load();
-    gates[1]!(answer(9, "late"));
+    defined(gates[1])(answer(9, "late"));
     await late;
-    gates[0]!(answer(10, "early"));
+    defined(gates[0])(answer(10, "early"));
     await early;
-    expect([store.revision, store.targets[0]!.id]).toEqual([9, "late"]);
+    expect([store.revision, defined(store.targets[0]).id]).toEqual([9, "late"]);
     const next = store.load();
-    gates[2]!(answer(3, "restored"));
+    defined(gates[2])(answer(3, "restored"));
     await next;
-    expect([store.revision, store.targets[0]!.id]).toEqual([3, "restored"]);
+    expect([store.revision, defined(store.targets[0]).id]).toEqual([3, "restored"]);
   });
 
   it("a read that fails keeps what was there", async () => {

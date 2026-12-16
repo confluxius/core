@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MasterView from "../views/MasterView.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { masterDoc, mockApi, nth, reply, ZONES } from "./helpers";
+import { masterDoc, mockApi, nth, reply, ZONES, instance, type Routes, readPath, defined } from "./helpers";
 
 const CONTROL = "GET /api/v1/control";
 const PUT_CONTROL = "PUT /api/v1/control";
@@ -15,7 +15,7 @@ const err = (code: string, extra: Record<string, unknown> = {}) => ({
   error: { code, params: {}, message: "x" }, ...extra,
 });
 
-async function open(routes: Record<string, unknown>, role: "operator" | "viewer" = "operator") {
+async function open(routes: Routes, role: "operator" | "viewer" = "operator") {
   const api = mockApi({
     "GET /api/v1/config/master": reply(200, masterDoc()),
     "GET /api/v1/config/timezones": reply(200, ZONES),
@@ -24,7 +24,7 @@ async function open(routes: Record<string, unknown>, role: "operator" | "viewer"
     "GET /api/v1/states": reply(200, { items: [] }),
     "GET /api/v1/integrations": reply(200, { items: [] }),
     "GET /api/v1/outputs": reply(200, { control_active: false, items: [] }),
-    ...(routes as Record<string, Response>),
+    ...routes,
   });
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -89,7 +89,7 @@ describe("master switch for control", () => {
     await wrapper.get("[data-test=control-off]").trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("Die Steuerung ist aus, das ist aber nicht gespeichert.");
-    expect(api.calls.filter((c) => c.key === CONTROL).length).toBe(2);
+    expect(api.calls.filter((c) => c.key === CONTROL)).toHaveLength(2);
   });
 
   it("reads the switch again after any refusal", async () => {
@@ -100,7 +100,7 @@ describe("master switch for control", () => {
     });
     await wrapper.get("[data-test=control-on]").trigger("click");
     await flushPromises();
-    expect(api.calls.filter((c) => c.key === CONTROL).length).toBe(2);
+    expect(api.calls.filter((c) => c.key === CONTROL)).toHaveLength(2);
     expect(pressed(wrapper, "on")).toBe("true");
     expect(wrapper.text()).toContain("Die Konfiguration wurde inzwischen geändert.");
   });
@@ -114,11 +114,11 @@ describe("master switch for control", () => {
     await wrapper.get("#master-name").setValue("Neuer Name");
     await wrapper.get("[data-test=control-on]").trigger("click");
     await flushPromises();
-    expect((wrapper.get("#master-name").element as HTMLInputElement).value).toBe("Neuer Name");
+    expect(instance(wrapper.get("#master-name").element, HTMLInputElement).value).toBe("Neuer Name");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     const save = api.calls.find((c) => c.key === "PUT /api/v1/config/master");
-    expect((save?.body as { base_revision: number }).base_revision).toBe(5);
+    expect(readPath(defined(save).body, "base_revision")).toBe(5);
   });
 
   it("a diagnose mode platform says it is not available", async () => {

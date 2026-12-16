@@ -6,9 +6,21 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Collection
 
 from confluxius.core.outputs import ControlState, OutputId, OutputSetting, attached_choices
+from confluxius.core.processing import plain
 from confluxius.core.registry import Registry, device_uid
 from confluxius.plugin_api import OutputKind, WritePoint
 from confluxius.plugins.host import PluginHost
+
+
+def limits_of(point: WritePoint, unit: str | None) -> dict:
+    """What a client needs to offer a writable value: numbers as text, like the rest of the API."""
+    return {
+        "minimum": str(plain(point.minimum)),
+        "maximum": str(plain(point.maximum)),
+        "step": None if point.step is None else str(plain(point.step)),
+        "values": [str(plain(value)) for value in point.values],
+        "unit": unit,
+    }
 
 
 class OutputsService:
@@ -71,6 +83,9 @@ class OutputsService:
                         "entity_type": record.description.entity_type.value,
                         "action": points[record.description.point].action,
                         "writable": writable,
+                        "limits": limits_of(
+                            points[record.description.point], record.description.unit
+                        ),
                     }
                     for record in records
                     if record.description.point in names

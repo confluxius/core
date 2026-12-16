@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive } from "vue";
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import type { CommandStep } from "../api/types";
+import { useFollowList } from "../followList";
 import { useCommandLog } from "../stores/commandLog";
 import { reasonText, stateText } from "../stores/commandState";
 import { t } from "../text";
@@ -8,6 +9,8 @@ import { t } from "../text";
 const log = useCommandLog();
 const opened = reactive<Record<number, boolean>>({});
 const steps = reactive<Record<number, CommandStep[] | "failed">>({});
+const list = ref<HTMLElement | null>(null);
+const { pending, onScroll, jump } = useFollowList(list, () => log.rows.map((row) => row.id));
 
 onMounted(() => log.start());
 onBeforeUnmount(() => log.stop());
@@ -39,7 +42,18 @@ function clock(iso: string): string {
     <p v-if="log.failed" class="lost" role="status" data-test="command-failed">{{ t("commandlog.failed") }}</p>
     <fieldset class="group">
     <legend>{{ t("logs.group.commands") }}</legend>
-    <ol class="entries" data-test="command-list" tabindex="0">
+    <div class="frame">
+    <!-- the scrolling box is the panel of the tab Befehle: it takes the focus, so the keys scroll it -->
+    <div
+      ref="list"
+      class="entries"
+      role="tabpanel"
+      :aria-label="t('logs.group.commands')"
+      data-test="command-list"
+      tabindex="0"
+      @scroll="onScroll"
+    >
+    <ol class="items">
       <li v-for="row in log.rows" :key="row.id" class="row" data-test="command-row">
         <span class="time">{{ row.time }}</span>
         <span class="who">{{ row.device }} – {{ row.output }}</span>
@@ -65,6 +79,11 @@ function clock(iso: string): string {
       </li>
       <li v-if="log.loaded && log.rows.length === 0" class="empty" data-test="command-empty">{{ t("commandlog.empty") }}</li>
     </ol>
+    </div>
+    <button v-if="pending > 0" class="btn primary jump" type="button" data-test="command-new" @click="jump">
+      {{ t("logs.new", { count: pending }) }}
+    </button>
+    </div>
     </fieldset>
   </div>
 </template>
@@ -75,8 +94,20 @@ function clock(iso: string): string {
   font-size: 13px;
   margin: 0 0 8px;
 }
-.entries {
+.frame {
+  position: relative;
+}
+.jump {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+}
+.items {
   list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.entries {
   margin: 0;
   padding: 4px 0;
   height: calc(100vh - 360px);

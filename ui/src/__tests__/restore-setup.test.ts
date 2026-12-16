@@ -5,7 +5,7 @@ import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "../router";
 import { language } from "../text";
 import SetupView from "../views/SetupView.vue";
-import { nth, reply } from "./helpers";
+import { nth, reply, defined, instance } from "./helpers";
 
 const CODE = "K7M2-PX9R-W4TD";
 const START = { language: "de", setup_pending: true, setup_local: true, version: "1" };
@@ -50,7 +50,7 @@ function server(routes: Record<string, Response | Response[]>) {
       calls.push({ key, url, headers: new Headers(init.headers), body: init.body });
       const found = routes[key];
       if (found === undefined) throw new Error(`unexpected request ${key}`);
-      const answer = !Array.isArray(found) ? found : found.length > 1 ? found.shift()! : nth(found, 0);
+      const answer = !Array.isArray(found) ? found : found.length > 1 ? defined(found.shift()) : nth(found, 0);
       if (answer === LOST) throw new TypeError("connection lost");
       return answer.clone();
     }),
@@ -78,7 +78,7 @@ const FILE = new File(["cfx-bytes"], "confluxius-backup.cfxbackup");
 async function fill(wrapper: VueWrapper, password = "correct horse") {
   await wrapper.get("[data-test=choose-restore]").trigger("click");
   await wrapper.get("#restore-code").setValue(CODE);
-  const input = wrapper.get("#restore-file").element as HTMLInputElement;
+  const input = instance(wrapper.get("#restore-file").element, HTMLInputElement);
   Object.defineProperty(input, "files", { value: [FILE], configurable: true });
   await wrapper.get("#restore-file").trigger("change");
   await wrapper.get("#restore-password").setValue(password);
@@ -146,10 +146,10 @@ describe("upload and check", () => {
   it("sends the file as the body and the code only in the header", async () => {
     const { wrapper, api } = await open(uploaded({ [STATUS]: reply(200, status("checking")) }));
     await fill(wrapper);
-    const sent = api.calls.find((c) => c.key === SEND)!;
+    const sent = defined(api.calls.find((c) => c.key === SEND));
     expect(sent.body).toBe(FILE);
     expect(sent.headers.get("X-Setup-Code")).toBe(CODE);
-    const check = api.calls.find((c) => c.key === CHECK)!;
+    const check = defined(api.calls.find((c) => c.key === CHECK));
     expect(JSON.parse(String(check.body))).toEqual({ password: "correct horse" });
     expect(check.headers.get("X-Setup-Code")).toBe(CODE);
     expect(api.calls.some((c) => c.url.includes(CODE))).toBe(false);
@@ -199,7 +199,7 @@ describe("upload and check", () => {
     expect(wrapper.text()).toContain("einige Minuten");
     await wait();
     expect(wrapper.find("[data-test=summary]").exists()).toBe(true);
-    expect(api.calls.find((c) => c.key === STATUS)!.headers.get("X-Setup-Code")).toBe(CODE);
+    expect(defined(api.calls.find((c) => c.key === STATUS)).headers.get("X-Setup-Code")).toBe(CODE);
   });
 
   it("forgets a code that no longer fits after a reload", async () => {
@@ -377,7 +377,7 @@ describe("a confirmed restore that does not go through", () => {
     await wrapper.get("[data-test=withdraw]").trigger("click");
     await flushPromises();
     expect(api.count(DISCARD)).toBe(1);
-    expect(api.calls.find((c) => c.key === DISCARD)!.headers.get("X-Setup-Code")).toBe(CODE);
+    expect(defined(api.calls.find((c) => c.key === DISCARD)).headers.get("X-Setup-Code")).toBe(CODE);
     expect(wrapper.find("[data-test=choose-new]").exists()).toBe(true);
   });
 

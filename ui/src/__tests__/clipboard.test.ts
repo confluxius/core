@@ -1,3 +1,4 @@
+import { instance } from "./helpers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "../clipboard";
 
@@ -14,7 +15,7 @@ function secure(writeText: ((text: string) => Promise<void>) | null): void {
 
 function oldWay(result: () => boolean) {
   const exec = vi.fn((command: string) => {
-    const area = document.activeElement as HTMLTextAreaElement;
+    const area = instance(document.activeElement, HTMLTextAreaElement);
     if (command === "copy") copied.push(area.value.slice(area.selectionStart, area.selectionEnd));
     return result();
   });

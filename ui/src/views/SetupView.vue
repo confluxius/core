@@ -44,10 +44,10 @@ async function createUser(): Promise<void> {
   try {
     await session.setup(code.value, name.value, password.value);
     step.value = 2;
-  } catch (caught) {
-    if (caught instanceof ApiError) {
-      passwordError.value = caught.code === "password_too_short";
-      error.value = translateError({ code: caught.code, params: caught.params, message: caught.message });
+  } catch (error_) {
+    if (error_ instanceof ApiError) {
+      passwordError.value = error_.code === "password_too_short";
+      error.value = translateError({ code: error_.code, params: error_.params, message: error_.message });
     } else {
       error.value = t("error.unknown");
     }

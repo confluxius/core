@@ -13,7 +13,7 @@ import { useSession } from "../stores/session";
 import { language, translateIssue } from "../text";
 import AddExportView from "../views/AddExportView.vue";
 import { EXPORT_DEVICES, EXPORT_PLUGINS, exportTarget, exportWorld } from "./exportHelpers";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, instance, text, readPath, type Routes } from "./helpers";
 
 const TEST = "POST /api/v1/setup/test";
 const ADD = "POST /api/v1/integrations";
@@ -31,13 +31,13 @@ const issue = (field: string, code: string) =>
 let mounted: VueWrapper | null = null;
 let router: Router;
 
-async function open(routes: Record<string, unknown> = {}) {
+async function open(routes: Routes = {}) {
   const api = mockApi({
     ...exportWorld([]),
     [TEST]: reply(200, { ok: true, problem: null }),
     [ADD]: created,
     ...routes,
-  } as never);
+  });
   const pinia = createPinia();
   setActivePinia(pinia);
   useSession().token = "tok";
@@ -66,12 +66,12 @@ const click = async (w: Wrapper, name: string) => {
   await get(w, name).trigger("click");
   await settle();
 };
-const disabled = (w: Wrapper, name: string) => (get(w, name).element as HTMLButtonElement).disabled;
+const disabled = (w: Wrapper, name: string) => instance(get(w, name).element, HTMLButtonElement).disabled;
 const type = (w: Wrapper, name: string, value: string) => get(w, name).setValue(value);
 const field = (w: Wrapper, name: string, value: string) => w.get(`#sf-${name}`).setValue(value);
 const sent = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
 const writes = (api: ReturnType<typeof mockApi>) => api.calls.filter((c) => !c.key.startsWith("GET ")).map((c) => c.key);
-const shown = (w: Wrapper, uid: string) => (get(w, `choice-${uid}`).element as HTMLSelectElement).value;
+const shown = (w: Wrapper, uid: string) => instance(get(w, `choice-${uid}`).element, HTMLSelectElement).value;
 const onStep = (w: Wrapper) => w.get("[aria-current=step]").text();
 
 async function toConnection(w: Wrapper, kind = "mqtt_export") {
@@ -124,7 +124,7 @@ describe("adding a target: kind and connection", () => {
     const [first] = EXPORT_PLUGINS.items;
     const influx = {
       ...first, id: "influxdb_export", name: "InfluxDB-Export",
-      setup: { ...first!.setup, attachment: { ...first!.setup.attachment, kinds: ["network"], adapter: "http" } },
+      setup: { ...defined(first).setup, attachment: { ...defined(first).setup.attachment, kinds: ["network"], adapter: "http" } },
     };
     const { wrapper } = await open({
       "GET /api/v1/setup/plugins?kind=export": reply(200, { items: [...EXPORT_PLUGINS.items, influx] }),
@@ -138,9 +138,9 @@ describe("adding a target: kind and connection", () => {
     expect(wrapper.text()).toContain("MQTT-Export");
     expect(wrapper.text()).toContain("Home Assistant");
     await toConnection(wrapper, "homeassistant_mqtt");
-    expect((wrapper.get("#sf-base_topic").element as HTMLInputElement).value).toBe("confluxius/ha");
+    expect(instance(wrapper.get("#sf-base_topic").element, HTMLInputElement).value).toBe("confluxius/ha");
     expect(wrapper.text()).toContain("tragen Sie 127.0.0.1 oder localhost ein");
-    expect((get(wrapper, "export-advanced").element as HTMLDetailsElement).open).toBe(false);
+    expect(instance(get(wrapper, "export-advanced").element, HTMLDetailsElement).open).toBe(false);
   });
 
   it("another kind starts over, the password included", async () => {
@@ -152,7 +152,7 @@ describe("adding a target: kind and connection", () => {
     await click(wrapper, "export-kind-homeassistant_mqtt");
     expect(useExportWizard().password).toBe("");
     expect(useExportWizard().host).toBe("");
-    expect((wrapper.get("#sf-base_topic").element as HTMLInputElement).value).toBe("confluxius/ha");
+    expect(instance(wrapper.get("#sf-base_topic").element, HTMLInputElement).value).toBe("confluxius/ha");
   });
 
   it("tests only the connection, whatever else was typed", async () => {
@@ -199,13 +199,13 @@ describe("adding a target: kind and connection", () => {
     "the problem %s has its own text and can be passed over",
     async (problem) => {
       const key = `exports.test.problem.${problem}`;
-      expect(de[key as keyof typeof de]).toBeTruthy();
-      expect(de[key as keyof typeof de]).not.toBe(en[key as keyof typeof en]);
+      expect(text(de, key)).toBeTruthy();
+      expect(text(de, key)).not.toBe(text(en, key));
       const { wrapper } = await open({ [TEST]: reply(200, { ok: false, problem }) });
       await toConnection(wrapper);
       await fill(wrapper);
       await click(wrapper, "test-broker");
-      expect(get(wrapper, "test-problem").text()).toContain(de[key as keyof typeof de]);
+      expect(get(wrapper, "test-problem").text()).toContain(text(de, key));
       expect(disabled(wrapper, "wizard-next")).toBe(true);
       await click(wrapper, "anyway");
       expect(onStep(wrapper)).toContain("Was senden");
@@ -221,7 +221,7 @@ describe("adding a target: kind and connection", () => {
     for (const [name, value] of [["net-host", "10.0.0.9"], ["net-port", "8883"], ["net-username", "x"], ["net-password", "y"]]) {
       await click(wrapper, "test-broker");
       expect(disabled(wrapper, "wizard-next")).toBe(false);
-      await type(wrapper, name!, value!);
+      await type(wrapper, defined(name), defined(value));
       expect(find(wrapper, "test-ok").exists()).toBe(false);
       expect(disabled(wrapper, "wizard-next")).toBe(true);
     }
@@ -252,7 +252,7 @@ describe("adding a target: what to send", () => {
   it("a device without a pick follows the switch, a picked one keeps its pick", async () => {
     const { wrapper } = await open();
     await toSend(wrapper);
-    expect((get(wrapper, "new-devices").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(get(wrapper, "new-devices").element, HTMLInputElement).checked).toBe(true);
     await get(wrapper, "choice-m:a").setValue("some");
     await get(wrapper, "new-devices").setValue(false);
     expect(shown(wrapper, "m:b")).toBe("none");
@@ -283,11 +283,11 @@ describe("adding a target: what to send", () => {
     await get(wrapper, "choice-m:a").setValue("all");
     await get(wrapper, "choice-m:b").setValue("some"); // nothing ticked: as the switch says
     await click(wrapper, "create-export");
-    const body = sent(api, ADD)[0] as typeof BODY;
-    expect(body.integration.id).toBe("broker_im_keller_3");
-    expect(body.resource.id).toBe("broker_im_keller_3_broker");
-    expect(body.integration.settings).toEqual({ qos: 1 });
-    expect(body.integration.export_selection).toEqual({ new_devices: false, devices: { "m:a": "all" } });
+    const body = readPath(sent(api, ADD), 0);
+    expect(readPath(body, "integration", "id")).toBe("broker_im_keller_3");
+    expect(readPath(body, "resource", "id")).toBe("broker_im_keller_3_broker");
+    expect(readPath(body, "integration", "settings")).toEqual({ qos: 1 });
+    expect(readPath(body, "integration", "export_selection")).toEqual({ new_devices: false, devices: { "m:a": "all" } });
   });
 
   it("a double click sends one", async () => {
@@ -304,7 +304,7 @@ describe("adding a target: what to send", () => {
 
   it.each(["base_topic_taken", "base_topic_reserved"])("%s goes back to the base topic", async (code) => {
     const answers = [() => issue("base_topic", code), created];
-    const { wrapper, api } = await open({ [ADD]: () => answers.shift()!() });
+    const { wrapper, api } = await open({ [ADD]: () => defined(answers.shift())() });
     await toSend(wrapper);
     await get(wrapper, "choice-m:a").setValue("none");
     await get(wrapper, "new-devices").setValue(false);
@@ -318,19 +318,19 @@ describe("adding a target: what to send", () => {
     await field(wrapper, "base_topic", "haus/keller");
     expect(find(wrapper, "error-base_topic").exists()).toBe(false);
     await click(wrapper, "wizard-next");
-    expect((get(wrapper, "new-devices").element as HTMLInputElement).checked).toBe(false);
+    expect(instance(get(wrapper, "new-devices").element, HTMLInputElement).checked).toBe(false);
     await get(wrapper, "choice-m:b").setValue("all");
     await click(wrapper, "create-export");
-    const second = sent(api, ADD)[1] as typeof BODY;
-    expect(second.integration.settings).toEqual({ base_topic: "haus/keller" });
-    expect(second.integration.export_selection).toEqual({ new_devices: false, devices: { "m:b": "all" } });
+    const second = readPath(sent(api, ADD), 1);
+    expect(readPath(second, "integration", "settings")).toEqual({ base_topic: "haus/keller" });
+    expect(readPath(second, "integration", "export_selection")).toEqual({ new_devices: false, devices: { "m:b": "all" } });
   });
 
   it("a finding at a field under Erweitert opens it", async () => {
     const { wrapper } = await open({ [ADD]: () => issue("qos", "too_large") });
     await toSend(wrapper);
     await click(wrapper, "create-export");
-    expect((get(wrapper, "export-advanced").element as HTMLDetailsElement).open).toBe(true);
+    expect(instance(get(wrapper, "export-advanced").element, HTMLDetailsElement).open).toBe(true);
     expect(get(wrapper, "error-qos").text()).toContain("Der Wert darf höchstens");
   });
 
@@ -371,7 +371,7 @@ describe("adding a target: what to send", () => {
     devices = { items: devices.items.filter((d) => d.uid !== "m:b") };
     await useDevices().loadAll();
     await click(wrapper, "create-export");
-    expect((sent(api, ADD)[0] as typeof BODY).integration.export_selection.devices).toEqual({});
+    expect(readPath(sent(api, ADD), 0, "integration", "export_selection", "devices")).toEqual({});
   });
 
   it.each([
@@ -394,21 +394,21 @@ describe("adding a target: what to send", () => {
 
   it("after a lost answer without the target the next try takes the same id", async () => {
     const answers = [lost, created];
-    const { wrapper, api } = await open({ [ADD]: () => answers.shift()!() });
+    const { wrapper, api } = await open({ [ADD]: () => defined(answers.shift())() });
     await toSend(wrapper);
     await click(wrapper, "create-export");
     expect(get(wrapper, "create-failure").text()).toContain("nicht erreichbar");
     await click(wrapper, "create-export");
-    expect(sent(api, ADD).map((b) => (b as typeof BODY).integration.id)).toEqual(["broker_im_keller", "broker_im_keller"]);
+    expect(sent(api, ADD).map((b) => readPath(b, "integration", "id"))).toEqual(["broker_im_keller", "broker_im_keller"]);
   });
 
   it("after id_taken without a matching target the next try takes the next id", async () => {
     const answers = [() => refused(409, "id_taken"), created];
-    const { wrapper, api } = await open({ [ADD]: () => answers.shift()!() });
+    const { wrapper, api } = await open({ [ADD]: () => defined(answers.shift())() });
     await toSend(wrapper);
     await click(wrapper, "create-export");
     await click(wrapper, "create-export");
-    expect(sent(api, ADD).map((b) => (b as typeof BODY).integration.id)).toEqual(["broker_im_keller", "broker_im_keller_2"]);
+    expect(sent(api, ADD).map((b) => readPath(b, "integration", "id"))).toEqual(["broker_im_keller", "broker_im_keller_2"]);
   });
 
   it("shows no save while the devices cannot be read, and reads them again on request", async () => {
@@ -428,10 +428,10 @@ describe("adding a target: what to send", () => {
   });
 
   it("does not save before the devices of this visit are there, even with an older list", async () => {
-    let wait: ((r: Response) => void) | null = null;
+    const gate: { open?: (r: Response) => void } = {};
     let slow = false;
     const { wrapper, api } = await open({
-      "GET /api/v1/devices": () => (slow ? new Promise<Response>((done) => (wait = done)) : reply(200, EXPORT_DEVICES)),
+      "GET /api/v1/devices": () => (slow ? new Promise<Response>((done) => (gate.open = done)) : reply(200, EXPORT_DEVICES)),
     });
     slow = true;
     await toSend(wrapper);
@@ -440,7 +440,7 @@ describe("adding a target: what to send", () => {
     expect(disabled(wrapper, "create-export")).toBe(true);
     await useExportWizard().create();
     expect(sent(api, ADD)).toHaveLength(0);
-    wait!(reply(200, EXPORT_DEVICES));
+    defined(gate.open)(reply(200, EXPORT_DEVICES));
     await settle();
     expect(find(wrapper, "choice-m:a").exists()).toBe(true);
     expect(disabled(wrapper, "create-export")).toBe(false);
@@ -480,23 +480,23 @@ describe("adding a target: what to send", () => {
     ];
     const { wrapper, api } = await open({
       "GET /api/v1/exports": () => reply(200, { revision: 7, items }),
-      [ADD]: () => answers.shift()!(),
+      [ADD]: () => defined(answers.shift())(),
     });
     await toSend(wrapper);
     await click(wrapper, "create-export");
     await click(wrapper, "create-export");
-    expect(sent(api, ADD).map((b) => (b as typeof BODY).integration.id)).toEqual(["broker_im_keller", "broker_im_keller"]);
+    expect(sent(api, ADD).map((b) => readPath(b, "integration", "id"))).toEqual(["broker_im_keller", "broker_im_keller"]);
     expect(router.currentRoute.value.path).toBe("/exporte/ziel/broker_im_keller");
   });
 
   it("keeps the id of a lost try when the name is changed meanwhile", async () => {
     const answers = [lost, created];
-    const { wrapper, api } = await open({ [ADD]: () => answers.shift()!() });
+    const { wrapper, api } = await open({ [ADD]: () => defined(answers.shift())() });
     await toSend(wrapper);
     await click(wrapper, "create-export");
     useExportWizard().name = "Anderer Name";
     await click(wrapper, "create-export");
-    expect(sent(api, ADD).map((b) => (b as typeof BODY).integration.id)).toEqual(["broker_im_keller", "broker_im_keller"]);
+    expect(sent(api, ADD).map((b) => readPath(b, "integration", "id"))).toEqual(["broker_im_keller", "broker_im_keller"]);
   });
 
   it.each(["success", "cancel", "leaving"])("the password is gone after %s and was never stored", async (way) => {

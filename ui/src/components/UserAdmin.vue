@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { isOneOf } from "../guards";
+import { fieldValue } from "../eventTarget";
 import { computed, onMounted, reactive, ref } from "vue";
 import { ApiError } from "../api/client";
-import type { Role, UserItem } from "../api/types";
+import { ROLES, type Role, type UserItem } from "../api/types";
 import { useSession } from "../stores/session";
 import { t, translateError } from "../text";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -11,7 +13,7 @@ const MIN_LENGTH = 12;
 const session = useSession();
 const users = ref<UserItem[]>([]);
 const error = ref("");
-const created = reactive({ name: "", password: "", role: "viewer" as Role });
+const created = reactive<{ name: string; password: string; role: Role }>({ name: "", password: "", role: "viewer" });
 const createErrors = reactive({ name: "", password: "" });
 type Question =
   | { kind: "disable" | "delete"; name: string }
@@ -44,8 +46,8 @@ function describe(caught: unknown): string {
 async function load(): Promise<void> {
   try {
     users.value = (await session.api.get<{ items: UserItem[] }>("/api/v1/auth/users")).items;
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
   }
 }
 
@@ -55,8 +57,8 @@ async function change(name: string, body: Record<string, unknown>): Promise<bool
     await session.api.send("PATCH", `/api/v1/auth/users/${encodeURIComponent(name)}`, body);
     await load();
     return true;
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
     await load();
     return false;
   }
@@ -64,7 +66,8 @@ async function change(name: string, body: Record<string, unknown>): Promise<bool
 
 /** A new role is saved only after the question: it logs that user out everywhere. */
 function askRole(user: UserItem, event: Event): void {
-  const role = (event.target as HTMLSelectElement).value;
+  const role = fieldValue(event);
+  if (!isOneOf(ROLES, role)) return;
   asking.value = role === user.role ? null : { kind: "role", name: user.name, role };
 }
 
@@ -89,10 +92,10 @@ async function create(): Promise<void> {
     created.name = created.password = "";
     created.role = "viewer";
     await load();
-  } catch (caught) {
-    const text = describe(caught);
-    if (caught instanceof ApiError && caught.code === "user_exists") createErrors.name = text;
-    else if (caught instanceof ApiError && caught.code === "password_too_short") createErrors.password = text;
+  } catch (error_) {
+    const text = describe(error_);
+    if (error_ instanceof ApiError && error_.code === "user_exists") createErrors.name = text;
+    else if (error_ instanceof ApiError && error_.code === "password_too_short") createErrors.password = text;
     else error.value = text;
   }
 }
@@ -112,8 +115,8 @@ async function confirmed(): Promise<void> {
   error.value = "";
   try {
     await session.api.send("DELETE", `/api/v1/auth/users/${encodeURIComponent(what.name)}`);
-  } catch (caught) {
-    error.value = describe(caught);
+  } catch (error_) {
+    error.value = describe(error_);
   }
   await load();
 }

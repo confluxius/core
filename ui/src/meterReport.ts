@@ -39,13 +39,14 @@ function valueLine(v: MeterValue): string {
     ? [`gesendet ${v.sent}`]
     : [`Rohwert ${v.raw}`, `Skalierer ${v.scaler}`, ...(v.unit === null ? [] : [`Einheit ${v.unit}`])];
   const parts = [`${v.code} = ${shift(v.raw, v.scaler)} ${unit}`.trimEnd(), ...sent];
-  return `${parts.join(" · ")}${v.point ? ` → ${v.point}` : ""}`;
+  const target = v.point ? " → " + v.point : "";
+  return parts.join(" · ") + target;
 }
 
 function telegramLines(message: MeterMessage): string[] {
   if (message.telegram === null) return [WITHHELD];
   const head = `Telegramm (${message.size} Byte, empfangen ${message.received_at.slice(11, 19)} UTC):`;
-  if (message.telegram_encoding === "text") return [head, message.telegram.replace(/\r/g, "").trimEnd()];
+  if (message.telegram_encoding === "text") return [head, message.telegram.replaceAll("\r", "").trimEnd()];
   const bytes = message.telegram.match(/.{1,2}/g) ?? [];
   const lines = [head];
   for (let at = 0; at < bytes.length; at += BYTES_PER_LINE) lines.push(bytes.slice(at, at + BYTES_PER_LINE).join(" "));
@@ -92,9 +93,14 @@ export function buildMeterReport(input: MeterReportInput): string {
   return lines.join("\n");
 }
 
-export function meterMailtoLink(input: MeterReportInput): string {
+/** The subject of the mail, the same when the website sends it. */
+export function meterSubject(input: MeterReportInput): string {
   const format = input.message ? `: ${input.message.format.toUpperCase()}` : "";
-  const subject = `Zählerrückmeldung${format} – ${VERDICT_WORD[input.verdict]}`;
+  return `Zählerrückmeldung${format} – ${VERDICT_WORD[input.verdict]}`;
+}
+
+export function meterMailtoLink(input: MeterReportInput): string {
+  const subject = meterSubject(input);
   const report = buildMeterReport(input);
   const text = fitsMail(report) ? report : [...head(input), "", PASTE_HINT, ""].join("\n");
   return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;

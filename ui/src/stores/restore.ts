@@ -14,7 +14,7 @@ export const useRestore = defineStore("restore", () => {
 
   function remember(value: string): void {
     // a header takes no other characters; a code with them is wrong anyway
-    code.value = value.trim().replace(/[^\x20-\x7e]/g, "");
+    code.value = value.trim().replaceAll(/[^\x20-\x7e]/g, "");
     storedSetupCode.write(code.value);
   }
 

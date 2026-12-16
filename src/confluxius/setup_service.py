@@ -13,7 +13,7 @@ import json
 import logging
 import shutil
 import tempfile
-from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, contextmanager
 from pathlib import Path
 from typing import Any
@@ -21,11 +21,13 @@ from typing import Any
 from confluxius.broker_preview import preview
 from confluxius.config.validation import ConfigIssue
 from confluxius.config_service import issue_of
+from confluxius.connection_addresses import taken
 from confluxius.core.broker_check import check_broker, generate_client_id
 from confluxius.core.broker_listen import Heard, listen_broker
 from confluxius.core.clock import Clock, within
 from confluxius.core.endpoints import default_port, is_serial_bus
 from confluxius.core.netguard import check_target
+from confluxius.core.session import Session
 from confluxius.core.tool_errors import ToolError
 from confluxius.core.transport import Transport
 from confluxius.i18n import Translator, description_text, value_texts
@@ -50,7 +52,7 @@ from confluxius.plugins.profile_check import (
     record_for,
 )
 from confluxius.plugins.raw_values import raw_values_block
-from confluxius.probe import probe_instance
+from confluxius.probe import EXIT_COMMUNICATION, probe_instance
 from confluxius.transports.tcp import TcpTransport
 
 __all__ = ["ProbePlatform", "SetupService", "ToolError"]
@@ -70,6 +72,19 @@ NETWORK_KEYS = frozenset({"kind", "host", "port", "tls", "username", "password"}
 TCP_DRAFT_KEYS = frozenset({"kind", "host", "port", "mode", "id"})
 TCP_RESOURCE_KEYS = frozenset({"kind", "host", "port", "adapter", "serial_bus", "id"})
 PROBE_RESPONSE_SECONDS = 5.0
+# what the throwaway configuration takes over of a running connection it borrows: the line and its
+# limits, never a login (the borrowed session has logged in already)
+LENT_KEYS = frozenset(
+    {
+        *RESOURCE_KEYS,
+        *TCP_RESOURCE_KEYS,
+        "response_timeout_seconds",
+        "frame_gap_seconds",
+        "max_requests",
+        "contiguous_max_requests",
+        "queue_timeout_seconds",
+    }
+)
 # the broker of an export target, as the platform sets it up (no TLS yet)
 BROKER_KEYS = frozenset({"kind", "host", "port", "username", "password"})
 BROKER_KEEPALIVE = 30
@@ -185,6 +200,39 @@ def _problem(body: Mapping[str, Any], candidate: Candidate) -> str:
     return PROBLEMS.get(str(last), "unreachable" if not items else "not_a_device")
 
 
+def _resource_id(value: object) -> str:
+    if not isinstance(value, str) or not value or len(value) > MAX_TEXT:
+        raise ToolError("invalid_parameter")
+    return value
+
+
+def _refused_all(body: Mapping[str, Any]) -> bool:
+    """Every group ran without a value, and the device refused registers (a request came back
+    empty): no timeout, no device of this kind."""
+    items = body.get("items") or []
+    return bool(items) and any(
+        request.get("result") == "empty" for item in items for request in item.get("requests") or []
+    )
+
+
+def _fits(candidate: Candidate, entry: Mapping[str, Any]) -> bool:
+    """Whether a running device's connection suits the plugin: a tcp connection with the
+    adapter and serial bus of one of its tcp ways, or a serial bus with its serial adapter."""
+    wizard = getattr(candidate.plugin_class, "wizard", None)
+    attachment = None if wizard is None else wizard.attachment
+    if attachment is None:
+        return False
+    adapter = entry.get("adapter")
+    if entry.get("kind") == "serial":
+        return "serial" in attachment.kinds and adapter == attachment.adapter
+    if entry.get("kind") != "tcp" or "tcp" not in attachment.kinds:
+        return False
+    serial_bus = entry.get("serial_bus")
+    if serial_bus is None:  # the engine's rule: RTU frames mean a serial bus
+        serial_bus = adapter == "modbus_rtu"
+    return any(m.adapter == adapter and m.serial_bus == serial_bus for m in attachment.tcp_modes)
+
+
 def _add_choices(draft: Mapping[str, Any], extras: dict[str, Any]) -> None:
     """Profile, variant and address of a wizard draft, checked, into the extras."""
     for key in ("profile", "variant"):
@@ -260,6 +308,12 @@ class SetupService:
         server: Callable[[str, str, int, str], AbstractAsyncContextManager[Connection]]
         | None = None,
     ) -> None:
+        # resource id -> the session of that open resource, which a test of a second device at
+        # the same connection borrows; None: not open (or no such resource). Set by who runs
+        # devices.
+        self.lend: Callable[[str], Session | None] = lambda resource_id: None
+        # the integration entries the platform runs with (every file); set by who runs devices
+        self.configured: Callable[[], Iterable[Mapping[str, Any]]] = lambda: ()
         # instance id -> a new connection to the broker of a running device that reads
         # one: transport, protocol, whether it logs in. Set by who runs devices.
         self.dial_broker: Callable[[str], tuple[Transport, BrokerProtocol, bool] | None] = (
@@ -303,6 +357,11 @@ class SetupService:
             for entry in self._resources()
             if entry.get("kind") == "tcp"
         ]
+
+    def taken_addresses(self, resource_id: str) -> list[dict[str, str]]:
+        """The addresses the devices at a connection use, with the id and title of each device:
+        the wizard refuses a second device at one of them."""
+        return taken(self.configured(), resource_id)
 
     def http_resources(self) -> list[dict[str, Any]]:
         """The http resources, as far as the wizard compares them: a second device of the same
@@ -688,7 +747,13 @@ class SetupService:
             PluginKind.SERVICE.value,
         ):
             raise ToolError("unknown_plugin")
-        if "preset" in extras or resource.get("kind") == "http":
+        lent: dict[str, Session] = {}
+        if "existing" in extras:
+            resource, session = self._existing_resource(candidate, extras["existing"])
+            if session is None:  # the running device's connection is down: nothing to borrow
+                return self._unreachable(candidate, extras.get("profile"), language)
+            lent[PROBE_RESOURCE] = session
+        elif "preset" in extras or resource.get("kind") == "http":
             resource = await self._network_resource(candidate, resource, extras)
         elif resource.get("kind") == "tcp":
             resource = await self._tcp_resource(candidate, resource)
@@ -702,7 +767,7 @@ class SetupService:
             "connection": {"resource": PROBE_RESOURCE, **extras["connection"]},
             **{k: v for k, v in extras.items() if k in ("profile", "variant")},
         }
-        code, body = await self._probe(resource, entry)
+        code, body = await self._probe(resource, entry, lent)
         answer = self._answer(code, body, candidate, extras.get("profile"), extras.get("variant"))
         return self._named(answer, candidate, extras.get("profile"), language)
 
@@ -726,8 +791,11 @@ class SetupService:
         if str(port.get("busy") or "").startswith("resource:"):
             raise ToolError("port_busy")
 
-    async def _probe(self, resource: dict, entry: dict) -> tuple[int, dict]:
-        """Probe the instance in a throwaway platform of its own; only a code leaves."""
+    async def _probe(
+        self, resource: dict, entry: dict, lent: Mapping[str, Session] | None = None
+    ) -> tuple[int, dict]:
+        """Probe the instance in a throwaway platform of its own; only a code leaves. A resource
+        in `lent` is the borrowed session of a running device's connection."""
         directory = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="confluxius-test-"))
         try:
             config_dir, data_dir = directory / "config", directory / "data"
@@ -745,6 +813,7 @@ class SetupService:
                         PROBE_INSTANCE,
                         clock=self._clock,
                         probe_seconds=TEST_SECONDS,
+                        **({"lent": dict(lent)} if lent else {}),
                     ),
                     TEST_TOTAL_SECONDS,
                 )
@@ -991,6 +1060,9 @@ class SetupService:
         if preset is not None:
             extras["preset"] = preset
             clean: dict[str, Any] = {}
+        elif set(resource) == {"id"}:
+            extras["existing"] = _resource_id(resource["id"])
+            clean = {}
         elif resource.get("kind") == "http":
             clean = self._typed_network(resource)
         elif resource.get("kind") == "tcp":
@@ -999,6 +1071,27 @@ class SetupService:
             clean = self._typed_local(resource)
         _add_choices(draft, extras)
         return plugin, clean, settings, extras
+
+    def _unreachable(
+        self, candidate: Candidate, profile: str | None, language: str
+    ) -> dict[str, Any]:
+        """The answer of a test that could not ask the device at all."""
+        answer = self._answer(EXIT_COMMUNICATION, {}, candidate, profile)
+        return self._named(answer, candidate, profile, language)
+
+    def _existing_resource(
+        self, candidate: Candidate, resource_id: str
+    ) -> tuple[dict[str, Any], Session | None]:
+        """The configured resource `resource_id` for a test that borrows its connection: it must
+        be a tcp or serial connection the plugin can use (adapter and serial bus of one of its
+        ways), else `invalid_parameter`. Returns the entry for the throwaway configuration and
+        the session to borrow, None while the resource is not open."""
+        entries = self._resources() if self._resources is not None else []
+        entry = next((e for e in entries if e.get("id") == resource_id), None)
+        if entry is None or not _fits(candidate, entry):
+            raise ToolError("invalid_parameter")
+        kept = {key: value for key, value in entry.items() if key in LENT_KEYS}
+        return kept, self.lend(resource_id)
 
     @staticmethod
     def _typed_endpoint(resource: Mapping[str, Any], allowed: frozenset[str]) -> None:
@@ -1162,6 +1255,11 @@ class SetupService:
             for item in body.get("items", [])
             for point, outcome in item.get("points", {}).items()
         ]
+        if code == 0 and not entities and _refused_all(body):
+            # the device answered, but refused every register (each asked alone): what answers
+            # at this address is not a device of this kind
+            device = {**body.get("device", {}), "last_error": "device_exception"}
+            code, body = EXIT_COMMUNICATION, {**body, "device": device}
         state = {0: "ok"}.get(code, "failed")
         answer: dict[str, Any] = {
             "ok": code == 0,

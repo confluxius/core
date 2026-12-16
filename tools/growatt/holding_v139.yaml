@@ -1,0 +1,12 @@
+# Holding registers of the Growatt Modbus RTU protocol V1.39 that a selection may read and write,
+# copied by hand from the table of the holding registers (TL-X/TL-XH/MIN: 0 to 124) in
+# entwicklung/herstellerdoku/growatt/Growatt_WIT-Modbus-RTU-Protocol-II-V1.39-English-20240416_(frankensolar).pdf.
+# Only registers we write are listed; the build refuses a holding point that is not here.
+# access: W (the table allows writing) or R; minimum/maximum: the range the table gives.
+- address: 3
+  name: Active P Rate
+  access: W
+  minimum: 0
+  maximum: 100
+  unit: "%"
+  note: "255: power is not limited (the factory value)"

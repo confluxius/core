@@ -674,7 +674,7 @@ def test_a_telegram_without_a_number_keeps_the_known_number(caplog):
     async def scenario():
         rig = Rig()
         await rig.start()
-        for n in range(10):
+        for _ in range(10):
             await rig.send(d0_with_id("1EMH0012345"))
             await rig.send(d0_with_id(None))  # the short data set of the same meter
             await rig.tick(1)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { textsOf } from "../../guards";
 import BusySpinner from "../BusySpinner.vue";
 import { computed, onMounted } from "vue";
 import { pointName, useWizard } from "../../stores/wizard";
@@ -16,14 +17,14 @@ async function run(): Promise<void> {
   if (!result || !wizard.resource) return;
   wizard.resource = {
     ...wizard.resource,
-    baudrate: result.baudrate as number,
-    bytesize: result.bytesize as number,
-    parity: result.parity as string,
-    stopbits: result.stopbits as number,
+    baudrate: result.baudrate,
+    bytesize: result.bytesize,
+    parity: result.parity,
+    stopbits: result.stopbits,
   };
   wizard.settings = result.format === "sml" || result.format === "d0" ? { format: result.format } : {};
   const plugin = wizard.plugins.find((p) => p.id === wizard.pluginId);
-  const known = Array.isArray(result.known) ? (result.known as string[]) : [];
+  const known = textsOf(result.known);
   const roles: Record<string, string> = {};
   for (const code of known) {
     const point = pointName(code);

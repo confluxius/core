@@ -2,32 +2,24 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
-import type { OutputItem } from "../api/types";
 import ActionForm from "../components/rules/ActionForm.vue";
 import ConditionForm from "../components/rules/ConditionForm.vue";
 import TriggerForm from "../components/rules/TriggerForm.vue";
 import { createAppRouter } from "../router";
 import { actionText } from "../stores/automationText";
-import type { DeviceRecord, EntityRecord } from "../stores/devices";
 import type { FormCond, FormTrigger } from "../stores/ruleForm";
 import { useSession } from "../stores/session";
 import { language, t } from "../text";
 import AutomationsView from "../views/AutomationsView.vue";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, deviceRecord, entityRecord, outputItem } from "./helpers";
 
-const devices = [{ uid: "mqtt:wp", device_key: "wp", name: "Wärmepumpe" }] as DeviceRecord[];
+const devices = [deviceRecord({ uid: "mqtt:wp", device_key: "wp", name: "Wärmepumpe" })];
 const entities = [
-  { uid: "1", entity_id: "text.wp_v_1", device_uid: "mqtt:wp", entity_type: "text", name_text: "Modus" },
-  { uid: "2", entity_id: "sensor.wp_v_2", device_uid: "mqtt:wp", entity_type: "sensor", name_text: "Leistung" },
-] as EntityRecord[];
-const output = {
-  device_uid: "shelly:AABB",
-  device_key: "AABB",
-  key: "switch_0",
-  kind: "switch",
-  settings: { allowed: true, confirm: false, name: "" },
-} as unknown as OutputItem;
-const plug = [{ uid: "shelly:AABB", device_key: "AABB", name: "Stecker Küche" }] as DeviceRecord[];
+  entityRecord({ uid: "1", entity_id: "text.wp_v_1", device_uid: "mqtt:wp", entity_type: "text", name_text: "Modus" }),
+  entityRecord({ uid: "2", entity_id: "sensor.wp_v_2", device_uid: "mqtt:wp", entity_type: "sensor", name_text: "Leistung" }),
+];
+const output = outputItem({ device_uid: "shelly:AABB", device_key: "AABB", key: "switch_0", kind: "switch" });
+const plug = [deviceRecord({ uid: "shelly:AABB", device_key: "AABB", name: "Stecker Küche" })];
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -36,8 +28,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const last = (wrapper: ReturnType<typeof mount>) => {
-  const events = wrapper.emitted("update:modelValue")!;
-  return events[events.length - 1]![0];
+  const events = defined(wrapper.emitted("update:modelValue"));
+  return defined(events[events.length - 1])[0];
 };
 const options = (wrapper: ReturnType<typeof mount>, name: string) =>
   wrapper.findAll(`[data-test=${name}] option`).map((o) => o.attributes("value"));
@@ -57,7 +49,7 @@ describe("names in rules", () => {
       }),
       "GET /api/v1/entities": reply(200, { items: entities }),
       "GET /api/v1/devices": reply(200, { items: devices }),
-    } as never);
+    });
     const pinia = createPinia();
     setActivePinia(pinia);
     useSession().token = "tok";
@@ -89,17 +81,15 @@ describe("a text value is only compared for equality", () => {
   const cond: FormCond = { kind: "value", entity: "", op: "above", limit: "5", negate: false };
 
   it("picking it changes the comparison of a trigger and of a condition", async () => {
-    for (const [component, model, extra] of [
-      [TriggerForm, trigger, { hasLocation: true }],
-      [ConditionForm, cond, {}],
-    ] as const) {
-      const wrapper = mount(component as typeof TriggerForm, {
-        props: { modelValue: model as FormTrigger, entities, ...(extra as { hasLocation: boolean }) },
-      });
+    const pick = async (wrapper: ReturnType<typeof mount>) => {
       await wrapper.get("[data-test=entity-search]").setValue("Modus");
       await wrapper.get("[data-test='entity-option-text.wp_v_1']").trigger("click");
-      expect(last(wrapper)).toMatchObject({ entity: "text.wp_v_1", op: "equals" });
-    }
+      return last(wrapper);
+    };
+    const triggerForm = mount(TriggerForm, { props: { modelValue: trigger, entities, hasLocation: true } });
+    expect(await pick(triggerForm)).toMatchObject({ entity: "text.wp_v_1", op: "equals" });
+    const condForm = mount(ConditionForm, { props: { modelValue: cond, entities } });
+    expect(await pick(condForm)).toMatchObject({ entity: "text.wp_v_1", op: "equals" });
   });
 
   it("offers equality only; a number offers all three", () => {
@@ -112,7 +102,7 @@ describe("a text value is only compared for equality", () => {
   });
 
   it("a switch keeps all three: the engine reads it as 0 and 1", () => {
-    const plug = [{ uid: "3", entity_id: "switch.plug", device_uid: "d", entity_type: "switch" }] as EntityRecord[];
+    const plug = [entityRecord({ uid: "3", entity_id: "switch.plug", device_uid: "d", entity_type: "switch" })];
     const wrapper = mount(ConditionForm, {
       props: { modelValue: { ...cond, entity: "switch.plug" }, entities: plug },
     });

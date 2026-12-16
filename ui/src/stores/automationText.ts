@@ -1,12 +1,14 @@
+import { textsOf } from "../guards";
 import type { AutomationRule, OutputItem } from "../api/types";
 import type { FormAction, FormCond, FormTrigger } from "./ruleForm";
 import { triggerBody } from "./ruleForm";
-import type { DeviceRecord } from "./devices";
+import type { DeviceRecord, EntityRecord } from "./devices";
+import { outputName, valueControlOf, valueInWords } from "./outputView";
 import { deviceName, withDevice } from "./ruleNames";
 import { t } from "../text";
 
-const DAYS = ["mo", "di", "mi", "do", "fr", "sa", "so"];
-const KNOWN_RESULTS = ["ok", "partial", "failed", "skipped"];
+const DAYS = new Set(["mo", "di", "mi", "do", "fr", "sa", "so"]);
+const KNOWN_RESULTS = new Set(["ok", "partial", "failed", "skipped"]);
 /** Every reason a rule was not run or an action not accepted that the engine names. */
 export const KNOWN_SKIPS = [
   "disabled",
@@ -40,7 +42,7 @@ function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, v
     return t(`automation.trigger.${event}`, { offset: offset(Number(body.offset_minutes ?? 0)) });
   }
   if (kind === "time") {
-    const days = Array.isArray(body.days) ? (body.days as string[]).filter((d) => DAYS.includes(d)) : [];
+    const days = textsOf(body.days).filter((d) => DAYS.has(d));
     if (days.length === 0) return t("automation.trigger.time", { at: String(body.at) });
     const names = days.map((d) => t(`automation.day.${d}`)).join(", ");
     return t("automation.trigger.time_days", { at: String(body.at), days: names });
@@ -50,7 +52,9 @@ function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, v
 }
 
 function valueTrigger(body: Record<string, unknown>, nameOf: NameOf, valueOf: ValueOf): string {
-  const key = "above" in body ? "above" : "below" in body ? "below" : "equals";
+  let key = "equals";
+  if ("above" in body) key = "above";
+  else if ("below" in body) key = "below";
   const entity = String(body.entity);
   const limit = key === "equals" ? valueOf(entity, String(body[key])) : String(body[key]);
   const text = t(`automation.trigger.value_${key}`, { entity: nameOf(entity), limit });
@@ -65,7 +69,7 @@ export function summary(rule: AutomationRule, nameOf: NameOf = asWritten, valueO
 
 export function resultText(result: string | null): string {
   if (result === null) return t("automation.result.none");
-  return KNOWN_RESULTS.includes(result) ? t(`automation.result.${result}`) : result;
+  return KNOWN_RESULTS.has(result) ? t(`automation.result.${result}`) : result;
 }
 
 /** The colour of the dot of a result: ok, warn, bad, or idle for a rule that never ran. */
@@ -102,19 +106,29 @@ export function conditionText(cond: FormCond, nameOf: NameOf = asWritten, valueO
   return cond.negate ? t("automation.cond.not", { text }) : text;
 }
 
-/** How an output is called in the lists: the name that was given, else its key. */
-export function outputLabel(output: OutputItem): string {
-  return output.settings.name || output.key;
+/** How an output is called in the lists: the name that was given, else the name of its value, else its key. */
+export function outputLabel(output: OutputItem, entities: EntityRecord[] = []): string {
+  return outputName(output, entities);
+}
+
+/** The value an action sets, in words: the text of its state, else the number with its unit. */
+function setText(action: FormAction, output: OutputItem | undefined, entities: EntityRecord[]): string {
+  if (action.value === null) return "";
+  const control = output ? valueControlOf(output, entities, null) : null;
+  return control ? valueInWords(control, String(action.value)) : String(action.value);
 }
 
 /** One action, in words; an output that is gone is named as unknown. */
-export function actionText(action: FormAction, outputs: OutputItem[], devices: DeviceRecord[] = []): string {
+export function actionText(
+  action: FormAction,
+  outputs: OutputItem[],
+  devices: DeviceRecord[] = [],
+  entities: EntityRecord[] = [],
+): string {
   const found = outputs.find((o) => o.device_uid === action.device && o.key === action.output);
-  const name = found
-    ? withDevice(outputLabel(found), deviceName(found.device_uid, devices))
-    : action.device
-      ? t("automation.output.unknown")
-      : t("automation.output.choose");
+  let name = t(action.device ? "automation.output.unknown" : "automation.output.choose");
+  if (found) name = withDevice(outputLabel(found, entities), deviceName(found.device_uid, devices));
   if (!action.do) return t("automation.do.none", { name });
+  if (action.do === "set") return t("automation.do.set", { name, value: setText(action, found, entities) });
   return t(`automation.do.${action.do}`, { name, value: action.value ?? "" });
 }

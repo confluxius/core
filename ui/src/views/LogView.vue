@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { isOneOf } from "../guards";
+import { fieldValue } from "../eventTarget";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { LogLevel } from "../api/types";
 import CommandLog from "../components/CommandLog.vue";
+import { useFollowList } from "../followList";
 import { useLogs } from "../stores/logs";
 import { t } from "../text";
 
@@ -21,62 +24,11 @@ function pick(next: "messages" | "commands"): void {
   void router.replace({ query });
 }
 const list = ref<HTMLElement | null>(null);
-const follow = ref(true);
-const seenSeq = ref(0);
 const opened = reactive<Record<number, boolean>>({});
-
-const pending = computed(() =>
-  follow.value ? 0 : logs.visible.filter((e) => e.seq > seenSeq.value).length,
-);
-
-function lastSeq(): number {
-  const shown = logs.visible;
-  return shown.at(-1)?.seq ?? seenSeq.value;
-}
-
-function scrollDown(): void {
-  if (list.value) list.value.scrollTop = list.value.scrollHeight;
-  void nextTick(() => {
-    if (list.value) list.value.scrollTop = list.value.scrollHeight;
-  });
-}
-
-function onScroll(): void {
-  const el = list.value;
-  if (!el) return;
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 8) {
-    follow.value = true;
-    seenSeq.value = lastSeq();
-  } else {
-    follow.value = false;
-  }
-}
-
-function jump(): void {
-  follow.value = true;
-  seenSeq.value = lastSeq();
-  scrollDown();
-}
-
-// the list was replaced (level change, restart of the platform): start over at the end
-watch(
+const { pending, onScroll, jump } = useFollowList(
+  list,
+  () => logs.visible.map((e) => e.seq),
   () => logs.epoch,
-  () => {
-    follow.value = true;
-    seenSeq.value = lastSeq();
-    scrollDown();
-  },
-  { flush: "post" },
-);
-
-watch(
-  () => logs.visible,
-  () => {
-    if (!follow.value) return;
-    seenSeq.value = lastSeq();
-    scrollDown();
-  },
-  { flush: "post" },
 );
 
 function clock(iso: string): string {
@@ -88,7 +40,8 @@ function clock(iso: string): string {
 }
 
 function changeLevel(event: Event): void {
-  void logs.setLevel((event.target as HTMLSelectElement).value as LogLevel);
+  const level = fieldValue(event);
+  if (isOneOf(LEVELS, level)) void logs.setLevel(level);
 }
 
 onMounted(() => {

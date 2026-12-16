@@ -148,7 +148,7 @@ describe("the profile step of the device wizard", () => {
     const { wizard } = await atProfileStep();
     wizard.chooseProfile("a");
     wizard.choosePort({ device: "/dev/ttyUSB0", path: "p", vendor_id: null, product_id: null, serial: null, description: "", busy: "resource:bus" });
-    wizard.testResult = { ok: true, state: "ok", entities: [], items: [] } as never;
+    wizard.testResult = { ok: true, state: "ok", entities: [], items: [] };
     wizard.compared = ["ac_power"];
     await flushPromises();
     wizard.chooseProfile("b");

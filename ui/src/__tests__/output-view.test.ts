@@ -57,7 +57,7 @@ function item(
   };
 }
 
-const DEVICE = { uid: "d", status: "ok" } as DeviceView;
+const DEVICE: Pick<DeviceView, "status"> = { status: "ok" };
 const ALL_ENT = [
   ent("sw.relay_0", "switch", "Relais 0"),
   ent("btn.relay_0_pulse", "button"),

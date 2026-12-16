@@ -1,3 +1,4 @@
+import type { ProfileCheckBlock, ProfileCheckPoint, RawValues, TestResult } from "../api/types";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +8,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, reply, SETUP_SCHUECO, START } from "./helpers";
+import { masterDoc, mockApi, reply, SETUP_SCHUECO, START, instance } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -32,7 +33,7 @@ const RECORD = {
   compared: ["ac_power"],
 };
 
-function row(point: string, extra: Record<string, unknown> = {}) {
+function row(point: string, extra: Partial<ProfileCheckPoint> = {}): ProfileCheckPoint {
   return {
     point,
     raw: "500",
@@ -44,7 +45,7 @@ function row(point: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function checkBlock(points: unknown[], problem: string | null = null) {
+function checkBlock(points: ProfileCheckPoint[], problem: string | null = null): ProfileCheckBlock {
   return {
     required: true,
     profile: "sgi",
@@ -55,7 +56,7 @@ function checkBlock(points: unknown[], problem: string | null = null) {
   };
 }
 
-function tested(profile_check?: unknown, ok = true) {
+function tested(profile_check?: ProfileCheckBlock, ok = true): TestResult {
   return {
     ok,
     problem: null,
@@ -69,7 +70,6 @@ function tested(profile_check?: unknown, ok = true) {
 }
 
 const CONFIRMED = reply(200, { profile_check: RECORD });
-const CREATED = reply(201, { ok: true, state: "running", revision: 3, restart_required: false });
 
 function routes(extra: Record<string, Response> = {}): Record<string, Response> {
   return {
@@ -96,7 +96,7 @@ async function open(extra: Record<string, Response> = {}) {
 }
 
 /** The wizard of the Schüco plugin, tested, standing on the step "check" (or "test"). */
-async function atCheck(result: unknown, extra: Record<string, Response> = {}) {
+async function atCheck(result: TestResult, extra: Record<string, Response> = {}) {
   const opened = await open(extra);
   const { wizard, wrapper } = opened;
   wizard.choosePlugin("schueco_inverter");
@@ -105,7 +105,7 @@ async function atCheck(result: unknown, extra: Record<string, Response> = {}) {
   wizard.profile = "sgi";
   wizard.variant = "serial";
   await flushPromises(); // the watch of the connection data runs now, not after the result is set
-  wizard.testResult = result as never;
+  wizard.testResult = result;
   wizard.step = wizard.steps.indexOf("check");
   await flushPromises();
   return { ...opened, wrapper };
@@ -142,7 +142,7 @@ describe("the feedback in the check step", () => {
     expect(text).toContain("ac_power=5000 W");
     expect(text).toContain("sgi");
     expect(text).not.toContain("192.168.1.9");
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("opens with the verdict fails when the device gave no answer", async () => {
@@ -150,7 +150,7 @@ describe("the feedback in the check step", () => {
       tested(checkBlock([row("ac_power", { verdict: "not_read", comparable: false, raw: null, value: null })], "no_answer"), false),
     );
     await click(wrapper, "[data-test=check-feedback]");
-    expect((wrapper.get("[data-test=feedback-verdict-fails]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-fails]").element, HTMLInputElement).checked).toBe(true);
   });
 });
 
@@ -170,7 +170,7 @@ describe("compared and further values in the wizard report", () => {
 });
 
 describe("raw data in the wizard report", () => {
-  const RAWS = {
+  const RAWS: RawValues = {
     kind: "profile",
     blocks: [
       {

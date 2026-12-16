@@ -142,7 +142,8 @@ def test_button_is_not_described():
 
 
 def test_ident_is_stable_safe_and_distinct():
-    assert ident("a:b") == ident("a:b")
+    first = ident("a:b")
+    assert ident("a:b") == first
     assert ident("a:b") != ident("a_b")
     for uid in ("schueco_inverter:SN%2F1:ac_power", "x" * 200, "ä:ö"):
         assert re.fullmatch(r"[a-zA-Z0-9_-]+", ident(uid))

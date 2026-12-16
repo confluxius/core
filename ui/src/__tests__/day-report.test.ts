@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import type { StatisticsReply } from "../api/types";
 import { loadDay, summarizeDay } from "../dayReport";
 
-function hour(extra: Record<string, unknown>) {
+type Hour = StatisticsReply["items"][number];
+function hour(extra: Partial<Hour>): Hour {
   return {
     start: "2026-12-13T10:00:00Z",
     hours: 1,
@@ -34,13 +36,13 @@ describe("the last 24 hours of a value", () => {
   });
 
   it("asks the statistics of each value for the last 24 hours, and leaves out what fails", async () => {
-    const get = vi.fn((path: string) =>
+    const get = vi.fn((path: string): Promise<StatisticsReply> =>
       path.startsWith("/api/v1/statistics/power")
         ? Promise.resolve({ items: [hour({ mean: "5", minimum: "1", maximum: "9" })] })
         : Promise.reject(new Error("503")),
     );
     const now = new Date("2026-12-13T12:00:00Z");
-    const day = await loadDay({ get } as never, [
+    const day = await loadDay({ get }, [
       { point: "ac_power", entity_id: "power", unit: "W" },
       { point: "temp", entity_id: "temp", unit: "°C" },
     ], now);
@@ -51,7 +53,7 @@ describe("the last 24 hours of a value", () => {
   });
 
   it("leaves out a value without hours", async () => {
-    const get = vi.fn(() => Promise.resolve({ items: [] }));
-    expect(await loadDay({ get } as never, [{ point: "a", entity_id: "a", unit: null }], new Date())).toEqual([]);
+    const get = vi.fn((_path: string): Promise<StatisticsReply> => Promise.resolve({ items: [] }));
+    expect(await loadDay({ get }, [{ point: "a", entity_id: "a", unit: null }], new Date())).toEqual([]);
   });
 });

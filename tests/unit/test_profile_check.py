@@ -42,7 +42,8 @@ points:
   charge_limit:
     entity: {{name: entity.charge_limit, entity_type: number, measurement_class: power, unit: W}}
     stages: {{decode: {{type: u16}}}}
-    write: {{minimum: 0, maximum: {write_max}, step: 100, confirm_seconds: 30, tolerance: 50}}
+    write: {{minimum: 0, maximum: {write_max}, step: 100, confirm_seconds: 30, tolerance: 50,
+            min_interval_seconds: 60}}
 variants:
   modbus:
     transport: modbus
@@ -112,7 +113,8 @@ variants:
       ac_power: {address: 30775}
 points:
   charge_limit:
-    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50}
+    write: {minimum: 0, maximum: 5000, step: 100, confirm_seconds: 30, tolerance: 50,
+            min_interval_seconds: 60}
     stages: {decode: {type: u16}}
     entity: {name: entity.charge_limit, entity_type: number, measurement_class: power, unit: W}
   ac_power:

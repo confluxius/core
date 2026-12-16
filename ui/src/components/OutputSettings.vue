@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { Attached } from "../api/types";
+import { isOneOf } from "../guards";
+import { checkedOf, fieldValue } from "../eventTarget";
+import { ATTACHED, type Attached } from "../api/types";
 import { withAttached, type OutputDraft } from "../stores/outputDraft";
 import { t } from "../text";
 
@@ -24,8 +26,8 @@ function lockedAll(d: OutputDraft): boolean {
 }
 
 function attachedValue(event: Event): Attached | null {
-  const value = (event.target as HTMLSelectElement).value;
-  return value === "" ? null : (value as Attached);
+  const value = fieldValue(event);
+  return isOneOf(ATTACHED, value) ? value : null;
 }
 </script>
 
@@ -33,22 +35,23 @@ function attachedValue(event: Event): Attached | null {
   <div class="outputs" data-test="output-settings">
     <p v-if="readonly && where" class="note" data-test="output-where">{{ where }}</p>
     <fieldset v-for="(d, index) in drafts" :key="`${d.deviceKey}/${d.key}`" class="output">
-      <legend>{{ d.key }}</legend>
+      <legend>{{ d.title }}</legend>
       <p v-if="d.withdrawn" class="note bad" data-test="output-withdrawn">{{ t("outputs.withdrawn") }}</p>
       <p v-if="unknownKind(d)" class="note">{{ t("outputs.unknown") }}</p>
-      <div class="field">
+      <div class="field" :class="{ wide: d.choices.length === 1 }">
         <label :for="`out-name-${d.key}`">{{ t("outputs.name") }}</label>
         <input
           :id="`out-name-${d.key}`"
           :value="d.name"
+          :placeholder="d.title"
           maxlength="80"
           autocomplete="off"
           :disabled="lockedAll(d)"
           :data-test="`output-name-${d.key}`"
-          @input="change(index, { ...d, name: ($event.target as HTMLInputElement).value })"
+          @input="change(index, { ...d, name: fieldValue($event) })"
         />
       </div>
-      <div class="field">
+      <div v-if="d.choices.length !== 1" class="field">
         <label :for="`out-attached-${d.key}`">{{ t("outputs.attached") }}</label>
         <select
           :id="`out-attached-${d.key}`"
@@ -61,6 +64,7 @@ function attachedValue(event: Event): Attached | null {
           <option v-for="choice in d.choices" :key="choice" :value="choice">{{ t(`outputs.attached.${choice}`) }}</option>
         </select>
       </div>
+      <div class="checks">
       <div class="field">
         <label class="check">
           <input
@@ -68,7 +72,7 @@ function attachedValue(event: Event): Attached | null {
             :checked="d.allowed"
             :disabled="props.readonly || !d.editable || (!unknownKind(d) && d.attached === null) || (unknownKind(d) && !d.allowed)"
             :data-test="`output-allow-${d.key}`"
-            @change="change(index, { ...d, allowed: ($event.target as HTMLInputElement).checked })"
+            @change="change(index, { ...d, allowed: checkedOf($event) })"
           />
           {{ t("outputs.allow") }}
         </label>
@@ -81,10 +85,11 @@ function attachedValue(event: Event): Attached | null {
             :checked="d.confirm"
             :disabled="lockedAll(d)"
             :data-test="`output-confirm-${d.key}`"
-            @change="change(index, { ...d, confirm: ($event.target as HTMLInputElement).checked })"
+            @change="change(index, { ...d, confirm: checkedOf($event) })"
           />
           {{ t("outputs.confirm") }}
         </label>
+      </div>
       </div>
       <p v-if="errors?.[d.key]" class="note bad" role="alert" :data-test="`output-error-${d.key}`">{{ errors[d.key] }}</p>
     </fieldset>
@@ -111,6 +116,16 @@ function attachedValue(event: Event): Attached | null {
 .output > .note,
 .output > .help {
   grid-column: 1 / -1;
+}
+.output > .wide,
+.output > .checks {
+  grid-column: 1 / -1;
+}
+/* both ticks in one row below the name and what is attached */
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
 }
 .field {
   display: flex;

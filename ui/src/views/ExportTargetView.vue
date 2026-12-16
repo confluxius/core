@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { checkedOf } from "../eventTarget";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api/client";
@@ -66,7 +67,7 @@ const shownDevices = computed(() => exportDevices());
 watch(
   target,
   (after, before) => {
-    if (before && after && before.id === after.id) {
+    if (before && after?.id === before.id) {
       draft.value = settleDraft(draft.value, before.selection, after.selection);
       if (unread.value) {
         unread.value = false;
@@ -109,7 +110,6 @@ const removeGuard = router.beforeEach((to, from) => {
 function holdUnload(event: BeforeUnloadEvent): void {
   if (!dirty.value || unread.value || !session.token) return;
   event.preventDefault();
-  event.returnValue = "";
 }
 
 onMounted(() => {
@@ -159,7 +159,7 @@ function pick(uid: string, choice: Choice): void {
 
 function turn(event: Event): void {
   unread.value = false;
-  draft.value = { ...draft.value, newDevices: (event.target as HTMLInputElement).checked };
+  draft.value = { ...draft.value, newDevices: checkedOf(event) };
 }
 
 async function save(): Promise<void> {
@@ -175,12 +175,12 @@ async function save(): Promise<void> {
     if (reply.restart_required === true) restartNeeded.value = true;
     if (await exports.load()) saved.value = !dirty.value;
     else unread.value = true;
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
     // the platform may have it although it did not say so
     const read = await exports.load();
     if (read && !dirty.value) saved.value = true;
-    else failure.value = exportError(caught);
+    else failure.value = exportError(error);
   } finally {
     busy.value = false;
   }
@@ -196,16 +196,16 @@ async function remove(): Promise<void> {
     });
     removed.value = true;
     await router.push("/exporte");
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
     asking.value = false;
     // of a target at a server it is not only a password that stays stored
     const server = (target.value?.delivery ?? null) !== null;
     await exports.load();
     failure.value =
-      server && caught.code === "secret_store_unavailable"
+      server && error.code === "secret_store_unavailable"
         ? [t("exports.error.remove.server.secret_store_unavailable")]
-        : exportError(caught);
+        : exportError(error);
   } finally {
     busy.value = false;
   }

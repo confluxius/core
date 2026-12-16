@@ -49,9 +49,9 @@ async function restart(): Promise<void> {
     restarting.value = true;
     if (props.bar) health.restarting = true;
     waitForPlatform();
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    failure.value = caught.message;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    failure.value = error.message;
   } finally {
     sending.value = false;
   }

@@ -15,7 +15,8 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 function copyBySelection(text: string): boolean {
-  const before = document.activeElement as HTMLElement | null;
+  const active = document.activeElement;
+  const before = active instanceof HTMLElement ? active : null;
   const area = document.createElement("textarea");
   area.value = text;
   area.className = "offscreen";

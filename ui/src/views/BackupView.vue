@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ApiError } from "../api/client";
-import type { BackupSettingsValues } from "../api/types";
+import type { BackupSettingsChange } from "../api/types";
 import BusySpinner from "../components/BusySpinner.vue";
 import RestartButton from "../components/RestartButton.vue";
 import { useBackups } from "../stores/backups";
@@ -11,7 +11,7 @@ import { language, t, translateError, translateIssue } from "../text";
 /** How often the page asks again while a backup is running. */
 const POLL_MS = 2000;
 /** The kinds of failure that have a sentence of their own; any other is shown as its keyword. */
-const REASONS = ["no_space", "io_failed", "source_damaged", "target_missing", "target_unusable"];
+const REASONS = new Set(["no_space", "io_failed", "source_damaged", "target_missing", "target_unusable"]);
 
 const backups = useBackups();
 const session = useSession();
@@ -54,7 +54,7 @@ const sentence = computed(() => {
   if (now === null) return "";
   if (now.state === "failed") {
     const kind = now.last_error ?? "";
-    const reason = REASONS.includes(kind) ? t(`backup.reason.${kind}`) : kind;
+    const reason = REASONS.has(kind) ? t(`backup.reason.${kind}`) : kind;
     return t("backup.state.failed", { reason });
   }
   if (now.state === "ok") {
@@ -96,8 +96,8 @@ function schedule(): void {
 async function poll(): Promise<void> {
   try {
     await backups.load();
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
   }
   schedule();
 }
@@ -107,8 +107,8 @@ async function load(): Promise<void> {
   try {
     await backups.load();
     fill();
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
     loadFailed.value = true;
   }
   schedule();
@@ -125,9 +125,9 @@ async function start(): Promise<void> {
   failure.value = "";
   try {
     await backups.start();
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    failure.value = translateError(caught);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    failure.value = translateError(error);
   } finally {
     starting.value = false;
   }
@@ -139,22 +139,27 @@ async function download(name: string): Promise<void> {
   listFailure.value = "";
   try {
     await backups.download(name);
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) throw caught;
-    listFailure.value = translateError(caught);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    listFailure.value = translateError(error);
   } finally {
     fetching.value = null;
   }
 }
 
 /** Only what differs from what is shown: nothing else is written into the configuration. */
-function changed(): Partial<BackupSettingsValues> {
-  const before = doc.value!.settings;
+function changed(): BackupSettingsChange {
+  const shown = doc.value;
+  if (!shown) return {};
+  const before = shown.settings;
   const keep = /^\d+$/.test(form.keep.trim()) ? Number(form.keep.trim()) : form.keep;
-  const now = { enabled: form.enabled, time: form.time, keep, target: form.target.trim() };
-  return Object.fromEntries(
-    Object.entries(now).filter(([key, value]) => before[key as keyof BackupSettingsValues] !== value),
-  ) as Partial<BackupSettingsValues>;
+  const target = form.target.trim();
+  const change: BackupSettingsChange = {};
+  if (form.enabled !== before.enabled) change.enabled = form.enabled;
+  if (form.time !== before.time) change.time = form.time;
+  if (keep !== before.keep) change.keep = keep;
+  if (target !== before.target) change.target = target;
+  return change;
 }
 
 async function submit(): Promise<void> {

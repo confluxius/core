@@ -10,6 +10,12 @@ export type ControlOutcome =
   | { ok: true }
   | { ok: false; kind: "stale" | "yaml" | "unavailable" | "other"; offUnsaved: boolean; error?: ApiError };
 
+const REFUSAL_KINDS: Record<string, "stale" | "yaml" | "unavailable"> = {
+  stale_revision: "stale",
+  section_owned_by_yaml: "yaml",
+  config_unavailable: "unavailable",
+};
+
 /** The master switch for sending commands to devices. */
 export const useControl = defineStore("control", () => {
   const session = useSession();
@@ -21,8 +27,8 @@ export const useControl = defineStore("control", () => {
     try {
       doc.value = await session.api.get<ControlDoc>("/api/v1/control");
       unavailable.value = false;
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "config_unavailable") {
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "config_unavailable") {
         doc.value = null;
         unavailable.value = true;
       }
@@ -42,18 +48,11 @@ export const useControl = defineStore("control", () => {
       const devices = useDevices();
       if (devices.loaded) await devices.loadAll().catch(() => undefined);
       return { ok: true };
-    } catch (caught) {
-      const error = caught instanceof ApiError ? caught : undefined;
+    } catch (error_) {
+      const error = error_ instanceof ApiError ? error_ : undefined;
       const offUnsaved = error?.body.control_off_unsaved === true;
       await load();
-      const kind =
-        error?.code === "stale_revision"
-          ? "stale"
-          : error?.code === "section_owned_by_yaml"
-            ? "yaml"
-            : error?.code === "config_unavailable"
-              ? "unavailable"
-              : "other";
+      const kind = REFUSAL_KINDS[error?.code ?? ""] ?? "other";
       return { ok: false, kind, offUnsaved, error };
     }
   }

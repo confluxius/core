@@ -66,7 +66,7 @@ Der Anschluss zeigt Instanz und Plugin, weil die API Port oder Adresse nicht her
 
 **Werte und Kennungen:** Jedes Gerät mit Werten hat darunter eine aufklappbare Liste: Name, aktueller Wert („–“, wenn es gerade keinen gültigen gibt), Kennung und „Kopieren“. Die Kennung ist der Name eines Werts nach außen; beim MQTT-Export lautet das Thema `Basisthema/Kennung`. Sie wird beim ersten Anlegen eines Werts vergeben und ändert sich nicht, wenn Sie das Gerät umbenennen. Home Assistant bildet seine Themen anders; dort tragen die Werte ihre Namen. Lässt der Browser das Kopieren nicht zu, sagt die Seite das; ein Klick auf die Kennung markiert sie dann zum Kopieren von Hand.
 
-Der Assistent „+ Gerät einrichten“ baut sich aus den Angaben der Plugins auf: Er bietet nur Gerätearten an, deren Plugin sich beschreibt, und fragt nur, was das Plugin braucht (serieller Anschluss, Netzwerkadresse mit Zugang, eigene Felder). Netzwerkgeräte nehmen nur Adressen im Heimnetz an (`geraet-einrichten-netzwerk.md`).
+Der Assistent „+ Gerät einrichten“ baut sich aus den Angaben der Plugins auf: Er bietet nur Gerätearten an, deren Plugin sich beschreibt, und fragt nur, was das Plugin braucht (serieller Anschluss, Netzwerkadresse mit Zugang, eigene Felder). Netzwerkgeräte nehmen nur Adressen im Heimnetz an (siehe `geraet-einrichten.md`, „Netzwerkgeräte: nur Adressen im Heimnetz“).
 
 ## Steuerung
 
@@ -74,7 +74,7 @@ Mit der Steuerung schalten Sie Geräte aus der Geräteliste. Sie ist ab Werk **a
 
 **Hauptschalter.** Unter „Stammdaten“ steht die Gruppe „Steuerung“ mit „Aus“ und „Ein“. Die Änderung wirkt sofort, ohne Neustart, auch auf wartende Befehle. Steht `control` in der YAML-Datei, ist der Schalter nur lesbar und sagt, wo man ihn ändert. Kann „Aus“ nicht gespeichert werden, bleibt die Steuerung trotzdem aus, und die Seite sagt, dass ein Neustart sie wieder einschalten kann. Die Stammdaten teilen sich die Konfigurationsversion mit dem Schalter: Haben Sie dort etwas eingetippt und schalten dann, bleibt die Eingabe stehen, und das Speichern der Stammdaten geht danach durch.
 
-**Freigeben („Schalten“ im Dialog „Bearbeiten“).** Je Ausgang eines Geräts gibt es vier Felder: Name (leer: der Name des Werts), „Angeschlossen“ (Licht, Steckdose/Verbraucher, Tor/Tür, Rollladen/Jalousie, Sonstiges), „Schalten erlauben“ und „Vor dem Schalten nachfragen“. Erlauben geht erst, wenn „Angeschlossen“ gewählt ist. Wählen Sie „Tor/Tür“, setzt die Seite die Rückfrage von selbst. Eine zurückgenommene Freigabe (der Ausgang fehlte bei einer Erkennung, oder sie stammt aus der Zeit vor 1b) wird als solche gezeigt; Speichern gibt sie wieder frei. Ein Ausgang, den das Gerät seit dem Start nicht gemeldet hat, lässt sich nur sperren. „Schalten“ wird beim Speichern zuerst als eigene Änderung gesendet, der Rest des Dialogs folgt danach; schlägt der Rest fehl, sagt der Dialog, dass „Schalten“ gespeichert ist. Geräte aus der YAML-Datei haben keinen Dialog: Ihre Zeile bekommt den Knopf „Schalten“, der die Freigaben nur zeigt und nennt, wo man sie in der Datei ändert. Ausgänge der Art `value` (kein mitgeliefertes Plugin hat sie) erscheinen weder dort noch als Bedienelement.
+**Freigeben („Schalten“ im Dialog „Bearbeiten“).** Je Ausgang eines Geräts gibt es vier Felder: Name (freiwillig; leer heißt der Ausgang wie sein Wert, den das Feld grau zeigt), „Angeschlossen“ (Licht, Steckdose/Verbraucher, Tor/Tür, Rollladen/Jalousie, Sonstiges), „Schalten erlauben“ und „Vor dem Schalten nachfragen“. Erlauben geht erst, wenn „Angeschlossen“ gewählt ist. Gibt es dort nur eine Möglichkeit (bei einem Wert wie der Leistungsgrenze nur „Sonstiges“), entfällt das Feld und confluxius setzt sie selbst. Wählen Sie „Tor/Tür“, setzt die Seite die Rückfrage von selbst. Eine zurückgenommene Freigabe (der Ausgang fehlte bei einer Erkennung, oder sie stammt aus der Zeit vor 1b) wird als solche gezeigt; Speichern gibt sie wieder frei. Ein Ausgang, den das Gerät seit dem Start nicht gemeldet hat, lässt sich nur sperren. „Schalten“ wird beim Speichern zuerst als eigene Änderung gesendet, der Rest des Dialogs folgt danach; schlägt der Rest fehl, sagt der Dialog, dass „Schalten“ gespeichert ist. Geräte aus der YAML-Datei haben keinen Dialog: Ihre Zeile bekommt den Knopf „Schalten“, der die Freigaben nur zeigt und nennt, wo man sie in der Datei ändert. Ausgänge der Art `value` (eine Zahl oder Auswahl, die das Gerät speichert, etwa die Leistungsgrenze eines Growatt-Wechselrichters) werden genauso freigegeben; ihr Kasten in der Geräteliste hat ein Eingabefeld oder eine Auswahl und „Senden“. In Automationen und Listen heißt ein Ausgang ohne eigenen Namen wie sein Wert.
 
 **Bedienelemente in der Geräteliste.** Unter jeder Zeile steht je freigegebenem Ausgang ein Kasten mit Name, Zustand und Bedienelementen:
 
@@ -94,7 +94,7 @@ Schieber senden beim Loslassen, nicht beim Ziehen. Ist das Gerät nicht erreichb
 
 **Ein Stopp ist kein Not-Halt.** Er ist ein Befehl wie die anderen, den das Gerät erst annehmen muss. Auch „Aus“ am Hauptschalter hält einen schon fahrenden Rollladen nicht an.
 
-**Befehlsprotokoll.** Im Protokoll gibt es den zweiten Reiter „Befehle“ (Adresse `/protokoll?tab=befehle`) für beide Rollen: die letzten 100 Befehle, neueste zuerst, mit Zeit, Gerät, Ausgang, Aktion, Ergebnis, Grund und Herkunft (Bedienung, Automation, Optimierung). „Schritte anzeigen“ klappt die Übergänge eines Befehls auf. Die Liste frischt sich alle 5 Sekunden auf, solange der Reiter offen ist.
+**Befehlsprotokoll.** Im Protokoll gibt es den zweiten Reiter „Befehle“ (Adresse `/protokoll?tab=befehle`) für beide Rollen: die letzten 100 Befehle, wie die Meldungen mit dem neuesten unten (die Liste läuft mit; nach oben gescrollt bleibt sie stehen und zählt neue Befehle), mit Zeit, Gerät, Ausgang, Aktion, Ergebnis, Grund und Herkunft (Bedienung, Automation, Optimierung). „Schritte anzeigen“ klappt die Übergänge eines Befehls auf. Die Liste frischt sich alle 5 Sekunden auf, solange der Reiter offen ist.
 
 ## Automationen
 
@@ -171,7 +171,10 @@ npm ci
 npm run build        # nach src/confluxius/web/ui_dist/
 npm test             # Einheitstests
 npm run check        # keine Verweise nach außen im Build
+npm run lint         # ESLint: kein any, keine Typumwandlungen, Komplexität bis 15
 ```
+
+Altlasten aus der Zeit vor ESLint stehen in `eslint-suppressions.json`. Neuer Code muss die Regeln einhalten. Wer eine alte Stelle bereinigt, entfernt sie mit `npx eslint . --prune-suppressions` aus der Datei.
 
 Für die Entwicklung: `npm run dev` startet Vite auf Port 5173 und leitet `/api` an `127.0.0.1:8470` weiter.
 

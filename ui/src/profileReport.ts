@@ -2,6 +2,7 @@
  * only hand over what they know. Nothing that names a device or a place goes in (see `scrub`). */
 
 import type { RawValues } from "./api/types";
+import { hasPoint } from "./components/hasPoint";
 import type { DayStat } from "./dayReport";
 import { rawLines } from "./rawReport";
 import type { EntityRecord, StateRecord } from "./stores/devices";
@@ -54,18 +55,19 @@ export function devicePoints(
   own: readonly EntityRecord[],
   states: Readonly<Record<string, StateRecord>>,
 ): ReportPoint[] {
+  const verdictOf = (state: StateRecord): string => (state.quality === "valid" ? "plausible" : state.quality);
   const row = (point: string, entity: EntityRecord | undefined, isCompared: boolean): ReportPoint => {
     const state = entity ? states[entity.uid] : undefined;
-    const read = state !== undefined && state.value !== null && state.value !== undefined;
+    const read = state?.value !== undefined && state.value !== null;
     return {
       point,
       value: read ? String(state.value) : null,
       unit: entity?.unit ?? null,
-      verdict: read ? (state.quality === "valid" ? "plausible" : state.quality) : "not_read",
+      verdict: read ? verdictOf(state) : "not_read",
       compared: isCompared,
     };
   };
-  const byPoint = new Map(own.filter((e) => e.point && !e.orphaned && e.entity_type !== "button").map((e) => [e.point as string, e]));
+  const byPoint = new Map(own.filter(hasPoint).filter((e) => !e.orphaned && e.entity_type !== "button").map((e) => [e.point, e]));
   const first = compared.map((point) => row(point, byPoint.get(point), true));
   const rest = [...byPoint].filter(([point]) => !compared.includes(point)).map(([point, e]) => row(point, e, false));
   return [...first, ...rest];
@@ -107,12 +109,12 @@ export function scrub(text: string, version = false, known: readonly string[] = 
   const named = version
     ? given
     : given
-        .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, REMOVED)
-        .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi, REMOVED);
+        .replaceAll(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, REMOVED)
+        .replaceAll(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi, REMOVED);
   return named
-    .replace(/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/gi, REMOVED)
-    .replace(/\b(?=[a-z0-9]*\d{4})[a-z0-9]{10,}\b/gi, REMOVED)
-    .replace(/\b\d{8,}\b/g, REMOVED);
+    .replaceAll(/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/gi, REMOVED)
+    .replaceAll(/\b(?=[a-z0-9]*\d{4})[a-z0-9]{10,}\b/gi, REMOVED)
+    .replaceAll(/\b\d{8,}\b/g, REMOVED);
 }
 
 /** A number stays as it is (a counter may have eight digits); any other value could be a name or a
@@ -126,7 +128,7 @@ function valueText(point: ProfileReportInput["points"][number], known: readonly 
 function head(input: ProfileReportInput): string[] {
   return [
     `Rückmeldung zum Geräteprofil: ${VERDICT_WORD[input.verdict]}`,
-    `Plugin: ${input.plugin}${input.pluginVersion ? ` ${input.pluginVersion}` : ""}`,
+    "Plugin: " + input.plugin + (input.pluginVersion ? " " + input.pluginVersion : ""),
     `Profil: ${input.profile} (Variante ${input.variant})`,
     `Profil-Hash: ${input.contentHash}`,
     ...(input.modified ? ["Profil lokal geändert: ja"] : []),
@@ -211,8 +213,13 @@ export const PASTE_HINT =
 
 /** The mail: the subject names plugin, profile and verdict; the body is the whole report, or,
  * when it is too long for a link, the head of it and the request to paste the report. */
+/** The subject of the mail, the same when the website sends it. */
+export function profileSubject(input: ProfileReportInput): string {
+  return `Profilrückmeldung: ${input.plugin} ${input.profile} – ${VERDICT_WORD[input.verdict]}`;
+}
+
 export function mailtoLink(input: ProfileReportInput): string {
-  const subject = `Profilrückmeldung: ${input.plugin} ${input.profile} – ${VERDICT_WORD[input.verdict]}`;
+  const subject = profileSubject(input);
   const text = mailFits(input) ? buildReport(input) : [...head(input), "", PASTE_HINT, ""].join("\n");
   return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 }

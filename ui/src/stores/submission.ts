@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
+import { contactRefused, contactValid, sendReport } from "../feedbackPost";
 import type {
   ReadingKind,
   ReadingRow,
@@ -46,6 +47,8 @@ export function freshReadings(connection: ConnectionChoice): ReadingRow[] {
   ];
 }
 
+/** At first a PI device hangs at a serial port; the type keeps the way over the network open. */
+const piSerial = (): "serial" | "network" => "serial";
 const emptyFacts = () => ({ manufacturer: "", model: "", firmware: "", document_title: "", document_url: "", note: "" });
 const emptyParams = () => ({
   device: "",
@@ -63,11 +66,16 @@ const emptyParams = () => ({
   username: "",
   password: "",
   // a device with a PI protocol: at a serial port, or behind a network adapter of its line
-  piVia: "serial" as "serial" | "network",
+  piVia: piSerial(),
   piBaudrate: "2400",
   piPort: "8899",
 });
 /** The kind of a reading that follows from its unit: electricity, water and gas meters count up. */
+const isObject = (value: unknown): value is object => value !== null && typeof value === "object";
+
+/** A text or number read from the file as it is shown, anything else as empty. */
+const shown = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "");
+
 export function kindOfUnit(unit: string): ReadingKind {
   const lower = unit.trim().toLowerCase();
   if (["wh", "kwh", "mwh", "m³", "m3", "l"].includes(lower)) return "counter";
@@ -80,13 +88,14 @@ export function sentConnection(choice: ConnectionChoice): SubmissionConnection |
   return choice === "serial_request" ? "serial_listen" : choice;
 }
 
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed here
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 
 /** Direction and control characters written as JSON escapes: the text means the same, and
  * what is shown is what is there. */
 export function escapeHidden(text: string): string {
-  const slash = String.fromCharCode(92);
-  return text.replace(HIDDEN, (char) => `${slash}u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const slash = String.fromCodePoint(92);
+  return text.replaceAll(HIDDEN, (char) => `${slash}u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`);
 }
 
 /** A link typed without its protocol ("www.example.com") is meant as a web address. */
@@ -135,14 +144,23 @@ export function linkProblemOf(connection: ConnectionChoice, p: Params): string {
   if (connection === "" || connection === "unknown" || connection === "other") return "";
   if (connection === "serial_listen") return p.device ? "" : "device";
   if (connection === "pi_query") return piProblem(p);
-  if (connection === "serial_request") {
-    if (!p.device) return "device";
-    return whole(p.baudrate, 1, 4_000_000) === null ? "baudrate" : "";
-  }
-  if (connection === "http") {
-    if (!p.urls.some((u) => u.trim())) return "urls";
-    return !p.username && p.password ? "user" : "";
-  }
+  if (connection === "serial_request") return serialRequestProblem(p);
+  if (connection === "http") return httpProblem(p);
+  return modbusProblem(connection, p);
+}
+
+function serialRequestProblem(p: Params): string {
+  if (!p.device) return "device";
+  return whole(p.baudrate, 1, 4_000_000) === null ? "baudrate" : "";
+}
+
+function httpProblem(p: Params): string {
+  if (!p.urls.some((u) => u.trim())) return "urls";
+  return !p.username && p.password ? "user" : "";
+}
+
+/** What a Modbus connection over TCP or RTU still lacks. */
+function modbusProblem(connection: ConnectionChoice, p: Params): string {
   if (connection === "modbus_tcp" && !p.host.trim()) return "host";
   if (connection === "modbus_tcp" && whole(p.port, 1, 65535) === null) return "port";
   if (connection === "modbus_rtu" && !p.device) return "device";
@@ -195,11 +213,18 @@ function wanted(connection: SubmissionConnection, p: Params): Record<string, unk
   if (connection === "other") return {};
   if (connection === "serial_listen") return p.device ? { device: p.device } : null;
   if (connection === "pi_query") return piWanted(p);
-  if (connection === "http") {
-    const urls = p.urls.map((u) => u.trim()).filter(Boolean);
-    if (!urls.length || urlProblemOf(urls) || (!p.username && p.password)) return null;
-    return p.username ? { urls, username: p.username, password: p.password } : { urls };
-  }
+  if (connection === "http") return httpWanted(p);
+  return modbusWanted(connection, p);
+}
+
+function httpWanted(p: Params): Record<string, unknown> | null {
+  const urls = p.urls.map((u) => u.trim()).filter(Boolean);
+  if (!urls.length || urlProblemOf(urls) || (!p.username && p.password)) return null;
+  return p.username ? { urls, username: p.username, password: p.password } : { urls };
+}
+
+/** The parameters of a Modbus capture over TCP or RTU; null while something is missing. */
+function modbusWanted(connection: SubmissionConnection, p: Params): Record<string, unknown> | null {
   const unit = whole(p.unit, 1, 247);
   const ranges = spans(p.ranges);
   if (unit === null || ranges === null || (!ranges.length && !p.sunspec)) return null;
@@ -239,6 +264,10 @@ export const useSubmission = defineStore("submission", () => {
   const step = ref(0);
   /** Whether the file of the last step went to the clipboard; "": not tried. */
   const copied = ref<"" | "yes" | "no">("");
+  /** Sending the file to the website: the address for questions (not kept), the state of the
+   * last try and the reference the website gave. */
+  const contact = ref("");
+  const sendState = ref<"" | "sending" | "sent" | "failed" | "too_big" | "invalid">("");
   /** Raised when the draft is given up: an answer for an earlier one must not come back. */
   let generation = 0;
 
@@ -274,6 +303,43 @@ export const useSubmission = defineStore("submission", () => {
   watch(connection, (chosen) => {
     if (!readings.value.some(used)) readings.value = freshReadings(chosen);
   });
+
+  // a changed file is a new one: it may be sent again
+  watch(text, () => {
+    if (sendState.value !== "sending") sendState.value = "";
+  });
+
+  /** The device the file names, as the mail and the website name it. */
+  const deviceName = computed(() => {
+    try {
+      const found: unknown = JSON.parse(text.value || "{}");
+      const device = isObject(found) && "device" in found ? found.device : null;
+      const maker = isObject(device) && "manufacturer" in device ? shown(device.manufacturer) : "";
+      const model = isObject(device) && "model" in device ? shown(device.model) : "";
+      return `${maker} ${model}`.replaceAll(/\p{C}+/gu, " ").trim();
+    } catch {
+      return "";
+    }
+  });
+  const subject = computed(() => `Neues Gerät: ${deviceName.value}`.trim());
+
+  async function send(): Promise<void> {
+    if (sendState.value === "sending" || sendState.value === "sent" || textProblem.value) return;
+    const address = contact.value.trim();
+    if (!contactValid(address)) {
+      sendState.value = "invalid";
+      return;
+    }
+    sendState.value = "sending";
+    const result = await sendReport({ kind: "device", subject: subject.value, report: text.value, contact: address });
+    if (result.ok) {
+      sendState.value = "sent";
+    } else if (contactRefused(result)) {
+      sendState.value = "invalid";
+    } else {
+      sendState.value = result.reason === "too_big" ? "too_big" : "failed";
+    }
+  }
 
   function forget(id: string): void {
     // the platform forgets a draft by itself later, so a failure here does not matter
@@ -317,15 +383,15 @@ export const useSubmission = defineStore("submission", () => {
       const answer = await session.api.send<T>("POST", `${BASE}/${path}`, body);
       if (mine === generation) return answer;
       stale?.(answer);
-    } catch (failure) {
-      if (!(failure instanceof ApiError)) throw failure;
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
       if (mine !== generation) return null;
-      if (failure.code === "unknown_draft") {
+      if (error_.code === "unknown_draft") {
         draft.value = null; // the platform has forgotten it: nothing to delete there
         discard();
         step.value = Math.max(steps.value.indexOf("capture"), steps.value.indexOf("link"));
       }
-      error.value = failure;
+      error.value = error_;
     } finally {
       if (mine === generation) busy.value = false;
     }
@@ -363,8 +429,10 @@ export const useSubmission = defineStore("submission", () => {
   const request = computed(() => {
     if (!draft.value) return null;
     const typed = Object.fromEntries(Object.entries(facts.value).filter(([, value]) => value.trim() !== ""));
-    if (typed.document_url) typed.document_url = withScheme(typed.document_url);
-    return { draft: draft.value, facts: typed, edits: { words: [] as string[], captures: [] as never[] } };
+    typed.document_url &&= withScheme(typed.document_url);
+    const words: string[] = [];
+    const captures: never[] = [];
+    return { draft: draft.value, facts: typed, edits: { words, captures } };
   });
 
   /** What the text of the file depends on: the entries and the number of captures. */
@@ -399,9 +467,9 @@ export const useSubmission = defineStore("submission", () => {
   async function loadPorts(): Promise<void> {
     try {
       ports.value = (await session.api.get<{ ports: SerialPortInfo[] }>("/api/v1/system/ports")).ports;
-    } catch (failure) {
-      if (!(failure instanceof ApiError)) throw failure;
-      error.value = failure;
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      error.value = error_;
     }
   }
 
@@ -440,6 +508,7 @@ export const useSubmission = defineStore("submission", () => {
 
   return {
     facts, connection, params, readings, label, ports, draft, taken, preview, text, busy, error, copied,
+    contact, sendState, deviceName, subject, send,
     step, steps, key, problem, hasReadings, askReadings, suspect, urlProblem, linkProblem, withoutCapture, request, textProblem, textReady,
     capture, captureWithoutReadings, loadPreview, loadPorts, discard, reset, next, back,
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEEDBACK_ADDRESS, buildReport, mailFits, mailtoLink, scrub, type ProfileReportInput } from "../profileReport";
+import type { RawValues } from "../api/types";
 
 function input(patch: Partial<ProfileReportInput> = {}): ProfileReportInput {
   return {
@@ -219,10 +220,10 @@ describe("the report keeps identifying text out of every field", () => {
 });
 
 describe("the last 24 hours and the raw values in the report", () => {
-  const RAWS = {
+  const RAWS: RawValues = {
     kind: "profile",
     blocks: [{ profile: "p", variant: "v", addressing: "field", defaults: {}, groups: [{ group: "main", started_at: null, error: null, requests: [] }], points: [], withheld: 0 }],
-  } as never;
+  };
   const DAY = [
     { point: "ac_power", unit: "W", minimum: "0", mean: "412", maximum: "3120", increase: null },
     { point: "energy_total", unit: "kWh", minimum: "100", mean: "101", maximum: "102", increase: "12.5" },

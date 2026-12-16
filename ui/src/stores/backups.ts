@@ -1,7 +1,8 @@
+import { issuesOf } from "../guards";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { ApiError } from "../api/client";
-import type { BackupDoc, BackupSettingsValues, Issue } from "../api/types";
+import type { BackupDoc, BackupSettingsChange, Issue } from "../api/types";
 import { useSession } from "./session";
 
 export type BackupSave =
@@ -21,7 +22,7 @@ export const useBackups = defineStore("backups", () => {
     await session.api.send("POST", "/api/v1/backups");
   }
 
-  async function save(values: Partial<BackupSettingsValues>): Promise<BackupSave> {
+  async function save(values: BackupSettingsChange): Promise<BackupSave> {
     try {
       const reply = await session.api.send<{ ok: true; restart_required: boolean }>(
         "PUT",
@@ -29,11 +30,11 @@ export const useBackups = defineStore("backups", () => {
         { base_revision: doc.value?.revision ?? null, values },
       );
       return { ok: true, restartRequired: reply.restart_required };
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (caught.code === "stale_revision") return { ok: false, kind: "stale" };
-      const issues = Array.isArray(caught.body.issues) ? (caught.body.issues as Issue[]) : [];
-      return { ok: false, kind: "failed", error: caught, issues };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.code === "stale_revision") return { ok: false, kind: "stale" };
+      const issues = issuesOf(error.body);
+      return { ok: false, kind: "failed", error: error, issues };
     }
   }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldValue } from "../eventTarget";
 import { computed } from "vue";
 import { useDevices } from "../stores/devices";
 import { t } from "../text";
@@ -31,7 +32,7 @@ function nameOf(point: string): string {
   return pointText(devices.entitiesOf(props.deviceUid), point);
 }
 function setRole(point: string, event: Event): void {
-  emit("update:roles", { ...props.roles, [point]: (event.target as HTMLSelectElement).value });
+  emit("update:roles", { ...props.roles, [point]: fieldValue(event) });
 }
 </script>
 

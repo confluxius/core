@@ -6,7 +6,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
-import { masterDoc, mockApi, reply, ZONES } from "./helpers";
+import { masterDoc, mockApi, reply, ZONES, instance, type Routes, catalogs } from "./helpers";
 
 const GET = "GET /api/v1/config/master";
 const ZONE_LIST = "GET /api/v1/config/timezones";
@@ -18,11 +18,11 @@ const HITS = {
   ],
 };
 
-async function open(routes: Record<string, unknown> = {}, doc = masterDoc()) {
+async function open(routes: Routes = {}, doc = masterDoc()) {
   const api = mockApi({
     [ZONE_LIST]: reply(200, ZONES),
     [GET]: reply(200, doc),
-    ...(routes as Record<string, Response>),
+    ...routes,
   });
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -60,8 +60,8 @@ describe("place search in the master data", () => {
     await search(wrapper, "Köln");
     await wrapper.get("[data-test=place-hit-0]").trigger("click");
     const latitude = wrapper.get("#master-latitude");
-    expect((latitude.element as HTMLInputElement).value).toBe("50.9384");
-    expect((wrapper.get("#master-longitude").element as HTMLInputElement).value).toBe("6.9600");
+    expect(instance(latitude.element, HTMLInputElement).value).toBe("50.9384");
+    expect(instance(wrapper.get("#master-longitude").element, HTMLInputElement).value).toBe("6.9600");
     expect(latitude.attributes("disabled")).toBeUndefined();
     expect(wrapper.find("[data-test=place-hit-0]").exists()).toBe(false);
   });
@@ -119,7 +119,7 @@ describe("place search in the master data", () => {
   it("a second click while searching sends no second request", async () => {
     let release: (value: Response) => void = () => {};
     const pending = new Promise<Response>((resolve) => (release = resolve));
-    const { wrapper, api } = await open({ [GEOCODE]: (() => pending) as unknown });
+    const { wrapper, api } = await open({ [GEOCODE]: () => pending });
     await wrapper.get("[data-test=place-query]").setValue("Köln");
     await wrapper.get("[data-test=place-search]").trigger("click");
     await wrapper.get("[data-test=place-search]").trigger("click");
@@ -137,13 +137,13 @@ describe("place search in the master data", () => {
     });
     const { wrapper } = await open();
     expect(wrapper.find("[data-test=geolocate]").exists()).toBe(false);
-    for (const catalog of [de, en] as Record<string, string>[]) {
+    for (const catalog of catalogs(de, en)) {
       expect(Object.keys(catalog).filter((key) => key.startsWith("master.locate"))).toEqual([]);
     }
   });
 
   it("the texts exist in both languages", () => {
-    for (const catalog of [de, en] as Record<string, string>[]) {
+    for (const catalog of catalogs(de, en)) {
       for (const key of ["label", "button", "hint", "credit", "busy"]) {
         expect(catalog[`master.place.${key}`], key).toBeTruthy();
       }

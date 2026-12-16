@@ -1,3 +1,4 @@
+import { defined } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { newValue, ownUid, type ValueDraft } from "../stores/computedDraft";
 import { matches, sourceOptions } from "../stores/computedSources";
@@ -64,14 +65,14 @@ describe("what can be a source", () => {
 
   it("a given name of an entity wins", () => {
     const found = options([entity("p", "d1", { name: "Dach Süd", name_text: "Leistung" })]);
-    expect(found[0]!.name).toBe("Dach Süd");
+    expect(defined(found[0]).name).toBe("Dach Süd");
   });
 
   it("search finds by device and value, every word", () => {
     const [one] = options([entity("p", "d2", { name_text: "Leistung gesamt" })]);
-    expect(matches(one!, "")).toBe(true);
-    expect(matches(one!, "wr2")).toBe(true);
-    expect(matches(one!, "GESAMT wr2")).toBe(true);
-    expect(matches(one!, "wr1")).toBe(false);
+    expect(matches(defined(one), "")).toBe(true);
+    expect(matches(defined(one), "wr2")).toBe(true);
+    expect(matches(defined(one), "GESAMT wr2")).toBe(true);
+    expect(matches(defined(one), "wr1")).toBe(false);
   });
 });

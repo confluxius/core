@@ -108,7 +108,7 @@ def candidate(cls, plugin_id=None):
         version="1.0.0",
         kind=cls.kind.value,
         entry="plugin:X",
-        api=">=0.31,<0.32",
+        api=">=0.32,<0.33",
         platforms=PLATFORMS,
     )
     return Candidate(

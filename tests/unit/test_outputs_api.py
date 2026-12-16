@@ -101,6 +101,13 @@ def test_the_list_names_each_output_with_its_values_and_settings(tmp_path):
                 "entity_type": "number",
                 "action": None,
                 "writable": True,
+                "limits": {
+                    "minimum": "0",
+                    "maximum": "5000",
+                    "step": "100",
+                    "values": [],
+                    "unit": "W",
+                },
             }
         ],
     }
@@ -114,6 +121,13 @@ def test_the_list_names_each_output_with_its_values_and_settings(tmp_path):
             "entity_type": "button",
             "action": "pulse",
             "writable": True,
+            "limits": {
+                "minimum": "1",
+                "maximum": "1",
+                "step": "1",
+                "values": [],
+                "unit": None,
+            },
         }
     ]
 

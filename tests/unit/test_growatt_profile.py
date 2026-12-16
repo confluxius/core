@@ -26,11 +26,25 @@ def profile():
     return loaded
 
 
-def test_the_profile_is_field_tested_without_write_points(profile):
+def test_the_profile_is_field_tested_and_writes_only_the_power_limit(profile):
     assert profile.verification.value == "field_tested"
-    assert profile.write_points() == {}
-    assert all(point.write is None for point in profile.points.values())
+    assert set(profile.write_points()) == {"active_power_rate"}
+    assert [name for name, point in profile.points.items() if point.write] == ["active_power_rate"]
     assert (profile.manufacturer, profile.model) == ("Growatt", "MIC/MIN TL-X")
+
+
+def test_the_power_limit_is_holding_3_and_writable(profile):
+    point = profile.points["active_power_rate"]
+    assert point.entity.unit == "%"
+    assert point.entity.measurement_class == "other"
+    assert profile.variants["modbus"].points["active_power_rate"] == {
+        "address": 3,
+        "table": "holding",
+    }
+    write = profile.write_points()["active_power_rate"]
+    assert (write.minimum, write.maximum, write.step) == (0, 100, 1)
+    assert write.min_interval_seconds == 300
+    assert point.write_spec.persistent is True
 
 
 def test_the_core_set_has_about_25_entities_of_known_classes(profile):
@@ -42,14 +56,16 @@ def test_the_core_set_has_about_25_entities_of_known_classes(profile):
         assert catalog.measurement_classes.get(entity.measurement_class) is not None
 
 
-def test_only_input_registers_carry_values_and_holding_registers_the_identity(profile):
+def test_input_registers_carry_the_values_and_holding_registers_the_identity_and_limit(profile):
     variant = profile.variants["modbus"]
     tables = {name: variant.points[name]["table"] for name in variant.points}
-    assert {tables[name] for name in profile.entity_points()} == {"input"}
+    measured = profile.entity_points() - {"active_power_rate"}
+    assert {tables[name] for name in measured} == {"input"}
     assert {name for name, table in tables.items() if table == "holding"} == {
         "dtc",
         "firmware_text",
         "serial_text",
+        "active_power_rate",
     }
 
 
@@ -69,7 +85,7 @@ def test_the_variant_asks_for_one_block_and_the_pause(profile):
 def test_the_core_set_lies_in_one_block_of_input_registers(profile):
     variant = profile.variants["modbus"]
     spans = []
-    for name in profile.entity_points():
+    for name in profile.entity_points() - {"active_power_rate"}:
         address = variant.points[name]["address"]
         width = 2 if profile.points[name].stages["decode"]["type"] == "u32" else 1
         spans.append((address, address + width))
@@ -97,7 +113,8 @@ def test_the_profile_is_what_the_selection_builds_it_from(profile):
     variant = profile.variants["modbus"]
     for item in selection["points"]:
         point = profile.points[item["name"]]
-        assert variant.points[item["name"]] == {"address": item["register"], "table": "input"}
+        table = item.get("table", "input")
+        assert variant.points[item["name"]] == {"address": item["register"], "table": table}
         assert point.entity.measurement_class == item["entity"]["class"]
         assert point.entity.unit == item["entity"].get("unit")
     assert {item["name"] for item in selection["points"]} == profile.entity_points()

@@ -1,0 +1,9 @@
+{
+  "name": "Schreibtest",
+  "description": "Ein Profilgerät mit Schreibpunkten, nur für Tests.",
+  "entity.power_limit": "Leistungsgrenze",
+  "entity.mode": "Betriebsart",
+  "value.mode.0": "Last zuerst",
+  "value.mode.1": "Batterie zuerst",
+  "value.mode.2": "Einspeisen"
+}

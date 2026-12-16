@@ -193,7 +193,7 @@ async def control_env(
         version="1.0.0",
         kind="device",
         entry="plugin:X",
-        api=">=0.31,<0.32",
+        api=">=0.32,<0.33",
         platforms=PLATFORMS,
     )
     candidate = Candidate(

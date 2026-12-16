@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldValue } from "../../eventTarget";
 import { computed, ref } from "vue";
 import type { EntityRecord } from "../../stores/devices";
 import { valueLabel } from "../../stores/ruleNames";
@@ -26,14 +27,14 @@ const options = computed(() => {
 });
 
 function typed(event: Event): void {
-  query.value = (event.target as HTMLInputElement).value;
+  query.value = fieldValue(event);
   editing.value = true;
 }
 
 /** Leaving the picker drops what was typed but not picked. */
 function leave(event: FocusEvent): void {
-  const next = event.relatedTarget as Node | null;
-  if (!next || !root.value?.contains(next)) editing.value = false;
+  const next = event.relatedTarget;
+  if (!(next instanceof Node) || !root.value?.contains(next)) editing.value = false;
 }
 
 function pick(entity: EntityRecord): void {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldValue } from "../../eventTarget";
 import { nextTick, ref } from "vue";
 import { t } from "../../text";
 
@@ -43,7 +44,7 @@ async function insert(text: string, cursor = text.length): Promise<void> {
       maxlength="200"
       :aria-invalid="invalid ? 'true' : undefined"
       data-test="value-formula"
-      @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+      @input="emit('update:modelValue', fieldValue($event))"
     />
     <div class="inserts" role="group" :aria-label="t('computed.formula.insert')">
       <button v-for="name in names" :key="`n-${name}`" class="btn small data name" type="button" :data-test="`insert-${name}`" @mousedown.prevent @click="insert(name)">

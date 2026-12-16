@@ -42,9 +42,9 @@ export const useExports = defineStore("exports", () => {
     let reply: ExportsReply;
     try {
       reply = await session.api.get<ExportsReply>("/api/v1/exports");
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (mine > held) failure.value = caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (mine > held) failure.value = error;
       return false;
     }
     if (mine < held) return true;
@@ -71,8 +71,8 @@ export const useExports = defineStore("exports", () => {
   async function loadPlugins(): Promise<void> {
     try {
       plugins.value = (await session.api.get<{ items: SetupPlugin[] }>("/api/v1/setup/plugins?kind=export")).items;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
     }
   }
 

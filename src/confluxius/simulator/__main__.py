@@ -10,7 +10,7 @@ import threading
 from collections.abc import Sequence
 
 from confluxius.core.transport import byte_seconds
-from confluxius.simulator.slave import Faults, ModbusSlave, load_values
+from confluxius.simulator.slave import Faults, ModbusSlave, Tables, Values, load_values
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -24,7 +24,8 @@ def _parser() -> argparse.ArgumentParser:
         "--values",
         default=None,
         metavar="FILE",
-        help="YAML file {holding|input|coil|discrete: {address: value}} that overrides --registers",
+        help="YAML file {holding|input|coil|discrete: {address: value}} that overrides --registers;"
+        " with {units: {unit: tables}} each unit has its own values and --units is ignored",
     )
     tcp = sub.add_parser("tcp", parents=[common], help="Modbus TCP, or RTU over TCP with --rtu")
     tcp.add_argument("--host", default="127.0.0.1")
@@ -100,22 +101,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def _slaves(args: argparse.Namespace) -> list[ModbusSlave]:
     try:
-        values = load_values(args.values) if args.values else {}
+        values = load_values(args.values) if args.values else Values({}, {})
     except (OSError, ValueError, TypeError) as error:
         raise SystemExit(f"--values: {error}") from None
+    units = values.units or {int(unit): values.tables for unit in args.units.split(",")}
+    return [_slave(unit, tables, args) for unit, tables in units.items()]
+
+
+def _slave(unit: int, tables: Tables, args: argparse.Namespace) -> ModbusSlave:
     registers = {address: address for address in range(min(args.registers, 65536))}
-    registers.update(values.get("holding", {}))
-    return [
-        ModbusSlave(
-            int(unit),
-            holding=registers,
-            inputs=values.get("input"),
-            coils=values.get("coil"),
-            discrete=values.get("discrete"),
-            faults=Faults(delay=args.delay),
-        )
-        for unit in args.units.split(",")
-    ]
+    registers.update(tables.get("holding", {}))
+    return ModbusSlave(
+        unit,
+        holding=registers,
+        inputs=tables.get("input"),
+        coils=tables.get("coil"),
+        discrete=tables.get("discrete"),
+        faults=Faults(delay=args.delay),
+    )
 
 
 async def _run_tcp(args: argparse.Namespace) -> None:

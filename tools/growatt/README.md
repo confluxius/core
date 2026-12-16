@@ -24,6 +24,14 @@ family with hundreds of registers has the same check as the first one.
    selection says `verification: field_tested` (with a comment on the device) and the build
    carries it into the profile.
 
+Holding registers. The extractor reads the input table only. A selected point with
+`table: holding` is checked against `holding_v139.yaml` instead, a short list copied by hand from
+the table of the holding registers (address, name, whether it may be written, its range, unit).
+Only registers a selection uses are listed. A holding point that is not in the list, has another
+name or unit, asks for `write:` on a register that is read only, or has write limits outside the
+range of the table breaks the build; `write:` itself is taken over unchanged. An input register
+can never be written. Today the list holds the power limit (holding 3, "Active P Rate").
+
 Two rules of the devices that a selection must keep: the off-grid inverters (SPF) reset when a
 register from 30000 is read (the profile `spf` never goes near it, and a test says so), and the
 document of the SPF allows at most 45 registers per read, within one multiple of 45 (the

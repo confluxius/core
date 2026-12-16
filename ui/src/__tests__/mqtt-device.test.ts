@@ -10,7 +10,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
 import MqttDeviceView from "../views/MqttDeviceView.vue";
-import { masterDoc, mockApi, nth, reply, START, type SentChange, type SentIntegration } from "./helpers";
+import { masterDoc, mockApi, nth, reply, START, defined, instance, shaped, isSentIntegration, isSentChange, type Routes } from "./helpers";
 
 const TEST = "POST /api/v1/setup/broker/test";
 const LISTEN = "POST /api/v1/setup/broker/listen";
@@ -55,7 +55,7 @@ const INTEGRATIONS = {
   ],
 };
 
-const world = (extra: Record<string, unknown> = {}) =>
+const world = (extra: Routes = {}): Routes =>
   ({
     "GET /api/v1/ui/start": reply(200, START),
     "GET /api/v1/config/master": reply(200, masterDoc()),
@@ -73,7 +73,7 @@ const world = (extra: Record<string, unknown> = {}) =>
     [ADD]: reply(201, { ok: true, state: "running", revision: 8, restart_required: false }),
     [CHANGE]: reply(200, { ok: true, revision: 8, restart_required: false }),
     ...extra,
-  }) as Record<string, Response>;
+  });
 
 let mounted: VueWrapper | null = null;
 let router: Router;
@@ -84,7 +84,7 @@ async function settle(): Promise<void> {
   await flushPromises();
 }
 
-async function open(path = "/geraete/mqtt/neu", extra: Record<string, unknown> = {}) {
+async function open(path = "/geraete/mqtt/neu", extra: Routes = {}) {
   const api = mockApi(world(extra));
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -113,7 +113,7 @@ const click = async (w: Wrapper, name: string) => {
   await settle();
 };
 const type = (w: Wrapper, name: string, value: string) => get(w, name).setValue(value);
-const valueOf = (w: Wrapper, name: string) => (get(w, name).element as HTMLInputElement).value;
+const valueOf = (w: Wrapper, name: string) => instance(get(w, name).element, HTMLInputElement).value;
 const sent = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
 const tick = async (w: Wrapper, name: string) => {
   await get(w, name).setValue(true);
@@ -170,12 +170,12 @@ describe("adding an MQTT device", () => {
 
     await tick(wrapper, "heard-keller/wp/leistung");
     await tick(wrapper, "heard-keller/wp/status#modus");
-    expect(all(wrapper, "value-name").map((e) => (e.element as HTMLInputElement).value)).toEqual(["leistung", "modus"]);
+    expect(all(wrapper, "value-name").map((e) => instance(e.element, HTMLInputElement).value)).toEqual(["leistung", "modus"]);
     await nth(all(wrapper, "value-unit"), 0).setValue("W");
     expect(all(wrapper, "value-unit")).toHaveLength(1); // a text has no unit
     await click(wrapper, "mqtt-save");
 
-    const body = nth(sent(api, ADD), 0) as SentIntegration;
+    const body = shaped(nth(sent(api, ADD), 0), isSentIntegration);
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "waermepumpe_im_keller",
@@ -184,7 +184,7 @@ describe("adding an MQTT device", () => {
       connection: { resource: "waermepumpe_im_keller_broker" },
     });
     expect(body.resource).toEqual({ id: "waermepumpe_im_keller_broker", ...RESOURCE });
-    const values = body.integration.settings.values;
+    const values = defined(body.integration.settings.values);
     expect(values.map((v) => [v.name, v.topic, v.path, v.type, v.unit])).toEqual([
       ["leistung", "keller/wp/leistung", "", "number", "W"],
       ["modus", "keller/wp/status", "modus", "text", ""],
@@ -254,7 +254,7 @@ describe("adding an MQTT device", () => {
     await typeBroker(wrapper);
     for (const button of ["mqtt-test", "mqtt-listen"]) {
       await click(wrapper, button);
-      const group = get(wrapper, button).element.closest("fieldset")!;
+      const group = defined(get(wrapper, button).element.closest("fieldset"));
       expect(group.textContent).toContain(de["error.address_not_allowed"]);
       expect(all(wrapper, "mqtt-failure")).toHaveLength(1);
     }
@@ -280,7 +280,7 @@ describe("changing the values of an MQTT device", () => {
   it("loads them, listens over the device and keeps the keys", async () => {
     const { wrapper, api } = await open(EDIT);
     expect(find(wrapper, "mqtt-host").exists()).toBe(false);
-    expect(all(wrapper, "value-name").map((e) => (e.element as HTMLInputElement).value)).toEqual(["Leistung", "Modus"]);
+    expect(all(wrapper, "value-name").map((e) => instance(e.element, HTMLInputElement).value)).toEqual(["Leistung", "Modus"]);
     await click(wrapper, "mqtt-listen");
     expect(sent(api, LISTEN)).toEqual([{ filter: "#", id: "wp" }]);
 
@@ -299,7 +299,7 @@ describe("changing the values of an MQTT device", () => {
   it("shows a stored value as taken among what is heard", async () => {
     const { wrapper } = await open(EDIT);
     await click(wrapper, "mqtt-listen");
-    expect((get(wrapper, "heard-keller/wp/leistung").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(get(wrapper, "heard-keller/wp/leistung").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("gives a stored value its key again when it is ticked a second time", async () => {
@@ -317,7 +317,7 @@ describe("changing the values of an MQTT device", () => {
     await click(wrapper, "mqtt-listen");
     await tick(wrapper, "heard-keller/wp/leistung");
     await click(wrapper, "mqtt-save");
-    const body = nth(sent(api, CHANGE), 0) as SentChange;
+    const body = shaped(nth(sent(api, CHANGE), 0), isSentChange);
     const keys = body.changes.settings.values.map((v) => v.key);
     expect(keys).toHaveLength(3);
     expect(new Set(keys).size).toBe(3);
@@ -325,7 +325,7 @@ describe("changing the values of an MQTT device", () => {
 
   it("keeps type and unit of a stored value, a new one may choose", async () => {
     const { wrapper } = await open(EDIT);
-    const locked = (name: string) => all(wrapper, name).map((e) => (e.element as HTMLSelectElement).disabled);
+    const locked = (name: string) => all(wrapper, name).map((e) => instance(e.element, HTMLSelectElement).disabled);
     await click(wrapper, "mqtt-add");
     expect(locked("value-type")).toEqual([true, true, false]);
     expect(locked("value-unit")).toEqual([true, false]);

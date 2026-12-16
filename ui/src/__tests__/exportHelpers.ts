@@ -1,6 +1,6 @@
 /** The world the tests of the export pages live in: two devices that count, one removed. */
 import type { Delivery, ExportTarget } from "../api/types";
-import { masterDoc, reply, START } from "./helpers";
+import { masterDoc, reply, START, type Routes } from "./helpers";
 
 const device = (key: string, name: string, extra: Record<string, unknown> = {}) => ({
   uid: `m:${key}`, integration: "meter", device_key: key, name, manufacturer: "", model: "",
@@ -104,7 +104,7 @@ export function delivery(extra: Partial<Delivery> = {}): Delivery {
 }
 
 /** The routes every export page needs; a test replaces what it is about. */
-export function exportWorld(items: ExportTarget[] = [exportTarget()], revision = 7) {
+export function exportWorld(items: ExportTarget[] = [exportTarget()], revision = 7): Routes {
   return {
     "GET /api/v1/ui/start": reply(200, { ...START, restart_available: true }),
     "GET /api/v1/devices": reply(200, EXPORT_DEVICES),
@@ -116,5 +116,5 @@ export function exportWorld(items: ExportTarget[] = [exportTarget()], revision =
     "GET /api/v1/config/master": reply(200, masterDoc()),
     "GET /api/v1/setup/plugins?kind=export": reply(200, EXPORT_PLUGINS),
     "GET /api/v1/exports": reply(200, { revision, items }),
-  } as Record<string, Response>;
+  };
 }

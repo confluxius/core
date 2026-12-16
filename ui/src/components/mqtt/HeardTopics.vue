@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { checkedOf } from "../../eventTarget";
 import { useMqttDevice, type HeardTopic } from "../../stores/mqttDevice";
 import { t } from "../../text";
 
 defineProps<{ topics: HeardTopic[] }>();
 const editor = useMqttDevice();
 
-const checked = (event: Event) => (event.target as HTMLInputElement).checked;
+const checked = checkedOf;
 </script>
 
 <template>
@@ -14,8 +15,9 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
       <component :is="row.type ? 'label' : 'div'" class="line">
         <input
           v-if="row.type"
+          :id="`heard-${row.topic}`"
           type="checkbox"
-          :checked="!!editor.find(row.topic, '')"
+          :checked="editor.has(row.topic, '')"
           :data-test="`heard-${row.topic}`"
           @change="editor.pick(row.topic, '', row.type, checked($event))"
         />
@@ -28,7 +30,7 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
           <label class="line">
             <input
               type="checkbox"
-              :checked="!!editor.find(row.topic, field.path)"
+              :checked="editor.has(row.topic, field.path)"
               :data-test="`heard-${row.topic}#${field.path}`"
               @change="editor.pick(row.topic, field.path, field.type, checked($event))"
             />

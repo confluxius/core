@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UserAdmin from "../components/UserAdmin.vue";
 import { useSession } from "../stores/session";
 import { language } from "../text";
-import { mockApi, reply } from "./helpers";
+import { mockApi, reply, defined, instance, type Routes } from "./helpers";
 
 const LIST = "GET /api/v1/auth/users";
 const CREATE = "POST /api/v1/auth/users";
@@ -15,8 +15,8 @@ const USERS = {
   ],
 };
 
-async function open(routes: Record<string, unknown>) {
-  const api = mockApi({ [LIST]: reply(200, USERS), ...(routes as Record<string, Response>) });
+async function open(routes: Routes) {
+  const api = mockApi({ [LIST]: reply(200, USERS), ...routes });
   const pinia = createPinia();
   setActivePinia(pinia);
   const session = useSession();
@@ -41,7 +41,7 @@ describe("user administration", () => {
   it("lists the users with role and state", async () => {
     const { wrapper } = await open({});
     expect(wrapper.get("[data-test=user-row-anna]").text()).toContain("anna");
-    expect((wrapper.get("[data-test=role-anna]").element as HTMLSelectElement).value).toBe("viewer");
+    expect(instance(wrapper.get("[data-test=role-anna]").element, HTMLSelectElement).value).toBe("viewer");
     expect(wrapper.get("[data-test=user-row-admin]").text()).toContain("Aktiv");
   });
 
@@ -52,12 +52,12 @@ describe("user administration", () => {
     await wrapper.get("#new-user-role").setValue("operator");
     await wrapper.get("[data-test=create-form]").trigger("submit");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === CREATE)!.body).toEqual({
+    expect(defined(api.calls.find((c) => c.key === CREATE)).body).toEqual({
       name: "ben",
       password: "long enough secret",
       role: "operator",
     });
-    expect(api.calls.filter((c) => c.key === LIST).length).toBe(2);
+    expect(api.calls.filter((c) => c.key === LIST)).toHaveLength(2);
   });
 
   it("shows user_exists at the name field", async () => {
@@ -72,7 +72,7 @@ describe("user administration", () => {
 
   const PATCH = "PATCH /api/v1/auth/users/anna";
   const roleBox = (wrapper: Awaited<ReturnType<typeof open>>["wrapper"]) =>
-    wrapper.get("[data-test=role-anna]").element as HTMLSelectElement;
+    instance(wrapper.get("[data-test=role-anna]").element, HTMLSelectElement);
 
   it("changes the role of another user only after a confirmation", async () => {
     const { wrapper, api } = await open({ [PATCH]: reply(204) });
@@ -86,7 +86,7 @@ describe("user administration", () => {
     expect(wrapper.get("[data-test=confirm-ok]").text()).toBe("Ändern");
     await wrapper.get("[data-test=confirm-ok]").trigger("click");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === PATCH)!.body).toEqual({ role: "operator" });
+    expect(defined(api.calls.find((c) => c.key === PATCH)).body).toEqual({ role: "operator" });
   });
 
   it("puts the old role back when the question is cancelled", async () => {
@@ -123,7 +123,7 @@ describe("user administration", () => {
     await wrapper.get("[data-test=disable-anna]").trigger("click");
     await wrapper.get("[data-test=confirm-ok]").trigger("click");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === "PATCH /api/v1/auth/users/anna")!.body).toEqual({ disabled: true });
+    expect(defined(api.calls.find((c) => c.key === "PATCH /api/v1/auth/users/anna")).body).toEqual({ disabled: true });
   });
 
   it("deletes only after a confirmation", async () => {
@@ -146,7 +146,7 @@ describe("user administration", () => {
     await wrapper.get("[data-test=password-input-anna]").setValue("long enough secret");
     await wrapper.get("[data-test=password-save-anna]").trigger("click");
     await flushPromises();
-    expect(api.calls.find((c) => c.key === "PATCH /api/v1/auth/users/anna")!.body).toEqual({
+    expect(defined(api.calls.find((c) => c.key === "PATCH /api/v1/auth/users/anna")).body).toEqual({
       password: "long enough secret",
     });
   });

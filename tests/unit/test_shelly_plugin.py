@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from decimal import Decimal
+from itertools import pairwise
 
 import pytest
 from shelly_fixtures import MAC, OTHER_MAC, Rig, gen1, gen2
@@ -274,10 +275,7 @@ def test_failing_rediscovery_follows_the_backoff():
         rig.context.publish(MAC, "switch_0_power", None, quality=Quality.UNAVAILABLE)
         await rig.tick(1)
         await rig.tick(200)
-        waits = [
-            round(b - a)
-            for a, b in zip(rig.device.attempts[before:], rig.device.attempts[before + 1 :])
-        ]
+        waits = [round(b - a) for a, b in pairwise(rig.device.attempts[before:])]
         assert rig.device.attempts[before] - t0 < 2
         assert waits[:2] == [10, 30]
         await rig.stop()

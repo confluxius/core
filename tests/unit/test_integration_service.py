@@ -2064,3 +2064,58 @@ def test_every_finding_code_has_its_texts_in_both_languages():
                 assert texts[language, key] != key, (language, key)
     assert texts["de", "core.computed.finding.cycle"] != texts["en", "core.computed.finding.cycle"]
     assert "als Messwert anlegen" in texts["de", "core.computed.advice.resetting_inputs"]
+
+
+def test_a_second_device_at_a_taken_address_of_the_same_connection_is_refused(tmp_path):
+    async def body(versions):
+        hooks = FakeHooks()
+        service = service_of(versions, hooks)
+        first = {**integration("shunt", "gx", "x", 225), "title": "Batteriewächter"}
+        assert (await service.add(None, first, resource("gx"))).ok
+        calls = list(hooks.calls)
+        # the address as the config holds it or as the wizard sends it: the same device
+        for address in (225, "225", " 225 "):
+            again = await service.add(1, integration("mppt", "gx", "x", address), None)
+            assert (again.ok, again.code) == (False, "invalid"), again
+            (issue,) = again.issues
+            assert issue.code == "address_taken"
+            assert issue.path == ("integrations", 1, "connection", "address")
+            assert "225" in issue.message and "Batteriewächter" in issue.message
+        assert hooks.calls == calls and versions.active_revision == 1
+        # another address at the same connection, the same address at another one: fine
+        assert (await service.add(1, integration("mppt", "gx", "x", 226), None)).ok
+        assert (
+            await service.add(
+                2, integration("other", "gx2", "x", 225), resource("gx2", "/dev/ttyUSB1")
+            )
+        ).ok
+
+    scenario(tmp_path, body)
+
+
+def test_a_device_the_platform_runs_from_another_file_holds_its_address_too(tmp_path):
+    async def body(versions):
+        service = service_of(versions, FakeHooks())
+        service.configured = lambda: [integration("by_hand", "gx", "x", 225)]
+        refused = await service.add(None, integration("mppt", "gx", "x", 225), resource("gx"))
+        assert (refused.ok, refused.code) == (False, "invalid")
+        assert "by_hand" in refused.issues[0].message  # no title: the id names it
+
+    scenario(tmp_path, body)
+
+
+def test_changing_the_address_to_a_taken_one_is_refused_and_other_changes_go_through(tmp_path):
+    async def body(versions):
+        hooks = FakeHooks()
+        service = service_of(versions, hooks)
+        assert (await service.add(None, integration("a", "gx", "x", 225), resource("gx"))).ok
+        assert (await service.add(1, integration("b", "gx", "x", 226), None)).ok
+        refused = await service.update(2, "b", {"address": 225})
+        assert (refused.ok, refused.code) == (False, "invalid")
+        assert refused.issues[0].code == "address_taken"
+        assert versions.active_revision == 2
+        # its own address again, and a change of anything else, are no conflict
+        assert (await service.update(2, "b", {"address": "226"})).ok
+        assert (await service.update(3, "b", {"title": "MPPT"})).ok
+
+    scenario(tmp_path, body)

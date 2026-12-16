@@ -1,0 +1,71 @@
+# Victron GX, service com.victronenergy.solarcharger (MPPT solar charger; the GX gives each charger
+# its own unit ID), written by hand from the "CCGX Modbus-TCP register list" 3.81. Value = raw /
+# Scalefactor. The GX refuses a request that touches a register without a value: no gap is
+# bridged, so the reserved registers 782/783 are never read, and 773/774 (VE.Can chargers only)
+# are not read at all. Read only, not yet tested at a device.
+manufacturer: Victron Energy
+model: MPPT solar charger (GX)
+verification: unverified
+defaults:
+  byte_order: big
+  word_order: big
+points:
+  battery_voltage:
+    entity: {name: entity.battery_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 100}}
+  battery_current:
+    entity: {name: entity.charge_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s16}, scale: {divisor: 10}}
+  charge_state:
+    entity: {name: entity.charge_state, entity_type: text, measurement_class: other}
+    stages:
+      decode: {type: u16}
+      map:
+        values:
+          0: "off"
+          2: fault
+          3: bulk
+          4: absorption
+          5: float
+          6: storage
+          7: equalize
+          11: other
+          245: wake_up
+          252: external_control
+  pv_voltage:
+    entity: {name: entity.pv_voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 100}, plausible: {min: 0, max: 655.35}}
+  pv_current:
+    entity: {name: entity.pv_current, entity_type: sensor, measurement_class: current, unit: A}
+    stages: {decode: {type: s16}, scale: {divisor: 10}}
+  yield_today:
+    entity: {name: entity.yield_today, entity_type: sensor, measurement_class: energy, unit: kWh, value_behavior: total_resetting}
+    stages: {decode: {type: u16}, scale: {divisor: 10}}
+  error_code:
+    entity: {name: entity.error_code, entity_type: sensor, measurement_class: other}
+    stages: {decode: {type: u16}}
+  pv_power:
+    entity: {name: entity.pv_power, entity_type: sensor, measurement_class: power, unit: W}
+    stages: {decode: {type: u32}}
+variants:
+  modbus:
+    transport: modbus
+    addressing: register
+    options:
+      max_gap: 0 # nothing undocumented or reserved is read
+    setup:
+      hints: [setup.gx]
+    points:
+      battery_voltage: {address: 771, table: holding}
+      battery_current: {address: 772, table: holding}
+      charge_state: {address: 775, table: holding}
+      pv_voltage: {address: 776, table: holding}
+      pv_current: {address: 777, table: holding}
+      yield_today: {address: 784, table: holding}
+      error_code: {address: 788, table: holding}
+      pv_power: {address: 792, table: holding} # 789 (u16 / 10) ends at 6553.5 W
+test_cases:
+  - {variant: modbus, point: battery_voltage, raw: {battery_voltage: [5240]}, expected: "52.4"}
+  - {variant: modbus, point: pv_power, raw: {pv_power: [0, 11500]}, expected: "11500"}
+  - {variant: modbus, point: charge_state, raw: {charge_state: [5]}, expected: float}
+  - {variant: modbus, point: battery_current, raw: {battery_current: [125]}, expected: "12.5"}

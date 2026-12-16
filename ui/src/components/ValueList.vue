@@ -1,22 +1,8 @@
-<script lang="ts">
-import { ref } from "vue";
-
-const SHOWN_MS = 10_000;
-
-/** The id copied last, over all lists: only that one says "copied", and not for ever. */
-const marked = ref<{ id: string; ok: boolean } | null>(null);
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-function mark(next: { id: string; ok: boolean } | null): void {
-  clearTimeout(timer);
-  marked.value = next;
-  if (next) timer = setTimeout(() => (marked.value = null), SHOWN_MS);
-}
-</script>
-
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from "vue";
+import { openOf } from "../eventTarget";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { copyText } from "../clipboard";
+import { mark, marked } from "./copiedMark";
 import { useDevices } from "../stores/devices";
 import { listValues } from "../stores/display";
 import { t } from "../text";
@@ -37,7 +23,7 @@ function forget(): void {
 }
 
 function toggle(event: Event): void {
-  open.value = (event.target as HTMLDetailsElement).open;
+  open.value = openOf(event);
   if (!open.value) forget();
 }
 

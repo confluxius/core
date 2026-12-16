@@ -1,3 +1,4 @@
+import { text } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "../i18n";
 import de from "../locales/de.json";
@@ -59,6 +60,6 @@ describe("texts of the api errors of adding and changing a device", () => {
     const api = { code, params: {}, message: "ENGLISH FROM THE API" };
     expect(createTranslator({ de, en }, () => "de").translateError(api)).not.toBe(api.message);
     expect(createTranslator({ de, en }, () => "en").translateError(api)).not.toBe(api.message);
-    expect(de[`error.${code}` as keyof typeof de]).not.toBe(en[`error.${code}` as keyof typeof en]);
+    expect(text(de, `error.${code}`)).not.toBe(text(en, `error.${code}`));
   });
 });

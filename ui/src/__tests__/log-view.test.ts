@@ -11,7 +11,7 @@ import { POLL_MS } from "../stores/logs";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import LogView from "../views/LogView.vue";
-import { mockApi, nth, reply, START } from "./helpers";
+import { mockApi, nth, reply, START, instance, text } from "./helpers";
 
 function entry(seq: number, extra: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -43,7 +43,7 @@ async function open(routes: Record<string, Response | (() => Response)>, url = "
 
 /** jsdom has no layout: give the list the measures of a scrolled box. */
 function measure(wrapper: ReturnType<typeof mount>, scrollHeight: number, clientHeight: number) {
-  const list = wrapper.find("[data-test=log-list]").element as HTMLElement;
+  const list = instance(wrapper.find("[data-test=log-list]").element, HTMLElement);
   let top = 0;
   Object.defineProperty(list, "scrollHeight", { configurable: true, get: () => scrollHeight });
   Object.defineProperty(list, "clientHeight", { configurable: true, get: () => clientHeight });
@@ -102,8 +102,8 @@ describe("log view", () => {
       { [FIRST]: reply(200, { items: [entry(1, { message: "zaehler lost" }), entry(2)], last_seq: 2 }) },
       "/protokoll?q=zaehler",
     );
-    expect((wrapper.find("[data-test=log-search]").element as HTMLInputElement).value).toBe("zaehler");
-    expect(wrapper.findAll("[data-test=log-row]").length).toBe(1);
+    expect(instance(wrapper.find("[data-test=log-search]").element, HTMLInputElement).value).toBe("zaehler");
+    expect(wrapper.findAll("[data-test=log-row]")).toHaveLength(1);
     wrapper.unmount();
   });
 
@@ -113,7 +113,7 @@ describe("log view", () => {
     await wrapper.find("[data-test=log-level]").setValue("ERROR");
     await flushPromises();
     expect(api.calls.map((c) => c.key)).toContain(errors);
-    expect(wrapper.findAll("[data-test=log-row]").length).toBe(1);
+    expect(wrapper.findAll("[data-test=log-row]")).toHaveLength(1);
     wrapper.unmount();
   });
 
@@ -157,7 +157,7 @@ describe("log view", () => {
     const list = measure(wrapper, 1000, 200);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await flushPromises();
-    expect(wrapper.findAll("[data-test=log-row]").length).toBe(4);
+    expect(wrapper.findAll("[data-test=log-row]")).toHaveLength(4);
     expect(list.scrollTop).toBe(1000);
     expect(wrapper.find("[data-test=log-new]").exists()).toBe(false);
     wrapper.unmount();
@@ -192,7 +192,7 @@ describe("log view", () => {
     await wrapper.find("[data-test=log-list]").trigger("scroll");
     await wrapper.find("[data-test=log-level]").setValue("DEBUG");
     await flushPromises();
-    expect(wrapper.findAll("[data-test=log-row]").length).toBe(10);
+    expect(wrapper.findAll("[data-test=log-row]")).toHaveLength(10);
     expect(wrapper.find("[data-test=log-new]").exists()).toBe(false);
     expect(list.scrollTop).toBe(1000);
     wrapper.unmount();
@@ -235,7 +235,7 @@ describe("log view", () => {
     const { wrapper, api } = await open({ [FIRST]: reply(200, TWO), [AFTER2]: reply(200, { items: [], last_seq: 2 }) });
     wrapper.unmount();
     await vi.advanceTimersByTimeAsync(5 * POLL_MS);
-    expect(api.calls.filter((c) => c.key.startsWith("GET /api/v1/logs")).length).toBe(1);
+    expect(api.calls.filter((c) => c.key.startsWith("GET /api/v1/logs"))).toHaveLength(1);
   });
 });
 
@@ -262,8 +262,8 @@ describe("texts of the log view", () => {
   ];
   it("exist in both languages", () => {
     for (const key of keys) {
-      expect((de as Record<string, string>)[key], `de ${key}`).toBeTruthy();
-      expect((en as Record<string, string>)[key], `en ${key}`).toBeTruthy();
+      expect(text(de, key), `de ${key}`).toBeTruthy();
+      expect(text(en, key), `en ${key}`).toBeTruthy();
     }
   });
 });

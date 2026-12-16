@@ -291,13 +291,15 @@ class Session:
     async def wait_idle(self) -> None:
         await self._idle.wait()
 
-    def _refuse_transaction(self, address: str, priority: Priority) -> None:
+    def _refuse_transaction(
+        self, address: str, priority: Priority, respect_health: bool = False
+    ) -> None:
         """Raise the CommunicationError that keeps a transaction from starting."""
         if self._closed:
             raise CommunicationError("closed")
         if self._available is not None and not self._available():
             raise CommunicationError("resource_unavailable")
-        if self._health is not None and priority in _BLOCKABLE:
+        if self._health is not None and (priority in _BLOCKABLE or respect_health):
             blocked = self._health.blocked_for(address)
             if blocked > 0:
                 raise CommunicationError("device_blocked", retry_in=round(blocked, 1))
@@ -342,10 +344,14 @@ class Session:
         priority: Priority,
         *,
         contiguous: bool = False,
+        respect_health: bool = False,
         timing: DeviceTiming = DeviceTiming(),
         max_wait: float = 30.0,
+        record_health: bool = True,
     ) -> AsyncIterator[Exchange]:
-        self._refuse_transaction(address, priority)
+        """One transaction at `address`. `record_health=False`: its outcome counts toward no
+        device's health (a setup test that borrows the session of a running device)."""
+        self._refuse_transaction(address, priority, respect_health)
         epoch = self._epoch
         grant = await self._queue.acquire(address, priority, max_wait)
         self._active += 1  # no await between the grant and this line
@@ -372,6 +378,8 @@ class Session:
             outcome = True
             completed = True
         finally:
+            if not record_health:
+                outcome = None
             self._end_transaction(address, grant, exchange, timer, completed, outcome)
 
     async def _expire_after(self, exchange: Exchange, limit: int) -> None:

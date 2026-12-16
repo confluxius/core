@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error no type declarations for node:fs
 import { readFileSync } from "node:fs";
 
-const read = (path: string): string => readFileSync(`src/${path}`, "utf-8") as string;
+const read = (path: string): string => readFileSync(`src/${path}`, "utf-8");
 
 describe("shared layout rules", () => {
   it("base.css carries the spacing of stacks, button rows, tables and fieldsets", () => {

@@ -1,3 +1,4 @@
+import { asText } from "../asText";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
@@ -33,6 +34,10 @@ export function errorTarget(path: string): { section: Section; index: number | n
   return { section, index: next !== undefined && /^\d+$/.test(next) ? Number(next) : null };
 }
 
+// a copy as JSON: the form is reactive (structuredClone refuses a proxy) and leaves out what is
+// undefined, as the saved rule does
+// the copy has the type of what was copied: JSON keeps plain data as it is
+// eslint-disable-next-line unicorn/prefer-structured-clone, @typescript-eslint/consistent-type-assertions
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /** The rule that is being edited, what the form needs to know, and the way to save it. */
@@ -114,9 +119,9 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
       }
       original.value = copy(form.value);
       loaded.value = true;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (mine === ticket) error.value = { code: caught.code, section: "top", index: null };
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      if (mine === ticket) error.value = { code: error_.code, section: "top", index: null };
     }
   }
 
@@ -152,9 +157,9 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
     try {
       await call();
       return true;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      if (caught.code === "stale_revision") {
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      if (error_.code === "stale_revision") {
         stale.value = true;
         try {
           const doc = await session.api.get<AutomationsDoc>("/api/v1/automations");
@@ -163,10 +168,10 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
         } catch {
           // the next try reads again
         }
-      } else if (caught.code === "invalid_parameter") {
-        error.value = { code: caught.code, ...errorTarget(String(caught.params.name ?? "")) };
+      } else if (error_.code === "invalid_parameter") {
+        error.value = { code: error_.code, ...errorTarget(asText(error_.params.name)) };
       } else {
-        error.value = { code: caught.code, section: "top", index: null };
+        error.value = { code: error_.code, section: "top", index: null };
       }
       return false;
     } finally {
@@ -186,9 +191,10 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
   }
 
   async function remove(): Promise<boolean> {
-    if (fromYaml.value || id.value === null) return false;
+    const current = id.value;
+    if (fromYaml.value || current === null) return false;
     return write(() =>
-      session.api.send("DELETE", `/api/v1/automations/${encodeURIComponent(id.value!)}`, {
+      session.api.send("DELETE", `/api/v1/automations/${encodeURIComponent(current)}`, {
         base_revision: revision.value,
       }),
     );

@@ -29,7 +29,7 @@ export const useHealth = defineStore("health", () => {
 
   function start(): void {
     void poll();
-    if (timer === null) timer = setInterval(() => void poll(), POLL_MS);
+    timer ??= setInterval(() => void poll(), POLL_MS);
   }
 
   /** Ask at once, if the state is being watched at all. */

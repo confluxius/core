@@ -26,7 +26,7 @@ export interface ClientOptions {
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export class ApiClient {
-  constructor(private opts: ClientOptions) {}
+  constructor(private readonly opts: ClientOptions) {}
 
   get<T>(path: string, extra?: Record<string, string>): Promise<T> {
     return this.request<T>("GET", path, undefined, extra);
@@ -68,6 +68,9 @@ export class ApiClient {
     }
     if (method !== "GET") this.opts.onWritten?.();
     if (response.ok) {
+      // the border to the platform: the caller names the type of the reply, the API documents it;
+      // checking each reply would need a schema of every endpoint
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       return (response.status === 204 ? undefined : await response.json()) as T;
     }
     const error = await this.errorOf(response);

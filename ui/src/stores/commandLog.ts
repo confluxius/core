@@ -34,7 +34,7 @@ function clock(iso: string): string {
   );
 }
 
-/** The commands of the platform, newest first, refreshed while the log is open. */
+/** The commands of the platform, newest last like the messages, refreshed while the log is open. */
 export const useCommandLog = defineStore("commandLog", () => {
   const session = useSession();
   const records = ref<CommandRecord[]>([]);
@@ -47,7 +47,8 @@ export const useCommandLog = defineStore("commandLog", () => {
   let generation = 0;
 
   const rows = computed<CommandRow[]>(() =>
-    records.value.map((r) => {
+    // the platform sends the newest first
+    [...records.value].reverse().map((r) => {
       const entity = entities.value.find((e) => e.entity_id === r.entity_id);
       const device = entity ? devices.value.find((d) => d.uid === entity.device_uid) : undefined;
       let output: (typeof outputs.value)[number] | undefined;

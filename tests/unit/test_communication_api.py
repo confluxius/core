@@ -21,7 +21,7 @@ from confluxius.plugin_api import (
 
 
 def test_api_version():
-    assert API_VERSION == "0.31.0"
+    assert API_VERSION == "0.32.0"
 
 
 def test_codes_include_the_broker_codes():
@@ -42,7 +42,8 @@ def test_broker_settings_hide_credentials():
 
 def test_events_are_plain_values():
     message = Message("t", b"x")
-    assert Delivered(message, b"") == Delivered(message, b"")
+    delivered = Delivered(message, b"")
+    assert Delivered(message, b"") == delivered
     assert Acknowledged(3, (1, 0x80)).granted == (1, 0x80)
     assert Refused(5).reason == 5
     assert Connected() == Connected() and Pong() == Pong() and Skipped() == Skipped()

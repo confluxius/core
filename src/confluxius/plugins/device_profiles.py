@@ -255,8 +255,12 @@ def _without_foreign_writes(profile: DeviceProfile, plugin_profile: DeviceProfil
     for name, point in profile.points.items():
         if point.write is not None:
             theirs = plugin_profile.points.get(name)
-            same = theirs is not None and theirs.write == point.write
+            same = (
+                theirs is not None
+                and theirs.write == point.write
+                and theirs.write_spec == point.write_spec
+            )
             if not same or profile.verification is Verification.UNVERIFIED:
-                point = replace(point, write=None)
+                point = replace(point, write=None, write_spec=None)
         points[name] = point
     return points

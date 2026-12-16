@@ -7,7 +7,13 @@ import { fileURLToPath } from "node:url";
 const dist = fileURLToPath(new URL("../../src/confluxius/web/ui_dist", import.meta.url));
 const TEXT = new Set([".html", ".js", ".css", ".mjs", ".json", ".svg"]);
 // Names that are text, never a request: XML namespaces and the link in a Vue error message.
-const ALLOWED = ["http://www.w3.org/", "https://vuejs.org/error-reference/"];
+// The one request outside: a feedback report, sent to the website only on the person's click
+// (src/feedbackPost.ts; the content security policy allows this address and no other).
+const ALLOWED = [
+  "http://www.w3.org/",
+  "https://vuejs.org/error-reference/",
+  "https://www.confluxius.com/api/rueckmeldung.php",
+];
 
 function* files(dir) {
   for (const name of readdirSync(dir)) {

@@ -1,9 +1,10 @@
+import { defined } from "./helpers";
 import { describe, expect, it } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
 
-const german = de as Record<string, string>;
-const english = en as Record<string, string>;
+const german: Record<string, string> = de;
+const english: Record<string, string> = en;
 const ofTheEditor = (key: string) => key.startsWith("computed.") || key.startsWith("devices.value.incomplete");
 const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 
@@ -14,7 +15,7 @@ describe("the texts of the editor", () => {
     for (const key of keys) {
       expect(german[key], `de ${key}`).toBeTruthy();
       expect(english[key], `en ${key}`).toBeTruthy();
-      expect(placeholders(english[key]!), key).toEqual(placeholders(german[key]!));
+      expect(placeholders(defined(english[key])), key).toEqual(placeholders(defined(german[key])));
     }
   });
 });

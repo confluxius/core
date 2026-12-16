@@ -1,10 +1,12 @@
+import { isRecord, issuesOf } from "../guards";
+import { asText } from "../asText";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
 import type { MasterDoc } from "../api/types";
 import { t, translateError, translateIssue } from "../text";
 import { useSession } from "./session";
-import { slug } from "./wizard";
+import { freeIdOf, slug } from "./wizard";
 
 /** One value as the plugin stores it. */
 export interface MqttValue {
@@ -57,12 +59,12 @@ export function valueGap(value: MqttValue): boolean {
 
 function readValue(raw: Record<string, unknown>): MqttValue {
   return {
-    key: String(raw.key ?? ""),
-    name: String(raw.name ?? ""),
-    topic: String(raw.topic ?? ""),
-    path: String(raw.path ?? ""),
+    key: asText(raw.key),
+    name: asText(raw.name),
+    topic: asText(raw.topic),
+    path: asText(raw.path),
     type: raw.type === "text" ? "text" : "number",
-    unit: String(raw.unit ?? ""),
+    unit: asText(raw.unit),
     timeout_minutes: Number(raw.timeout_minutes ?? 0),
   };
 }
@@ -163,15 +165,15 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
         }
         revision.value = found.revision;
         title.value = found.title ?? "";
-        values.value = list.map((raw) => readValue(raw as Record<string, unknown>));
+        values.value = list.map((raw) => readValue(isRecord(raw) ? raw : {}));
         stored.value = JSON.stringify(values.value);
       }
       units.value = catalog.units;
       status.value = "ready";
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       if (mine !== generation) return;
-      failure.value = [explain(caught)];
+      failure.value = [explain(error)];
       status.value = "error";
     }
   }
@@ -185,11 +187,11 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
     try {
       const reply = await session.api.send<T>("POST", path, body);
       return mine === generation ? reply : null;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       if (mine === generation) {
         failedAt.value = kind;
-        failure.value = [explain(caught)];
+        failure.value = [explain(error)];
       }
       return null;
     } finally {
@@ -208,7 +210,11 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
     heard.value = await ask("listen", "/api/v1/setup/broker/listen", { filter: filter.value, ...where });
   }
 
-  const savedValues = () => JSON.parse(stored.value) as MqttValue[];
+  /** The values as saved: `stored` holds them as written by `readValue`, which reads them back alike. */
+  const savedValues = (): MqttValue[] => {
+    const parsed: unknown = JSON.parse(stored.value);
+    return Array.isArray(parsed) ? parsed.map((raw) => readValue(isRecord(raw) ? raw : {})) : [];
+  };
   /** Type and unit of a saved value stay: history and rules were made for them. */
   const locked = (key: string) => !isNew.value && savedValues().some((v) => v.key === key);
 
@@ -218,13 +224,15 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
     const before = savedValues();
     const at = before.findIndex((v) => v.topic === topic && v.path === path);
     // its row may still be there, with another topic: a key is never given twice
-    if (at < 0 || values.value.some((v) => v.key === before[at]!.key)) return false;
+    const old = before[at];
+    if (!old || values.value.some((v) => v.key === old.key)) return false;
     saved.value = false;
-    values.value.splice(at, 0, before[at]!);
+    values.value.splice(at, 0, old);
     return true;
   }
 
   const find = (topic: string, path: string) => values.value.find((v) => v.topic === topic && v.path === path);
+  const has = (topic: string, path: string) => values.value.some((v) => v.topic === topic && v.path === path);
 
   function pick(topic: string, path: string, type: "number" | "text", on: boolean): void {
     const found = find(topic, path);
@@ -271,10 +279,7 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
     if (attempted) return attempted;
     const reply = await session.api.get<{ items: { id: string }[] }>("/api/v1/integrations");
     const taken = new Set(reply.items.map((item) => item.id));
-    const wanted = slug(title.value) || "mqtt";
-    let id = wanted;
-    for (let n = 2; taken.has(id); n += 1) id = `${wanted}_${n}`;
-    return id;
+    return freeIdOf(slug(title.value) || "mqtt", taken);
   }
 
   const settings = () => ({ values: values.value.map((v) => ({ ...v, name: v.name.trim() })) });
@@ -294,10 +299,13 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
   }
 
   async function sendChange(): Promise<void> {
+    const id = instance.value;
+    // only a saved device is changed; a new one is created instead
+    if (id === null) return;
     const mine = generation;
     const body = { base_revision: revision.value, changes: { settings: settings() } };
     const reply = await session.api.send<SaveReply>(
-      "PATCH", `/api/v1/integrations/${encodeURIComponent(instance.value!)}`, body,
+      "PATCH", `/api/v1/integrations/${encodeURIComponent(id)}`, body,
     );
     if (mine !== generation) return;
     revision.value = reply.revision;
@@ -315,7 +323,7 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
         revision.value = typeof active === "number" ? active : revision.value;
       } else changedElsewhere.value = true;
     }
-    const issues = Array.isArray(error.body.issues) ? (error.body.issues as Parameters<typeof translateIssue>[0][]) : [];
+    const issues = issuesOf(error.body);
     failure.value = issues.length ? issues.map((issue) => translateIssue(issue).message) : [explain(error)];
   }
 
@@ -339,17 +347,17 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
       stored.value = JSON.stringify(values.value);
       title.value = host.value = username.value = password.value = "";
       return added;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       if (mine !== generation) return null;
       // the answer to an add was lost, and the platform has the device
-      if (attempted && caught.code === "id_taken") {
+      if (attempted && error.code === "id_taken") {
         const id = attempted;
         title.value = host.value = username.value = password.value = "";
         stored.value = JSON.stringify(values.value);
         return { id, state: "" };
       }
-      refused(caught);
+      refused(error);
       return null;
     } finally {
       if (mine === generation) busy.value = "";
@@ -359,6 +367,6 @@ export const useMqttDevice = defineStore("mqttDevice", () => {
   return {
     status, instance, isNew, title, host, port, username, password, values, units, filter, heard, tested,
     failure, failedAt, busy, showGaps, saved, restartNeeded, changedElsewhere, dirty, brokerTyped,
-    load, discard: clear, test, listen, find, locked, pick, add, update, remove, save,
+    load, discard: clear, test, listen, find, has, locked, pick, add, update, remove, save,
   };
 });

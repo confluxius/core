@@ -27,7 +27,8 @@ export interface RestoreStatus {
   restart_available?: boolean;
 }
 
-export type Role = "viewer" | "operator";
+export const ROLES = ["viewer", "operator"] as const;
+export type Role = (typeof ROLES)[number];
 
 export interface LoginReply {
   token: string;
@@ -62,7 +63,8 @@ export interface Me {
 }
 
 export type OutputKind = "switch" | "light" | "roller" | "value";
-export type Attached = "light" | "socket" | "door" | "cover" | "other";
+export const ATTACHED = ["light", "socket", "door", "cover", "other"] as const;
+export type Attached = (typeof ATTACHED)[number];
 export type OutputAction = "state" | "level" | "position" | "up" | "down" | "stop" | "pulse";
 
 export interface OutputSettings {
@@ -72,12 +74,23 @@ export interface OutputSettings {
   name: string;
 }
 
+export interface OutputLimits {
+  minimum: string;
+  maximum: string;
+  step: string | null;
+  /** The values a device accepts when it knows only a list; empty otherwise. */
+  values: string[];
+  unit: string | null;
+}
+
 export interface OutputValue {
   entity_id: string;
   point: string;
   entity_type: string;
   action: OutputAction | null;
   writable: boolean;
+  /** What may be written to the value; numbers as text. */
+  limits?: OutputLimits;
 }
 
 export interface OutputItem {
@@ -288,6 +301,13 @@ export interface TcpResourceInfo {
   serial_bus: boolean;
 }
 
+/** An address a device at a connection uses already, with the id and the title of that device. */
+export interface TakenAddress {
+  address: string;
+  id: string;
+  title: string;
+}
+
 /** An http resource of the configuration, as far as the wizard compares it. */
 export interface HttpResourceInfo {
   id: string;
@@ -344,9 +364,23 @@ export interface SerialPortInfo {
   busy_adapter?: string | null;
 }
 
+/** The line settings and what the telegram of a meter told, as listening found them. */
+export interface ListenFound {
+  baudrate: number;
+  bytesize: number;
+  parity: string;
+  stopbits: number;
+  format: string;
+  server_id?: string;
+  manufacturer?: string;
+  known?: string[];
+  unknown?: string[];
+  coarse_counters?: boolean;
+}
+
 export interface ListenResult {
   device: string;
-  found: Record<string, unknown> | null;
+  found: ListenFound | null;
   tried: unknown[];
 }
 
@@ -363,11 +397,14 @@ export interface TestEntity {
   role_suggested: string | null;
 }
 
+/** A read value as the platform sends it: text, a truth value, or nothing. */
+export type ReadValue = string | boolean | null;
+
 /** One measurement of the check of an unverified profile at the device. */
 export interface ProfileCheckPoint {
   point: string;
   raw: string | null;
-  value: string | boolean | null;
+  value: ReadValue;
   unit: string | null;
   /** The name of the point and the texts of its codes, in the language of the user. */
   name_text?: string;
@@ -425,6 +462,17 @@ export interface ProfileCheckEntry {
   compared: string[];
 }
 
+/** What a device told about itself in a test, and how it fits the chosen profile. */
+export interface TestIdentity {
+  model?: string | null;
+  firmware?: string | null;
+  serial?: string | null;
+  /** Codes of what does not fit, such as model_mismatch. */
+  checks?: string[];
+  suggestions?: string[];
+  firmware_unchecked?: string[];
+}
+
 export interface TestResult {
   ok: boolean;
   /** Why a network test failed: auth_required, auth_failed, timeout, unreachable or not_a_device. */
@@ -432,7 +480,7 @@ export interface TestResult {
   state: string;
   exit_code?: number;
   device?: Record<string, unknown>;
-  identity?: Record<string, unknown> | null;
+  identity?: TestIdentity | null;
   entities: TestEntity[];
   items: unknown[];
   profile_check?: ProfileCheckBlock;
@@ -604,6 +652,10 @@ export interface BackupSettingsValues {
   target: string;
 }
 
+/** A change of the backup settings as typed: a keep that is no number goes as text, and the
+ * platform says what is wrong with it. */
+export type BackupSettingsChange = Partial<Omit<BackupSettingsValues, "keep"> & { keep: number | string }>;
+
 export interface BackupFile {
   name: string;
   size: number;
@@ -692,8 +744,8 @@ export interface RawPoint {
   raw: unknown;
   raw_kind: RawKind;
   truncated: boolean;
-  decoded: string | boolean | null;
-  value: string | boolean | null;
+  decoded: ReadValue;
+  value: ReadValue;
   unit: string | null;
   quality: string | null;
   reason: string | null;

@@ -30,8 +30,8 @@ export const useAutomations = defineStore("automations", () => {
       revision.value = doc.revision;
       loaded.value = true;
       failed.value = false;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       failed.value = true;
     }
   }
@@ -45,8 +45,8 @@ export const useAutomations = defineStore("automations", () => {
       ]);
       entities.value = ents.items;
       devices.value = devs.items;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
     }
   }
 
@@ -71,9 +71,9 @@ export const useAutomations = defineStore("automations", () => {
       });
       await load();
       return true;
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      stale.value = caught.code === "stale_revision";
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      stale.value = error.code === "stale_revision";
       await load();
       return false;
     }

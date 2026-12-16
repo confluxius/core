@@ -49,7 +49,9 @@ export function sendable(values: ValueDraft[], stored: ValueDraft[]): Sent | nul
     const rows = used.inputs.flatMap((input, row) =>
       INPUT_NAME.test(input.name) && input.source !== "" ? [row] : [],
     );
-    settings.push(toSettings([{ ...used, inputs: rows.map((row) => used.inputs[row]!) }])[0]!);
+    const [setting] = toSettings([{ ...used, inputs: rows.flatMap((row) => used.inputs[row] ?? []) }]);
+    if (!setting) continue;
+    settings.push(setting);
     keys.push(value.key);
     inputs.push(rows);
   }
@@ -83,7 +85,7 @@ export function mapReply(reply: CheckReply, sent: Sent, previous: CheckResult): 
 }
 
 /** Refusals that no change of the draft can undo. */
-const FINAL = ["from_yaml", "id_taken"];
+const FINAL = new Set(["from_yaml", "id_taken"]);
 
 export function createChecker(options: {
   send: (settings: Sent["settings"]) => Promise<CheckReply>;
@@ -122,14 +124,14 @@ export function createChecker(options: {
     let failure: ApiError | null = null;
     try {
       reply = await options.send(sent.settings);
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      failure = caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      failure = error;
     } finally {
       asking = false;
     }
     if (disposed) return;
-    if (failure && FINAL.includes(failure.code)) {
+    if (failure && FINAL.has(failure.code)) {
       options.onRefused(failure);
       return;
     }

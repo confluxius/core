@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openOf } from "../eventTarget";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import BusySpinner from "../components/BusySpinner.vue";
@@ -136,7 +137,7 @@ async function create(): Promise<void> {
           class="settings"
           data-test="export-advanced"
           :open="advancedOpen"
-          @toggle="advancedOpen = ($event.target as HTMLDetailsElement).open"
+          @toggle="advancedOpen = openOf($event)"
         >
           <summary>{{ t("exports.advanced") }}</summary>
           <SchemaForm

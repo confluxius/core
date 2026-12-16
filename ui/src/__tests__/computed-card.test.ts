@@ -1,3 +1,4 @@
+import { control, defined, instance } from "./helpers";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CatalogReply, Finding, Preview } from "../api/types";
@@ -37,23 +38,30 @@ const result = (preview: Partial<Preview> | null, findings: CardResult["findings
 });
 
 let wrapper: ReturnType<typeof mount<typeof ValueCard>>;
-function card(props: Record<string, unknown> = {}) {
+/** The value the card was given last, as its owner holds it. */
+let current: ValueDraft;
+function card(props: { value?: ValueDraft; [prop: string]: unknown } = {}) {
+  current = props.value ?? value();
   wrapper = mount(ValueCard, {
     attachTo: document.body,
     props: {
-      value: value(), open: true, locked: false, catalog: CATALOG, sources: SOURCES, showGaps: false,
+      open: true, locked: false, catalog: CATALOG, sources: SOURCES, showGaps: false,
       // the card is controlled: its owner gives the new value back
-      "onUpdate:value": (next: ValueDraft) => wrapper.setProps({ value: next }),
+      "onUpdate:value": (next: ValueDraft) => {
+        current = next;
+        return wrapper.setProps({ value: next });
+      },
       ...props,
+      value: current,
     },
   });
   return wrapper;
 }
-const now = () => wrapper.props("value") as ValueDraft;
+const now = () => current;
 const part = (name: string) => wrapper.get(`[data-test='${name}']`);
 const has = (name: string) => wrapper.find(`[data-test='${name}']`).exists();
 const choices = (name: string) => part(name).findAll("option").map((o) => o.text());
-const disabled = (name: string) => (part(name).element as HTMLInputElement).disabled;
+const disabled = (name: string) => control(part(name).element).disabled;
 
 beforeEach(() => (language.value = "de"));
 afterEach(() => wrapper?.unmount());
@@ -109,32 +117,32 @@ describe("the card of a computed value", () => {
 
   it("shows a stored unit or class the catalog refuses, and lets it be changed", async () => {
     card({ value: value({ unit: "kw" }) });
-    const unit = part("value-unit").element as HTMLSelectElement;
+    const unit = instance(part("value-unit").element, HTMLSelectElement);
     expect(unit.value).toBe("kw");
     expect(choices("value-unit")).toContain("kw (unzulässig)");
     await part("value-unit").setValue("kW");
     expect(now().unit).toBe("kW");
     wrapper.unmount();
     card({ value: value({ measurement_class: "watts", value_behavior: "total_increasing" }) });
-    expect((part("value-class").element as HTMLSelectElement).value).toBe("watts");
+    expect(instance(part("value-class").element, HTMLSelectElement).value).toBe("watts");
     expect(choices("value-class")).toContain("watts (unzulässig)");
-    expect((part("value-behavior").element as HTMLSelectElement).value).toBe("total_increasing");
+    expect(instance(part("value-behavior").element, HTMLSelectElement).value).toBe("total_increasing");
   });
 
   it("takes no replacement for a counter, but shows one that is there", async () => {
     const counter = { measurement_class: "energy", unit: "kWh", value_behavior: "total_increasing" as const };
     card({ value: value({ ...counter, inputs: [input("a", "u:a", "5"), input("b", "u:b")] }) });
     expect(disabled("input-replacement-0")).toBe(true);
-    expect((part("input-replacement-0").element as HTMLInputElement).value).toBe("5");
+    expect(instance(part("input-replacement-0").element, HTMLInputElement).value).toBe("5");
     expect(wrapper.text()).toContain("Bei einem Zählerstand gibt es keinen Ersatzwert");
     expect(has("input-replacement-remove-1")).toBe(false);
     await part("input-replacement-remove-0").trigger("click");
-    expect(now().inputs[0]!.replacement).toBe("");
+    expect(defined(now().inputs[0]).replacement).toBe("");
   });
 
   it("inserts names and functions at the cursor", async () => {
     card({ value: value({ formula: "a + " }) });
-    const field = part("value-formula").element as HTMLInputElement;
+    const field = instance(part("value-formula").element, HTMLInputElement);
     field.setSelectionRange(4, 4);
     await part("insert-b").trigger("click");
     await flushPromises();
@@ -166,7 +174,7 @@ describe("the card of a computed value", () => {
     expect(part("source-option-u:b").text()).toContain("WR2 · Leistung");
     expect(part("source-option-u:b").text()).toContain("kein Wert");
     await part("source-option-u:b").trigger("click");
-    expect(now().inputs[0]!.source).toBe("u:b");
+    expect(defined(now().inputs[0]).source).toBe("u:b");
     expect(has("source-search-0")).toBe(false);
     expect(part("source-button-0").text()).toContain("WR2 · Leistung");
   });
@@ -187,7 +195,7 @@ describe("the card of a computed value", () => {
   it("leaves the formula alone when an input is renamed", async () => {
     card();
     await part("input-name-0").setValue("x");
-    expect(now().inputs[0]!.name).toBe("x");
+    expect(defined(now().inputs[0]).name).toBe("x");
     expect(now().formula).toBe("a + b");
     await wrapper.setProps({
       result: result(null, [finding({ code: "unknown_name", field: "formula", message: "Unbekannt: a" })]),

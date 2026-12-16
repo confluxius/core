@@ -88,7 +88,7 @@ from confluxius.core.resources import (
 )
 from confluxius.core.schedule import SunUp
 from confluxius.core.scheduler import NightMode, Scheduler
-from confluxius.core.session import DeviceTiming
+from confluxius.core.session import DeviceTiming, Session
 from confluxius.core.sources import SourceSelector
 from confluxius.core.state import StateManager
 from confluxius.core.sun import NightRule
@@ -442,11 +442,14 @@ class App:
         clock: Clock | None = None,
         start_web: bool = True,
         only_instance: str | None = None,
+        lent: Mapping[str, Session] | None = None,
     ) -> None:
         use_bundled_timezones()
         self.platform = platform
         # Probe (D23): only this integration entry and its resource are prepared and started.
         self._only_instance = only_instance
+        # resource id -> the session of a running platform's resource this probe borrows
+        self._lent = dict(lent or {})
         self.start_web = start_web
         self.web: WebServer | None = None
         # Created in run(); read-only for AppStatus. Not in self.groups, which fixes the stop order.
@@ -927,6 +930,8 @@ class App:
             server=self.probe_server,
         )
         setup.dial_broker = self._dial_broker_of
+        setup.lend = self._lendable
+        setup.configured = lambda: list(self.integration_entries.values())
         submission = SubmissionService(
             tools.ports,
             self.clock,
@@ -935,6 +940,10 @@ class App:
             own_ports=lambda: {port},
         )
         return tools, setup, submission
+
+    def _lendable(self, resource_id: str) -> Session | None:
+        """The session of an open resource, for a setup test that borrows its connection."""
+        return self.resources.lendable(resource_id) if self.resources is not None else None
 
     def _start_web(self) -> None:
         """Start the status API as group "web" (both modes), importing the web stack only now."""
@@ -1053,7 +1062,7 @@ class App:
         return self._integrations
 
     def _new_integration_service(self, versions: ConfigVersions) -> IntegrationService:
-        return IntegrationService(
+        service = IntegrationService(
             versions,
             hooks=self.live_hooks(),
             settings=lambda: self.settings,
@@ -1067,6 +1076,8 @@ class App:
             export_attachment=self._export_attachment,
             control=self.control,
         )
+        service.configured = lambda: list(self.integration_entries.values())
+        return service
 
     def _outputs_service(self) -> OutputsService:
         """The list of outputs. Without versions nothing in it is editable."""
@@ -1837,8 +1848,7 @@ class App:
         self._rejected_resources = set()
         for entry in entries:
             try:
-                spec, transports, broker = self._resource_parts(entry)
-                manager.register(spec, transports, broker=broker)
+                self._add_resource(manager, entry)
             except ResourceError as error:
                 log.error("resource %s rejected: %s", entry["id"], error.code)
                 self._rejected_resources.add(entry["id"])
@@ -1846,6 +1856,15 @@ class App:
             if entry["adapter"] and entry["adapter"] not in self.adapters:
                 log.error("resource %s: adapter %s is not available", entry["id"], entry["adapter"])
         self.resources = manager
+
+    def _add_resource(self, manager: ResourceManager, entry: dict) -> None:
+        """Register one resource entry, or borrow it when the probe was lent its session."""
+        lent = self._lent.get(entry["id"])
+        if lent is not None:
+            manager.lend(resource_spec(entry), lent)
+            return
+        spec, transports, broker = self._resource_parts(entry)
+        manager.register(spec, transports, broker=broker)
 
     def _resource_parts(self, entry: dict):
         """Spec, transports and broker of one resource entry; `ResourceError` if it is unusable."""

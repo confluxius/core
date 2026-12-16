@@ -54,11 +54,21 @@ class VariantSetup:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ProfileWrite:
+    """What the `write:` block of a point says beyond the limits of `WritePoint`."""
+
+    address: Mapping[str, Any] | None = None  # None: the read address (holding register or coil)
+    readback: str | None = None  # the point that shows what the device took over
+    persistent: bool = False  # the register is stored in flash: write it rarely
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ProfilePoint:
     name: str
     entity: EntityDescription | None  # None for helper points
     stages: Mapping[str, Any]  # keys from STAGES, content checked for shape only
     write: WritePoint | None = None
+    write_spec: ProfileWrite | None = None  # set exactly when `write` is set
     firmware_from: str | None = None  # the point exists from this firmware on (inclusive)
     firmware_to: str | None = None  # ... up to this firmware (inclusive)
 

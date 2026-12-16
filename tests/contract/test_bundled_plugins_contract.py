@@ -95,6 +95,11 @@ def test_bundled_carlo_gavazzi_plugin_passes_the_contract_kit():
     assert [f for f in findings if f.severity != "info"] == []
 
 
+def test_bundled_victron_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "victron")
+    assert [f for f in findings if f.severity != "info"] == []
+
+
 def test_bundled_daly_plugins_pass_the_contract_kit():
     for plugin in ("daly", "daly_bms"):
         findings = check_plugin(BUILTIN_ROOT / plugin)
@@ -112,6 +117,11 @@ def test_bundled_pi30_plugins_pass_the_contract_kit():
         assert [f for f in findings if f.severity != "info"] == [], plugin
 
 
+# A Victron GX gives its solar chargers and battery monitors their unit IDs itself (since Venus
+# 2.60): there is no factory setting, the hint of the profile says where the GX shows the number.
+NO_FACTORY_ADDRESS = {"victron/solarcharger.yaml:modbus", "victron/battery.yaml:modbus"}
+
+
 def test_every_bundled_modbus_profile_suggests_the_factory_address():
     # The wizard fills the bus address (unit id) in from the profile; without one a person with
     # one device on USB must look up a number that is nearly always the factory setting.
@@ -124,4 +134,6 @@ def test_every_bundled_modbus_profile_suggests_the_factory_address():
         if variant.get("transport") == "modbus"
         and "address" not in ((variant.get("setup") or {}).get("defaults") or {})
     ]
-    assert missing == []
+    assert sorted(set(missing) - NO_FACTORY_ADDRESS) == []
+    # an exemption that no longer applies must go, or it would hide a later regression
+    assert sorted(NO_FACTORY_ADDRESS - set(missing)) == []

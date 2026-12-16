@@ -11,12 +11,12 @@ export interface CompareRow {
 }
 
 const RANK: Record<string, number> = { W: 0, kW: 0, V: 2 };
-const ENERGY = ["Wh", "kWh"];
+const ENERGY = new Set(["Wh", "kWh"]);
 /** The energy of today, as plugins name it; a lifetime counter is not easy to read off a display. */
 const TODAY = /today|daily|heute/i;
 
 function rank(row: CompareRow): number {
-  if (row.unit !== null && ENERGY.includes(row.unit)) return TODAY.test(row.point) ? 1 : 3;
+  if (row.unit !== null && ENERGY.has(row.unit)) return TODAY.test(row.point) ? 1 : 3;
   return row.unit === null ? 3 : (RANK[row.unit] ?? 3);
 }
 

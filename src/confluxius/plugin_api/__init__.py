@@ -89,6 +89,7 @@ from confluxius.plugin_api.reading import (
     PointAddress,
     PointReader,
     PointResult,
+    PointWriter,
     Raw,
     ReadRequest,
     ReadSplit,
@@ -118,7 +119,7 @@ from confluxius.plugin_api.vocabulary import (
     Quality,
 )
 
-API_VERSION = "0.31.0"
+API_VERSION = "0.32.0"
 
 __all__ = [
     "ADDRESSING",
@@ -175,6 +176,7 @@ __all__ = [
     "PointAddress",
     "PointReader",
     "PointResult",
+    "PointWriter",
     "Pong",
     "Preset",
     "Priority",

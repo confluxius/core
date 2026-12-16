@@ -17,11 +17,8 @@ function choose(kind: AttachmentKind): void {
   // a profile the person chose in the profile step stays; its variant follows the way of connecting
   // and a plugin with a single profile and no profile step has that one for every way
   const profiles = wizard.plugin?.profiles ?? [];
-  const chosen = wizard.setup?.steps.includes("profile")
-    ? profiles.find((p) => p.key === wizard.profile)
-    : profiles.length === 1
-      ? profiles[0]
-      : undefined;
+  let chosen = profiles.length === 1 ? profiles[0] : undefined;
+  if (wizard.setup?.steps.includes("profile")) chosen = profiles.find((p) => p.key === wizard.profile);
   wizard.profile = chosen?.key ?? "";
   wizard.variant = chosen ? variantName(chosen, kind) : "";
   wizard.host = "";

@@ -185,10 +185,10 @@ class RestoreService:
             self._uploading = False
 
     async def _receive(self, chunks: AsyncIterator[bytes], part: Path) -> None:
-        handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
+        out = await asyncio.to_thread(_open_part, part)
         received = 0
         waiting = bytearray()
-        with os.fdopen(handle, "wb") as out:
+        with out:
             source = aiter(chunks)
             while True:
                 try:
@@ -297,3 +297,9 @@ class RestoreService:
         with contextlib.suppress(asyncio.CancelledError):
             if done:
                 task.result()
+
+
+def _open_part(part: Path) -> BinaryIO:
+    """The upload file, only for the owner (0600), opened outside the event loop."""
+    handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
+    return os.fdopen(handle, "wb")

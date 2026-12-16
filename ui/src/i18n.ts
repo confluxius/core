@@ -11,7 +11,7 @@ export interface ApiErrorBody {
 
 function fill(text: string, params?: Record<string, unknown>): string {
   if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
+  return text.replaceAll(/\{(\w+)\}/g, (whole, name: string) =>
     name in params ? String(params[name]) : whole,
   );
 }

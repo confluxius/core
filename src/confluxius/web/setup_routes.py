@@ -234,6 +234,8 @@ class SetupApi(Protocol):
 
     def http_resources(self) -> list[dict[str, Any]]: ...
 
+    def taken_addresses(self, resource_id: str) -> list[dict[str, str]]: ...
+
     def confirm_profile(
         self,
         plugin: str,
@@ -262,7 +264,18 @@ def parse_confirm(body: object) -> tuple[str, str, str, list[str], str, str]:
     return plugin, profile, variant, compared, model, firmware
 
 
-def build_setup_routes(
+def _resource_items(query: Mapping[str, str], service: SetupApi) -> list[dict[str, Any]]:
+    """What GET /setup/resources lists: the addresses in use at one connection (`taken`), the
+    http resources (`kind=http`) or the tcp resources."""
+    taken = query.get("taken")
+    if taken is not None:
+        return list(service.taken_addresses(taken))
+    if query.get("kind") == "http":
+        return service.http_resources()
+    return service.resources()
+
+
+def build_setup_routes(  # noqa: C901  # the count is the sum of small, independent handlers
     api: SetupApi | None, error: Callable[..., JSONResponse], language: Callable[[], str]
 ) -> list[Route]:
     def guarded(handler: Callable[[Request, SetupApi], Any]):
@@ -301,9 +314,7 @@ def build_setup_routes(
         return JSONResponse(await service.broker_topics(await draft_of(request)))
 
     async def resources(request: Request, service: SetupApi) -> Response:
-        if request.query_params.get("kind") == "http":
-            return JSONResponse({"items": service.http_resources()})
-        return JSONResponse({"items": service.resources()})
+        return JSONResponse({"items": _resource_items(request.query_params, service)})
 
     async def confirm(request: Request, service: SetupApi) -> Response:
         try:

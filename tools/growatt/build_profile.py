@@ -14,6 +14,10 @@ scale, type?, pair?, plausible?, map?}`. `scale` is the value of one step in the
 entity (`0.1` for `0.1W`), `pair: true` is a 32-bit value in `register` (high half) and
 `register + 1` (low half), `doc_name` is the name of the variable in the table (a second check
 against an address that is off by one).
+
+A point with `table: holding` is checked against the list of holding registers
+(`holding_v139.yaml`, copied by hand from the table) instead: the name, and for `write:` that the
+register may be written and the limits lie in its range. `write:` is taken over unchanged.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -33,6 +38,7 @@ except ImportError:  # pragma: no cover - the import path depends on how the too
     from tools.growatt.extract_v139 import Row, duplicate_addresses, load_rows
 
 DEFAULT_SOURCE = "the Growatt Modbus RTU protocol (V1.39)"
+HOLDING_LIST = Path(__file__).resolve().parent / "holding_v139.yaml"
 
 
 # a selection may say that a person has compared the profile with a device; nothing more
@@ -50,6 +56,83 @@ class BuildError(Exception):
     """The selection does not fit the table, or is not a selection."""
 
 
+@dataclass(frozen=True)
+class HoldingRow:
+    """One holding register of the hand-copied list."""
+
+    address: int
+    name: str
+    access: str  # "W": the table allows writing; "R": read only
+    minimum: int
+    maximum: int
+    unit: str | None
+    note: str
+
+
+def load_holding(path: Path) -> dict[int, HoldingRow]:
+    """The list of holding registers by address."""
+    listed = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    return {
+        int(item["address"]): HoldingRow(
+            int(item["address"]),
+            str(item["name"]),
+            str(item["access"]),
+            int(item["minimum"]),
+            int(item["maximum"]),
+            item.get("unit"),
+            str(item.get("note", "")),
+        )
+        for item in listed
+    }
+
+
+def _entity(name: str, entity: Mapping[str, Any]) -> dict[str, Any]:
+    """The entity description of a selected point."""
+    description: dict[str, Any] = {
+        "name": f"entity.{name}",
+        "entity_type": entity.get("type", "sensor"),
+        "measurement_class": entity["class"],
+    }
+    if entity.get("unit") is not None:
+        description["unit"] = entity["unit"]
+    if entity.get("role"):
+        description["role"] = entity["role"]
+    if entity.get("behavior"):
+        description["value_behavior"] = entity["behavior"]
+    return description
+
+
+def _holding_point(
+    point: Mapping[str, Any], holding: Mapping[int, HoldingRow]
+) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """The name, the profile point and the address entry of a selected holding register."""
+    register, name = int(point["register"]), str(point["name"])
+    row = holding.get(register)
+    if row is None:
+        raise BuildError(f"{name}: the holding register {register} is not in the list")
+    if point.get("doc_name") and row.name != point["doc_name"]:
+        raise BuildError(
+            f"{name}: holding register {register} is {row.name!r}, not {point['doc_name']!r}"
+        )
+    entity = dict(point["entity"])
+    if row.unit and row.unit != entity.get("unit"):
+        raise BuildError(f"{name}: the list says {row.unit} for holding {register}")
+    described: dict[str, Any] = {
+        "entity": _entity(name, entity),
+        "stages": {"decode": {"type": point.get("type", "u16")}},
+    }
+    write = point.get("write")
+    if write is not None:
+        if row.access != "W":
+            raise BuildError(f"{name}: holding register {register} is read only")
+        if not row.minimum <= write["minimum"] <= write["maximum"] <= row.maximum:
+            raise BuildError(
+                f"{name}: holding register {register} takes {row.minimum} to {row.maximum}"
+            )
+        described["write"] = dict(write)
+    return name, described, {"address": register, "table": "holding"}
+
+
 def _divisor(scale: Decimal) -> dict[str, Any]:
     """The stage that multiplies a raw value with `scale`."""
     inverse = 1 / scale
@@ -62,6 +145,8 @@ def _point(
     point: Mapping[str, Any], rows: Mapping[int, Row], duplicates: Sequence[int] = ()
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """The name, the profile point and the address entry of one selected point."""
+    if point.get("write") is not None:
+        raise BuildError(f"{point.get('name')}: only a holding register may be written")
     try:
         register, name = int(point["register"]), str(point["name"])
         entity = dict(point["entity"])
@@ -100,22 +185,20 @@ def _point(
         stages["formula"] = {"expr": str(point["formula"])}  # over helpers; runs before the map
     if point.get("map"):
         stages["map"] = {"values": dict(point["map"])}
-    description: dict[str, Any] = {
-        "name": f"entity.{name}",
-        "entity_type": entity.get("type", "sensor"),
-        "measurement_class": entity["class"],
-    }
-    if unit is not None:
-        description["unit"] = unit
-    if entity.get("role"):
-        description["role"] = entity["role"]
-    if entity.get("behavior"):
-        description["value_behavior"] = entity["behavior"]
-    return name, {"entity": description, "stages": stages}, {"address": register, "table": "input"}
+    return (
+        name,
+        {"entity": _entity(name, entity), "stages": stages},
+        {"address": register, "table": "input"},
+    )
 
 
-def build_profile(selection: Mapping[str, Any], rows: Sequence[Row]) -> str:
-    """The text of the profile file."""
+def build_profile(
+    selection: Mapping[str, Any],
+    rows: Sequence[Row],
+    holding: Mapping[int, HoldingRow] | None = None,
+) -> str:
+    """The text of the profile file. `holding` is the list of holding registers a point with
+    `table: holding` is checked against; without it, such a point is refused."""
     by_address = {row.address: row for row in rows if row.table == "input"}
     for key in ("key", "manufacturer", "model", "variant", "points"):
         if key not in selection:
@@ -131,7 +214,10 @@ def build_profile(selection: Mapping[str, Any], rows: Sequence[Row]) -> str:
             **({"length": helper["length"]} if "length" in helper else {}),
         }
     for point in selection["points"]:
-        name, described, address = _point(point, by_address, duplicates)
+        if point.get("table") == "holding":
+            name, described, address = _holding_point(point, holding or {})
+        else:
+            name, described, address = _point(point, by_address, duplicates)
         if name in points:
             raise BuildError(f"{name}: the name is used twice")
         points[name] = described
@@ -169,11 +255,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("selection", type=Path)
     parser.add_argument("--table", type=Path, default=Path("tools/growatt/work/v139_input.json"))
+    parser.add_argument("--holding", type=Path, default=HOLDING_LIST)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     selection = yaml.safe_load(args.selection.read_text(encoding="utf-8"))
     try:
-        text = build_profile(selection, load_rows(args.table))
+        text = build_profile(selection, load_rows(args.table), load_holding(args.holding))
     except BuildError as error:
         print(f"build refused: {error}", file=sys.stderr)
         return 1

@@ -4,6 +4,7 @@ parameters only, never text from the file."""
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -18,9 +19,11 @@ from confluxius.core.catalog import Catalog, CatalogError
 from confluxius.core.processing import (
     STAGE_SCHEMAS,
     UNIT_FACTORS,
+    WRITABLE_STAGES,
     FormulaError,
     parse_formula,
     references,
+    representable,
     width,
 )
 from confluxius.core.processing.specs import BYTE_TYPES, TYPE_WIDTH
@@ -35,6 +38,7 @@ from confluxius.plugin_api.profile import (
     ProfilePoint,
     ProfileTestCase,
     ProfileVariant,
+    ProfileWrite,
     VariantSetup,
     Verification,
 )
@@ -69,18 +73,6 @@ _ENTITY_SCHEMA = Field(
         "sign_convention": Field(kind="string", default="none"),
         "role": Field(kind="string", default="none"),
         "source_rank": Field(kind="integer", default=1, minimum=1),
-    },
-)
-
-_WRITE_SCHEMA = Field(
-    kind="object",
-    fields={
-        "minimum": Field(kind="number", required=True),
-        "maximum": Field(kind="number", required=True),
-        "step": Field(kind="number"),
-        "confirm_seconds": Field(kind="number", default=30),
-        "tolerance": Field(kind="number", default=0),
-        "min_interval_seconds": Field(kind="number", default=60),
     },
 )
 
@@ -158,6 +150,23 @@ _ADDRESS_SCHEMAS = {
         },
     ),
 }
+
+_WRITE_SCHEMA = Field(
+    kind="object",
+    fields={
+        "minimum": Field(kind="number", required=True),
+        "maximum": Field(kind="number", required=True),
+        "step": Field(kind="number"),
+        "values": Field(kind="list", item=Field(kind="number")),
+        "confirm_seconds": Field(kind="number", default=30),
+        "tolerance": Field(kind="number", default=0),
+        # no default: the interval protects the device, so the profile must name it
+        "min_interval_seconds": Field(kind="number"),
+        "address": Field(kind="any"),  # checked with the register schema only when present
+        "readback": Field(kind="string"),
+        "persistent": Field(kind="boolean", default=False),
+    },
+)
 
 _OPTIONS_SCHEMA = Field(
     kind="object",
@@ -310,6 +319,8 @@ def _load_profile(
         return None, out.problems
     identify = _read_identify(data.get("identify"), points, out)
     _check_references(points, variants, out)
+    defaults = {k: v for k, v in (data.get("defaults") or {}).items() if v is not None}
+    _check_write_points(points, variants, defaults, out)
     _check_identify_addressed(identify, variants, out)
     cases = _check_cases(cases, points, variants, out)
 
@@ -322,7 +333,9 @@ def _load_profile(
     if verification is Verification.UNVERIFIED and not device:
         # write limits were validated above; the profile itself carries none, so no plugin
         # can use them by mistake
-        points = {name: replace(point, write=None) for name, point in points.items()}
+        points = {
+            name: replace(point, write=None, write_spec=None) for name, point in points.items()
+        }
 
     firmware = data.get("firmware") or {}
     profile = DeviceProfile(
@@ -335,9 +348,7 @@ def _load_profile(
         points=MappingProxyType(points),
         variants=MappingProxyType(variants),
         test_cases=tuple(cases),
-        defaults=MappingProxyType(
-            {k: v for k, v in (data.get("defaults") or {}).items() if v is not None}
-        ),
+        defaults=MappingProxyType(defaults),
         identify=identify,
     )
     return profile, []
@@ -405,29 +416,41 @@ def _read_point(
         if value.get(key) is not None:
             value[key], issues = validate(schema, value[key])
             out.issues((*where, key), issues)
+    _check_write_address(value.get("write"), (*where, "write", "address"), out)
     if len(out.problems) > before:
         return None
     stages = _check_stages(name, value["stages"], out)
     entity = _read_entity(name, value, catalog, out)
-    write = _read_write(name, value, out)
+    write, write_spec = _read_write(name, value, out)
     firmware = _read_firmware(name, value.get("firmware"), out)
     has_entity = value.get("entity") is not None
     if has_entity == value["helper"]:
         out.add(where, "entity_or_helper")
     if value["helper"] and value.get("write") is not None:
         out.add((*where, "write"), "helper_not_writable")
-        write = None
+        write, write_spec = None, None
     if stages is None:
         return None
     _check_point_rules(name, stages, entity, write, out)
+    if write is not None and write_spec is not None:
+        _check_write(name, write, write_spec, out)
     return ProfilePoint(
         name=name,
         entity=entity,
         stages=_freeze(stages),
         write=write,
+        write_spec=write_spec,
         firmware_from=firmware[0],
         firmware_to=firmware[1],
     )
+
+
+def _check_write_address(spec: object, path: tuple, out: _Collector) -> None:
+    """The write address of a point has the shape of a register address."""
+    if not isinstance(spec, dict) or spec.get("address") is None:
+        return
+    spec["address"], issues = validate(_ADDRESS_SCHEMAS["register"], spec["address"])
+    out.issues(path, issues)
 
 
 def _read_firmware(name: str, spec: dict | None, out: _Collector) -> tuple[str | None, str | None]:
@@ -486,9 +509,7 @@ def _check_point_rules(
     unit = entity.unit if entity is not None else None
     if from_unit and unit and from_unit != unit and (from_unit, unit) not in UNIT_FACTORS:
         out.add((*where, "normalize", "from_unit"), "unit_conversion_unknown")
-    if write is not None and any(
-        stages.get(k) for k in ("combine", "formula", "map", "postprocess")
-    ):
+    if write is not None and any(stages.get(k) for k in stages if k not in WRITABLE_STAGES):
         out.add(where, "write_not_reversible")
 
 
@@ -575,16 +596,22 @@ def _read_entity(
     return description
 
 
-def _read_write(name: str, value: dict, out: _Collector) -> WritePoint | None:
+def _read_write(
+    name: str, value: dict, out: _Collector
+) -> tuple[WritePoint | None, ProfileWrite | None]:
     spec = value.get("write")
     if spec is None:
-        return None
+        return None, None
+    where = ("points", name, "write")
+    if spec.get("min_interval_seconds") is None:
+        out.add(where, "write_interval_missing")
+        return None, None
 
     def number(key: str) -> Decimal | None:
         return None if spec.get(key) is None else Decimal(str(spec[key]))
 
     try:
-        return WritePoint(
+        write = WritePoint(
             point=name,
             minimum=number("minimum"),
             maximum=number("maximum"),
@@ -592,10 +619,110 @@ def _read_write(name: str, value: dict, out: _Collector) -> WritePoint | None:
             confirm_seconds=float(spec["confirm_seconds"]),
             tolerance=number("tolerance"),
             min_interval_seconds=float(spec["min_interval_seconds"]),
+            values=tuple(Decimal(str(v)) for v in spec.get("values") or ()),
         )
     except (ValueError, ArithmeticError):
-        out.add(("points", name, "write"), "write_invalid")
-        return None
+        out.add(where, "write_invalid")
+        return None, None
+    address = _present(spec.get("address")) or None
+    extra = ProfileWrite(
+        address=None if address is None else _freeze(address),
+        readback=spec.get("readback"),
+        persistent=bool(spec["persistent"]),
+    )
+    return write, extra
+
+
+_WRITE_TABLES = ("holding", "coil")
+_PERSISTENT_MIN_INTERVAL = 300  # seconds; a flash register is not written more often
+
+
+def _on_grid(value: Decimal, write: WritePoint) -> bool:
+    return write.step is None or (value - write.minimum) % write.step == 0
+
+
+def _tolerance_fits(write: WritePoint) -> bool:
+    """The tolerance must stay below the smallest gap between two setpoints, or a readback
+    could confirm a neighbouring value."""
+    if write.step is not None and write.tolerance >= write.step:
+        return False
+    gaps = [b - a for a, b in itertools.pairwise(sorted(set(write.values)))]
+    return not gaps or write.tolerance < min(gaps)
+
+
+def _check_write(name: str, write: WritePoint, spec: ProfileWrite, out: _Collector) -> None:
+    """The rules of one `write:` block that need no other point and no variant."""
+    where = ("points", name, "write")
+    if spec.persistent and write.min_interval_seconds < _PERSISTENT_MIN_INTERVAL:
+        out.add((*where, "min_interval_seconds"), "write_interval_too_short")
+    allowed = (write.minimum <= v <= write.maximum and _on_grid(v, write) for v in write.values)
+    if not all(allowed):
+        out.add((*where, "values"), "write_values_outside")
+    if not _tolerance_fits(write):
+        out.add((*where, "tolerance"), "write_tolerance_too_large")
+    if spec.address is not None and spec.address.get("table", "holding") not in _WRITE_TABLES:
+        out.add((*where, "address"), "write_address_missing")
+
+
+def _probe_values(write: WritePoint) -> list[Decimal]:
+    """The setpoints that must fit the register: both limits, the listed values and, with a
+    step, the first step above the minimum."""
+    probes = [write.minimum, write.maximum, *write.values]
+    if write.step is not None:
+        probes.append(write.minimum + write.step)
+    return probes
+
+
+def _check_write_points(
+    points: Mapping[str, ProfilePoint],
+    variants: Mapping[str, ProfileVariant],
+    defaults: Mapping[str, str],
+    out: _Collector,
+) -> None:
+    """The write rules that need the variants (the address) or the other points."""
+    for name, point in points.items():
+        if point.write is None or point.write_spec is None:
+            continue
+        where = ("points", name, "write")
+        _check_write_addresses(name, point, point.write, point.write_spec, variants, defaults, out)
+        readback = point.write_spec.readback
+        if readback is None:
+            continue
+        target = points.get(readback)
+        if target is None:
+            out.add((*where, "readback"), "unknown_point")
+        elif _unit(target) != _unit(point):
+            out.add((*where, "readback"), "readback_unit_mismatch")
+
+
+def _unit(point: ProfilePoint) -> str | None:
+    return point.entity.unit if point.entity is not None else None
+
+
+def _check_write_addresses(
+    name: str,
+    point: ProfilePoint,
+    write: WritePoint,
+    spec: ProfileWrite,
+    variants: Mapping[str, ProfileVariant],
+    defaults: Mapping[str, str],
+    out: _Collector,
+) -> None:
+    """Every register variant of the point: its write address is a holding register or a coil
+    and the limits fit its register exactly. Each problem is reported once per point."""
+    probes = _probe_values(write)
+    reported: set[str] = set()
+    for variant in variants.values():
+        read = variant.points.get(name)
+        if read is None or variant.addressing != "register":
+            continue
+        address = spec.address or read
+        if address.get("table", "holding") not in _WRITE_TABLES:
+            reported.add("write_address_missing")
+        elif not all(representable(v, point.stages, variant.addressing, defaults) for v in probes):
+            reported.add("write_not_representable")
+    for code in sorted(reported):
+        out.add(("points", name, "write"), code)
 
 
 def _read_variants(

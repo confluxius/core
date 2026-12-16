@@ -1,3 +1,4 @@
+import { defined, instance } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, getActivePinia, setActivePinia } from "pinia";
@@ -49,22 +50,24 @@ describe("the search on the first step of the wizard", () => {
     language.value = "de";
     const pinia = createPinia();
     setActivePinia(pinia);
-    const offered = (id: string, name: string, category: string, model: string) =>
-      ({
+    const offered = (id: string, name: string, category: string, model: string): SetupPlugin => ({
       id,
       name,
       category,
       form: [],
       suggested_roles: {},
-      setup: { attachment: { kinds: [], defaults: {}, presets: [] }, steps: [] },
+      setup: {
+        attachment: { kinds: [], adapter: "", defaults: {}, shared: false, default_port: null, tls: "off", auth: false, presets: [] },
+        steps: [],
+      },
       profiles: [{ key: "p", manufacturer: "Acme", model, variants: [] }],
-    }) as unknown as SetupPlugin;
+    });
     useWizard().plugins = [offered("kostal", "Kostal", "inverter", "PLENTICORE"), offered("eastron", "Eastron", "meter", "SDM630")];
     const router = createAppRouter(createMemoryHistory());
     return mount(StepKind, { global: { plugins: [pinia, router] } });
   }
   const again = () =>
-    mount(StepKind, { global: { plugins: [getActivePinia()!, createAppRouter(createMemoryHistory())] } });
+    mount(StepKind, { global: { plugins: [defined(getActivePinia()), createAppRouter(createMemoryHistory())] } });
   const ids = (wrapper: Awaited<ReturnType<typeof open>>) =>
     wrapper.findAll("[data-test^=kind-]").map((c) => c.attributes("data-test"));
 
@@ -96,14 +99,14 @@ describe("the search on the first step of the wizard", () => {
     wrapper.unmount();
     expect(ids(again())).toEqual(["kind-eastron", "kind-missing"]);
     useWizard().reset();
-    expect((again().get("[data-test=wizard-search]").element as HTMLInputElement).value).toBe("");
+    expect(instance(again().get("[data-test=wizard-search]").element, HTMLInputElement).value).toBe("");
   });
 
   it("follows a change of the language", async () => {
     const wrapper = await open();
     language.value = "en";
     await wrapper.vm.$nextTick();
-    expect(wrapper.findAll("h3")[0]!.text()).toBe("Inverters and storage");
+    expect(defined(wrapper.findAll("h3")[0]).text()).toBe("Inverters and storage");
     expect(wrapper.get("[data-test=kind-computed] b").text()).toBe("Computed values");
     language.value = "de";
   });

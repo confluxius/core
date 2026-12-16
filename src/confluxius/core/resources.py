@@ -7,9 +7,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from confluxius.core.bus import EventBus
 from confluxius.core.clock import CANCEL_GRACE, Clock, abandon, wait_tasks, within
@@ -17,10 +18,10 @@ from confluxius.core.events import ResourceStateChanged
 from confluxius.core.health import Availability, BackoffPolicy, DeviceHealth
 from confluxius.core.messages import BrokerRefused, BrokerSession
 from confluxius.core.request_queue import RequestQueue
-from confluxius.core.session import Session, SessionLimits
+from confluxius.core.session import Exchange, Session, SessionLimits
 from confluxius.core.streams import StreamReceiver
 from confluxius.core.transport import Transport
-from confluxius.plugin_api import BrokerProtocol, CommunicationError, Credentials, Stream
+from confluxius.plugin_api import BrokerProtocol, CommunicationError, Credentials, Priority, Stream
 
 log = logging.getLogger(__name__)
 
@@ -110,11 +111,37 @@ class _Resource:
         self.status = ResourceStatus.CLOSED
 
 
+class LentSession:
+    """The session of a running platform's resource as a setup test borrows it: the same queue,
+    pauses and connection, but no outcome counts toward the health of any device."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    @contextlib.asynccontextmanager
+    async def transaction(
+        self, address: str, priority: Priority, **options: Any
+    ) -> AsyncIterator[Exchange]:
+        async with self._session.transaction(
+            address, priority, **options, record_health=False
+        ) as exchange:
+            yield exchange
+
+
+@dataclass(slots=True)
+class _Lent:
+    spec: ResourceSpec
+    session: LentSession
+    health: DeviceHealth
+
+
 class ResourceManager:
     def __init__(self, clock: Clock, bus: EventBus) -> None:
         self._clock = clock
         self._bus = bus
         self._resources: dict[str, _Resource] = {}
+        # borrowed from another manager: used, never opened, watched or closed here
+        self._lent: dict[str, _Lent] = {}
         self._tasks: dict[
             tuple[str, str], asyncio.Task[None]
         ] = {}  # (resource, "open"|"read"|"broker")
@@ -143,6 +170,8 @@ class ResourceManager:
             shared = keys & other.transports[0].keys and not both_brokers
             if spec.id == other.spec.id or shared:
                 raise ResourceError("duplicate_resource", other=other.spec.id)
+        if spec.id in self._lent:
+            raise ResourceError("duplicate_resource", other=spec.id)
         health = DeviceHealth(self._clock, self._bus, spec.id, spec.backoff)
         resource = _Resource(spec, transports, None, health)
         if spec.kind is ResourceKind.SERIAL_STREAM:
@@ -222,10 +251,30 @@ class ResourceManager:
         self._set_status(resource, ResourceStatus.CLOSED)
         self._wake.set()
 
-    def spec(self, resource_id: str) -> ResourceSpec:
-        return self._get(resource_id).spec
+    def lend(self, spec: ResourceSpec, session: Session) -> None:
+        """Use `session`, the session of another manager's resource, as the resource `spec.id`.
+        It stays the other manager's: this one never opens, reopens or closes it, and the
+        outcomes of its transactions count toward no health."""
+        if spec.id in self._resources or spec.id in self._lent:
+            raise ResourceError("duplicate_resource", other=spec.id)
+        health = DeviceHealth(self._clock, self._bus, spec.id, spec.backoff)
+        self._lent[spec.id] = _Lent(spec, LentSession(session), health)
 
-    def session(self, resource_id: str) -> Session:
+    def lendable(self, resource_id: str) -> Session | None:
+        """The session of an open transactional resource of this manager, else None."""
+        resource = self._resources.get(resource_id)
+        if resource is None or resource.status is not ResourceStatus.OPEN:
+            return None
+        return resource.session
+
+    def spec(self, resource_id: str) -> ResourceSpec:
+        lent = self._lent.get(resource_id)
+        return lent.spec if lent is not None else self._get(resource_id).spec
+
+    def session(self, resource_id: str) -> Session | LentSession:
+        lent = self._lent.get(resource_id)
+        if lent is not None:
+            return lent.session
         session = self._get(resource_id).session
         if session is None:
             raise ResourceError("not_transactional")
@@ -254,7 +303,8 @@ class ResourceManager:
         return resource.broker.connected
 
     def health(self, resource_id: str) -> DeviceHealth:
-        return self._get(resource_id).health
+        lent = self._lent.get(resource_id)
+        return lent.health if lent is not None else self._get(resource_id).health
 
     def info(self) -> list[ResourceInfo]:
         result = []

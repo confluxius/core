@@ -7,6 +7,7 @@ import {
   buildReport,
   mailFits,
   mailtoLink,
+  profileSubject,
   type ProfileReportInput,
   type Verdict,
 } from "../profileReport";
@@ -129,6 +130,8 @@ onMounted(async () => {
       :mail="mail"
       :fits="fits"
       :file-name="`profilrueckmeldung-${input.plugin}-${input.profile}.txt`"
+      kind="profile"
+      :subject="profileSubject(full)"
       @close="emit('close')"
     />
   </div>

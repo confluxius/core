@@ -51,7 +51,7 @@ describe("the roles in the step name", () => {
       state: "ok",
       entities: [{ point: "ac_power", value: "3000", quality: "good", unit: "W", role_default: "pv_production", role_suggested: null }],
       items: [],
-    } as never;
+    };
     wizard.roles = { ac_power: "pv_production" };
     const wrapper = mount(StepName);
     const options = wrapper.get("[data-test=role-ac_power]").findAll("option").map((o) => o.element.value);

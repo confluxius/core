@@ -352,6 +352,21 @@ points:
     stages:
       decode:
         type: u16
+  active_power_rate:
+    entity:
+      name: entity.active_power_rate
+      entity_type: number
+      measurement_class: other
+      unit: '%'
+    stages:
+      decode:
+        type: u16
+    write:
+      minimum: 0
+      maximum: 100
+      step: 1
+      persistent: true
+      min_interval_seconds: 300
 variants:
   modbus:
     transport: modbus
@@ -454,6 +469,9 @@ variants:
       warning_code:
         address: 3106
         table: input
+      active_power_rate:
+        address: 3
+        table: holding
 test_cases:
 - variant: modbus
   point: ac_power

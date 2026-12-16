@@ -6,7 +6,7 @@ export function valueOf(fields: SetupField[], values: Record<string, unknown>, n
   const value = values[name];
   if (value !== undefined) return value;
   const spec = fields.find((f) => f.name === name);
-  return spec && spec.default !== null && spec.default !== undefined ? spec.default : undefined;
+  return spec?.default ?? undefined;
 }
 
 /** The fields that show for the values given: a field with `visible_when` shows when all named

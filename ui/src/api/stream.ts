@@ -52,6 +52,26 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** Reads the body until it ends and hands on every complete block. */
+async function readBlocks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  decoder: TextDecoder,
+  onBlock: (block: string) => void,
+): Promise<void> {
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
+    let end = buffer.indexOf("\n\n");
+    while (end !== -1) {
+      onBlock(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
 /**
  * Reads the server's event stream with `fetch`, because the browser's `EventSource` cannot send
  * the Authorization header. Reconnects after every end or failure until `signal` is aborted.
@@ -77,20 +97,11 @@ export async function openEventStream(options: StreamOptions): Promise<void> {
       options.signal.addEventListener("abort", () => void reader.cancel().catch(() => undefined), {
         once: true,
       });
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-        let end = buffer.indexOf("\n\n");
-        while (end !== -1) {
-          const parsed = parseBlock(buffer.slice(0, end));
-          buffer = buffer.slice(end + 2);
-          if (parsed.retry !== null && options.retryMs === undefined) retryMs = parsed.retry;
-          if (parsed.event) options.onEvent(parsed.event);
-          end = buffer.indexOf("\n\n");
-        }
-      }
+      await readBlocks(reader, decoder, (block) => {
+        const parsed = parseBlock(block);
+        if (parsed.retry !== null && options.retryMs === undefined) retryMs = parsed.retry;
+        if (parsed.event) options.onEvent(parsed.event);
+      });
     } catch {
       // aborted, refused or interrupted: handled below
     }

@@ -11,7 +11,7 @@ import { useSession } from "../stores/session";
 import { language } from "../text";
 import ComputedEditorView from "../views/ComputedEditorView.vue";
 import type { Component } from "vue";
-import { masterDoc, mockApi, nth, reply, START, type SentChange, type SentIntegration } from "./helpers";
+import { masterDoc, mockApi, nth, reply, START, type SentIntegration, defined, instance, shaped, isSentChange, readPath } from "./helpers";
 
 const CATALOG = {
   measurement_classes: [
@@ -96,15 +96,15 @@ async function open(path = "/geraete/berechnet/calc", extra: Routes = {}, keepPi
   await flushPromises();
   return { api, editor: useComputedEditor() };
 }
-const part = (name: string) => wrapper!.get(`[data-test='${name}']`);
-const has = (name: string) => wrapper!.find(`[data-test='${name}']`).exists();
+const part = (name: string) => defined(wrapper).get(`[data-test='${name}']`);
+const has = (name: string) => defined(wrapper).find(`[data-test='${name}']`).exists();
 const click = async (name: string) => {
   await part(name).trigger("click");
   await flushPromises();
 };
 const save = () => click("editor-save");
-const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body as SentChange);
-const cards = () => wrapper!.findAll("section.value-card").map((c) => c.attributes("data-test")!.slice("card-".length));
+const calls = (api: ReturnType<typeof mockApi>, key: string) => api.calls.filter((c) => c.key === key).map((c) => c.body);
+const cards = () => defined(wrapper).findAll("section.value-card").map((c) => defined(c.attributes("data-test")).slice("card-".length));
 const inCard = (key: string, name: string) => part(`card-${key}`).get(`[data-test='${name}']`);
 
 /** Fills the open card: a name, the first value of WR1 as input `a`, the formula `a`. */
@@ -117,7 +117,7 @@ async function fill(key: string, name: string) {
 }
 async function fillNew() {
   await part("editor-title").setValue("PV Summe");
-  await fill(cards()[0]!, "Gesamt");
+  await fill(defined(cards()[0]), "Gesamt");
 }
 
 beforeEach(() => {
@@ -149,7 +149,7 @@ describe("the ways to the editor", () => {
 
   it("the wizard offers computed values as a fixed card", async () => {
     await mounted(StepKind);
-    const card = wrapper!.get("[data-test=kind-computed]");
+    const card = defined(wrapper).get("[data-test=kind-computed]");
     expect(card.text()).toContain("Berechnete Werte");
     await click("kind-computed");
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("computed-new"));
@@ -164,14 +164,14 @@ describe("the ways to the editor", () => {
     await mounted(DeviceActions, { device: view({}) });
     await click("edit-computed:calc");
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/geraete/berechnet/calc"));
-    expect(wrapper!.find("form").exists()).toBe(false);
+    expect(defined(wrapper).find("form").exists()).toBe(false);
   });
 
   it("removing stays as it is, and a YAML device stays locked", async () => {
     await mounted(DeviceActions, { device: view({}) });
     await click("remove-computed:calc");
     expect(has("remove-confirm")).toBe(true);
-    wrapper!.unmount();
+    defined(wrapper).unmount();
     await mounted(DeviceActions, { device: view({ editable: false }) });
     expect(has("locked-computed:calc")).toBe(true);
     expect(has("edit-computed:calc")).toBe(false);
@@ -194,7 +194,7 @@ describe("a new computed device", () => {
     const details = { ...DETAILS, id: made, revision: 8, title: "PV Summe" };
     expect(made).toMatch(/^berechnet_[a-z0-9]{6}$/);
     await fillNew();
-    const key = cards()[0]!;
+    const key = defined(cards()[0]);
     mockApi(
       routes({
         "POST /api/v1/integrations": CREATED,
@@ -207,7 +207,7 @@ describe("a new computed device", () => {
     await save();
     const posts = sent.mock.calls.filter(([url, init]) => url === "/api/v1/integrations" && init?.method === "POST");
     expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0]![1]!.body))).toEqual({
+    expect(JSON.parse(String(defined(defined(posts[0])[1]).body))).toEqual({
       base_revision: 2,
       integration: {
         id: made,
@@ -224,7 +224,7 @@ describe("a new computed device", () => {
       },
     });
     const checks = sent.mock.calls.filter(([url]) => url === "/api/v1/setup/check");
-    expect(JSON.parse(String(checks[0]![1]!.body)).id).toBe(made);
+    expect(JSON.parse(String(defined(defined(checks[0])[1]).body)).id).toBe(made);
     expect(api).toBeDefined();
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/geraete/berechnet/${made}`));
     expect(part("editor-saved").text()).toContain("Gespeichert");
@@ -249,21 +249,21 @@ describe("a new computed device", () => {
     expect(calls(api, "POST /api/v1/integrations")).toEqual([]);
     expect(part("editor-failure").text()).toContain("fehlt noch");
     expect(part("editor-title-gap").text()).not.toBe("");
-    expect(inCard(first!, "gap-name").text()).toContain("ausfüllen"); // the first card with a gap opens
+    expect(inCard(defined(first), "gap-name").text()).toContain("ausfüllen"); // the first card with a gap opens
     expect(part(`card-${second}`).find("[data-test=card-attention]").exists()).toBe(true);
   });
 
   it("needs at least one value and takes at most 100", async () => {
     const { api, editor } = await open("/geraete/berechnet/neu");
     await part("editor-title").setValue("Leer");
-    await inCard(cards()[0]!, "value-remove").trigger("click");
+    await inCard(defined(cards()[0]), "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
     expect(part("editor-failure").text()).toContain("mindestens einen Wert");
     expect(calls(api, "POST /api/v1/integrations")).toEqual([]);
     for (let n = 0; n < 100; n += 1) editor.addValue();
     await flushPromises();
-    expect((part("editor-add").element as HTMLButtonElement).disabled).toBe(true);
+    expect(instance(part("editor-add").element, HTMLButtonElement).disabled).toBe(true);
   });
 
   it("a lost answer does not add a second device", async () => {
@@ -327,7 +327,7 @@ describe("a new computed device", () => {
     await save();
     expect(part("editor-failure").text()).toContain("woanders geändert");
     expect(calls(api, "GET /api/v1/config/master")).toHaveLength(1);
-    expect(inCard(cards()[0]!, "value-name").element).toHaveProperty("value", "Gesamt");
+    expect(inCard(defined(cards()[0]), "value-name").element).toHaveProperty("value", "Gesamt");
   });
 });
 
@@ -339,10 +339,10 @@ describe("changing a computed device", () => {
   it("one card is open at a time, none at first", async () => {
     await open();
     expect(cards()).toEqual(["old", "gone"]);
-    expect(wrapper!.findAll("[data-test=value-name]")).toHaveLength(0);
+    expect(defined(wrapper).findAll("[data-test=value-name]")).toHaveLength(0);
     await openCard("old");
     await openCard("gone");
-    expect(wrapper!.findAll("[data-test=value-name]")).toHaveLength(1);
+    expect(defined(wrapper).findAll("[data-test=value-name]")).toHaveLength(1);
     expect(part("card-gone").find("[data-test=value-name]").exists()).toBe(true);
   });
 
@@ -377,7 +377,7 @@ describe("changing a computed device", () => {
     const { api } = await open("/geraete/berechnet/calc", ok);
     await part("edit-role-gone").setValue("pv_production");
     await save();
-    expect(nth(patches(api), 0).changes).toEqual({
+    expect(readPath(nth(patches(api), 0), "changes")).toEqual({
       settings: { values: VALUES },
       entities: { old: { role: "grid_import" }, other: { role: "none" }, gone: { role: "pv_production" } },
     });
@@ -397,7 +397,7 @@ describe("changing a computed device", () => {
     await inCard("gone", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(nth(patches(api), 0).changes).toEqual({ settings: { values: [VALUES[0]] }, display: { calc: ["old"] } });
+    expect(readPath(nth(patches(api), 0), "changes")).toEqual({ settings: { values: [VALUES[0]] }, display: { calc: ["old"] } });
   });
 
   it("sends nothing when nothing changed", async () => {
@@ -495,7 +495,7 @@ describe("changing a computed device", () => {
     await openCard("old");
     await inCard("old", "value-copy").trigger("click");
     await flushPromises();
-    const copy = cards()[1]!;
+    const copy = defined(cards()[1]);
     expect(copy).toMatch(/^w[a-z0-9]{8}$/);
     expect(inCard(copy, "value-name").element).toHaveProperty("value", "Alt (Kopie)");
     expect(inCard(copy, "value-unit").attributes("disabled")).toBeUndefined();
@@ -506,7 +506,7 @@ describe("changing a computed device", () => {
     const { api } = await open("/geraete/berechnet/calc", ok); // the check says 99
     await part("editor-title").setValue("Neu");
     await save();
-    expect(nth(patches(api), 0).base_revision).toBe(7);
+    expect(readPath(nth(patches(api), 0), "base_revision")).toBe(7);
   });
 
   it("keeps the inputs of a refused save and shows the issues at their place", async () => {
@@ -580,22 +580,22 @@ describe("changing a computed device", () => {
     });
     editor.addValue();
     await flushPromises();
-    const added = cards()[2]!;
+    const added = defined(cards()[2]);
     await fill(added, "Neu");
     editor.addValue();
     await flushPromises();
-    const reader = cards()[3]!;
+    const reader = defined(cards()[3]);
     await fill(reader, "Liest");
-    editor.values[3]!.inputs[0]!.source = `computed:calc:${added}`;
+    defined(defined(editor.values[3]).inputs[0]).source = `computed:calc:${added}`;
     await save();
     await save();
-    const both = patches(api).map((p) => p.changes.settings.values);
+    const both = patches(api).map((p) => defined(shaped(p, isSentChange).changes.settings.values));
     const one = nth(both, 0);
     const two = nth(both, 1);
     expect(two.slice(0, 2)).toEqual(one.slice(0, 2));
     expect(nth(two, 2).key).not.toBe(nth(one, 2).key);
     expect(nth(two, 3).key).not.toBe(nth(one, 3).key);
-    expect(nth(nth(two, 3).inputs, 0).source).toBe(`computed:calc:${nth(two, 2).key}`);
+    expect(nth(defined(nth(two, 3).inputs), 0).source).toBe(`computed:calc:${nth(two, 2).key}`);
   });
 
   it("changed elsewhere, but not this device: the next save goes through", async () => {
@@ -611,7 +611,7 @@ describe("changing a computed device", () => {
     await save();
     expect(part("editor-failure").text()).toContain("dieses Gerät nicht");
     await save();
-    expect(patches(later).map((p) => p.base_revision)).toEqual([7, 11]);
+    expect(patches(later).map((p) => readPath(p, "base_revision"))).toEqual([7, 11]);
     expect(api).toBeDefined();
   });
 
@@ -687,13 +687,13 @@ describe("a save that the platform could not finish", () => {
     const { editor } = await open("/geraete/berechnet/neu", server);
     made = editor.instance;
     await fillNew();
-    firstKey = cards()[0]!;
+    firstKey = defined(cards()[0]);
     mockApi(routes({ ...server, [`GET /api/v1/integrations/${made}`]: refused(404, "not_found") }));
     await save();
     await useDevices().loadAll();
     await flushPromises();
     expect(cards()[0]).not.toBe(firstKey);
-    expect(editor.locked(cards()[0]!)).toBe(false);
+    expect(editor.locked(defined(cards()[0]))).toBe(false);
     await save();
     expect(posts.map((p) => p.base_revision)).toEqual([2, 4]);
     expect(editor.isNew).toBe(false);
@@ -710,14 +710,14 @@ describe("a save that the platform could not finish", () => {
     await save();
     expect(part("editor-failure").text()).toContain("zurückgenommen");
     await save();
-    expect(patches(api).map((p) => p.base_revision)).toEqual([7, 9]);
+    expect(patches(api).map((p) => readPath(p, "base_revision"))).toEqual([7, 9]);
   });
 
   it("a new device that stays although its start failed is not added again", async () => {
     const { editor } = await open("/geraete/berechnet/neu");
     const made = editor.instance;
     await fillNew();
-    const key = cards()[0]!;
+    const key = defined(cards()[0]);
     const api = mockApi(routes({
       "POST /api/v1/integrations": failed(false),
       [`GET /api/v1/integrations/${made}`]: () =>
@@ -738,7 +738,7 @@ describe("a save that the platform could not finish", () => {
     const { editor } = await open();
     editor.addValue();
     await flushPromises();
-    const added = cards()[2]!;
+    const added = defined(cards()[2]);
     await fill(added, "Neu");
     const api = mockApi(routes({
       "PATCH /api/v1/integrations/calc": failed(false),
@@ -758,7 +758,7 @@ describe("a save that the platform could not finish", () => {
     const { editor } = await open();
     editor.addValue();
     await flushPromises();
-    const added = cards()[2]!;
+    const added = defined(cards()[2]);
     await fill(added, "Neu");
     mockApi(routes({
       "PATCH /api/v1/integrations/calc": failed(false),
@@ -770,7 +770,7 @@ describe("a save that the platform could not finish", () => {
     expect(part("editor-failure").text()).toContain("zurückgenommen");
     const later = mockApi(routes({ "PATCH /api/v1/integrations/calc": reply(200, SAVED) }));
     await save();
-    expect(nth(patches(later), 0).base_revision).toBe(9);
+    expect(readPath(nth(patches(later), 0), "base_revision")).toBe(9);
   });
 });
 
@@ -840,7 +840,7 @@ describe("removed values and removed rows", () => {
     await inCard("old", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0).changes).toEqual({
+    expect(readPath(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0), "changes")).toEqual({
       settings: { values: [VALUES[1]] },
       display: { calc: null },
     });
@@ -855,7 +855,7 @@ describe("removed values and removed rows", () => {
     await inCard("old", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
     await save();
-    expect(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0).changes).toEqual({ settings: { values: [VALUES[1]] } });
+    expect(readPath(nth(calls(api, "PATCH /api/v1/integrations/calc"), 0), "changes")).toEqual({ settings: { values: [VALUES[1]] } });
   });
 
   it("does not move what was said about a row to the next one", async () => {
@@ -921,7 +921,7 @@ describe("leaving the page", () => {
     expect(unload()).toBe(false);
     await part("editor-title").setValue("Neu");
     expect(unload()).toBe(true);
-    wrapper!.unmount();
+    defined(wrapper).unmount();
     wrapper = null;
     expect(unload()).toBe(false);
   });
@@ -930,7 +930,7 @@ describe("leaving the page", () => {
   async function expire() {
     useSession().expire();
     await router.push("/anmelden");
-    wrapper!.unmount();
+    defined(wrapper).unmount();
     wrapper = null;
     await flushPromises();
   }
@@ -959,7 +959,7 @@ describe("leaving the page", () => {
     await open();
     await part("editor-title").setValue("Verworfen");
     await router.push("/geraete");
-    wrapper!.unmount();
+    defined(wrapper).unmount();
     wrapper = null;
     await open("/geraete/berechnet/calc", {}, true);
     expect(part("editor-title").element).toHaveProperty("value", "Meine Werte");
@@ -971,7 +971,7 @@ describe("leaving the page", () => {
     await expire();
     await open("/geraete/berechnet/neu", {}, true);
     expect(part("editor-title").element).toHaveProperty("value", "");
-    wrapper!.unmount();
+    defined(wrapper).unmount();
     wrapper = null;
     await open("/geraete/berechnet/calc", {}, true);
     expect(part("editor-title").element).toHaveProperty("value", "Meine Werte");

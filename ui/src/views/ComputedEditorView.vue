@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stayInField } from "../eventTarget";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter, type RouteLocationNormalized } from "vue-router";
 import BusySpinner from "../components/BusySpinner.vue";
@@ -69,7 +70,6 @@ const removeGuard = router.beforeEach((to, from) => {
 function holdUnload(event: BeforeUnloadEvent): void {
   if (!editor.dirty || !session.token) return;
   event.preventDefault();
-  event.returnValue = "";
 }
 
 const loading = ref(false);
@@ -180,7 +180,7 @@ function removeValue(key: string): void {
 
       <fieldset class="group" data-test="editor-group-values">
       <legend>{{ t("computed.editor.group.values") }}</legend>
-      <div class="cards" @keydown.enter="($event.target as HTMLElement).tagName === 'INPUT' && $event.preventDefault()">
+      <div class="cards" @keydown.enter="stayInField">
         <ValueCard
           v-for="value in editor.values"
           :key="value.key"

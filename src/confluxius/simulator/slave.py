@@ -51,8 +51,20 @@ def _load_table(name: str, entries: dict) -> dict[int, int | bool]:
     return table
 
 
-def load_values(path: str | Path) -> dict[str, dict[int, int | bool]]:
-    """Read a values file: {holding|input|coil|discrete: {address: value}}.
+Tables = dict[str, dict[int, int | bool]]
+
+
+@dataclass(slots=True)
+class Values:
+    """A values file: tables for every unit, or (with a `units` section) tables per unit."""
+
+    tables: Tables
+    units: dict[int, Tables]
+
+
+def load_values(path: str | Path) -> Values:
+    """Read a values file: {holding|input|coil|discrete: {address: value}} for every unit, or
+    {units: {unit: {holding|...: {address: value}}}} with its own tables per unit (1..247).
 
     Raises ValueError or TypeError for anything else; OSError if the file cannot be read."""
     try:
@@ -61,7 +73,28 @@ def load_values(path: str | Path) -> dict[str, dict[int, int | bool]]:
         raise ValueError("the file is not valid YAML") from error
     if not isinstance(document, dict):
         raise TypeError("the file must hold a mapping of tables")
-    tables: dict[str, dict[int, int | bool]] = {}
+    if "units" not in document:
+        return Values(_load_tables(document), {})
+    if len(document) > 1:
+        raise ValueError("a file with a units section holds nothing else")
+    return Values({}, _load_units(document["units"]))
+
+
+def _load_units(section: object) -> dict[int, Tables]:
+    if not isinstance(section, dict) or not section:
+        raise TypeError("units must map unit numbers to tables")
+    units: dict[int, Tables] = {}
+    for unit, tables in section.items():
+        if not _is_int(unit) or not 1 <= unit <= 247:
+            raise ValueError(f"unit {unit!r} is not 1..247")
+        if not isinstance(tables, dict):
+            raise TypeError(f"unit {unit} must hold a mapping of tables")
+        units[unit] = _load_tables(tables)
+    return units
+
+
+def _load_tables(document: dict) -> Tables:
+    tables: Tables = {}
     for name, entries in document.items():
         if name not in _TABLES:
             raise ValueError(f"unknown table {name!r}, expected one of {', '.join(_TABLES)}")

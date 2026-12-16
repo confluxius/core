@@ -1,12 +1,14 @@
-export type ThemeChoice = "auto" | "light" | "dark";
+import { isOneOf } from "./guards";
+
+const CHOICES = ["auto", "light", "dark"] as const;
+export type ThemeChoice = (typeof CHOICES)[number];
 
 const KEY = "confluxius.theme";
-const CHOICES: readonly string[] = ["auto", "light", "dark"];
 
 export function loadChoice(): ThemeChoice {
   try {
     const stored = localStorage.getItem(KEY);
-    if (stored !== null && CHOICES.includes(stored)) return stored as ThemeChoice;
+    if (stored !== null && isOneOf(CHOICES, stored)) return stored;
   } catch {
     // storage not usable (private window, blocked site data)
   }
@@ -23,6 +25,6 @@ export function saveChoice(choice: ThemeChoice): void {
 
 export function applyChoice(choice: ThemeChoice): void {
   const root = document.documentElement;
-  if (choice === "auto") root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", choice);
+  if (choice === "auto") delete root.dataset.theme;
+  else root.dataset.theme = choice;
 }

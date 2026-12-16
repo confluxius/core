@@ -104,10 +104,10 @@ describe("a device that appears while the page is open", () => {
     const before = api.calls.filter((c) => c.key === "GET /api/v1/devices").length;
     devices.apply({ event: "state", data: state("n9", "1") });
     await flushPromises();
-    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices").length).toBe(before + 1);
+    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices")).toHaveLength(before + 1);
     devices.apply({ event: "state", data: state("n9", "2") });
     await flushPromises();
-    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices").length).toBe(before + 1); // not on every value
+    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices")).toHaveLength(before + 1); // not on every value
   });
 });
 
@@ -141,7 +141,7 @@ describe("a state event without the shape of a state", () => {
 
 describe("the note after adding a device", () => {
   async function open() {
-    const { devices } = setup();
+    setup();
     const pinia = createPinia();
     setActivePinia(pinia);
     useSession().token = "tok";
@@ -189,7 +189,7 @@ describe("a device that is restarted shows its new data without a page refresh",
       await devices.loadAll();
       const loads = () => api.calls.filter((c) => c.key === "GET /api/v1/devices").length;
       expect(loads()).toBe(1);
-      devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state: "running" } } as never);
+      devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state: "running" } });
       expect(loads()).toBe(1); // not at once: the device registers a moment after the state
       await vi.advanceTimersByTimeAsync(2500);
       expect(loads()).toBe(2);
@@ -209,7 +209,7 @@ describe("a device that is restarted shows its new data without a page refresh",
       await devices.loadAll();
       const loads = () => api.calls.filter((c) => c.key === "GET /api/v1/devices").length;
       for (const state of ["stopped", "starting", "running"]) {
-        devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state } } as never);
+        devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state } });
         await vi.advanceTimersByTimeAsync(500);
       }
       await vi.advanceTimersByTimeAsync(40000);
@@ -258,7 +258,7 @@ describe("computed values while the page is open", () => {
     devices.apply({ event: "state", data: state(uid, "7") });
     devices.apply({ event: "state", data: { ...state("p1", "1"), quality: "stale" } });
     await vi.advanceTimersByTimeAsync(5000);
-    expect(api.calls.length).toBe(before);
+    expect(api.calls).toHaveLength(before);
   });
 
   it("a plugin event keeps what it does not say", async () => {

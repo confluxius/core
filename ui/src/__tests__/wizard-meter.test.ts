@@ -9,7 +9,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, type SentIntegration } from "./helpers";
+import { masterDoc, mockApi, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, instance, isSentIntegration } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -129,11 +129,11 @@ describe("wizard, SML meter", () => {
     expect(wrapper.get("[data-test=found]").text()).toContain("1EMH0012345");
     await wrapper.get("[data-test=wizard-next]").trigger("click");
     await flushPromises();
-    const grid = wrapper.get("[data-test=role-obis_1_0_1_8_0_255]").element as HTMLSelectElement;
+    const grid = instance(wrapper.get("[data-test=role-obis_1_0_1_8_0_255]").element, HTMLSelectElement);
     expect(grid.value).toBe("grid_import");
-    expect((wrapper.get("[data-test=role-obis_1_0_2_8_0_255]").element as HTMLSelectElement).value).toBe("grid_export");
+    expect(instance(wrapper.get("[data-test=role-obis_1_0_2_8_0_255]").element, HTMLSelectElement).value).toBe("grid_export");
     expect(wrapper.find("[data-test=role-obis_1_0_16_7_0_255]").exists()).toBe(false);
-    expect((wrapper.get("#wizard-name").element as HTMLInputElement).value).toContain("EMH");
+    expect(instance(wrapper.get("#wizard-name").element, HTMLInputElement).value).toContain("EMH");
   });
 
   it("no telegram explains and allows a retry", async () => {
@@ -178,7 +178,7 @@ describe("wizard, SML meter", () => {
     expect(wrapper.get("[data-test=summary]").text()).toContain("Netzübergabe");
     await wrapper.get("[data-test=create]").trigger("click");
     await flushPromises();
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.base_revision).toBe(2);
     expect(body.integration).toMatchObject({
       id: "netzuebergabe",
@@ -211,7 +211,7 @@ describe("wizard, SML meter", () => {
     await flushPromises();
     await wrapper.get("[data-test=create]").trigger("click");
     await flushPromises();
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.integration.id).toBe("netz_2");
     expect(body.integration.connection.resource).toBe("netz_2_port");
   });

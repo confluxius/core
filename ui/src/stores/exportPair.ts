@@ -14,8 +14,8 @@ export async function readWithExports<T extends { revision: number | null }>(
     let exports: ExportsReply;
     try {
       exports = await readExports();
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       return { details, exports: null };
     }
     if (exports.revision === details.revision) return { details, exports };

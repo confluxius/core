@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 
 from confluxius.app import App
@@ -21,6 +22,7 @@ from confluxius.core.bus import Subscription
 from confluxius.core.clock import Clock, within
 from confluxius.core.events import PluginStateChanged
 from confluxius.core.scheduler import JobStats, LastRun, postprocess_failed_points, run_once
+from confluxius.core.session import Session
 from confluxius.platform import PlatformServices
 from confluxius.plugin_api import Priority
 from confluxius.plugin_api.contracts import PluginKind
@@ -235,14 +237,21 @@ async def probe_instance(
     *,
     clock: Clock | None = None,
     probe_seconds: float = DEFAULT_PROBE_SECONDS,
+    lent: Mapping[str, Session] | None = None,
 ) -> tuple[int, dict]:
     """Read every effective group of `instance` once. Returns the exit code and the JSON object
     `{"instance": ..., "items": [...]}`. The plugin is stopped and the resource closed on every
-    path."""
+    path; a resource in `lent` (id -> the session of a running platform's resource) is used as
+    it is and never opened or closed."""
     body: dict = {"instance": instance, "items": []}
     held = _Held()
     app = App(
-        platform, config_file=config_file, clock=clock, start_web=False, only_instance=instance
+        platform,
+        config_file=config_file,
+        clock=clock,
+        start_web=False,
+        only_instance=instance,
+        lent=lent,
     )
     result = app.read_config()
     if _config_refusal(app, result, instance):

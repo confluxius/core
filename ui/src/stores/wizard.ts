@@ -1,3 +1,5 @@
+import { issuesOf, textsOf } from "../guards";
+import { asText } from "../asText";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
@@ -13,6 +15,7 @@ import type {
   TcpModeInfo,
   HttpResourceInfo,
   TcpResourceInfo,
+  TakenAddress,
   SetupAttachment,
   SetupDeclaration,
   SetupPlugin,
@@ -24,6 +27,7 @@ import { pickCompared, type CompareRow } from "../compareChoice";
 import { t } from "../text";
 import { textOf } from "./display";
 import { useSession } from "./session";
+import { trimUnderscores } from "../idText";
 
 /** How a plugin is connected: what the person chooses in the connection step. */
 export type AttachmentKind = SetupAttachment["kinds"][number];
@@ -35,23 +39,58 @@ export type CreateOutcome =
   | { ok: false; kind: "failed"; code: string; rolledBack: boolean }
   | { ok: false; kind: "other"; error: ApiError };
 
+/** How the feedback report names the way a device is attached. */
+function reportedAttachment(kind: string): "serial" | "network" | "unknown" {
+  if (kind === "") return "unknown";
+  return kind === "serial" ? "serial" : "network";
+}
+
+const LINE_NUMBERS = ["baudrate", "bytesize", "stopbits"] as const;
+const LINE_TEXTS = ["kind", "adapter", "parity"] as const;
+
+/** The settings of a serial line among defaults: only what the platform keeps for a serial
+ * resource, each of its type. The address of a device on the bus is no setting of the line. */
+export function lineOf(defaults: Record<string, unknown>): Partial<ResourceDraft> {
+  const line: Partial<ResourceDraft> = {};
+  for (const key of LINE_NUMBERS) {
+    const value = defaults[key];
+    if (typeof value === "number") line[key] = value;
+  }
+  for (const key of LINE_TEXTS) {
+    const value = defaults[key];
+    if (typeof value === "string") line[key] = value;
+  }
+  return line;
+}
+
+/** `wanted` itself when it is free, else with the first number from 2 on that makes it free. */
+export function freeIdOf(wanted: string, taken: ReadonlySet<string>): string {
+  let id = wanted;
+  let n = 2;
+  while (taken.has(id)) {
+    id = `${wanted}_${n}`;
+    n += 1;
+  }
+  return id;
+}
+
 /** `Netzübergabe` becomes `netzuebergabe`: the id of a configuration entry. */
 export function slug(text: string): string {
-  return text
+  const joined = text
     .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/ß/g, "ss")
+    .replaceAll("ä", "ae")
+    .replaceAll("ö", "oe")
+    .replaceAll("ü", "ue")
+    .replaceAll("ß", "ss")
     .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replaceAll(/[^a-z0-9]+/g, "_");
+  return trimUnderscores(joined);
 }
 
 /** `1-0:1.8.0*255` is the point `obis_1_0_1_8_0_255`, as the meter plugin names it. */
 export function pointName(code: string): string {
   const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+)\.(\d+)\.(\d+)(?:\*(\d+))?$/.exec(code);
-  if (!match) return `obis_${code.replace(/\W+/g, "_").replace(/^_+|_+$/g, "")}`;
+  if (!match) return "obis_" + trimUnderscores(code.replaceAll(/\W+/g, "_"));
   const [, a, b, c, d, e, f] = match;
   return `obis_${[a ?? "1", b ?? "0", c, d, e, f ?? "255"].join("_")}`;
 }
@@ -93,7 +132,7 @@ export const useWizard = defineStore("wizard", () => {
   const resource = ref<ResourceDraft | null>(null);
   const existingResource = ref("");
   const settings = ref<Record<string, unknown>>({});
-  const address = ref<string | number | null>(null);
+  const address = ref<AddressValue>(null);
   const profile = ref("");
   const variant = ref("");
   const listenResult = ref<ListenResult | null>(null);
@@ -215,14 +254,6 @@ export const useWizard = defineStore("wizard", () => {
     forgetCheck();
   });
 
-  /** The chosen profile is unverified, but the port belongs to a running device, so no test runs
-   * here: the profile is checked later, in the device list. */
-  const sharedUnverified = computed(
-    () =>
-      existingResource.value !== "" &&
-      plugin.value?.profiles?.find((p) => p.key === profile.value)?.verification === "unverified",
-  );
-
   /** A confirmation belongs to the test it was made on. */
   function forgetCheck(): void {
     compared.value = [];
@@ -286,9 +317,9 @@ export const useWizard = defineStore("wizard", () => {
     error.value = null;
     try {
       return await work();
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      error.value = caught;
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      error.value = error_;
       return undefined;
     } finally {
       busy.value = false;
@@ -372,7 +403,9 @@ export const useWizard = defineStore("wizard", () => {
 
   function testBody(): Record<string, unknown> {
     const body: Record<string, unknown> = { plugin: pluginId.value, settings: settings.value };
-    if (preset.value) body.preset = preset.value;
+    // a connection a running device uses already: the test borrows it instead of opening another
+    if (existingResource.value) body.resource = { id: existingResource.value };
+    else if (preset.value) body.preset = preset.value;
     else if (attachmentKind.value === "tcp") body.resource = tcpResource();
     else body.resource = attachmentKind.value === "network" ? networkResource() : resource.value;
     if (address.value !== null && address.value !== "") body.address = address.value;
@@ -413,7 +446,7 @@ export const useWizard = defineStore("wizard", () => {
   const feedbackInput = computed<Omit<ProfileReportInput, "verdict" | "note"> | null>(() => {
     const block = testResult.value?.profile_check;
     if (!block) return null;
-    const identity = (testResult.value?.identity ?? {}) as Record<string, unknown>;
+    const identity = testResult.value?.identity ?? {};
     const attachment = attachmentKind.value;
     return {
       plugin: pluginId.value,
@@ -422,9 +455,9 @@ export const useWizard = defineStore("wizard", () => {
       contentHash: block.content_hash,
       programVersion: session.start?.version ?? "",
       pluginVersion: null,
-      model: String(identity.model ?? ""),
-      firmware: String(identity.firmware ?? ""),
-      attachment: attachment === "" ? "unknown" : attachment === "serial" ? "serial" : "network",
+      model: asText(identity.model),
+      firmware: asText(identity.firmware),
+      attachment: reportedAttachment(attachment),
       points: block.points.map((p) => ({
         point: p.point,
         value: p.value === null ? null : String(p.value),
@@ -432,8 +465,8 @@ export const useWizard = defineStore("wizard", () => {
         verdict: p.verdict,
         compared: compared.value.includes(p.point),
       })),
-      warnings: Array.isArray(identity.checks) ? (identity.checks as string[]) : [],
-      known: [host.value, name.value, username.value, String(identity.serial ?? "")],
+      warnings: textsOf(identity.checks),
+      known: [host.value, name.value, username.value, asText(identity.serial)],
       raws: testResult.value?.raw_values ?? null,
       date: new Date().toISOString().slice(0, 10),
     };
@@ -447,7 +480,7 @@ export const useWizard = defineStore("wizard", () => {
     if (answer !== "yes" || !block) return;
     compared.value = pickCompared(checkRows.value).map((row) => row.point);
     if (compared.value.length === 0) return;
-    const identity = (testResult.value?.identity ?? {}) as Record<string, string | null>;
+    const identity = testResult.value?.identity ?? {};
     const reply = await guard(() =>
       session.api.send<{ profile_check: ProfileCheckEntry }>("POST", "/api/v1/setup/profile-check", {
         plugin: pluginId.value,
@@ -461,89 +494,158 @@ export const useWizard = defineStore("wizard", () => {
     if (reply) profileCheckRecord.value = reply.profile_check;
   }
 
+  /** The id of the new instance: from its name, with a number when that is taken. */
+  async function freeId(): Promise<string> {
+    const reply = await session.api.get<{ items: { id: string }[] }>("/api/v1/integrations");
+    const taken = new Set(reply.items.map((i) => i.id));
+    return freeIdOf(slug(name.value) || pluginId.value, taken);
+  }
+
+  function sharedResource(): string {
+    return existingResource.value === "" ? httpShared.value : "";
+  }
+
+  /** The addresses the devices at the connection this one shares use already: a second device at
+   * one of them would read the same device twice. */
+  const takenAddresses = ref<TakenAddress[]>([]);
+  async function loadTakenAddresses(): Promise<void> {
+    takenAddresses.value = [];
+    const known = existingResource.value || sharedResource();
+    if (!known) return;
+    const url = `/api/v1/setup/resources?taken=${encodeURIComponent(known)}`;
+    const reply = await guard(() => session.api.get<{ items: TakenAddress[] }>(url));
+    if (reply) takenAddresses.value = reply.items;
+  }
+  /** The device that uses the address in the field already; null: it is free. */
+  const addressHolder = computed<TakenAddress | null>(() => {
+    const key = addressKey(address.value);
+    return key === "" ? null : (takenAddresses.value.find((taken) => taken.address === key) ?? null);
+  });
+
+  function isNetwork(): boolean {
+    return attachmentKind.value === "network" || preset.value !== "";
+  }
+
+  /** The resource the instance uses: one that exists, one it shares, or a new one named after it. */
+  function resourceIdFor(id: string): string {
+    const known = existingResource.value || sharedResource();
+    if (known) return known;
+    if (attachmentKind.value === "tcp") return `${id}_tcp`;
+    return isNetwork() ? `${id}_net` : `${id}_port`;
+  }
+
+  function integrationOf(id: string, resourceId: string): Record<string, unknown> {
+    const integration: Record<string, unknown> = {
+      id,
+      plugin: pluginId.value,
+      settings: settings.value,
+    };
+    if (name.value.trim() !== "") integration.title = name.value.trim();
+    if (attachmentKind.value !== "none") {
+      const connection: Record<string, unknown> = { resource: resourceId };
+      if (address.value !== null && address.value !== "") connection.address = address.value;
+      integration.connection = connection;
+    }
+    const entities = entityRoles(roles.value, testResult.value?.entities ?? []);
+    if (Object.keys(entities).length > 0) integration.entities = entities;
+    if (profile.value) integration.profile = profile.value;
+    if (variant.value) integration.variant = variant.value;
+    if (profileCheckRecord.value) integration.profile_check = profileCheckRecord.value;
+    return integration;
+  }
+
+  function newTcpResource(resourceId: string): Record<string, unknown> | undefined {
+    const mode = chosenTcpMode.value;
+    if (!mode) return undefined;
+    return {
+      id: resourceId,
+      kind: "tcp",
+      adapter: mode.adapter,
+      host: host.value.trim(),
+      port: tcpPort.value,
+      ...(mode.serial_bus ? { serial_bus: true } : {}),
+    };
+  }
+
+  /** The resource to create with the instance; undefined: it uses one that exists, or none. */
+  function newResource(resourceId: string): Record<string, unknown> | undefined {
+    if (attachmentKind.value === "none" || existingResource.value || sharedResource()) return undefined;
+    const adapter = attachment.value?.adapter || "http";
+    const given = chosenPreset.value;
+    if (given) {
+      return {
+        id: resourceId,
+        kind: "http",
+        adapter,
+        host: given.host,
+        ...(given.port !== null ? { port: given.port } : {}),
+        tls: given.tls,
+      };
+    }
+    if (attachmentKind.value === "tcp") return newTcpResource(resourceId);
+    if (isNetwork()) return { id: resourceId, adapter, ...networkResource() };
+    return resource.value ? { id: resourceId, ...resource.value } : undefined;
+  }
+
+  function refusal(caught: ApiError): CreateOutcome {
+    if (caught.code === "stale_revision") {
+      const active = caught.params.active;
+      return { ok: false, kind: "stale", active: typeof active === "number" ? active : null };
+    }
+    if (caught.code === "invalid") {
+      const issues = issuesOf(caught.body);
+      return { ok: false, kind: "invalid", issues };
+    }
+    if (caught.code === "start_failed" || caught.code === "resource_unavailable") {
+      return { ok: false, kind: "failed", code: caught.code, rolledBack: caught.body.rolled_back === true };
+    }
+    return { ok: false, kind: "other", error: caught };
+  }
+
   async function create(): Promise<CreateOutcome> {
     busy.value = true;
     error.value = null;
     try {
       const master = await session.api.get<MasterDoc>("/api/v1/config/master");
-      const taken = new Set(
-        (await session.api.get<{ items: { id: string }[] }>("/api/v1/integrations")).items.map((i) => i.id),
-      );
-      const wanted = slug(name.value) || pluginId.value;
-      let id = wanted;
-      for (let n = 2; taken.has(id); n += 1) id = `${wanted}_${n}`;
-      const network = attachmentKind.value === "network" || preset.value !== "";
-      const tcp = attachmentKind.value === "tcp";
-      const shared = existingResource.value === "" ? httpShared.value : "";
-      const resourceId = existingResource.value || shared || (tcp ? `${id}_tcp` : network ? `${id}_net` : `${id}_port`);
-      const integration: Record<string, unknown> = {
-        id,
-        plugin: pluginId.value,
-        settings: settings.value,
-      };
-      if (name.value.trim() !== "") integration.title = name.value.trim();
-      const bare = attachmentKind.value === "none";
-      if (!bare) {
-        const connection: Record<string, unknown> = { resource: resourceId };
-        if (address.value !== null && address.value !== "") connection.address = address.value;
-        integration.connection = connection;
-      }
-      const entities = entityRoles(roles.value, testResult.value?.entities ?? []);
-      if (Object.keys(entities).length > 0) integration.entities = entities;
-      if (profile.value) integration.profile = profile.value;
-      if (variant.value) integration.variant = variant.value;
-      if (profileCheckRecord.value) integration.profile_check = profileCheckRecord.value;
-      const body: Record<string, unknown> = { base_revision: master.revision, integration };
-      if (!bare && !existingResource.value && !shared) {
-        const wanted = attachment.value?.adapter || "http";
-        if (chosenPreset.value) {
-          const given = chosenPreset.value;
-          body.resource = {
-            id: resourceId,
-            kind: "http",
-            adapter: wanted,
-            host: given.host,
-            ...(given.port !== null ? { port: given.port } : {}),
-            tls: given.tls,
-          };
-        } else if (tcp) {
-          const mode = chosenTcpMode.value;
-          if (mode) {
-            body.resource = {
-              id: resourceId,
-              kind: "tcp",
-              adapter: mode.adapter,
-              host: host.value.trim(),
-              port: tcpPort.value,
-              ...(mode.serial_bus ? { serial_bus: true } : {}),
-            };
-          }
-        } else if (network) {
-          body.resource = { id: resourceId, adapter: wanted, ...networkResource() };
-        } else if (resource.value) {
-          body.resource = { id: resourceId, ...resource.value };
-        }
-      }
+      const id = await freeId();
+      const resourceId = resourceIdFor(id);
+      const body: Record<string, unknown> = { base_revision: master.revision, integration: integrationOf(id, resourceId) };
+      const created = newResource(resourceId);
+      if (created) body.resource = created;
       const reply = await session.api.send<{ state: string }>("POST", "/api/v1/integrations", body);
       return { ok: true, state: reply.state, id };
-    } catch (caught) {
-      if (!(caught instanceof ApiError)) throw caught;
-      error.value = caught;
-      if (caught.code === "stale_revision") {
-        const active = caught.params.active;
-        return { ok: false, kind: "stale", active: typeof active === "number" ? active : null };
-      }
-      if (caught.code === "invalid") {
-        const issues = Array.isArray(caught.body.issues) ? (caught.body.issues as Issue[]) : [];
-        return { ok: false, kind: "invalid", issues };
-      }
-      if (caught.code === "start_failed" || caught.code === "resource_unavailable") {
-        return { ok: false, kind: "failed", code: caught.code, rolledBack: caught.body.rolled_back === true };
-      }
-      return { ok: false, kind: "other", error: caught };
+    } catch (error_) {
+      if (!(error_ instanceof ApiError)) throw error_;
+      error.value = error_;
+      return refusal(error_);
     } finally {
       busy.value = false;
     }
+  }
+
+  /** The profile of the profile step, else the first (a plugin with one profile has no step);
+   * it becomes the profile and serial variant of the device. */
+  function chooseSerialProfile(): SetupProfile | undefined {
+    const profiles = plugin.value?.profiles;
+    const chosen = profiles?.find((p) => p.key === profile.value) ?? profiles?.[0];
+    profile.value = chosen?.key ?? "";
+    variant.value = chosen ? variantName(chosen, "serial") : "";
+    return chosen;
+  }
+
+  /** The line of a serial device: the resource of the port with the settings of its profile. */
+  function chooseSerialPort(choice: SerialPortInfo): void {
+    const chosen = chooseSerialProfile();
+    // the address is the device's on the bus, not a setting of the line
+    const defaults = chosen?.variants.find((v) => v.name === variant.value)?.defaults ?? {};
+    resource.value = {
+      kind: "serial",
+      adapter: attachment.value?.adapter ?? "",
+      device: choice.device,
+      ...lineOf(attachment.value?.defaults ?? {}),
+      ...lineOf(defaults),
+    };
+    if (choice.busy?.startsWith("resource:")) existingResource.value = choice.busy.slice("resource:".length);
   }
 
   /** The resource of the chosen port, with the line settings of the kind of device. */
@@ -552,29 +654,20 @@ export const useWizard = defineStore("wizard", () => {
     testResult.value = null;
     forgetCheck();
     existingResource.value = "";
-    if (attachmentKind.value === "serial") {
-      // the profile of the profile step, else the first (a plugin with one profile has no step)
-      const chosen =
-        plugin.value?.profiles?.find((p) => p.key === profile.value) ?? plugin.value?.profiles?.[0];
-      profile.value = chosen?.key ?? "";
-      variant.value = chosen ? variantName(chosen, "serial") : "";
-      // the address is the device's on the bus, not a setting of the line
-      const { address: _address, ...defaults } = chosen?.variants.find((v) => v.name === variant.value)?.defaults ?? {};
-      resource.value = {
-        kind: "serial",
-        adapter: attachment.value?.adapter ?? "",
-        device: choice.device,
-        ...attachment.value?.defaults,
-        ...defaults,
-      } as ResourceDraft;
-      if (choice.busy?.startsWith("resource:")) existingResource.value = choice.busy.slice("resource:".length);
-    } else {
-      resource.value = { kind: "serial_stream", device: choice.device };
-    }
+    if (attachmentKind.value === "serial") chooseSerialPort(choice);
+    else resource.value = { kind: "serial_stream", device: choice.device };
   }
 
   function next(): void {
     if (step.value < steps.value.length - 1) step.value += 1;
+  }
+
+  /** Create the device although its test failed: on to the step after the test and its check
+   * (there is nothing to compare). */
+  function createAnyway(): void {
+    const at = steps.value.indexOf("check");
+    if (at >= 0) step.value = at + 1;
+    else next();
   }
 
   function back(): void {
@@ -616,7 +709,6 @@ export const useWizard = defineStore("wizard", () => {
     step,
     kindQuery,
     steps,
-    sharedUnverified,
     pluginId,
     plugin,
     setup,
@@ -647,6 +739,9 @@ export const useWizard = defineStore("wizard", () => {
     chooseProfile,
     resource,
     existingResource,
+    takenAddresses,
+    loadTakenAddresses,
+    addressHolder,
     settings,
     address,
     profile,
@@ -670,7 +765,18 @@ export const useWizard = defineStore("wizard", () => {
     create,
     choosePort,
     next,
+    createAnyway,
     back,
     reset,
   };
 });
+
+/** An address as typed: a number (unit id), a text, or none. */
+export type AddressValue = string | number | null;
+
+/** An address as the server compares it: 225, "225" and " 0225 " are one device. Empty: none. */
+export function addressKey(address: AddressValue): string {
+  if (address === null) return "";
+  const text = String(address).trim();
+  return /^[+-]?\d+$/.test(text) ? String(Number.parseInt(text, 10)) : text;
+}

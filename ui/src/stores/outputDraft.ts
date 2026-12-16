@@ -1,9 +1,13 @@
 import type { Attached, OutputItem, OutputKind, OutputSettings } from "../api/types";
+import type { EntityRecord } from "./devices";
+import { valueNameOf } from "./outputView";
 
 /** The release of one output as the edit dialog holds it while it is open. */
 export interface OutputDraft {
   deviceKey: string;
   key: string;
+  /** The heading: the name the device gives the output (`Leistungsgrenze`), else its key. */
+  title: string;
   kind: OutputKind | null;
   choices: Attached[];
   allowed: boolean;
@@ -14,24 +18,25 @@ export interface OutputDraft {
   editable: boolean;
 }
 
-export function draftOf(item: OutputItem): OutputDraft {
+/** The one thing that can be attached, when there is no other (a value the device keeps). */
+function onlyChoice(choices: Attached[]): Attached | null {
+  return choices.length === 1 ? (choices[0] ?? null) : null;
+}
+
+export function draftOf(item: OutputItem, entities: EntityRecord[] = []): OutputDraft {
   return {
     deviceKey: item.device_key,
     key: item.key,
+    title: valueNameOf(item, entities),
     kind: item.kind,
     choices: item.attached_choices,
     allowed: item.settings.allowed,
-    attached: item.settings.attached,
+    attached: item.settings.attached ?? onlyChoice(item.attached_choices),
     confirm: item.settings.confirm,
     name: item.settings.name,
     withdrawn: item.withdrawn,
     editable: item.editable,
   };
-}
-
-/** The dialog lists switches, lights and rollers, and outputs the platform does not know. */
-export function shownInSettings(item: OutputItem): boolean {
-  return item.kind === null || item.kind === "switch" || item.kind === "light" || item.kind === "roller";
 }
 
 /** A door or gate asks first by default; nothing else does. */
@@ -69,7 +74,9 @@ export function outputsChange(
   for (const draft of now) {
     const old = before.find((b) => b.deviceKey === draft.deviceKey && b.key === draft.key);
     if (old && same(old, draft)) continue;
-    (result[draft.deviceKey] ??= {})[draft.key] = {
+    const ofDevice = result[draft.deviceKey] ?? {};
+    result[draft.deviceKey] = ofDevice;
+    ofDevice[draft.key] = {
       allowed: draft.allowed,
       attached: draft.attached,
       confirm: draft.confirm,

@@ -70,7 +70,10 @@ def test_security_headers_on_every_static_response(translator, dist, path):
     headers = get(translator, path, dist).headers
     policy = headers["content-security-policy"]
     assert "default-src 'none'" in policy and "script-src 'self'" in policy
-    assert "frame-ancestors 'none'" in policy and "connect-src 'self'" in policy
+    assert "frame-ancestors 'none'" in policy
+    # the one address outside: the website takes feedback reports, sent only on a click
+    assert "connect-src 'self' https://www.confluxius.com;" in policy
+    assert policy.count("https://") == 1
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["referrer-policy"] == "no-referrer"
 

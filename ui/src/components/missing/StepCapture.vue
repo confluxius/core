@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isOneOf } from "../../guards";
+import { fieldValue } from "../../eventTarget";
 import type { ReadingKind } from "../../api/types";
 import { computed } from "vue";
 import { emptyReading, isModbus, kindOfUnit, useSubmission } from "../../stores/submission";
@@ -24,7 +26,8 @@ const lead = computed(() => {
 
 function setKind(index: number, event: Event): void {
   const row = store.readings[index];
-  if (row) row.kind = (event.target as HTMLSelectElement).value as ReadingKind;
+  const kind = fieldValue(event);
+  if (row && isOneOf(kinds, kind)) row.kind = kind;
 }
 </script>
 

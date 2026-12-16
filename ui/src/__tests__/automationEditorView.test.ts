@@ -7,7 +7,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import AutomationEditorView from "../views/AutomationEditorView.vue";
-import { masterDoc, mockApi, reply, START } from "./helpers";
+import { masterDoc, mockApi, reply, START, defined, instance } from "./helpers";
 
 const rule = (extra: Partial<AutomationRule> = {}): AutomationRule => ({
   id: "abends",
@@ -68,8 +68,8 @@ async function open(path: string, table: Routes, role: "operator" | "viewer" = "
   await flushPromises();
   return api;
 }
-const part = (name: string) => wrapper!.get(`[data-test='${name}']`);
-const has = (name: string) => wrapper!.find(`[data-test='${name}']`).exists();
+const part = (name: string) => defined(wrapper).get(`[data-test='${name}']`);
+const has = (name: string) => defined(wrapper).find(`[data-test='${name}']`).exists();
 const click = async (name: string) => {
   await part(name).trigger("click");
   await flushPromises();
@@ -91,7 +91,7 @@ describe("a new rule", () => {
     for (const section of ["trigger", "condition", "action"]) {
       expect(has(`section-${section}`)).toBe(true);
     }
-    expect(wrapper!.findAll("[data-test^='card-']")).toHaveLength(0);
+    expect(defined(wrapper).findAll("[data-test^='card-']")).toHaveLength(0);
     expect(disabled("save")).toBe(true);
   });
 
@@ -113,16 +113,44 @@ describe("a new rule", () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/automationen"));
   });
 
+  it("a value to set must be picked before the rule can be saved", async () => {
+    const valueOutput = {
+      ...output,
+      key: "mode",
+      kind: "value",
+      values: [
+        {
+          entity_id: "nu.mode", point: "mode", entity_type: "number", action: null, writable: true,
+          limits: { minimum: "0", maximum: "2", step: "1", values: [], unit: null },
+        },
+      ],
+    };
+    await open(
+      "/automationen/neu",
+      routes(doc([]), { "GET /api/v1/outputs": reply(200, { control_active: true, items: [valueOutput] }) }),
+    );
+    await part("rule-name").setValue("Modus");
+    await click("add-trigger");
+    await click("add-trigger-time");
+    await click("add-action");
+    await part("action-output").setValue("d|mode");
+    await flushPromises();
+    expect(disabled("save")).toBe(true); // "set" is chosen, but no value yet
+    await part("action-set").setValue("1");
+    await flushPromises();
+    expect(disabled("save")).toBe(false);
+  });
+
   it("adding and removing cards changes the lists, and ten is the limit", async () => {
     await open("/automationen/neu", routes(doc([])));
     for (let i = 0; i < 10; i++) {
       await click("add-trigger");
       await click("add-trigger-sun");
     }
-    expect(wrapper!.findAll("[data-test^='card-trigger-']")).toHaveLength(10);
+    expect(defined(wrapper).findAll("[data-test^='card-trigger-']")).toHaveLength(10);
     expect(disabled("add-trigger")).toBe(true);
     await click("remove-trigger-0");
-    expect(wrapper!.findAll("[data-test^='card-trigger-']")).toHaveLength(9);
+    expect(defined(wrapper).findAll("[data-test^='card-trigger-']")).toHaveLength(9);
     expect(disabled("add-trigger")).toBe(false);
   });
 });
@@ -130,7 +158,7 @@ describe("a new rule", () => {
 describe("an existing rule", () => {
   it("shows its cards in words", async () => {
     await open("/automationen/abends", routes());
-    expect((part("rule-name").element as HTMLInputElement).value).toBe("Abends");
+    expect(instance(part("rule-name").element, HTMLInputElement).value).toBe("Abends");
     expect(part("card-trigger-0").text()).toContain("Täglich 21:00");
     expect(part("card-action-0").text()).toContain("Steckdose: ausschalten");
   });
@@ -233,7 +261,7 @@ describe("refusals", () => {
     await part("rule-name").setValue("Neu benannt");
     await click("save");
     expect(has("editor-stale")).toBe(true);
-    expect((part("rule-name").element as HTMLInputElement).value).toBe("Neu benannt");
+    expect(instance(part("rule-name").element, HTMLInputElement).value).toBe("Neu benannt");
   });
 
   it("an error of a section shows at the section and marks the card", async () => {
@@ -257,8 +285,10 @@ describe("the small things of the review", () => {
     await flushPromises();
     expect(disabled("save")).toBe(true);
     expect(has("interval-error")).toBe(true);
-    store.form.minInterval = "" as unknown as number;
+    // an emptied number field gives the form an empty text, not a number
+    await part("rule-interval").setValue("");
     await flushPromises();
+    expect(store.form.minInterval).toBe("");
     expect(disabled("save")).toBe(true);
     store.form.minInterval = 60;
     await flushPromises();
@@ -296,7 +326,7 @@ describe("the small things of the review", () => {
     await click("save");
     expect(part("card-action-1").attributes("data-bad")).toBeDefined();
     await click("remove-action-0");
-    expect(wrapper!.find("[data-bad]").exists()).toBe(false);
+    expect(defined(wrapper).find("[data-bad]").exists()).toBe(false);
     expect(has("editor-error-action")).toBe(false);
   });
 
@@ -319,10 +349,10 @@ describe("the small things of the review", () => {
   it("going from one rule to another opens the other", async () => {
     const both = doc([rule({ id: "a", name: "A" }), rule({ id: "b", name: "B" })]);
     await open("/automationen/a", routes(both));
-    expect((part("rule-name").element as HTMLInputElement).value).toBe("A");
+    expect(instance(part("rule-name").element, HTMLInputElement).value).toBe("A");
     await router.push("/automationen/b");
     await flushPromises();
-    expect((part("rule-name").element as HTMLInputElement).value).toBe("B");
+    expect(instance(part("rule-name").element, HTMLInputElement).value).toBe("B");
   });
 });
 
@@ -345,5 +375,37 @@ describe("the editor uses framed groups", () => {
     expect(frame.get("legend").text()).toBe("Regel");
     expect(frame.find("[data-test=rule-name]").exists()).toBe(true);
     expect(frame.find("[data-test=rule-enabled]").exists()).toBe(true);
+  });
+});
+
+describe("setting a value", () => {
+  const modeOutput = {
+    ...output,
+    key: "mode",
+    kind: "value",
+    values: [
+      {
+        entity_id: "nu.mode", point: "mode", entity_type: "number", action: null, writable: true,
+        limits: { minimum: "0", maximum: "2", step: "1", values: [], unit: null },
+      },
+    ],
+  };
+  const setRule = (value: number) =>
+    rule({ action: [{ output: { device: "d", output: "mode", do: "set", value } }] });
+  const withMode = (value: number) =>
+    routes(doc([setRule(value)]), {
+      "GET /api/v1/outputs": reply(200, { control_active: true, items: [modeOutput] }),
+    });
+
+  it("a value inside the limits can be saved", async () => {
+    await open("/automationen/abends", withMode(1));
+    await part("rule-name").setValue("Neu benannt");
+    expect(disabled("save")).toBe(false);
+  });
+
+  it("a value outside the limits cannot be saved", async () => {
+    await open("/automationen/abends", withMode(9));
+    await part("rule-name").setValue("Neu benannt");
+    expect(disabled("save")).toBe(true);
   });
 });

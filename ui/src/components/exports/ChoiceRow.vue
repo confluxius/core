@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { checkedOf, fieldValue } from "../../eventTarget";
 import { computed, useId } from "vue";
 import type { Choice } from "../../api/types";
 import type { EntityRecord } from "../../stores/devices";
@@ -25,14 +26,14 @@ const ticked = computed(() => (typeof props.modelValue === "string" ? [] : props
 const rows = computed(() => pointRows(props.own, props.modelValue, props.before));
 
 function choose(event: Event): void {
-  const next = (event.target as HTMLSelectElement).value;
+  const next = fieldValue(event);
   if (next === "all" || next === "none") emit("update:modelValue", next);
   // from all values nothing disappears unseen; from nothing nothing is added unseen
   else emit("update:modelValue", mode.value === "all" ? rows.value.filter((r) => r.present).map((r) => r.point) : []);
 }
 
 function tick(point: string, event: Event): void {
-  const on = (event.target as HTMLInputElement).checked;
+  const on = checkedOf(event);
   emit(
     "update:modelValue",
     rows.value.map((r) => r.point).filter((p) => (p === point ? on : ticked.value.includes(p))),

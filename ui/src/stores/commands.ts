@@ -1,3 +1,4 @@
+import { isRecord } from "../guards";
 import { defineStore } from "pinia";
 import { reactive, watch } from "vue";
 import { ApiError } from "../api/client";
@@ -9,7 +10,7 @@ import { useSession } from "./session";
 export const POLL_MS = 1000;
 
 /** Reasons after which the lists of outputs may be out of date: read them again. */
-const STALE_OUTPUTS = ["control_off", "output_not_released", "device_unavailable"];
+const STALE_OUTPUTS = new Set(["control_off", "output_not_released", "device_unavailable"]);
 
 export interface Tracked {
   /** Opaque id of the output (`outputId` of the output view). */
@@ -30,6 +31,12 @@ export interface Tracked {
  * Sends a command exactly once and follows it by asking once a second until it has ended. The
  * store never sends a second time on its own, not after an error and not after a lost answer.
  */
+/** When a refused command may be sent again, as far as the platform says. */
+function retryAfterOf(body: Record<string, unknown>): number | null {
+  const command = isRecord(body.command) ? body.command : {};
+  return typeof command.retry_after === "number" ? command.retry_after : null;
+}
+
 export const useCommands = defineStore("commands", () => {
   const session = useSession();
   const entries = reactive<Record<string, Tracked[]>>({});
@@ -63,7 +70,7 @@ export const useCommands = defineStore("commands", () => {
   }
 
   function finished(entry: Tracked): void {
-    if (entry.phase === "failed" && entry.reason !== null && STALE_OUTPUTS.includes(entry.reason)) {
+    if (entry.phase === "failed" && entry.reason !== null && STALE_OUTPUTS.has(entry.reason)) {
       void useDevices()
         .loadAll()
         .catch(() => undefined);
@@ -112,7 +119,9 @@ export const useCommands = defineStore("commands", () => {
       retryAfter: null,
       acknowledged: false,
     });
-    (entries[output] ??= []).push(entry);
+    const list = entries[output] ?? [];
+    entries[output] = list;
+    list.push(entry);
     const mine = generation;
     try {
       const answer = await session.api.send<CommandSubmission>("POST", "/api/v1/commands", {
@@ -130,10 +139,9 @@ export const useCommands = defineStore("commands", () => {
     } catch (error) {
       if (mine !== generation) return;
       if (error instanceof ApiError && !(error.status === 0 || (error.status >= 500 && error.code !== "commands_unavailable"))) {
-        const command = error.body.command as { retry_after?: number | null } | undefined;
         entry.phase = "failed";
         entry.reason = error.code;
-        entry.retryAfter = command?.retry_after ?? null;
+        entry.retryAfter = retryAfterOf(error.body);
         finished(entry);
       } else {
         entry.phase = "lost";

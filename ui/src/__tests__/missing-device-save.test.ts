@@ -4,10 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
-import { useSubmission } from "../stores/submission";
+import { useSubmission, type ConnectionChoice } from "../stores/submission";
 import { language } from "../text";
 import MissingDeviceView from "../views/MissingDeviceView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, defined, instance, readPath, nth } from "./helpers";
+import type { SendResult } from "../feedbackPost";
+
+vi.mock("../feedbackPost", async (original) => ({
+  ...(await original<typeof import("../feedbackPost")>()),
+  sendReport: vi.fn(),
+}));
+import { sendReport } from "../feedbackPost";
+const posted = vi.mocked(sendReport);
 
 const PREVIEW = "POST /api/v1/setup/submission/preview";
 const DELETE = "DELETE /api/v1/setup/submission/d1";
@@ -107,7 +115,7 @@ describe("preview of a submission", () => {
     ["HTTPS://buderus.de", "HTTPS://buderus.de"],
   ])("sends the link %j as %j, so that a missing https:// is no reason to refuse it", async (typed, sent_) => {
     const { api } = await preview({}, {}, (s) => (s.facts.document_url = typed));
-    expect((sent(api)[0]?.body as { facts: Record<string, string> }).facts.document_url).toBe(sent_);
+    expect(readPath(nth(sent(api), 0).body, "facts", "document_url")).toBe(sent_);
   });
 
   it("writes direction and control characters as escapes, so that the text reads as it is", async () => {
@@ -200,7 +208,10 @@ describe("saving a submission", () => {
 
   function capture() {
     const blobs: Blob[] = [];
-    URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), "blob:x")) as typeof URL.createObjectURL;
+    URL.createObjectURL = vi.fn((made: Blob | MediaSource) => {
+      blobs.push(instance(made, Blob));
+      return "blob:x";
+    });
     URL.revokeObjectURL = vi.fn();
     const names: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
@@ -215,7 +226,7 @@ describe("saving a submission", () => {
     const { wrapper } = await saved({}, edited);
     await click(wrapper, "download");
     expect(names).toEqual(["geraet-Acme-Meter5.json"]);
-    expect(await blobs[0]!.text()).toBe(edited);
+    expect(await defined(blobs[0]).text()).toBe(edited);
   });
 
   it("names the edited device in the mail, and the link carries nothing of the file", async () => {
@@ -235,6 +246,13 @@ describe("saving a submission", () => {
     expect(link).toContain("ich möchte ein neues Gerät einreichen.");
   });
 
+  it("names only text and numbers of the device in the mail, nothing else of the file", async () => {
+    const { wrapper } = await saved({}, '{"device": {"manufacturer": {"name": "Acme"}, "model": 6}}');
+    const link = decodeURIComponent(wrapper.get("[data-test=mail]").attributes("href") ?? "");
+    expect(link.startsWith("mailto:profile@confluxius.com?subject=Neues Gerät: 6&body=")).toBe(true);
+    expect(link).not.toContain("[object Object]");
+  });
+
   it("asks in the mail to paste the copied report or to attach the file", async () => {
     const { wrapper } = await saved();
     const link = decodeURIComponent(wrapper.get("[data-test=mail]").attributes("href") ?? "");
@@ -250,7 +268,7 @@ describe("saving a submission", () => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
     }
     afterEach(() => {
-      delete (navigator as unknown as Record<string, unknown>).clipboard;
+      Reflect.deleteProperty(navigator, "clipboard");
     });
 
     it("puts exactly the text of the field into the clipboard and says so", async () => {
@@ -278,8 +296,8 @@ describe("saving a submission", () => {
     expect(wrapper.find("[data-test=no-readings]").exists()).toBe(true);
   });
 
-  it.each(["unknown", "other"])("does not ask for readings that could not be typed with the connection %s", async (choice) => {
-    const opened = await preview({}, { has_readings: false }, (s) => (s.connection = choice as never));
+  it.each<ConnectionChoice>(["unknown", "other"])("does not ask for readings that could not be typed with the connection %s", async (choice) => {
+    const opened = await preview({}, { has_readings: false }, (s) => (s.connection = choice));
     await click(opened.wrapper, "wizard-next");
     expect(opened.wrapper.find("[data-test=no-readings]").exists()).toBe(false);
   });
@@ -293,12 +311,123 @@ describe("saving a submission", () => {
   });
 });
 
+describe("sending a submission directly", () => {
+  beforeEach(() => {
+    posted.mockReset();
+  });
+
+  async function onSave(edited?: string) {
+    const opened = await preview();
+    if (edited !== undefined) await opened.wrapper.get("[data-test=file-text]").setValue(edited);
+    await click(opened.wrapper, "wizard-next");
+    return opened;
+  }
+
+  it("offers sending first, with an empty field for the address", async () => {
+    const { wrapper } = await onSave();
+    expect(wrapper.get("[data-test=send]").classes()).toContain("primary");
+    expect(wrapper.get("[data-test=download]").classes()).not.toContain("primary");
+    expect(wrapper.get("[data-test=mail]").classes()).not.toContain("primary");
+    expect(instance(wrapper.get("[data-test=contact]").element, HTMLInputElement).value).toBe("");
+  });
+
+  it("sends exactly the text of the field once, named like the mail", async () => {
+    let finish: (r: SendResult) => void = () => undefined;
+    posted.mockReturnValue(new Promise<SendResult>((resolve) => (finish = resolve)));
+    const edited = '{"device": {"manufacturer": "Acme", "model": "Meter 6"}}';
+    const { wrapper } = await onSave(edited);
+    await wrapper.get("[data-test=contact]").setValue("tester@example.org");
+    await click(wrapper, "send");
+    await click(wrapper, "send");
+    expect(posted).toHaveBeenCalledTimes(1);
+    expect(posted.mock.calls[0]?.[0]).toEqual({
+      kind: "device",
+      subject: "Neues Gerät: Acme Meter 6",
+      report: edited,
+      contact: "tester@example.org",
+    });
+    finish({ ok: true, id: "20261214-160000-abcdef" });
+    await flushPromises();
+    expect(wrapper.get("[data-test=sent]").text()).toBe("Gesendet, danke!");
+    expect(wrapper.get("[data-test=send]").attributes("disabled")).toBeDefined();
+  });
+
+  it("falls back to the mail when sending fails", async () => {
+    const { wrapper } = await onSave();
+    posted.mockResolvedValue({ ok: false, reason: "offline" });
+    await click(wrapper, "send");
+    await flushPromises();
+    expect(wrapper.find("[data-test=send-failed]").exists()).toBe(true);
+    expect(wrapper.get("[data-test=save-other]").isVisible()).toBe(true);
+    expect(wrapper.get("[data-test=mail]").classes()).toContain("primary");
+    expect(wrapper.get("[data-test=send]").classes()).not.toContain("primary");
+  });
+
+  it("says when the file is too large to send", async () => {
+    const { wrapper } = await onSave();
+    posted.mockResolvedValue({ ok: false, reason: "too_big" });
+    await click(wrapper, "send");
+    await flushPromises();
+    expect(wrapper.find("[data-test=send-too-big]").exists()).toBe(true);
+  });
+
+  it("names an invalid address and sends nothing", async () => {
+    const { wrapper } = await onSave();
+    await wrapper.get("[data-test=contact]").setValue("kein");
+    await click(wrapper, "send");
+    expect(wrapper.find("[data-test=contact-invalid]").exists()).toBe(true);
+    expect(posted).not.toHaveBeenCalled();
+  });
+
+  it("shows at the field when the website refuses the address", async () => {
+    const { wrapper } = await onSave();
+    posted.mockResolvedValue({ ok: false, reason: "rejected", code: "contact" });
+    await click(wrapper, "send");
+    await flushPromises();
+    expect(wrapper.find("[data-test=contact-invalid]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=send-failed]").exists()).toBe(false);
+  });
+
+  it("cannot send a text that is no JSON object", async () => {
+    const { wrapper, store } = await onSave();
+    store.text = "kein json";
+    await flushPromises();
+    expect(wrapper.get("[data-test=send]").attributes("disabled")).toBeDefined();
+  });
+
+  it("may send again after the text changed", async () => {
+    const { wrapper, store } = await onSave();
+    posted.mockResolvedValue({ ok: true, id: "x" });
+    await click(wrapper, "send");
+    await flushPromises();
+    store.text = '{"device": {"model": "Meter 7"}}';
+    await flushPromises();
+    expect(wrapper.find("[data-test=sent]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=send]").attributes("disabled")).toBeUndefined();
+  });
+});
+
 describe("the buttons of the last step", () => {
-  it("stand in one row", async () => {
+  it("stand in the step, sending apart from the other ways; only done stays below", async () => {
     const { wrapper } = await preview();
     await click(wrapper, "wizard-next");
-    for (const test of ["download", "copy", "mail", "done"]) {
-      expect(wrapper.find(`.wizard .actions [data-test=${test}]`).exists()).toBe(true);
+    const direct = wrapper.get("[data-test=save-direct]");
+    const other = wrapper.get("[data-test=save-other]");
+    expect(direct.find("[data-test=contact]").exists()).toBe(true);
+    expect(direct.find("[data-test=send]").exists()).toBe(true);
+    for (const test of ["download", "copy", "mail"]) {
+      expect(other.find(`[data-test=${test}]`).exists()).toBe(true);
+      expect(wrapper.find(`.wizard .actions [data-test=${test}]`).exists()).toBe(false);
     }
+    expect(wrapper.find(".wizard .actions [data-test=send]").exists()).toBe(false);
+    expect(wrapper.find(".wizard .actions [data-test=done]").exists()).toBe(true);
+    expect(wrapper.find(".wizard .actions [data-test=wizard-cancel]").exists()).toBe(false);
+    expect(other.isVisible()).toBe(false);
+  });
+
+  it("names the manual as a PDF where it shows without unfolding", async () => {
+    const { wrapper } = await preview();
+    await click(wrapper, "wizard-next");
+    expect(wrapper.get("[data-test=save-direct] [data-test=manual]").text()).toContain("PDF");
   });
 });

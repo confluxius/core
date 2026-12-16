@@ -6,7 +6,7 @@ import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply, START } from "./helpers";
+import { mockApi, reply, START, instance } from "./helpers";
 
 const DEVICES = {
   items: [
@@ -74,8 +74,8 @@ describe("the feedback on an electricity meter", () => {
 
   it("loads once and attaches the telegram, also when the meter works", async () => {
     const { wrapper, api } = await dialog();
-    expect((wrapper.get("[data-test=feedback-verdict-works]").element as HTMLInputElement).checked).toBe(true);
-    expect((wrapper.get("[data-test=feedback-telegram]").element as HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
+    expect(instance(wrapper.get("[data-test=feedback-telegram]").element, HTMLInputElement).checked).toBe(true);
     expect(preview(wrapper)).toContain("1-0:1.8.0*255 = 15 Wh");
     expect(preview(wrapper)).toContain("Plugin: meter 1.2.0");
     expect(preview(wrapper)).toContain("1b 1b 1b 1b 01 01 01 01");

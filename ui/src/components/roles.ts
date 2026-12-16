@@ -1,15 +1,16 @@
 import type { TestEntity } from "../api/types";
 import type { EntityRecord } from "../stores/devices";
+import { hasPoint } from "./hasPoint";
 
-const VALUE_UNITS = ["W", "kW", "Wh", "kWh", "MWh"];
+const VALUE_UNITS = new Set(["W", "kW", "Wh", "kWh", "MWh"]);
 
 /** The points of a device that can take a role in the energy balance. */
 export function rolePoints(entities: EntityRecord[]): string[] {
-  return entities.filter((e) => e.point && VALUE_UNITS.includes(e.unit ?? "")).map((e) => e.point as string);
+  return entities.filter(hasPoint).filter((e) => VALUE_UNITS.has(e.unit ?? "")).map((e) => e.point);
 }
 
-const POWER_UNITS = ["W", "kW"];
-const ENERGY_UNITS = ["Wh", "kWh", "MWh"];
+const POWER_UNITS = new Set(["W", "kW"]);
+const ENERGY_UNITS = new Set(["Wh", "kWh", "MWh"]);
 const DIRECTED_ROLES = ["grid_import", "grid_export", "pv_production", "house_consumption", "battery_charge", "battery_discharge"];
 const SIGNED_ROLES = ["grid_power", "battery_power"];
 /** What was offered before the unit of a value is known. */
@@ -18,13 +19,14 @@ const USUAL_ROLES = ["grid_import", "grid_export", "pv_production", "none"];
 /** The roles a value can take in the energy balance, by its unit (as the catalog allows them):
  * power takes all, energy takes the directed ones, and the signed ones are for power only. A role
  * the point has already stays in the list. */
+function rolesOfUnit(unitName: string): string[] {
+  if (POWER_UNITS.has(unitName)) return [...SIGNED_ROLES, ...DIRECTED_ROLES, "none"];
+  if (ENERGY_UNITS.has(unitName)) return [...DIRECTED_ROLES, "none"];
+  return USUAL_ROLES;
+}
+
 export function rolesForUnit(unit: string | null | undefined, current?: string): string[] {
-  const unitName = unit ?? "";
-  const roles = POWER_UNITS.includes(unitName)
-    ? [...SIGNED_ROLES, ...DIRECTED_ROLES, "none"]
-    : ENERGY_UNITS.includes(unitName)
-      ? [...DIRECTED_ROLES, "none"]
-      : USUAL_ROLES;
+  const roles = rolesOfUnit(unit ?? "");
   return current && !roles.includes(current) ? [...roles, current] : roles;
 }
 
@@ -41,7 +43,7 @@ export function rolesFromTest(entities: TestEntity[]): Record<string, string> {
   if (Object.keys(roles).length === 0) return roles;
   for (const entity of entities) {
     if (entity.point in roles) continue;
-    if (POWER_UNITS.includes(entity.unit ?? "") || ENERGY_UNITS.includes(entity.unit ?? "")) roles[entity.point] = "none";
+    if (POWER_UNITS.has(entity.unit ?? "") || ENERGY_UNITS.has(entity.unit ?? "")) roles[entity.point] = "none";
   }
   return roles;
 }

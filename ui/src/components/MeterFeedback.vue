@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import type { MeterMessage, RawValues } from "../api/types";
 import "../feedback.css";
-import { buildMeterReport, meterMailtoLink, type MeterReportInput } from "../meterReport";
+import { buildMeterReport, meterMailtoLink, meterSubject, type MeterReportInput } from "../meterReport";
 import { fitsMail, type Verdict } from "../profileReport";
 import { t } from "../text";
 import FeedbackSend from "./FeedbackSend.vue";
@@ -86,6 +86,14 @@ onMounted(async () => {
     <p v-if="message === null" class="note" role="status" data-test="meter-none">{{ t("feedback.meter.none") }}</p>
     <pre class="data preview" data-test="feedback-preview">{{ report }}</pre>
     <p class="help">{{ t("feedback.privacy") }}</p>
-    <FeedbackSend :report="report" :mail="mail" :fits="fits" file-name="zaehlerrueckmeldung.txt" @close="emit('close')" />
+    <FeedbackSend
+      :report="report"
+      :mail="mail"
+      :fits="fits"
+      file-name="zaehlerrueckmeldung.txt"
+      kind="meter"
+      :subject="meterSubject(full)"
+      @close="emit('close')"
+    />
   </div>
 </template>

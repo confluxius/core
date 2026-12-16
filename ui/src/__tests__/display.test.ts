@@ -210,6 +210,27 @@ describe("choice values", () => {
     expect(shown("battery")).toMatchObject({ text: "Batterie", kind: "text" });
   });
 
+  it("a number with a text for its value shows the text", () => {
+    const rate = ent("mode", { entity_type: "number", unit: "%", value_texts: { "255": "nicht begrenzt" } });
+    expect(shown(255, rate)).toMatchObject({ text: "nicht begrenzt", unit: "", kind: "text" });
+    expect(shown("255", rate)).toMatchObject({ text: "nicht begrenzt", unit: "", kind: "text" });
+  });
+
+  it("a number without a text for its value stays a number", () => {
+    const rate = ent("mode", { entity_type: "number", unit: "%", value_texts: { "255": "nicht begrenzt" } });
+    expect(shown(60, rate)).toMatchObject({ text: "60", unit: "%", kind: "number" });
+  });
+
+  it("a code with a text keeps the unit of its value", () => {
+    const coded = ent("mode", { entity_type: "text", unit: "x", value_texts: { battery: "Batterie" } });
+    expect(shown("battery", coded)).toMatchObject({ text: "Batterie", unit: "x", kind: "text" });
+  });
+
+  it("a power without a text for its value stays a power", () => {
+    const power = ent("mode", { unit: "W", value_texts: { "255": "x" } });
+    expect(shown(60, power)).toMatchObject({ text: "60", unit: "W", kind: "power" });
+  });
+
   it("shows a code without a text as it is", () => {
     expect(shown("unknown_code")).toMatchObject({ text: "unknown_code", kind: "text" });
   });

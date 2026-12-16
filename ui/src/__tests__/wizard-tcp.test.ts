@@ -7,7 +7,7 @@ import { useSession } from "../stores/session";
 import { useWizard } from "../stores/wizard";
 import { language } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { attachment, masterDoc, mockApi, reply, START, type SentIntegration } from "./helpers";
+import { attachment, masterDoc, mockApi, reply, START, type SentIntegration, shaped, isSentIntegration } from "./helpers";
 
 const TCP = { key: "modbus_tcp", adapter: "modbus_tcp", serial_bus: false, label: "Modbus TCP", default_port: 502 };
 const RTU = { key: "rtu_over_tcp", adapter: "modbus_rtu", serial_bus: true, label: "RTU über TCP", default_port: 8899 };
@@ -181,6 +181,47 @@ describe("the tcp connection step", () => {
     expect(body.resource).toBeUndefined();
   });
 
+  it("refuses a unit id that another device at the same connection uses", async () => {
+    // the GX case: the battery monitor runs at 225, a second service needs its own unit id
+    const same = { id: "victron_gx_225_tcp", host: "192.168.1.5", port: 502, adapter: "modbus_tcp", serial_bus: false };
+    const { wrapper, wizard } = await atConnection(["tcp"], [TCP], {
+      "GET /api/v1/setup/resources": reply(200, { items: [same] }),
+      "GET /api/v1/setup/resources?taken=victron_gx_225_tcp": reply(200, {
+        items: [{ address: "225", id: "victron_gx_225", title: "Batteriewächter" }],
+      }),
+    });
+    await fill(wrapper, "192.168.1.5");
+    await wrapper.get("[data-test=wizard-next]").trigger("click");
+    await flushPromises();
+    expect(wizard.steps[wizard.step]).toBe("address");
+    await wrapper.get("#wizard-address").setValue("225");
+    await flushPromises();
+    expect(wrapper.get("[data-test=address-taken]").text()).toContain("225");
+    expect(wrapper.get("[data-test=address-taken]").text()).toContain("„Batteriewächter“");
+    // a tcp device has a unit id, in the heading, the field and the message alike
+    expect(wrapper.get("[data-test=address-taken]").text()).toContain("Die Unit-ID 225");
+    expect(wrapper.get("h2").text()).toBe("Unit-ID");
+    expect(wrapper.get("label[for=wizard-address]").text()).toBe("Unit-ID");
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
+    await wrapper.get("#wizard-address").setValue("226");
+    await flushPromises();
+    expect(wrapper.find("[data-test=address-taken]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
+  });
+
+  it("names the unit id when something else answers, and says the reason only once", async () => {
+    const failed = { ok: false, state: "failed", exit_code: 2, problem: "not_a_device", device: {}, identity: null, entities: [], items: [] };
+    const { wrapper, wizard } = await atConnection(["tcp"], [TCP], { "POST /api/v1/setup/test": reply(200, failed) });
+    await fill(wrapper, "192.168.1.5");
+    wizard.address = 100;
+    wizard.step = wizard.steps.indexOf("test");
+    await flushPromises();
+    const shown = wrapper.get("[data-test=test-failed]").text();
+    expect(shown).toContain("Unter dieser Unit-ID antwortet etwas");
+    expect(shown).not.toContain("hat nicht geantwortet");
+    expect(wrapper.get("[data-test=test-problem]").classes()).toContain("bad");
+  });
+
   it("compares the host without case", async () => {
     const same = { id: "bus", host: "Adapter.local", port: 502, adapter: "modbus_tcp", serial_bus: false };
     const { wrapper, wizard } = await atConnection(["tcp"], [TCP], {
@@ -232,7 +273,7 @@ describe("the tcp connection step", () => {
     const { wrapper, wizard } = await atConnection();
     await fill(wrapper, "192.168.1.5");
     await wrapper.get("[data-test=tcp-mode-modbus_tcp]").setValue(true);
-    wizard.testResult = { ok: true, state: "ok", entities: [], items: [] } as never;
+    wizard.testResult = { ok: true, state: "ok", entities: [], items: [] };
     wizard.compared = ["ac_power"];
     await flushPromises();
     await wrapper.get("[data-test=tcp-mode-rtu_over_tcp]").setValue(true);
@@ -288,7 +329,7 @@ function mockApiWithCreate(_api: unknown): void {
 
 function createBody() {
   if (!created) throw new Error("nothing was created");
-  return created as SentIntegration;
+  return shaped(created, isSentIntegration);
 }
 
 describe("the unit id of a tcp device", () => {
@@ -345,7 +386,7 @@ describe("the unit id of a tcp device", () => {
     const { wizard } = await withProfiles(SEVERAL);
     await choose(wizard, "three");
     await choose(wizard, "none");
-    expect(wizard.address).toBe(null);
+    expect(wizard.address).toBeNull();
   });
 
   it("is not suggested for a serial connection", async () => {
@@ -354,7 +395,7 @@ describe("the unit id of a tcp device", () => {
     expect(wizard.address).toBe(3);
     await wrapper.get("[data-test=attachment-serial]").setValue(true);
     await flushPromises();
-    expect(wizard.address).toBe(null);
+    expect(wizard.address).toBeNull();
   });
 });
 

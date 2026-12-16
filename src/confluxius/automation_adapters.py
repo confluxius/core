@@ -18,6 +18,7 @@ _BUTTONS = {
     "down": OutputAction.DOWN,
     "stop": OutputAction.STOP,
 }
+_VALUE_KIND = {"position": OutputKind.ROLLER, "level": OutputKind.LIGHT, "set": OutputKind.VALUE}
 
 
 class StateReadings:
@@ -61,7 +62,7 @@ class OutputResolver:
             return False
 
     def resolve(
-        self, device: str, output: str, do: str, value: int | None
+        self, device: str, output: str, do: str, value: Decimal | int | None
     ) -> tuple[str, Decimal] | None:
         points = self._host.write_points(device)
         names = {name: point for name, point in points.items() if point.output == output}
@@ -83,7 +84,7 @@ class OutputResolver:
         action: OutputAction | None,
         kind: OutputKind | None,
         do: str,
-        value: int | None,
+        value: Decimal | int | None,
     ) -> Decimal | None:
         if do in ("on", "off"):
             if entity_type is EntityType.SWITCH:
@@ -92,7 +93,7 @@ class OutputResolver:
         if do in _BUTTONS:
             is_it = entity_type is EntityType.BUTTON and action is _BUTTONS[do]
             return Decimal(1) if is_it else None
-        wanted = OutputKind.ROLLER if do == "position" else OutputKind.LIGHT
+        wanted = _VALUE_KIND[do]
         if kind is wanted and entity_type is EntityType.NUMBER and value is not None:
             return Decimal(value)
         return None

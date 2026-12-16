@@ -44,8 +44,8 @@ async function submit(): Promise<void> {
     await session.api.send("POST", "/api/v1/auth/password", { current: form.current, new: form.next });
     form.current = form.next = form.repeat = "";
     done.value = true;
-  } catch (caught) {
-    refused(caught);
+  } catch (error) {
+    refused(error);
   } finally {
     busy.value = false;
   }

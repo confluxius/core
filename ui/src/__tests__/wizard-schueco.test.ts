@@ -6,10 +6,10 @@ import de from "../locales/de.json";
 import en from "../locales/en.json";
 import { createAppRouter } from "../router";
 import { useSession } from "../stores/session";
-import { useWizard } from "../stores/wizard";
-import { language } from "../text";
+import { addressKey, useWizard } from "../stores/wizard";
+import { language, translateIssue } from "../text";
 import AddDeviceView from "../views/AddDeviceView.vue";
-import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, type SentIntegration, type SentTest } from "./helpers";
+import { masterDoc, mockApi, nth, reply, sentBody, SETUP_METER, SETUP_SCHUECO, START, defined, instance, isSentIntegration, isSentTest, shaped } from "./helpers";
 
 const PLUGINS = {
   items: [
@@ -135,7 +135,7 @@ describe("wizard, Schüco inverter", () => {
     await click(wrapper, "[data-test=query-bus]");
     const tests = api.calls.filter((c) => c.key === "POST /api/v1/setup/test");
     expect(tests.length).toBeGreaterThan(0);
-    expect((nth(tests, 0).body as SentTest).address).toBe(1);
+    expect(shaped(nth(tests, 0).body, isSentTest).address).toBe(1);
     expect(wrapper.get("[data-test=bus-found]").text()).toContain("1");
   });
 
@@ -152,7 +152,7 @@ describe("wizard, Schüco inverter", () => {
     expect(values).toContain("Lüfter blockiert");
     expect(values).toContain("ja");
     expect(values).not.toContain("true");
-    const body = sentBody<SentTest>(api, "POST /api/v1/setup/test");
+    const body = sentBody(api, "POST /api/v1/setup/test", isSentTest);
     expect(body).toMatchObject({
       plugin: "schueco_inverter",
       profile: "sgi_3502",
@@ -178,7 +178,7 @@ describe("wizard, Schüco inverter", () => {
 
   it("a device without solar power gets no night hint when its test fails", async () => {
     const { wrapper } = await open({ "POST /api/v1/setup/test": reply(200, BAD) });
-    const plugin = useWizard().plugins.find((p) => p.id === "schueco_inverter")!;
+    const plugin = defined(useWizard().plugins.find((p) => p.id === "schueco_inverter"));
     nth(plugin.profiles ?? [], 0).produces_pv = false;
     await toTest(wrapper);
     expect(wrapper.find("[data-test=test-failed]").exists()).toBe(true);
@@ -196,8 +196,29 @@ describe("wizard, Schüco inverter", () => {
     expect(wrapper.get("[data-test='port-/dev/ttyUSB1']").attributes("disabled")).toBeUndefined();
   });
 
-  it("a second inverter reuses the existing resource", async () => {
-    const { wrapper, api } = await open({ "POST /api/v1/integrations": CREATED });
+  it("the note on a shared connection speaks in the plural when several devices read over it", async () => {
+    const { wrapper } = await open({
+      "GET /api/v1/setup/resources?taken=sgi_bus": reply(200, {
+        items: [
+          { address: "1", id: "sgi_1", title: "WR 1" },
+          { address: "2", id: "sgi_2", title: "WR 2" },
+        ],
+      }),
+    });
+    await click(wrapper, "[data-test=kind-schueco_inverter]");
+    await wrapper.get("[data-test='port-/dev/ttyUSB1']").setValue(true);
+    await click(wrapper, "[data-test=wizard-next]");
+    await wrapper.get("#wizard-address").setValue("3");
+    await click(wrapper, "[data-test=wizard-next]");
+    expect(wrapper.get("[data-test=test-shared]").text()).toContain("über die schon WR 1, WR 2 lesen.");
+  });
+
+  it("a second inverter reuses the existing resource and is tested over it", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/setup/resources?taken=sgi_bus": reply(200, { items: [{ address: "1", id: "sgi_1", title: "WR 1" }] }),
+      "POST /api/v1/setup/test": reply(200, GOOD),
+      "POST /api/v1/integrations": CREATED,
+    });
     await click(wrapper, "[data-test=kind-schueco_inverter]");
     const row = wrapper.get("[data-test='port-row-/dev/ttyUSB1']");
     expect(row.text()).toContain("mitbenutzt");
@@ -205,15 +226,55 @@ describe("wizard, Schüco inverter", () => {
     await click(wrapper, "[data-test=wizard-next]");
     await wrapper.get("#wizard-address").setValue("2");
     await click(wrapper, "[data-test=wizard-next]");
-    expect(wrapper.find("[data-test=test-skipped]").exists()).toBe(true);
-    expect(api.calls.some((c) => c.key === "POST /api/v1/setup/test")).toBe(false);
+    // the note names the device that reads over the connection now, not the name of the connection
+    expect(wrapper.get("[data-test=test-shared]").text()).toContain("über die schon WR 1 liest");
+    expect(wrapper.get("[data-test=test-shared]").text()).not.toContain("sgi_bus");
+    // the test borrows the running connection: only its id goes out, no port of its own
+    const sent = sentBody(api, "POST /api/v1/setup/test", isSentTest);
+    expect(sent.resource).toEqual({ id: "sgi_bus" });
+    expect(sent.address).toBe(2);
     await click(wrapper, "[data-test=wizard-next]");
     await wrapper.get("#wizard-name").setValue("Wechselrichter 2");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=create]");
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.resource).toBeUndefined();
     expect(body.integration.connection).toEqual({ resource: "sgi_bus", address: 2 });
+  });
+
+  it("a second inverter at an address of the bus another device uses cannot go on", async () => {
+    const { wrapper } = await open({
+      "GET /api/v1/setup/resources?taken=sgi_bus": reply(200, {
+        items: [{ address: "1", id: "sgi_1", title: "Wechselrichter 1" }],
+      }),
+    });
+    await click(wrapper, "[data-test=kind-schueco_inverter]");
+    await wrapper.get("[data-test='port-/dev/ttyUSB1']").setValue(true);
+    await click(wrapper, "[data-test=wizard-next]");
+    await wrapper.get("#wizard-address").setValue("1");
+    await flushPromises();
+    expect(wrapper.get("[data-test=address-taken]").text()).toContain("„Wechselrichter 1“");
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
+    await wrapper.get("#wizard-address").setValue("2");
+    await flushPromises();
+    expect(wrapper.find("[data-test=address-taken]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
+  });
+
+  it("compares addresses as the server does, and names the other device when the server refuses", () => {
+    expect([addressKey(225), addressKey("225"), addressKey(" 0225 "), addressKey("+225")]).toEqual(["225", "225", "225", "225"]);
+    expect([addressKey(null), addressKey(""), addressKey("A1")]).toEqual(["", "", "A1"]);
+    const shown = translateIssue({ code: "address_taken", params: { address: "225", device: "Batteriewächter" }, message: "" });
+    expect(shown.message).toBe("Die Adresse 225 ist an dieser Verbindung schon an das Gerät „Batteriewächter“ vergeben.");
+  });
+
+  it("a new bus asks for no taken addresses", async () => {
+    const { wrapper, api } = await open();
+    await toAddress(wrapper);
+    await wrapper.get("#wizard-address").setValue("1");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key.includes("taken="))).toBe(false);
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
   });
 
   it("create posts profile, variant and address", async () => {
@@ -224,10 +285,10 @@ describe("wizard, Schüco inverter", () => {
     await toTest(wrapper);
     await click(wrapper, "[data-test=wizard-next]");
     await wrapper.get("#wizard-name").setValue("Wechselrichter Süd");
-    expect((wrapper.get("[data-test=role-ac_power]").element as HTMLSelectElement).value).toBe("pv_production");
+    expect(instance(wrapper.get("[data-test=role-ac_power]").element, HTMLSelectElement).value).toBe("pv_production");
     await click(wrapper, "[data-test=wizard-next]");
     await click(wrapper, "[data-test=create]");
-    const body = sentBody<SentIntegration>(api, "POST /api/v1/integrations");
+    const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);
     expect(body.integration).toMatchObject({
       id: "wechselrichter_sued",
       plugin: "schueco_inverter",

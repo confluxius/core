@@ -1,5 +1,6 @@
 /** What a computed value can read: every number of the platform and the other values of the
  * edited device, saved or not. */
+import { asText } from "../asText";
 import { ownUid, type ValueDraft } from "./computedDraft";
 import type { DeviceRecord, EntityRecord, StateRecord } from "./devices";
 
@@ -13,12 +14,12 @@ export interface SourceOption {
   own: boolean;
 }
 
-const NUMERIC_TYPES = ["sensor", "number"];
-const NOT_NUMBERS = ["bool", "text"];
+const NUMERIC_TYPES = new Set(["sensor", "number"]);
+const NOT_NUMBERS = new Set(["bool", "text"]);
 
 function current(state: StateRecord | undefined): string | null {
-  return state && state.value !== null && state.value !== undefined && state.quality === "valid"
-    ? String(state.value)
+  return state?.quality === "valid" && state.value !== null && state.value !== undefined
+    ? asText(state.value)
     : null;
 }
 
@@ -52,9 +53,9 @@ export function sourceOptions(
       e.uid.startsWith(prefix) ||
       e.orphaned ||
       e.enabled === false ||
-      !NUMERIC_TYPES.includes(e.entity_type ?? "") ||
+      !NUMERIC_TYPES.has(e.entity_type ?? "") ||
       // a sleeping device has no value: only what was seen to be no number is left out
-      NOT_NUMBERS.includes(state?.value_type ?? "")
+      NOT_NUMBERS.has(state?.value_type ?? "")
     ) {
       return [];
     }

@@ -21,10 +21,10 @@ async function submit(): Promise<void> {
   try {
     await session.login(name.value, password.value, remember.value);
     await router.push({ name: "overview" });
-  } catch (caught) {
+  } catch (error_) {
     error.value =
-      caught instanceof ApiError
-        ? translateError({ code: caught.code, params: caught.params, message: caught.message })
+      error_ instanceof ApiError
+        ? translateError({ code: error_.code, params: error_.params, message: error_.message })
         : t("error.unknown");
   } finally {
     busy.value = false;

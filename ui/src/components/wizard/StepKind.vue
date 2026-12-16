@@ -41,7 +41,7 @@ const cards = computed<Card[]>(() => [
 ]);
 
 const sections = computed(() => kindSections(cards.value, wizard.kindQuery, language.value));
-const open = (card: KindCard) => (card as Card).open();
+const open = (card: Card) => card.open();
 </script>
 
 <template>

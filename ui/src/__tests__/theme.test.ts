@@ -3,7 +3,7 @@ import { applyChoice, loadChoice, saveChoice } from "../theme";
 
 afterEach(() => {
   localStorage.clear();
-  document.documentElement.removeAttribute("data-theme");
+  delete document.documentElement.dataset.theme;
   vi.restoreAllMocks();
 });
 
@@ -23,7 +23,7 @@ describe("theme", () => {
     applyChoice("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     applyChoice("auto");
-    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(Object.hasOwn(document.documentElement.dataset, "theme")).toBe(false);
   });
 
   it("ignores a stored value it does not know", () => {

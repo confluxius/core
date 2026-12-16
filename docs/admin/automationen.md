@@ -2,7 +2,7 @@
 
 Eine Automation schaltet Geräte, wenn ein **Auslöser** eintritt und eine **Bedingung** erfüllt ist. Die Regeln stehen in der Konfiguration oder werden in der Oberfläche (Editor, siehe unten) oder über die API angelegt.
 
-Als Aktion gibt es nur **Geräte schalten**. Eine Regel kann einen Ausgang nur schalten, wenn er für die Steuerung freigegeben ist und der Hauptschalter der Steuerung an ist; es gibt keine eigene Freigabe für Automationen. Wer einen freigegebenen Ausgang nicht automatisieren will, legt keine Regel dafür an.
+Als Aktion gibt es nur **Geräte schalten** (auch Werte setzen, zum Beispiel eine Leistungsgrenze). Eine Regel kann einen Ausgang nur schalten, wenn er für die Steuerung freigegeben ist und der Hauptschalter der Steuerung an ist; es gibt keine eigene Freigabe für Automationen. Wer einen freigegebenen Ausgang nicht automatisieren will, legt keine Regel dafür an.
 
 ## Aufbau einer Regel
 
@@ -55,7 +55,7 @@ Höchstens 100 Regeln.
 
 ## Aktionen
 
-`output: {device: <Geräte-UID>, output: <Ausgang>, do: on | off | pulse | up | down | stop | position | level, value: 0..100}`. `device` und `output` stehen wie in der Ausgangs-Liste (`GET /api/v1/outputs`). `value` nur bei `position` (Rollladen) und `level` (Helligkeit eines Lichts). Alle Aktionen laufen der Reihe nach, auch wenn eine abgelehnt wird; das Ergebnis der Regel ist `ok`, `partial` (einige abgelehnt) oder `failed` (alle abgelehnt).
+`output: {device: <Geräte-UID>, output: <Ausgang>, do: on | off | pulse | up | down | stop | position | level | set, value: <Zahl>}`. `device` und `output` stehen wie in der Ausgangs-Liste (`GET /api/v1/outputs`). `value` nur bei `position` (Rollladen, ganze Zahl 0..100), `level` (Helligkeit eines Lichts, ganze Zahl 0..100) und `set` (ein Wert an einem Ausgang der Art `value`, zum Beispiel eine Leistungsgrenze; Pflicht, eine Zahl, auch mit Nachkommastellen). Bei `set` zeigt der Editor für einen Umschalter (feste, benannte Zustände) dieselbe Auswahl der Zustandsnamen wie die Steuerung, zum Beispiel „Betriebsart: Akku zuerst“; gespeichert wird die Zahl. Zahlenwerte bleiben ein Zahlfeld mit Einheit und Grenzen. Bei `set` prüfen Sie die Grenzen selbst nicht: Der Befehlsweg lehnt einen Wert außerhalb der Grenzen, der Schrittweite oder der erlaubten Werte ab (`limits` in der Ausgangs-Liste), die Regel meldet dann den Grund des abgelehnten Befehls. Alle Aktionen laufen der Reihe nach, auch wenn eine abgelehnt wird; das Ergebnis der Regel ist `ok`, `partial` (einige abgelehnt) oder `failed` (alle abgelehnt).
 
 ## Schutz
 

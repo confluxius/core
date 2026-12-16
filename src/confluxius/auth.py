@@ -155,7 +155,7 @@ class AuthService:
             self._live.pop(digest, None)
 
     def _forget_user(self, user_id: int, keep: int | None = None) -> None:
-        for digest, live in list(self._live.items()):
+        for live in list(self._live.values()):
             if live.user_id == user_id and live.token_id != keep:
                 self._forget(live.token_id)
 
@@ -465,7 +465,7 @@ class AuthService:
 
 
 async def _open_for_cli(data_dir: Path) -> Database:
-    data_dir.mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240  # command line, no event loop to keep free
     database = Database(
         data_dir / store.AUTH_DB,
         migrations=store.AUTH_MIGRATIONS,

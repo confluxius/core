@@ -1,3 +1,4 @@
+import { instance } from "./helpers";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -34,7 +35,7 @@ describe("confirm dialog", () => {
     wrapper = open();
     await nextTick();
     // a browser clicks the focused button on enter
-    (document.activeElement as HTMLElement).click();
+    instance(document.activeElement, HTMLElement).click();
     expect(wrapper.emitted("cancel")).toHaveLength(1);
     expect(wrapper.emitted("confirm")).toBeUndefined();
   });
