@@ -15,29 +15,33 @@ permissions:
 
 jobs:
   test:
+    # each target runs in three parts at the same time (conftest.py, --shard): a GitHub runner has
+    # four cores, the whole suite takes 17 to 30 minutes on one
+    name: test (${{ matrix.target.os }}, ${{ matrix.target.python }}, ${{ matrix.target.arch }}, ${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
       matrix:
-        include:
+        target:
           - { os: ubuntu-latest, python: "3.11", arch: x64 }
           - { os: ubuntu-latest, python: "3.13", arch: x64 }
           - { os: windows-latest, python: "3.11", arch: x64 }
           - { os: windows-latest, python: "3.11", arch: x86 }
           - { os: windows-latest, python: "3.13", arch: x64 }
-    runs-on: ${{ matrix.os }}
+        shard: [1, 2, 3]
+    runs-on: ${{ matrix.target.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
-          architecture: ${{ matrix.arch }}
+          python-version: ${{ matrix.target.python }}
+          architecture: ${{ matrix.target.arch }}
       # never build cryptography from source: for 32-bit Windows the newest releases bring no
       # wheel, pip then takes the newest one that does
       # on Linux with the versions an installation gets
       - run: python -m pip install ${{ runner.os == 'Linux' && '-c packaging/linux/constraints.txt' || '' }} --only-binary=cryptography -e ".[dev]"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
-      - run: python -m pytest -n auto -q  # in parallel: one after the other takes 15 to 30 minutes
+      - run: python -m pytest -n auto -q --shard ${{ matrix.shard }}/3  # in parallel within the part too
 
   ui:
     runs-on: ubuntu-latest
