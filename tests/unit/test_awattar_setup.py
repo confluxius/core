@@ -95,14 +95,19 @@ def test_the_test_runs_against_the_host_of_the_country(loaded, tmp_path, preset,
     assert config["integrations"][0]["settings"]["surcharge_ct"] == -1.5
 
 
-@pytest.mark.parametrize(
-    "last_error", ["rate_limited", "no_prices", "invalid_response", "status_503"]
-)
+@pytest.mark.parametrize("last_error", ["no_prices", "invalid_response", "status_503"])
 def test_a_refusal_of_the_service_is_service_unavailable(loaded, tmp_path, last_error):  # noqa: F811
     body = {"items": [], "device": {"fetched": False, "last_error": last_error}}
     answer = run(service_of(loaded, tmp_path, Prober(code=2, body=body)).test(draft()))
 
     assert answer["ok"] is False and answer["problem"] == "service_unavailable"
+
+
+def test_a_rate_limit_has_its_own_problem(loaded, tmp_path):  # noqa: F811
+    body = {"items": [], "device": {"fetched": False, "last_error": "rate_limited"}}
+    answer = run(service_of(loaded, tmp_path, Prober(code=2, body=body)).test(draft()))
+
+    assert answer["ok"] is False and answer["problem"] == "rate_limited"
 
 
 def test_a_surcharge_outside_the_limits_is_refused_when_it_is_changed(tmp_path):

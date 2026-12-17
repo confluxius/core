@@ -111,13 +111,15 @@ PROBLEMS = {
     "frame_error": "not_a_device",
     "response_too_large": "not_a_device",
 }
-# what a data service (OpenWeatherMap) tells through `describe()`; any other code is
+# what a data service (OpenWeatherMap, Forecast.Solar) tells through `describe()`; any other code is
 # `service_unavailable` (no answer, an error status, an answer that is no forecast)
 SERVICE_PROBLEMS = {
     "unauthorized": "unauthorized",
     "location_not_found": "location_not_found",
     "location_required": "location_required",
     "appid_required": "appid_required",
+    "location_invalid": "location_invalid",
+    "rate_limited": "rate_limited",
 }
 MAX_TEXT = 300
 

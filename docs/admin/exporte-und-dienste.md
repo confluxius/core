@@ -7,6 +7,7 @@ Teil der Anleitung [Betrieb aus den Quellen](betrieb-aus-quellen.md). Wie Ressou
 - [MQTT-Export](#mqtt-export)
 - [Home Assistant (MQTT)](#home-assistant-mqtt)
 - [OpenWeatherMap (Wettervorhersage)](#openweathermap-wettervorhersage)
+- [Forecast.Solar (PV-Prognose)](#forecastsolar-pv-prognose)
 - [aWATTar (Strompreise)](#awattar-strompreise)
 
 ## MQTT-Export
@@ -171,12 +172,52 @@ owm_key: "ihr-api-schluessel"
 - **Ort**, in dieser Reihenfolge: `location_id` (die numerische Stadt-ID von openweathermap.org, in Anführungszeichen: `"2950159"`; ohne sie liest YAML eine Zahl, und die Prüfung lehnt sie ab), sonst `latitude` und `longitude` (beide zusammen), sonst der **Standort der Anlage** (Breite und Länge in der Konfiguration unter `location`). `location_id` zusammen mit `latitude` oder `longitude` ist ein Konfigurationsfehler (die Koordinaten sind dann nicht anwendbar, die Instanz startet nicht). Ist nur eine der beiden Koordinaten gesetzt, gilt der Ort als nicht angegeben, und die Anlage springt nicht ersatzweise ein. Ist keine der drei Angaben vorhanden, scheitert die Instanz sofort mit `location_required` (ein leerer Schlüssel mit `appid_required`), ohne Wiederholungen.
 - `interval_hours` (Vorgabe 6, 1 bis 24): Die Vorhersage ändert sich langsam, einige Abrufe am Tag genügen und bleiben weit unter dem Anfragelimit des kostenlosen Tarifs. `horizon_hours` (Vorgabe 24, 3 bis 120): so weit voraus werden Werte gespeichert.
 - **Als Gerät „Wetter“:** Die Instanz meldet zusätzlich ein Gerät „Wetter“ an, das in der Geräteliste steht. Die Zeile zeigt als Voreinstellung die Temperatur; Luftfeuchte, Bewölkung, Windgeschwindigkeit und Regenwahrscheinlichkeit lassen sich im Bearbeiten-Dialog unter „Angezeigte Werte“ dazuwählen. Der Wert ist der der laufenden oder, falls die Vorhersage erst mit dem nächsten Abschnitt beginnt (so liefert es OpenWeatherMap), der des nächsten 3-Stunden-Abschnitts (zu jeder vollen dritten Stunde UTC neu bestimmt); die Reihen bleiben die Quelle. Ist der letzte erfolgreiche Abruf doppelt so lange her wie das Abrufintervall, zeigt das Gerät keinen Wert mehr, statt eine veraltete Vorhersage als aktuell auszugeben.
-- **Einrichten im Assistenten:** „Gerät hinzufügen“ → „OpenWeatherMap“ → API-Schlüssel (und, falls gewünscht, Orts-ID oder eigene Koordinaten; leer = Standort der Anlage) → Test → Name. Eine Verbindungsfrage gibt es nicht. Der Test macht eine echte Anfrage und meldet einen falschen Schlüssel, einen unbekannten Ort oder einen fehlenden Standort in verständlichen Worten, bevor etwas angelegt wird. Der Schlüssel landet in der Geheimnisdatei (`<Kennung>_appid`), nicht in der Konfiguration. Das YAML oben ist der Weg ohne Assistenten und bleibt gleichwertig.
+- **Einrichten im Assistenten:** „+ Gerät einrichten“ → „OpenWeatherMap“ → API-Schlüssel (und, falls gewünscht, Orts-ID oder eigene Koordinaten; leer = Standort der Anlage) → Test → Name. Eine Verbindungsfrage gibt es nicht. Der Test macht eine echte Anfrage und meldet einen falschen Schlüssel, einen unbekannten Ort oder einen fehlenden Standort in verständlichen Worten, bevor etwas angelegt wird. Der Schlüssel landet in der Geheimnisdatei (`<Kennung>_appid`), nicht in der Konfiguration. Das YAML oben ist der Weg ohne Assistenten und bleibt gleichwertig.
 - **Reihen** (Schlüssel `<Instanz>/<name>`, Auflösung 3 Stunden, Einheiten in Metrik): `temperature` (°C), `humidity` (%), `clouds` (Bewölkung, %), `wind_speed` (m/s) und `precipitation_probability` (%; die Schnittstelle liefert 0 bis 1, das Plugin rechnet mit 100 um). Der laufende 3-Stunden-Abschnitt gehört dazu, solange er nicht vorbei ist. Ändert sich die Vorhersage zwischen zwei Abrufen, entsteht eine neue Version; sonst wird nichts geschrieben.
 - **Ablesen:** `GET /api/v1/series/wetter/temperature` (und die anderen vier). Strahlung liefert die Schnittstelle nicht; für eine PV-Schätzung ist die Bewölkung der nächstliegende Wert.
 - **Fehler:** Das Plugin meldet je Art einmal im Log `openweathermap failed: <Code>` (`unauthorized` bei falschem Schlüssel, `location_not_found`, `status_<n>`, `invalid_response`, `no_forecast_points` oder ein Verbindungscode) und versucht es nach fünf Minuten erneut; scheitert es wieder, verdoppelt sich die Pause (10, 20, 40 Minuten …) bis zum eingestellten Takt. Bei `status_429` (Anfragelimit) und `status_503` wartet es mindestens so lange, wie der Server mit `Retry-After` verlangt (höchstens eine Stunde). Nach einem erfolgreichen Abruf gilt wieder der eingestellte Takt. Der Schlüssel steht nie im Log. Zähler `requests`, `published`, `unchanged`, `errors` stehen im Plugin-Status.
 - **Verschlüsselung:** Die Ressource braucht `tls: true`. Ohne TLS geht der API-Schlüssel im Klartext über das Netz (Vorgabe der Ressource ist `tls: false`).
 - Die Reihen brauchen `storage.series.enabled: true` (Vorgabe); ohne sie scheitert jedes Veröffentlichen mit `series_unavailable`.
+
+## Forecast.Solar (PV-Prognose)
+
+Das mitgelieferte Plugin `forecast_solar` holt die erwartete PV-Leistung für heute und morgen von [Forecast.Solar](https://forecast.solar/) („The restful API for solar production forecast data“) und legt sie als **Reihe** ab, für bis zu **4 Dachflächen**, zusammengezählt. Ein Konto braucht es nicht: ohne Schlüssel gilt die kostenlose Schnittstelle. Damit lässt sich zusammen mit den aWATTar-Preisen planen, etwa ob ein Speicher nachts aus dem Netz laden oder auf die Sonne warten soll.
+
+```yaml
+# confluxius.yaml
+resources:
+  - id: fs
+    kind: http
+    host: api.forecast.solar
+    port: 443
+    tls: true
+    adapter: http
+    response_timeout_seconds: 10
+integrations:
+  - id: pv_prognose
+    plugin: forecast_solar
+    connection: {resource: fs}
+    settings:
+      plane1_declination: 30   # Neigung: 0 flach, 90 senkrecht
+      plane1_azimuth: 90       # Kompass: Nord 0, Ost 90, Süd 180, West 270
+      plane1_kwp: 4.2
+      plane2: true             # weitere Fläche
+      plane2_declination: 30
+      plane2_azimuth: 270
+      plane2_kwp: 4.2
+```
+
+- **Ort:** `latitude` und `longitude` (beide zusammen), sonst der **Standort der Anlage**. Ist nur eine Koordinate gesetzt oder fehlt beides samt Standort, scheitert die Instanz sofort mit `location_required`.
+- **Flächen:** Fläche 1 ist Pflicht (`plane1_declination` 0 bis 90, Vorgabe 30; `plane1_azimuth` 0 bis 359, Vorgabe 180; `plane1_kwp` ab 0,01). `plane2: true` schaltet Fläche 2 ein, `plane3` geht nur bei eingeschalteter Fläche 2, `plane4` nur bei Fläche 3. Die Ausrichtung wird in **Kompassgrad** angegeben; Forecast.Solar zählt intern anders (Süd = 0), das rechnet das Plugin selbst um. Felder einer nicht eingeschalteten Fläche sind ein Konfigurationsfehler.
+- **Schlüssel (freiwillig):** `api_key: !secret fs_key` nur für einen eigenen, bezahlten Zugang. Er steht bei Forecast.Solar im Pfad der Adresse; das Plugin schreibt deshalb nie einen Pfad ins Log. Im Assistenten landet er in der Geheimnisdatei (`<Kennung>_api_key`). Bezahlte Zugänge liefern mehr Tage und feinere Schritte; das Plugin nutzt davon nichts zusätzlich.
+- **Grenzen ohne Schlüssel:** heute und morgen, in Stundenschritten, **12 Abrufe je Stunde für alle Programme hinter Ihrem Internetanschluss** (auch Home Assistant oder andere, die Forecast.Solar nutzen). Jede Fläche braucht einen Abruf je Runde, ebenso der Test im Assistenten.
+- **Takt:** `interval_hours` (Vorgabe 1, 1 bis 24). Die erste Runde läuft beim Start, jede weitere nach dem Takt plus einem zufälligen Versatz von bis zu 15 Minuten und nie in den Minuten :00, :15, :30 und :45 (so bittet es Forecast.Solar).
+- **Alles oder nichts:** Eine Runde fragt die Flächen nacheinander. Scheitert eine, wird nichts veröffentlicht, und die letzte vollständige Prognose bleibt stehen; eine halbe Summe sähe sonst aus wie ein trüber Tag.
+- **Reihe** `<Instanz>/power` (W, Auflösung 1 Stunde, Stunden in UTC): je Stunde die mittlere Leistung aller Flächen zusammen, für den ganzen heutigen Tag (auch vergangene Stunden) und morgen. In Zeitzonen mit halbstündigem Versatz wird die Energie einer Ortsstunde anteilig auf die beiden berührten Stunden verteilt. Ablesen mit `GET /api/v1/series/pv_prognose/power`.
+- **Als Gerät „PV-Prognose“:** Leistung jetzt (W, Voreinstellung der Geräteliste), Ertrag heute, noch zu erwarten heute und Ertrag morgen (kWh), zu jeder vollen Stunde neu. Bei zwei oder mehr Flächen kommen dieselben vier Werte je Fläche dazu („Fläche 1: Leistung jetzt (Prognose)“ usw., Punkte `plane<n>_power_now` …), wählbar unter „Angezeigte Werte“; die Summe bleibt die Voreinstellung. Ein Wert, den die Prognose nicht hat (etwa „morgen“ kurz nach Mitternacht), bleibt leer statt 0; „Leistung jetzt“ zeigt nachts 0 W (Forecast.Solar nennt Stunden ohne Sonne nicht, der Tag gehört aber zur Prognose). Ist der letzte erfolgreiche Abruf doppelt so alt wie der Takt, zeigt das Gerät keine Werte mehr. Die Werte zählen nicht als Erzeugung in der Bilanz.
+- **Einrichten im Assistenten:** „+ Gerät einrichten“ → „Forecast.Solar“ → Ort (leer = Standort der Anlage), Flächen, freiwillig Schlüssel → Test → Name. Eine Verbindungsfrage gibt es nicht.
+- **Fehler:** je Art einmal im Log `forecast_solar failed: <Code>`. `location_invalid` (der Ort wird nicht angenommen, meist liegt er auf dem Wasser) und `unauthorized` (Schlüssel falsch) werden erst nach dem vollen Takt wieder versucht. `rate_limited` (Anfragelimit): das Plugin wartet bis zu der Zeit, die Forecast.Solar nennt (sonst so lange wie `Retry-After`, sonst eine Stunde), mindestens 15 Minuten und höchstens 2 Stunden. Der Assistent zeigt für alle drei Fälle einen eigenen Hinweis. Sonst (`status_<n>`, `invalid_response`, `no_forecast_points` oder ein Verbindungscode) nach fünf Minuten, dann doppelt so lange bis zum Takt; bei `status_<n>` mindestens so lange, wie der Server mit `Retry-After` verlangt (höchstens eine Stunde). Zähler `requests`, `published`, `unchanged`, `errors` stehen im Plugin-Status.
+- Die Reihe braucht `storage.series.enabled: true` (Vorgabe).
 
 ## aWATTar (Strompreise)
 
@@ -209,7 +250,7 @@ integrations:
 - **Abruf:** Alle `interval_hours` (Vorgabe 6, 1 bis 24); `horizon_hours` (Vorgabe 24, 3 bis 48) legt fest, wie weit voraus gefragt wird. Die Preise des nächsten Tages erscheinen laut Anbieter gegen 14 Uhr (Ortszeit Deutschland und Österreich). Fehlen sie noch, fragt confluxius zwischen 13 und 16 Uhr zusätzlich alle 30 Minuten nach (höchstens sechsmal am Tag), bis sie da sind. Bei den Vorgaben sind das etwa 10 Abrufe am Tag; der Anbieter nennt keine feste Grenze, ein Beispiel der Fehlermeldung erwähnt 100 Abrufe am Tag (nicht belegt). Nach einem Fehler wartet das Plugin eine Viertelstunde, bei der Antwort 429 (zu viele Anfragen) mindestens so lange, wie der Anbieter mit `Retry-After` verlangt (höchstens eine Stunde).
 - **Reihe:** `<Instanz>/price` (Auflösung 1 Stunde, Einheit `ct/kWh`) mit allen geholten Stunden. Fehlt eine Stunde in der Antwort, gibt es für sie keinen Wert (kein Ersatzwert). Ablesen: `GET /api/v1/series/strom/price`.
 - **Als Gerät „Strompreis“:** Die Instanz meldet ein Gerät „Strompreis“ mit vier Werten an: *Strompreis jetzt*, *nächste Stunde*, *Niedrigster* und *Höchster Strompreis* (die beiden letzten über die noch kommenden Stunden des geholten Zeitraums). Die Zeile zeigt „jetzt“ und „nächste Stunde“; die anderen lassen sich im Bearbeiten-Dialog unter „Angezeigte Werte“ dazuwählen. Zu jeder vollen Stunde (UTC) werden die Werte ohne neuen Abruf nachgeführt. Ist der letzte erfolgreiche Abruf doppelt so lange her wie das Abrufintervall, zeigt das Gerät nichts mehr, statt einen veralteten Preis als aktuell auszugeben. Fehlt die laufende Stunde in der Liste, hat „jetzt“ keinen Wert.
-- **Einrichten im Assistenten:** „Gerät hinzufügen“ → „aWATTar“ → Land (Deutschland oder Österreich) → Aufschlag, Mehrwertsteuer, Abrufintervall und Zeitraum → Test (eine echte Anfrage) → Name. Aufschlag und Mehrwertsteuer lassen sich später im Bearbeiten-Dialog unter „Einstellungen“ ändern.
+- **Einrichten im Assistenten:** „+ Gerät einrichten“ → „aWATTar“ → Land (Deutschland oder Österreich) → Aufschlag, Mehrwertsteuer, Abrufintervall und Zeitraum → Test (eine echte Anfrage) → Name. Aufschlag und Mehrwertsteuer lassen sich später im Bearbeiten-Dialog unter „Einstellungen“ ändern.
 - **Fehler:** Das Plugin meldet je Art einmal im Log `awattar failed: <Code>` (`rate_limited`, `status_<n>`, `invalid_response`, `no_prices` oder ein Verbindungscode). Zähler `requests`, `published`, `unchanged`, `errors` stehen im Plugin-Status.
 - **Verschlüsselung:** Die Preise sind öffentlich; `tls: true` bleibt trotzdem richtig, damit niemand die Antwort verfälschen kann.
 - Die Reihe braucht `storage.series.enabled: true` (Vorgabe).

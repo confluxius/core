@@ -41,7 +41,7 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Schüco-Wechselrichter (erprobt: SGI 3502) | RS485 (über einen Netzwerkadapter noch ungeprüft) |
 | Shelly, Generationen 1 und 2 | Netzwerk |
 | Tasmota-Schalter und -Sensoren | Netzwerk |
-| aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter) | Internet |
+| aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter), Forecast.Solar (PV-Prognose) | Internet |
 | Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1500TL-X) und S-Serie mit Firmware „G.“ (das Setzen der Leistungsgrenze ist noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
 | Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 | Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
@@ -108,7 +108,7 @@ Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Erstein
 
 ## Verbindungen ins Internet
 
-Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal am Tag und nach einem Fehlschlag stündlich ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap und Exporte zu Zielen, die Sie selbst eintragen.
+Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal am Tag und nach einem Fehlschlag stündlich ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap, Forecast.Solar und Exporte zu Zielen, die Sie selbst eintragen.
 
 ## Dokumentation
 

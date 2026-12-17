@@ -280,5 +280,5 @@ Gibt es Ressourcen, enthält `metrics.json` zusätzlich `bus_transactions` (Zahl
 
 ## Weiter
 
-- [Exporte und Internetdienste](exporte-und-dienste.md): MQTT-Export, Home Assistant, OpenWeatherMap, aWATTar
+- [Exporte und Internetdienste](exporte-und-dienste.md): MQTT-Export, Home Assistant, OpenWeatherMap, Forecast.Solar, aWATTar
 - [Testen mit dem Simulator](testen-mit-simulator.md): Modbus-Simulator und Testplugins für Last

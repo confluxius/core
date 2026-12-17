@@ -21,7 +21,7 @@ SECTIONS = {
     },
     "meter": {"carlo_gavazzi", "eastron", "emlog", "meter", "peacefair"},
     "switch": {"shelly", "tasmota"},
-    "service": {"awattar", "openweathermap"},
+    "service": {"awattar", "forecast_solar", "openweathermap"},
 }
 MANIFEST = """\
 id: sample

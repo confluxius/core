@@ -54,7 +54,7 @@ describe("the last step of the first-time setup", () => {
     const { wrapper } = await finished(false);
     expect(wrapper.get("h1").text()).toBe("Einrichtung abgeschlossen");
     expect(wrapper.get("li[aria-current=step]").text()).toContain("Fertig");
-    expect(wrapper.text()).toContain("Gerät hinzufügen");
+    expect(wrapper.text()).toContain("+ Gerät einrichten");
     expect(wrapper.get("[data-test=setup-finish]").text()).toBe("Zur Geräteliste");
     expect(wrapper.find("[data-test=setup-restart]").exists()).toBe(false);
     expect(wrapper.find("[data-test=restart-hint]").exists()).toBe(false);

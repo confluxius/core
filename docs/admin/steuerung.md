@@ -148,7 +148,7 @@ Werte außerhalb der Grenzen sind Konfigurationsfehler; es wird nichts still kor
 
 ## Modbus-Geräte schreiben (Profilblock `write:`)
 
-Ein Gerät, das über ein Profil gelesen wird (Wechselrichter, Zähler am Modbus), kann beschrieben werden, wenn sein **geprüftes** Profil an einem Punkt einen Block `write:` nennt. Mitgeliefert wird bisher **kein** Profil mit Schreibpunkten; das erste folgt, sobald ein Gerät am echten Gerät geprüft ist. Was gilt:
+Ein Gerät, das über ein Profil gelesen wird (Wechselrichter, Zähler am Modbus), kann beschrieben werden, wenn sein **geprüftes** Profil an einem Punkt einen Block `write:` nennt. Mitgeliefert werden Schreibpunkte bisher nur für die **Leistungsgrenze** zweier Growatt-Klassen, MIC/MIN TL-X und S-Serie mit Firmware „G.“ (siehe [Leistungsgrenze](geraet-einrichten.md#leistungsgrenze)). Ihre Profile sind beim Lesen an echten Geräten geprüft, das Schreiben der Leistungsgrenze ist noch an keinem Gerät ausprobiert. Was gilt:
 
 - **Nur geprüfte Profile.** Es schreibt nur ein Profil mit der Prüfstufe `field_tested` oder `verified_document` (`device_reported` gibt es nur bei fest eingebauten Katalogen wie dem Shelly; eine Profildatei kann es nicht tragen). Ein ungeprüftes Profil, ein nur vom Anwender bestätigtes Gerät und ein lokal geändertes Profil (auch mit einer selbst ergänzten Zeile `write`) schreiben nie. Eine Bestätigung am Gerät gibt kein Schreibrecht.
 - **Nie Geräteparameter.** Firmware, Netz- und Schutzparameter, Kommunikationsadresse, Baudrate, Uhrzeit und Werkseinstellungen bekommen keinen Schreibpunkt. Vorgesehen sind nur Zahlenwerte (zum Beispiel eine Wirkleistungsgrenze in %) und Umschalter mit festen, benannten Zuständen (zum Beispiel die Betriebsart).

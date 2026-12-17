@@ -397,4 +397,63 @@ describe("the form step of a plugin", () => {
     expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
     expect(wrapper.find("#sf-nur_wenn").exists()).toBe(true);
   });
+
+  it("a required field that is hidden does not block the next step", async () => {
+    const planes = {
+      id: "flaechen",
+      name: "Flächen",
+      form: [
+        {
+          key: "main",
+          title: "Flächen",
+          fields: [
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "kwp1", kind: "number", required: true, default: null, label: "Fläche 1" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "zwei", kind: "boolean", default: false, label: "Weitere Fläche" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "kwp2", kind: "number", required: true, default: null, label: "Fläche 2", visible_when: { zwei: true } },
+          ],
+        },
+      ],
+      suggested_roles: {},
+      setup: { attachment: attachment("none"), steps: ["form:main", "name"] },
+    };
+    const { wrapper } = await open({}, plugins([planes]));
+    await click(wrapper, "[data-test=kind-flaechen]");
+    await wrapper.get("#sf-kwp1").setValue("4");
+    expect(wrapper.find("#sf-kwp2").exists()).toBe(false);
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
+    await wrapper.get("#sf-zwei").setValue(true);
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeDefined();
+    await wrapper.get("#sf-kwp2").setValue("3");
+    expect(wrapper.get("[data-test=wizard-next]").attributes("disabled")).toBeUndefined();
+  });
+
+  it("the values of hidden fields are not sent to the test", async () => {
+    const planes = {
+      id: "flaechen",
+      name: "Flächen",
+      form: [
+        {
+          key: "main",
+          title: "Flächen",
+          fields: [
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "kwp1", kind: "number", required: true, default: null, label: "Fläche 1" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "zwei", kind: "boolean", default: false, label: "Weitere Fläche" },
+            { ...nth(SHELLY_FORM, 0).fields[0], name: "kwp2", kind: "number", required: true, default: null, label: "Fläche 2", visible_when: { zwei: true } },
+          ],
+        },
+      ],
+      suggested_roles: {},
+      setup: { attachment: attachment("none"), steps: ["form:main", "test", "name"] },
+    };
+    const { wrapper, api } = await open({ "POST /api/v1/setup/test": reply(200, GOOD) }, plugins([planes]));
+    await click(wrapper, "[data-test=kind-flaechen]");
+    await wrapper.get("#sf-kwp1").setValue("4");
+    await wrapper.get("#sf-zwei").setValue(true);
+    await wrapper.get("#sf-kwp2").setValue("3");
+    await wrapper.get("#sf-zwei").setValue(false);
+    await click(wrapper, "[data-test=wizard-next]");
+
+    const sent = defined(api.calls.find((c) => c.key === "POST /api/v1/setup/test")).body;
+    expect(sent).toEqual({ plugin: "flaechen", settings: { kwp1: 4, zwei: false }, resource: null });
+  });
 });

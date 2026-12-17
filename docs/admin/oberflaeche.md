@@ -103,9 +103,9 @@ Der Menüpunkt „Automationen“ (unter „Exporte“, Adresse `/automationen`)
 
 ## Exporte
 
-Unter „Exporte“ legen Sie fest, wohin confluxius Werte sendet und was jedes Ziel bekommt. Es gibt zwei Arten: **MQTT-Export** (ein Thema je Wert) und **Home Assistant** über MQTT. Die Liste zeigt je Ziel die Art, den Zustand, ob der Broker verbunden ist und wie viele Geräte es bekommt.
+Unter „Exporte“ legen Sie fest, wohin confluxius Werte sendet und was jedes Ziel bekommt. Es gibt drei Arten: **MQTT-Export** (ein Thema je Wert), **Home Assistant** über MQTT und **InfluxDB** (Version 1 oder 2). Dieser Abschnitt beschreibt die beiden Ziele an einem MQTT-Broker; was bei InfluxDB anders ist, steht unter [Export nach InfluxDB](daten-und-auswertung.md#export-nach-influxdb). Die Liste zeigt je Ziel die Art, den Zustand, ob der Broker verbunden ist und wie viele Geräte es bekommt.
 
-**Anlegen** („+ Ziel hinzufügen“) geht in drei Schritten:
+**Anlegen** („Ziel hinzufügen“) geht in drei Schritten:
 
 1. **Art** wählen.
 2. **Verbindung:** Name des Ziels, Adresse und Port des Brokers, Benutzername und Passwort (beides freiwillig, ein Passwort aber nur zusammen mit einem Benutzernamen) und das Basisthema. Unter „Erweitert“ stehen die übrigen Einstellungen des Plugins. „Verbindung testen“ meldet sich beim Broker an und trennt wieder; dabei wird nichts veröffentlicht. Der Test kann einige Sekunden dauern. Weiter geht es nach einem gelungenen Test; schlägt er fehl, zum Beispiel weil der Broker gerade aus ist, gibt es „Trotzdem weiter“.

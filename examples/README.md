@@ -1,8 +1,8 @@
 # Beispiele
 
-Unter `examples/simulator/` liegen Werte-Dateien für den Modbus-Simulator, etwa `victron_gx.yaml` für einen Victron GX (Aufruf im Administratorhandbuch, Abschnitt „Victron GX nachbilden“).
+Unter `examples/simulator/` liegen Werte-Dateien für den Modbus-Simulator, etwa `victron_gx.yaml` für einen Victron GX (Aufruf unter [Victron GX nachbilden](../docs/admin/testen-mit-simulator.md#victron-gx-nachbilden)).
 
-Die Beispielplugins unter `examples/plugins/` gehören nicht zum ausgelieferten Programm, sie zeigen Plugin-Autoren je eine Plugin-Art. Um sie zu nutzen, trägst du den Ordner `examples/plugins` in `plugins.search_paths` der Datei `confluxius.yaml` ein. Danach lassen sie sich wie jedes andere Plugin unter `integrations` als Instanz anlegen.
+Die Beispielplugins unter `examples/plugins/` gehören nicht zum ausgelieferten Programm, sie zeigen Plugin-Autoren je eine Plugin-Art. Um sie zu nutzen, tragen Sie den Ordner `examples/plugins` in `plugins.search_paths` der Datei `confluxius.yaml` ein. Danach lassen sie sich wie jedes andere Plugin unter `integrations` als Instanz anlegen.
 
 **Warnung:** `stall_test` blockiert absichtlich die Ereignisschleife und ist nur für den Test der Schleifenüberwachung gedacht. Niemals in einer echten Installation aktivieren.
 
@@ -43,4 +43,4 @@ integrations:
       address: 1
 ```
 
-Die Plattform liest dann alle 5 Sekunden 20 Halteregister der Einheit 1; `bus_transactions` in `metrics.json` zählt mit. Unter Linux bildet `python -m confluxius.simulator pty --baud 2400 --units 1` eine serielle Schnittstelle nach (Ressource `kind: serial` mit dem ausgegebenen Pfad). Einzelheiten stehen im Administratorhandbuch, Kapitel „Ressourcen und Verbindungen“.
+Die Plattform liest dann alle 5 Sekunden 20 Halteregister der Einheit 1; `bus_transactions` in `metrics.json` zählt mit. Unter Linux bildet `python -m confluxius.simulator pty --baud 2400 --units 1` eine serielle Schnittstelle nach (Ressource `kind: serial` mit dem ausgegebenen Pfad). Einzelheiten stehen unter [Testen mit dem Simulator](../docs/admin/testen-mit-simulator.md).

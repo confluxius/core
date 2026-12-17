@@ -308,7 +308,7 @@ Mit dem mitgelieferten Plugin `computed` legen Sie eigene Werte an, die aus den 
 
 ### Anlegen und ändern in der Oberfläche
 
-**Anlegen:** *Geräte* → *Gerät hinzufügen* → Karte **Berechnete Werte** (die letzte). Die Seite hat den Namen des Geräts und je Wert eine Karte: Name, Art, Einheit, Zählerart (nur wo ein Zählerstand möglich ist), die Eingänge mit Kurzname, Quelle (mit Suche) und Ersatzwert und die Formel. Knöpfe unter der Formel setzen Kurznamen und Funktionen an die Schreibmarke; „Hilfe zur Formel“ erklärt jede Funktion. Die Vorschau rechnet die Plattform, kurz nachdem Sie aufgehört haben zu tippen, mit den Werten dieses Augenblicks.
+**Anlegen:** *Geräte* → *+ Gerät einrichten* → Karte **Berechnete Werte** (Abschnitt „Dienste und Berechnungen“). Die Seite hat den Namen des Geräts und je Wert eine Karte: Name, Art, Einheit, Zählerart (nur wo ein Zählerstand möglich ist), die Eingänge mit Kurzname, Quelle (mit Suche) und Ersatzwert und die Formel. Knöpfe unter der Formel setzen Kurznamen und Funktionen an die Schreibmarke; „Hilfe zur Formel“ erklärt jede Funktion. Die Vorschau rechnet die Plattform, kurz nachdem Sie aufgehört haben zu tippen, mit den Werten dieses Augenblicks.
 
 **Ändern:** In der Geräteliste führt *Bearbeiten* bei einem berechneten Gerät auf dieselbe Seite. Dort stehen nach dem ersten Speichern auch die Rollen in der Energiebilanz und die angezeigten Werte. Ein Gerät aus der YAML-Datei bleibt gesperrt.
 

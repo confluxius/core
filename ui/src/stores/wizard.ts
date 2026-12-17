@@ -23,6 +23,7 @@ import type {
 } from "../api/types";
 import type { ProfileReportInput } from "../profileReport";
 import { entityRoles } from "../components/roles";
+import { visibleFields } from "../components/fieldVisibility";
 import { pickCompared, type CompareRow } from "../compareChoice";
 import { t } from "../text";
 import { textOf } from "./display";
@@ -401,8 +402,17 @@ export const useWizard = defineStore("wizard", () => {
     if (same) httpShared.value = same.id;
   }
 
+  /** The settings without the values of fields that do not show (the server refuses them as
+   *  not applicable, and they would not be used). */
+  function appliedSettings(): Record<string, unknown> {
+    const fields = (plugin.value?.form ?? []).flatMap((step) => step.fields);
+    const shown = new Set(visibleFields(fields, settings.value).map((f) => f.name));
+    const known = new Set(fields.map((f) => f.name));
+    return Object.fromEntries(Object.entries(settings.value).filter(([key]) => !known.has(key) || shown.has(key)));
+  }
+
   function testBody(): Record<string, unknown> {
-    const body: Record<string, unknown> = { plugin: pluginId.value, settings: settings.value };
+    const body: Record<string, unknown> = { plugin: pluginId.value, settings: appliedSettings() };
     // a connection a running device uses already: the test borrows it instead of opening another
     if (existingResource.value) body.resource = { id: existingResource.value };
     else if (preset.value) body.preset = preset.value;
@@ -538,7 +548,7 @@ export const useWizard = defineStore("wizard", () => {
     const integration: Record<string, unknown> = {
       id,
       plugin: pluginId.value,
-      settings: settings.value,
+      settings: appliedSettings(),
     };
     if (name.value.trim() !== "") integration.title = name.value.trim();
     if (attachmentKind.value !== "none") {

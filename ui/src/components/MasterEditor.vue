@@ -338,8 +338,7 @@ function followSavedLanguage(): void {
 
     <p v-if="session.readOnly" class="note" data-test="read-only-note">{{ t("access.read_only") }}</p>
     <div class="bar">
-      <span v-if="master.doc?.revision" class="kv">{{ t("master.revision", { revision: master.doc.revision }) }}</span>
-      <span v-else />
+      <span />
       <button v-if="anyEditable" class="btn primary" type="submit" :disabled="busy">
         <BusySpinner v-if="busy" small />{{ t("master.save") }}
       </button>

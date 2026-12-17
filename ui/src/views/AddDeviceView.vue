@@ -13,6 +13,7 @@ import StepName from "../components/wizard/StepName.vue";
 import StepSummary from "../components/wizard/StepSummary.vue";
 import StepTest from "../components/wizard/StepTest.vue";
 import WizardFrame from "../components/WizardFrame.vue";
+import { visibleFields } from "../components/fieldVisibility";
 import { useWizard, type CreateOutcome } from "../stores/wizard";
 import { t, translateError, translateIssue } from "../text";
 
@@ -35,7 +36,7 @@ const labels = computed(() =>
 function requiredMissing(): boolean {
   const declared = wizard.formStep(key.value);
   if (!declared) return false;
-  return declared.fields.some((f) => {
+  return visibleFields(declared.fields, wizard.settings).some((f) => {
     if (!f.required || f.default !== null && f.default !== undefined) return false;
     const value = wizard.settings[f.name];
     return value === undefined || value === null || value === "";

@@ -711,6 +711,8 @@ def test_the_test_runs_the_service_against_the_preset_with_the_site_location(loa
         ("location_not_found", "location_not_found"),
         ("location_required", "location_required"),
         ("appid_required", "appid_required"),
+        ("location_invalid", "location_invalid"),
+        ("rate_limited", "rate_limited"),
         ("status_503", "service_unavailable"),
         ("invalid_response", "service_unavailable"),
         ("series_unavailable", "service_unavailable"),
@@ -724,6 +726,19 @@ def test_a_refusal_of_the_service_is_a_problem_with_its_own_code(
     answer = run(service_of(loaded, tmp_path, Prober(code=2, body=body)).test(owm_draft()))
     assert answer["ok"] is False and answer["problem"] == problem
     assert "geheim" not in json.dumps(answer)  # the key never comes back
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_every_problem_of_a_service_has_a_text(language):
+    from pathlib import Path
+
+    from confluxius.setup_service import SERVICE_PROBLEMS
+
+    root = Path(__file__).resolve().parents[2]
+    texts = json.loads((root / "ui" / "src" / "locales" / f"{language}.json").read_text("utf-8"))
+    problems = {*SERVICE_PROBLEMS.values(), "service_unavailable"}
+    assert {p for p in problems if not texts.get(f"wizard.test.problem.{p}")} == set()
+    assert "OpenWeatherMap" not in texts["wizard.test.problem.unauthorized"]  # several services
 
 
 def test_the_exports_are_listed_apart(loaded, tmp_path):
