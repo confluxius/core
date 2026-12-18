@@ -52,7 +52,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - run: npm --prefix ui ci
+      - run: npm --prefix ui ci --ignore-scripts
       - run: npm --prefix ui run lint
       - run: npm --prefix ui test
       - run: npm --prefix ui run build
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: python -m pip install build
+      - run: "python -m pip install --only-binary :all: --require-hashes -r packaging/build-requirements.txt"
       - run: python -m build --wheel
       - name: The wheel contains the built UI
         run: python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; n = zipfile.ZipFile(w).namelist(); assert 'confluxius/web/ui_dist/index.html' in n, n"
