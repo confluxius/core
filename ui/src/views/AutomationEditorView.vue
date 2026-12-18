@@ -4,6 +4,8 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import ActionForm from "../components/rules/ActionForm.vue";
+import MqttActionForm from "../components/rules/MqttActionForm.vue";
+import NotifyActionForm from "../components/rules/NotifyActionForm.vue";
 import ConditionForm from "../components/rules/ConditionForm.vue";
 import TriggerForm from "../components/rules/TriggerForm.vue";
 import { actionText, conditionText, formTriggerText } from "../stores/automationText";
@@ -11,7 +13,7 @@ import { valueName, valueText } from "../stores/ruleNames";
 import { useAutomationEditor, type Section } from "../stores/automationEditor";
 import { useAutomations } from "../stores/automations";
 import { refusalOf, valueControlOf } from "../stores/outputView";
-import { limitValid, type FormAction, type FormCond, type FormTrigger } from "../stores/ruleForm";
+import { limitValid, type FormAction, type FormCond, type FormOutputAction, type FormTrigger } from "../stores/ruleForm";
 import { useSession } from "../stores/session";
 import { t } from "../text";
 
@@ -24,7 +26,7 @@ const automations = useAutomations();
 
 const ruleId = computed(() => (typeof route.params.id === "string" ? route.params.id : null));
 const ask = ref<"delete" | "leave" | null>(null);
-const menu = ref<"trigger" | "condition" | null>(null);
+const menu = ref<"trigger" | "condition" | "action" | null>(null);
 /** The cards whose fields are open, as "trigger-0"; a card that was just added opens. */
 const opened = reactive<Record<string, boolean>>({});
 const flip = (key: string) => (opened[key] = !opened[key]);
@@ -75,17 +77,22 @@ const complete = computed(() => {
     return true;
   };
   /** A value to set that the output's limits refuse cannot be saved. */
-  const setRefused = (a: FormAction): boolean => {
+  const setRefused = (a: FormOutputAction): boolean => {
     const output = editor.outputs.find((o) => o.device_uid === a.device && o.key === a.output);
     const control = a.do === "set" && output && a.value !== null ? valueControlOf(output, editor.entities, null) : null;
     return control !== null && refusalOf(control, String(a.value)) !== null;
   };
-  const actionFine = (a: FormAction) =>
+  const outputFine = (a: FormOutputAction) =>
     a.device !== "" &&
     a.output !== "" &&
     a.do !== "" &&
     ((a.do !== "position" && a.do !== "level" && a.do !== "set") || a.value !== null) &&
     !setRefused(a);
+  const actionFine = (a: FormAction): boolean => {
+    if (a.kind === "notify") return a.text.trim() !== "";
+    if (a.kind === "mqtt") return a.resource !== "" && a.topic.trim() !== "" && !/[+#]/.test(a.topic) && !a.topic.startsWith("$");
+    return outputFine(a);
+  };
   return (
     filled(f.name) &&
     !intervalBad.value &&
@@ -119,10 +126,16 @@ function addCondition(kind: FormCond["kind"]): void {
   menu.value = null;
 }
 
-function addAction(): void {
-  const blank: FormAction = { device: "", output: "", do: "", value: null };
-  form.value.actions.push(blank);
+function addAction(kind: "output" | "notify" | "mqtt"): void {
+  const firstBroker = editor.targets.brokers.length === 1 ? (editor.targets.brokers[0]?.id ?? "") : "";
+  const fresh: Record<typeof kind, FormAction> = {
+    output: { device: "", output: "", do: "", value: null },
+    notify: { kind: "notify", title: "", text: "" },
+    mqtt: { kind: "mqtt", resource: firstBroker, topic: "", payload: "", retain: false, qos: 0 },
+  };
+  form.value.actions.push(fresh[kind]);
   opened[`action-${form.value.actions.length - 1}`] = true;
+  menu.value = null;
 }
 
 /** Swap an action with its neighbour; the open state of the cards is dropped with it. */
@@ -347,18 +360,43 @@ const fieldValue = (id: string, code: string): string => valueText(id, code, edi
                 </button>
               </span>
             </div>
-            <ActionForm
-              v-if="editable && opened[`action-${i}`]"
-              :model-value="action"
-              :outputs="editor.outputs" :devices="editor.devices" :entities="editor.entities"
-              @update:model-value="form.actions[i] = $event"
-            />
+            <template v-if="editable && opened[`action-${i}`]">
+              <NotifyActionForm
+                v-if="action.kind === 'notify'"
+                :model-value="action"
+                :available="editor.targets.notify_available"
+                @update:model-value="form.actions[i] = $event"
+              />
+              <MqttActionForm
+                v-else-if="action.kind === 'mqtt'"
+                :model-value="action"
+                :brokers="editor.targets.brokers"
+                @update:model-value="form.actions[i] = $event"
+              />
+              <ActionForm
+                v-else
+                :model-value="action"
+                :outputs="editor.outputs" :devices="editor.devices" :entities="editor.entities"
+                @update:model-value="form.actions[i] = $event"
+              />
+            </template>
           </li>
         </ul>
         <div v-if="editable" class="adder">
-          <button class="btn" type="button" :disabled="form.actions.length >= LIMIT" data-test="add-action" @click="addAction">
+          <button
+            class="btn"
+            type="button"
+            :disabled="form.actions.length >= LIMIT"
+            data-test="add-action"
+            @click="menu = menu === 'action' ? null : 'action'"
+          >
             + {{ t("automations.editor.add_action") }}
           </button>
+          <span v-if="menu === 'action'" class="kinds">
+            <button v-for="kind in ['output', 'notify', 'mqtt'] as const" :key="kind" class="btn" type="button" :data-test="`add-action-${kind}`" @click="addAction(kind)">
+              {{ t(`automations.editor.action_kind.${kind}`) }}
+            </button>
+          </span>
         </div>
       </fieldset>
 

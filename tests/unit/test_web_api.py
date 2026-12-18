@@ -1350,3 +1350,41 @@ def test_raw_values_are_passed_through(translator):
     answer = {"kind": "profile", "blocks": [{"points": []}]}
     app = _raw_values_app(translator, {"x:y": answer})
     assert call(app, "/api/v1/devices/x%3Ay/raw-values").json() == answer
+
+
+def _named_app(translator):
+    provider = FakeProvider(device_records=[_device()], entity_records=[_entity()])
+    return provider, create_app(provider, translator)
+
+
+def test_put_name_sets_and_clears_the_name_of_a_value(translator):
+    provider, app = _named_app(translator)
+    path = "/api/v1/entities/sensor.d_ac/name"
+    response = call(app, path, method="PUT", json={"name": "  South roof  "})
+    assert response.status_code == 200
+    assert response.json()["name"] == "South roof"
+    assert provider.entity("sensor.d_ac").overrides.name == "South roof"
+    for empty in (None, "", "   "):
+        response = call(app, path, method="PUT", json={"name": empty})
+        assert response.status_code == 200
+        assert response.json()["name"] is None
+    assert call(app, path, method="PUT", json={"name": "x" * 64}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"name": "x" * 65}, {"name": 5}, {"name": "a\nb"}, {}, {"name": "x", "more": 1}, ["x"]],
+)
+def test_put_name_rejects_bad_bodies(translator, body):
+    provider, app = _named_app(translator)
+    response = call(app, "/api/v1/entities/sensor.d_ac/name", method="PUT", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_parameter"
+    assert provider.entity("sensor.d_ac").overrides.name is None
+
+
+def test_put_name_of_an_unknown_value_is_a_coded_error(translator):
+    _, app = _named_app(translator)
+    response = call(app, "/api/v1/entities/sensor.nope/name", method="PUT", json={"name": "x"})
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "unknown_entity"

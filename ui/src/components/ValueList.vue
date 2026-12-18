@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { openOf } from "../eventTarget";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { copyText } from "../clipboard";
 import { mark, marked } from "./copiedMark";
 import { useDevices } from "../stores/devices";
@@ -8,24 +7,33 @@ import { listValues } from "../stores/display";
 import { t } from "../text";
 import { shownValue } from "./shownValue";
 
-/** All values of a device with the ids the outside world knows them by. */
-const props = defineProps<{ deviceUid: string }>();
+/** All values of a device with the ids the outside world knows them by, in a box like the edit
+ * dialogs; the button "All values" of the device opens and closes it. */
+const props = defineProps<{ deviceUid: string; deviceName: string; open: boolean }>();
+const emit = defineEmits<{ close: [] }>();
 const devices = useDevices();
-const open = ref(false);
+const box = ref<HTMLElement | null>(null);
 const own = computed(() => devices.entitiesOf(props.deviceUid));
 const any = computed(() => own.value.some((e) => !e.orphaned));
 // only while open: every new value would otherwise be worked through for every device
-const rows = computed(() => (open.value ? listValues(own.value, devices.states, t) : []));
+const rows = computed(() => (props.open ? listValues(own.value, devices.states, t) : []));
 
 /** Takes away the message if it is about a value of this device. */
 function forget(): void {
   if (own.value.some((e) => e.entity_id === marked.value?.id)) mark(null);
 }
 
-function toggle(event: Event): void {
-  open.value = openOf(event);
-  if (!open.value) forget();
-}
+watch(
+  () => props.open,
+  async (open) => {
+    if (!open) {
+      forget();
+      return;
+    }
+    await nextTick();
+    box.value?.focus();
+  },
+);
 
 async function copy(id: string): Promise<void> {
   mark(null);
@@ -41,44 +49,67 @@ onBeforeUnmount(forget);
 </script>
 
 <template>
-  <details v-if="any" class="ids" :data-test="`ids-${deviceUid}`" @toggle="toggle">
-    <summary>{{ t("devices.ids.title") }}</summary>
-    <template v-if="open">
-      <p class="help" data-test="ids-help">{{ t("devices.ids.help") }}</p>
-      <ul>
-        <li v-for="row in rows" :key="row.uid" :data-test="`id-row-${row.entityId}`">
-          <span class="name">{{ row.name }}</span>
-          <span class="figure">{{ row.value ? shownValue(row.value) : "–" }}</span>
-          <span class="id">
-            <code>{{ row.entityId }}</code>
-            <button
-              class="btn"
-              type="button"
-              :aria-label="t('devices.ids.copy.for', { id: row.entityId })"
-              :data-test="`copy-${row.entityId}`"
-              @click="copy(row.entityId)"
-            >
-              {{ t("devices.ids.copy") }}
-            </button>
-          </span>
-          <span class="said" role="status" :data-test="`copy-status-${row.entityId}`">{{ said(row.entityId) }}</span>
-        </li>
-      </ul>
-    </template>
-  </details>
+  <section
+    v-if="any && open"
+    ref="box"
+    class="ids"
+    tabindex="-1"
+    :aria-label="t('devices.ids.heading', { name: deviceName })"
+    :data-test="`ids-${deviceUid}`"
+    @keydown.esc="emit('close')"
+  >
+    <p class="title"><b>{{ t("devices.ids.heading", { name: deviceName }) }}</b></p>
+    <p class="help" data-test="ids-help">{{ t("devices.ids.help") }}</p>
+    <ul>
+      <li v-for="row in rows" :key="row.uid" :data-test="`id-row-${row.entityId}`">
+        <span class="name">{{ row.name }}</span>
+        <span class="figure">{{ row.value ? shownValue(row.value) : "–" }}</span>
+        <span class="id">
+          <code>{{ row.entityId }}</code>
+          <button
+            class="btn"
+            type="button"
+            :aria-label="t('devices.ids.copy.for', { id: row.entityId })"
+            :data-test="`copy-${row.entityId}`"
+            @click="copy(row.entityId)"
+          >
+            {{ t("devices.ids.copy") }}
+          </button>
+        </span>
+        <span class="said" role="status" :data-test="`copy-status-${row.entityId}`">{{ said(row.entityId) }}</span>
+      </li>
+    </ul>
+    <div class="buttons">
+      <button class="btn" type="button" :data-test="`ids-close-${deviceUid}`" @click="emit('close')">
+        {{ t("devices.ids.close") }}
+      </button>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-/* in the row of the device: under everything else, over its whole width */
+/* in the row of the device: under everything else, over its whole width, framed like the
+   edit dialogs */
 .ids {
   grid-column: 1 / -1;
   order: 2;
   min-width: 0;
   font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
 }
-summary {
-  cursor: pointer;
-  color: var(--fg-dim);
+.ids:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+}
+.title {
+  margin: 0;
+  font-size: 14px;
+}
+.buttons {
+  display: flex;
+  margin-top: 10px;
 }
 .help {
   margin: 6px 0;
@@ -121,7 +152,7 @@ code {
   user-select: all;
   color: inherit;
 }
-.btn {
+li .btn {
   flex: none;
   font-size: 12.5px;
   padding: 2px 10px;

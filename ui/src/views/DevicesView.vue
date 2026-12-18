@@ -5,7 +5,7 @@ import type { CompareRow } from "../compareChoice";
 import { loadDay } from "../dayReport";
 import DeviceProfileCheck from "../components/DeviceProfileCheck.vue";
 import { hasPoint } from "../components/hasPoint";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeviceActions from "../components/DeviceActions.vue";
 import OutputControls from "../components/OutputControls.vue";
@@ -33,6 +33,24 @@ const addedText = computed(() => {
 const filter = ref<string>("all");
 // the device whose feedback dialog is open
 const feedbackFor = ref<string | null>(null);
+/** The devices whose box "All values" is open. */
+const valuesOpen = ref(new Set<string>());
+function toggleValues(uid: string): void {
+  const open = new Set(valuesOpen.value);
+  if (!open.delete(uid)) open.add(uid);
+  valuesOpen.value = open;
+}
+/** Another box of the device opened: the box "All values" closes (one box at a time). */
+function valuesClosed(uid: string): void {
+  if (valuesOpen.value.has(uid)) toggleValues(uid);
+}
+/** Closes the box "All values" and gives the focus back to its button. */
+async function closeValues(uid: string): Promise<void> {
+  toggleValues(uid);
+  await nextTick();
+  const wanted = `all-values-${uid}`;
+  [...document.querySelectorAll<HTMLElement>("[data-test^='all-values-']")].find((b) => b.dataset.test === wanted)?.focus();
+}
 
 /** The profile the report names: the stored confirmation first, else the one the device reads with. */
 function reportedProfile(
@@ -264,7 +282,7 @@ function stateText(device: DeviceView): string {
               <b>{{ problem.name }}:</b> {{ problem.message }}
             </li>
           </ul>
-          <DeviceActions :device="device">
+          <DeviceActions :device="device" :values-open="valuesOpen.has(device.uid)" @toggle-values="toggleValues(device.uid)" @opened="valuesClosed(device.uid)">
             <button
               v-if="device.profileCheck !== 'not_required'"
               class="btn"
@@ -285,7 +303,12 @@ function stateText(device: DeviceView): string {
             </button>
           </DeviceActions>
           <OutputControls :device="device" />
-          <ValueList :device-uid="device.uid" />
+          <ValueList
+            :device-uid="device.uid"
+            :device-name="device.name"
+            :open="valuesOpen.has(device.uid)"
+            @close="closeValues(device.uid)"
+          />
           <MeterFeedback
             v-if="feedbackFor === device.uid && device.feedback === 'message'"
             class="feedback"
@@ -368,6 +391,8 @@ function stateText(device: DeviceView): string {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  /* clips like hidden but is no scroll box: the buttons of the edit dialog can stick to the window */
+  overflow: clip;
 }
 .row {
   display: grid;

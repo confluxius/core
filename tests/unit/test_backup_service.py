@@ -58,7 +58,7 @@ def at(year, month, day, hour, minute=0):
     return datetime(year, month, day, hour, minute, tzinfo=UTC)
 
 
-def build(dirs, start=None, *, key=True, target=None, create=False, **changes):
+def build(dirs, start=None, *, key=True, target=None, create=False, notify=None, **changes):
     data, config, standard = dirs
     if key:
         save_device_key(data, KEY)
@@ -75,6 +75,7 @@ def build(dirs, start=None, *, key=True, target=None, create=False, **changes):
         tz=lambda: BERLIN,
         version="0.1.0",
         grace_seconds=GRACE,
+        **({} if notify is None else {"notify": notify}),
     )
     return clock, service, target
 
@@ -579,3 +580,49 @@ def test_a_file_that_may_not_be_looked_at_is_left_out(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "is_symlink", is_symlink)
     assert [info.name for info in list_packages(tmp_path)] == [fine.name]
+
+
+def test_a_failure_is_told_once_per_series_and_the_next_success_says_so(dirs, monkeypatch):
+    real = backup_service.create_package
+    fail = ["no_space"]
+    told = []
+
+    def sometimes(*args, **kwargs):
+        if fail[0]:
+            raise BackupError(fail[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(backup_service, "create_package", sometimes)
+
+    async def body():
+        _, service, _ = build(dirs, notify=lambda event, reason: told.append((event, reason)))
+        await service.backup_once()
+        fail[0] = "target_missing"  # another reason in the same series is not told again
+        await service.backup_once()
+        fail[0] = None
+        await service.backup_once()
+        await service.backup_once()  # a second success says nothing
+
+    run(body())
+    assert told == [("failed", "no_space"), ("recovered", None)]
+
+
+def test_a_failing_notice_does_not_stop_the_backup(dirs, monkeypatch, caplog):
+    monkeypatch.setattr(
+        backup_service,
+        "create_package",
+        lambda *a, **k: (_ for _ in ()).throw(BackupError("no_space")),
+    )
+
+    def broken(event, reason):
+        raise RuntimeError("queue full")
+
+    async def body():
+        _, service, _ = build(dirs, notify=broken)
+        await service.backup_once()
+        return service.status()
+
+    with caplog.at_level(logging.WARNING, logger="confluxius.backup_service"):
+        status = run(body())
+    assert status["last_error"] == "no_space"
+    assert "could not queue a notification about the backup: RuntimeError" in caplog.text

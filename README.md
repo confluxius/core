@@ -16,7 +16,7 @@ In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebene
 
 Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
 
-Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+Stand: frühe Fassung (0.7). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
 
 ## Was confluxius macht
 
@@ -26,8 +26,9 @@ Stand: frühe Fassung (0.4). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 - **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
 - **Energiebilanz:** Erzeugung, Verbrauch, Bezug und Einspeisung je Zeitraum, abrufbar über die Programmierschnittstelle
 - **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
-- **Schalten und Automatisieren:** Ausgänge schalten und Werte setzen, etwa die Leistungsgrenze eines Growatt-Wechselrichters; Regeln mit Auslösern, Bedingungen und Aktionen. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
-- **Sichern:** täglich eine verschlüsselte Sicherung, die sich auf einem neuen Gerät wiederherstellen lässt
+- **Schalten und Automatisieren:** Ausgänge schalten und Werte setzen, etwa die Leistungsgrenze eines Growatt-Wechselrichters; Regeln mit Auslösern, Bedingungen und Aktionen, die Ausgänge schalten, Nachrichten auf das Handy oder MQTT-Nachrichten an einen Broker senden. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
+- **Benachrichtigen:** über ntfy oder Telegram, wenn ein Gerät ausfällt oder eine Sicherung fehlschlägt
+- **Sichern:** täglich eine verschlüsselte Sicherung, die sich auf einem neuen Gerät wiederherstellen lässt, auf Wunsch auf ein Netzlaufwerk oder zusätzlich per SFTP auf einen anderen Server
 - **Erweitern:** Geräte und Ziele sind Plugins; fehlende Geräte lassen sich aus der Oberfläche heraus einreichen
 - Oberfläche auf Deutsch und Englisch, mit Benutzern und einer nur lesenden Rolle
 
@@ -102,13 +103,13 @@ Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Erstein
 
 - **Nur für ein Heimnetz, dem Sie vertrauen.** Es gibt keine Sperre gegen wiederholte Anmeldeversuche. Legen Sie den Port nicht ins Internet.
 - Das Zertifikat für HTTPS erzeugt confluxius selbst; der Browser warnt beim ersten Aufruf.
-- Es gibt noch **keine Benachrichtigung** bei Ausfällen.
+- Benachrichtigungen melden den Ausfall eines Geräts und eine fehlgeschlagene Sicherung, nicht den Ausfall von confluxius selbst, des Raspberry Pi oder des Internets.
 - Die Oberfläche zeigt aktuelle Werte, aber keine Verlaufsdiagramme. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
 - Ein Befehl über confluxius, auch „Stopp“, ist **kein Not-Halt** und ersetzt keine Schutzeinrichtung. Ob Sie ein Gerät fernschalten dürfen, müssen Sie selbst klären.
 
 ## Verbindungen ins Internet
 
-Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal am Tag und nach einem Fehlschlag stündlich ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap, Forecast.Solar und Exporte zu Zielen, die Sie selbst eintragen.
+Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal am Tag und nach einem Fehlschlag stündlich ([abschaltbar](docs/admin/installation.md)). Alles andere geschieht nur, wenn Sie es benutzen: die Ortssuche (OpenStreetMap), aWATTar, OpenWeatherMap, Forecast.Solar, [Benachrichtigungen](docs/admin/benachrichtigungen.md) über ntfy.sh oder Telegram (Gerätenamen, Uhrzeiten, letzter Messwert, Nachrichten Ihrer Automationen; für ntfy ist ein eigener Server möglich), Exporte zu Zielen, die Sie selbst eintragen, und die Kopie der Sicherungen per SFTP auf einen Server, den Sie eintragen.
 
 ## Dokumentation
 
@@ -118,6 +119,7 @@ Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal 
 | Bedienung im Browser | [Weboberfläche](docs/admin/oberflaeche.md) |
 | Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
 | Regeln | [Automationen](docs/admin/automationen.md) |
+| Meldungen auf das Handy | [Benachrichtigungen bei Ausfall](docs/admin/benachrichtigungen.md) |
 | Datensicherung | [Sicherung und Wiederherstellung](docs/admin/sicherung.md) |
 | Konfigurationsdatei und Betrieb | [Betrieb aus den Quellen](docs/admin/betrieb-aus-quellen.md), [Daten und Auswertung](docs/admin/daten-und-auswertung.md), [Steuerung](docs/admin/steuerung.md), [Plugins und Integrationen](docs/admin/plugins-und-integrationen.md), [Ressourcen und Verbindungen](docs/admin/ressourcen-und-verbindungen.md), [Exporte und Internetdienste](docs/admin/exporte-und-dienste.md), [Testen mit dem Simulator](docs/admin/testen-mit-simulator.md), [Sicherung im Detail](docs/admin/sicherung-technik.md) |
 | Programmierschnittstelle | [Status-API](docs/api/status-api-v1.md) |

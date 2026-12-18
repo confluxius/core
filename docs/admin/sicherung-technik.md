@@ -33,6 +33,13 @@ storage:
     target: ""         # leer: der Standardordner
     time: "03:30"      # Ortszeit
     keep: 7            # Tage (1 bis 365)
+    remote:            # Kopie per SFTP, siehe unten
+      enabled: false
+      host: ""         # Name oder IP-Adresse
+      port: 22
+      user: ""
+      folder: ""       # leer: Home-Verzeichnis des Benutzers
+      host_key: ""     # "<Typ> <Base64>", wie „Server prüfen“ ihn bestätigt
 ```
 
 Steht der Abschnitt `storage` in `confluxius.yaml`, gehört er der Datei; die Oberfläche zeigt die Werte dann nur an. Änderungen wirken nach einem Neustart.
@@ -42,7 +49,7 @@ Steht der Abschnitt `storage` in `confluxius.yaml`, gehört er der Datei; die Ob
 | Linux als Dienst | `/var/backups/confluxius` | `install.sh` (nicht von der Plattform) |
 | Aus den Quellen, Windows | neben dem Datenverzeichnis, mit dem Zusatz `-backups` (`data-backups`) | der Plattform |
 
-Die Umgebungsvariable `CONFLUXIUS_BACKUP_DIR` legt einen anderen Standardordner fest. Ein eigener Ordner unter `target` muss außerhalb des Datenverzeichnisses liegen und **vorhanden** sein (ein nicht eingehängter USB-Stick wird nicht stillschweigend zu einem Verzeichnis auf der Systemplatte); unter Linux muss das Dienstkonto darin schreiben dürfen. Liegt der Ordner auf demselben Datenträger wie die Daten, warnt die Plattform beim Start und auf der Seite: Eine Sicherung auf demselben Gerät schützt nicht vor dem Verlust des Geräts. Laden Sie dann gelegentlich eine Datei herunter oder legen Sie `target` auf einen anderen Datenträger.
+Die Umgebungsvariable `CONFLUXIUS_BACKUP_DIR` legt einen anderen Standardordner fest. Ein eigener Ordner unter `target` muss außerhalb des Datenverzeichnisses liegen und **vorhanden** sein (ein nicht eingehängter USB-Stick wird nicht stillschweigend zu einem Verzeichnis auf der Systemplatte); unter Linux muss das Dienstkonto darin schreiben dürfen. Ob der Ordner auf einem Netzlaufwerk liegt (cifs, smb3, nfs, nfs4, sshfs, davfs und ähnliche), auf einem anderen oder demselben Datenträger, liest die Plattform aus `/proc/self/mountinfo` (Feld `target_kind` der Schnittstelle). Jeder Blick auf den Ordner läuft in einem eigenen Thread und wird höchstens zwei Sekunden abgewartet; antwortet er nicht, gilt der Ordner eine halbe Minute lang ohne neues Warten als nicht erreichbar (`target_unreachable`). Liegt der Ordner auf demselben Datenträger wie die Daten, warnt die Plattform beim Start und auf der Seite: Eine Sicherung auf demselben Gerät schützt nicht vor dem Verlust des Geräts. Laden Sie dann gelegentlich eine Datei herunter oder legen Sie `target` auf einen anderen Datenträger.
 
 Gesichert wird einmal am Tag zur eingestellten Ortszeit. Gibt es kurz nach dem Start keine Datei aus den letzten 24 Stunden, wird nachgeholt; gibt es noch gar keine, entsteht die erste, sobald der Schlüssel da ist. Beim Anhalten der Plattform bricht eine laufende Sicherung ab, sobald der gerade laufende Kopier- oder Prüfschritt einer Datenbank endet; bei großen Datenbanken kann das länger dauern, als der Dienst warten darf (`TimeoutStopSec`). Reste eines so beendeten Laufs entfernt ein späterer Start oder Lauf, sobald sie eine Stunde alt sind.
 
@@ -51,6 +58,16 @@ Gesichert wird einmal am Tag zur eingestellten Ortszeit. Gibt es kurz nach dem S
 Weitere Einstellungen: `pages` (Vorgabe 0: jede Datenbank in einem Schritt) und `pause_ms` (Vorgabe 20, nur bei `pages` über 0). Ein Kopieren in Abschnitten beginnt von vorn, sobald die Plattform dazwischen schreibt, und kann bei großen Datenbanken sehr lange dauern. `include_secrets` hat keine Wirkung mehr (`secrets.yaml` ist immer enthalten); steht es in der Konfiguration, sagt das eine Warnung im Log.
 
 Fehler stehen als `backup failed: <Art>` im Log (je Art einmal); `GET /api/v1/health` zeigt unter `backup` den Zustand (nie den Pfad). Eine beschädigte Datenbank führt zu einer Sicherung ohne sie, `last_error: source_damaged` und einer Logzeile mit dem Dateinamen.
+
+## Kopie per SFTP
+
+Ist `remote.enabled` gesetzt und sind `host`, `user` und `host_key` vollständig, kopiert die Plattform nach jeder geschriebenen Sicherung die Datei auf den Server. Die Einstellung gilt sofort, wenn die Seite sie speichert; aus `confluxius.yaml` nach einem Neustart. Nur unter Linux: Die Plattform ruft das OpenSSH des Systems (`sftp`, `ssh-keyscan` aus `openssh-client`).
+
+- **Schlüssel:** ed25519, beim ersten Öffnen der Seite durch einen Bediener erzeugt, in `<Datenverzeichnis>/ssh/id_ed25519` (Ordner 0700, Datei 0600) mit `id_ed25519.pub`. Er ist nicht Teil der Sicherung und bleibt bei einer Wiederherstellung auf demselben Gerät erhalten; ein neues Gerät erzeugt einen neuen, der auf dem Server einzutragen ist.
+- **Vertrauen:** Nur der Schlüssel in `host_key` gilt. OpenSSH läuft mit `-F /dev/null`, ohne Agent, mit einer eigenen known_hosts-Datei nur für diesen Lauf, `StrictHostKeyChecking=yes` und `BatchMode=yes`. Server, Port und Benutzer gehen als `-o`-Werte an einen festen Aliasnamen; `host` und `user` werden gegen strenge Muster geprüft, `folder` darf weder `"`, `\`, `* ? [ ]` noch Steuerzeichen enthalten und nicht mit `-` beginnen.
+- **Ablauf:** Unter `folder` legt die Plattform den Ordner des Geräts an, `confluxius-<Rechnername>-<8 Zeichen aus /etc/machine-id>`. Die Datei geht als `<Name>.part` hinüber und wird danach umbenannt; dann entfernt die Plattform dort nach derselben Tage-Regel wie lokal (`keep`) ältere Sicherungen und alte `.part`-Reste. Andere Dateien im Ordner bleiben unangetastet.
+- **Fehler:** `copy_auth_failed`, `copy_host_key_changed`, `copy_unreachable`, `copy_folder_missing`, `copy_no_space`, `copy_failed`; im Log als `copy of the backup failed: <Art>`, nie mit dem Text von OpenSSH. Eine fehlgeschlagene Kopie lässt die Sicherung gültig. Mit eingeschalteten Benachrichtigungen kommt je Fehlerserie eine Meldung, beim nächsten Erfolg „läuft wieder“.
+- **Zeitgrenzen:** Verbindungsaufbau 15 s, Abbruch nach etwa einer Minute ohne Antwort des Servers, eine Kopie höchstens vier Stunden. Beim Anhalten der Plattform wird eine laufende Kopie beendet.
 
 ## Von Hand
 
@@ -98,5 +115,8 @@ Verzeichnis-Sicherungen aus früheren Fassungen (`confluxius-backup-<Zeit>/` mit
 | `POST /api/v1/backups` | `operator` | jetzt sichern |
 | `PUT /api/v1/backups/settings` | `operator` | Einstellungen ändern |
 | `GET /api/v1/backups/{name}` | `operator` | eine Datei herunterladen |
+| `POST /api/v1/backups/remote/scan` | `operator` | Schlüssel und Fingerabdruck eines Servers abfragen |
+| `POST /api/v1/backups/remote/test` | `operator` | Kopie mit den eingetippten Werten testen |
+| `POST /api/v1/backups/remote/copy` | `operator` | die neueste Sicherung jetzt kopieren |
 
 Einzelheiten: [Status-API](../api/status-api-v1.md).

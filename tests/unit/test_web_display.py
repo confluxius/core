@@ -86,15 +86,15 @@ def _display_of(cls, chosen=None, *, name=None, orphan=(), calls=1):
 
 def test_a_device_of_four_channels_shows_the_defaults_of_its_plugin():
     seen = _display_of(Quad)
-    assert seen["display"] == EffectiveDisplay(
-        ("power_0", "power_1", "power_2", "power_3", SUM), "plugin", (*POINTS, SUM)
-    )
+    shown = ("power_0", "power_1", "power_2", "power_3", SUM)
+    assert seen["display"] == EffectiveDisplay(shown, "plugin", (*POINTS, SUM), shown)
 
 
 def test_the_stored_selection_wins_in_its_order():
     seen = _display_of(Quad, ("power_2", SUM, "power_0"))
     assert seen["display"].source == "config"
     assert seen["display"].tokens == ("power_2", SUM, "power_0")
+    assert seen["display"].defaults == ("power_0", "power_1", "power_2", "power_3", SUM)
 
 
 def test_an_entry_the_device_no_longer_has_is_skipped():
@@ -124,9 +124,8 @@ def test_a_failing_plugin_does_not_break_the_display_and_is_logged(caplog):
 
 def test_an_orphaned_entity_is_not_offered_and_not_a_default():
     seen = _display_of(Quad, orphan=("power_3",))
-    assert seen["display"] == EffectiveDisplay(
-        ("power_0", "power_1", "power_2", SUM), "plugin", ("power_0", "power_1", "power_2", SUM)
-    )
+    shown = ("power_0", "power_1", "power_2", SUM)
+    assert seen["display"] == EffectiveDisplay(shown, "plugin", shown, shown)
 
 
 def test_a_choice_of_an_orphaned_point_is_skipped():
@@ -152,9 +151,16 @@ def _get(provider, path):
 def test_the_device_json_carries_the_display():
     provider = FakeProvider(
         device_records=[_record()],
-        displays={"demo:d": EffectiveDisplay(("power", SUM), "config", ("power", "x", SUM))},
+        displays={
+            "demo:d": EffectiveDisplay(("power", SUM), "config", ("power", "x", SUM), ("power",))
+        },
     )
-    expected = {"points": ["power", SUM], "source": "config", "available": ["power", "x", SUM]}
+    expected = {
+        "points": ["power", SUM],
+        "source": "config",
+        "available": ["power", "x", SUM],
+        "default": ["power"],
+    }
     assert _get(provider, "/api/v1/devices/demo%3Ad").json()["display"] == expected
     assert _get(provider, "/api/v1/devices").json()["items"][0]["display"] == expected
 

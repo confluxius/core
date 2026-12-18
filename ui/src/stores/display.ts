@@ -56,7 +56,7 @@ function movementText(point: string, code: string, t: Translate): string {
 }
 
 function entityName(e: EntityRecord): string {
-  return e.name_text ?? e.point ?? e.entity_id;
+  return e.name || e.name_text || e.point || e.entity_id;
 }
 
 // a yes/no value that something switches: a relay, or an input with a button or switch on it

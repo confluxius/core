@@ -263,6 +263,11 @@ class Registry:
     def set_overrides(self, uid: str, overrides: EntityOverrides) -> EntityRecord:
         return self._store(replace(self.entity(uid), overrides=overrides))
 
+    def set_name(self, uid: str, name: str | None) -> EntityRecord:
+        """The user's name for an entity; None goes back to the name of its description."""
+        enabled = self.entity(uid).overrides.enabled
+        return self.set_overrides(uid, EntityOverrides(name=name, enabled=enabled))
+
     def entity(self, uid: str) -> EntityRecord:
         try:
             return self._entities[uid]

@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -227,21 +227,58 @@ def list_packages(target: Path) -> list[PackageInfo]:
     return [info for _, _, info in sorted(found, key=lambda item: item[:2])]
 
 
-def prune_packages(
-    target: Path, keep: int, *, now: datetime | None = None, protect: Path | None = None
-) -> list[Path]:
-    """Keep the newest file of each day for the newest `keep` days, remove the other backup
-    files. Counting days means that extra runs on one day cannot push out earlier days.
+def dated_names(names: Iterable[str]) -> list[tuple[str, datetime]]:
+    """The names of backup files among `names` with the moment each was made, oldest first;
+    the order of `list_packages`."""
+    found: list[tuple[datetime, int, str]] = []
+    for name in names:
+        match = _NAME.fullmatch(name)
+        if match is None:
+            continue
+        try:
+            created = datetime.strptime(match[1], _STAMP).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        found.append((created, int(match[2] or 1), name))
+    return [(name, created) for created, _, name in sorted(found)]
+
+
+def outdated(
+    dated: list[tuple[str, datetime]],
+    keep: int,
+    *,
+    now: datetime | None = None,
+    protect: str | None = None,
+) -> list[str]:
+    """Of backup files (name, made; oldest first) those to remove: the newest of each day for
+    the newest `keep` days stays. Counting days means that extra runs on one day cannot push
+    out earlier days.
 
     `protect`, the file just made, is never removed, whatever the clock said when it was
     made. Files dated after `now` by more than a day take no place and are left alone."""
-    packages = list_packages(target)
     if now is not None:
-        packages = [i for i in packages if i.path == protect or i.created <= now + _FUTURE]
-    newest = {info.created.date(): info.path for info in packages}  # later ones win
-    newest.update({info.created.date(): info.path for info in packages if info.path == protect})
+        dated = [(n, c) for n, c in dated if n == protect or c <= now + _FUTURE]
+    newest = {created.date(): name for name, created in dated}  # later ones win
+    newest.update({created.date(): name for name, created in dated if name == protect})
     kept = {newest[day] for day in sorted(newest)[-keep:]} | {protect}
-    removed = [info.path for info in packages if info.path not in kept]
+    return [name for name, _ in dated if name not in kept]
+
+
+def prune_packages(
+    target: Path, keep: int, *, now: datetime | None = None, protect: Path | None = None
+) -> list[Path]:
+    """Remove the backup files of `target` that `outdated` names."""
+    packages = list_packages(target)
+    paths = {info.name: info.path for info in packages}
+    removed = [
+        paths[name]
+        for name in outdated(
+            [(info.name, info.created) for info in packages],
+            keep,
+            now=now,
+            protect=None if protect is None else protect.name,
+        )
+    ]
     for path in removed:
         path.unlink(missing_ok=True)
     return removed

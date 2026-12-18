@@ -172,7 +172,7 @@ resources:
 
 ## MQTT empfangen
 
-Das mitgelieferte Plugin `mqtt_device` macht aus Nachrichten eines Brokers normale Werte: Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung. Am einfachsten richten Sie das Gerät in der Oberfläche ein („Gerät einrichten“ → „MQTT-Gerät“): Broker eintragen, Verbindung testen, zehn Sekunden mithören und ankreuzen, was Sie brauchen. Später ändern Sie die Werte in der Geräteliste über „Werte“. In der YAML-Datei sieht es so aus:
+Das mitgelieferte Plugin `mqtt_device` macht aus Nachrichten eines Brokers normale Werte: Sie erscheinen in der Geräteliste, lassen sich exportieren und dienen Automationen als Auslöser und Bedingung. Am einfachsten richten Sie das Gerät in der Oberfläche ein („Gerät einrichten“ → „MQTT-Gerät“): Broker eintragen, Verbindung testen, zehn Sekunden mithören und ankreuzen, was Sie brauchen. Später ändern Sie die Werte in der Geräteliste über „MQTT-Themen“. In der YAML-Datei sieht es so aus:
 
 ```yaml
 resources:

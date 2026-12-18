@@ -84,6 +84,19 @@ describe("backup page, state", () => {
     expect(owner).toContain("Ohne dieses Passwort sind sie nicht lesbar.");
   });
 
+  it("names a network drive and another disk, and warns for the same disk only", async () => {
+    const network = await open({}, { first: doc({ target_kind: "network" }) });
+    expect(network.wrapper.get("[data-test=target-kind]").text()).toContain("Netzlaufwerk");
+    expect(network.wrapper.find("[data-test=same-device]").exists()).toBe(false);
+    network.wrapper.unmount();
+    const usb = await open({}, { first: doc({ target_kind: "other_device" }) });
+    expect(usb.wrapper.get("[data-test=target-kind]").text()).toContain("anderen Datenträger");
+    usb.wrapper.unmount();
+    const same = await open({}, { first: doc({ same_device: true, target_kind: "same_device" }) });
+    expect(same.wrapper.find("[data-test=target-kind]").exists()).toBe(false);
+    same.wrapper.unmount();
+  });
+
   it("warns when the folder is on the same disk", async () => {
     const { wrapper } = await open({}, { first: doc({ same_device: true }) });
     expect(wrapper.get("[data-test=same-device]").text()).toContain(

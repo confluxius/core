@@ -18,7 +18,16 @@ from confluxius.web.config_routes import write_response
 
 API_PREFIX = "/api/v1"
 MAX_TARGET = 1024
-_KEYS = {"enabled", "time", "keep", "target"}
+_KEYS = {"enabled", "time", "keep", "target", "remote"}
+# the copy to another server: name, type, longest text
+_REMOTE = {
+    "enabled": (bool, 0),
+    "host": (str, 253),
+    "port": (int, 0),
+    "user": (str, 64),
+    "folder": (str, 512),
+    "host_key": (str, 4096),
+}
 
 
 class BackupApi(Protocol):
@@ -27,6 +36,12 @@ class BackupApi(Protocol):
     def start(self) -> str | None: ...
 
     def file(self, name: str) -> Path | None: ...
+
+    def copy_now(self) -> str | None: ...
+
+    async def scan(self, host: str, port: int) -> tuple[dict[str, str] | None, str | None]: ...
+
+    async def test(self, values: Mapping[str, object]) -> str | None: ...
 
     async def write(self, base_revision: int | None, values: Mapping[str, object]) -> Any: ...
 
@@ -51,13 +66,74 @@ def parse_settings(body: object) -> tuple[int | None, dict[str, object]]:
     target = values.get("target", "")
     if not isinstance(target, str) or len(target) > MAX_TARGET or "\x00" in target:
         raise _Bad("values.target")
+    if "remote" in values:
+        values = {**values, "remote": parse_remote(values["remote"], "values.remote", set())}
     return base, dict(values)
+
+
+def parse_remote(body: object, where: str, needed: set[str]) -> dict[str, object]:
+    """The settings of the copy in their documented types; `needed` must all be there."""
+    if not isinstance(body, dict) or set(body) - set(_REMOTE) or needed - set(body):
+        raise _Bad(where)
+    for name, value in body.items():
+        if not _fits(name, value):
+            raise _Bad(f"{where}.{name}")
+    return dict(body)
+
+
+def _fits(name: str, value: object) -> bool:
+    kind, longest = _REMOTE[name]
+    if kind is int:
+        return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
+    if kind is bool:
+        return isinstance(value, bool)
+    return isinstance(value, str) and len(value) <= longest
 
 
 def _is_operator(request: Request) -> bool:
     """Without any user nothing is enforced, and the socket listens on loopback only."""
     principal = getattr(request.state, "principal", None)
     return principal is None or principal.role.allows(Role.OPERATOR)
+
+
+async def _body_of(request: Request) -> object:
+    try:
+        return await request.json()
+    except (ValueError, RecursionError):
+        raise _Bad("body") from None
+
+
+Error = Callable[..., JSONResponse]
+
+
+def _status(problem: str) -> int:
+    return 409 if problem == "backup_copy_busy" else 422
+
+
+async def _scan(request: Request, service: BackupApi, error: Error) -> Response:
+    found = parse_remote(await _body_of(request), "body", {"host", "port"})
+    if set(found) - {"host", "port"}:
+        raise _Bad("body")
+    shown, problem = await service.scan(str(found["host"]).strip(), int(found["port"]))
+    if shown is None:
+        problem = problem or "copy_failed"
+        return error(problem, _status(problem))
+    return JSONResponse(shown)
+
+
+async def _test(request: Request, service: BackupApi, error: Error) -> Response:
+    found = parse_remote(await _body_of(request), "body", {"host", "port", "user", "host_key"})
+    problem = await service.test(found)
+    if problem is not None:
+        return error(problem, _status(problem))
+    return JSONResponse({"ok": True})
+
+
+async def _copy_now(request: Request, service: BackupApi, error: Error) -> Response:
+    refused = service.copy_now()
+    if refused is not None:
+        return error(refused, 409)
+    return JSONResponse({"ok": True}, status_code=202)
 
 
 def build_backup_routes(api: BackupApi | None, error: Callable[..., JSONResponse]) -> list[Route]:
@@ -97,10 +173,16 @@ def build_backup_routes(api: BackupApi | None, error: Callable[..., JSONResponse
             return error("backup_unreadable", 409)
         return FileResponse(path, filename=path.name, media_type="application/octet-stream")
 
+    def with_error(handler):
+        return lambda request, service: handler(request, service, error)
+
     base = f"{API_PREFIX}/backups"
     return [
         Route(base, guarded(read), methods=["GET"]),
         Route(base, guarded(start), methods=["POST"]),
         Route(f"{base}/settings", guarded(write), methods=["PUT"]),
+        Route(f"{base}/remote/scan", guarded(with_error(_scan)), methods=["POST"]),
+        Route(f"{base}/remote/test", guarded(with_error(_test)), methods=["POST"]),
+        Route(f"{base}/remote/copy", guarded(with_error(_copy_now)), methods=["POST"]),
         Route(f"{base}/{{name}}", guarded(download), methods=["GET"]),
     ]

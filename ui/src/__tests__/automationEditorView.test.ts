@@ -101,6 +101,7 @@ describe("a new rule", () => {
     await click("add-trigger");
     await click("add-trigger-time");
     await click("add-action");
+    await click("add-action-output");
     expect(disabled("save")).toBe(true); // the action has no output yet
     const store = (await import("../stores/automationEditor")).useAutomationEditor();
     store.form.actions = [{ device: "d", output: "o", do: "on", value: null }];
@@ -133,6 +134,7 @@ describe("a new rule", () => {
     await click("add-trigger");
     await click("add-trigger-time");
     await click("add-action");
+    await click("add-action-output");
     await part("action-output").setValue("d|mode");
     await flushPromises();
     expect(disabled("save")).toBe(true); // "set" is chosen, but no value yet

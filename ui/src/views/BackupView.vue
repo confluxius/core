@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ApiError } from "../api/client";
 import type { BackupSettingsChange } from "../api/types";
+import BackupCopy from "../components/BackupCopy.vue";
 import BusySpinner from "../components/BusySpinner.vue";
 import RestartButton from "../components/RestartButton.vue";
 import { useBackups } from "../stores/backups";
@@ -89,7 +90,7 @@ function fill(): void {
 function schedule(): void {
   if (timer) clearTimeout(timer);
   timer = null;
-  if (gone || !doc.value?.running) return;
+  if (gone || !(doc.value?.running || doc.value?.remote?.running)) return;
   timer = setTimeout(poll, POLL_MS);
 }
 
@@ -216,6 +217,9 @@ async function submit(): Promise<void> {
           <p>{{ t("backup.owner_warning") }}</p>
         </div>
         <p v-if="doc.same_device" class="note warn" data-test="same-device">{{ t("backup.same_device") }}</p>
+        <p v-else-if="doc.target_kind === 'network' || doc.target_kind === 'other_device'" class="help" data-test="target-kind">
+          {{ t(`backup.target_kind.${doc.target_kind}`) }}
+        </p>
         <p v-if="failure" class="err" role="alert" data-test="start-failure">{{ failure }}</p>
         <button
           v-if="!session.readOnly"
@@ -260,6 +264,14 @@ async function submit(): Promise<void> {
           </tbody>
         </table>
       </fieldset>
+
+      <BackupCopy
+        v-if="doc.remote"
+        :remote="doc.remote"
+        :can-edit="canEdit"
+        :read-only="session.readOnly"
+        @changed="poll"
+      />
 
       <form novalidate @submit.prevent="submit">
         <fieldset data-test="backup-settings">

@@ -2,7 +2,7 @@ import { issuesOf } from "../guards";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { ApiError } from "../api/client";
-import type { BackupDoc, BackupSettingsChange, Issue } from "../api/types";
+import type { BackupDoc, BackupRemoteSettings, BackupSettingsChange, Issue } from "../api/types";
 import { useSession } from "./session";
 
 export type BackupSave =
@@ -38,6 +38,20 @@ export const useBackups = defineStore("backups", () => {
     }
   }
 
+  /** The key the server shows; it is trusted only once the operator confirmed its fingerprint. */
+  async function scan(host: string, port: number): Promise<{ host_key: string; fingerprint: string }> {
+    return session.api.send("POST", "/api/v1/backups/remote/scan", { host, port });
+  }
+
+  /** Log in with the settings as typed, write a small file and remove it again. */
+  async function test(settings: Omit<BackupRemoteSettings, "enabled">): Promise<void> {
+    await session.api.send("POST", "/api/v1/backups/remote/test", settings);
+  }
+
+  async function copyNow(): Promise<void> {
+    await session.api.send("POST", "/api/v1/backups/remote/copy");
+  }
+
   /**
    * Save a backup file on this computer. The file is read with the token in the header (a plain
    * link could not carry it, and it must never stand in an address), then handed to the browser.
@@ -70,5 +84,5 @@ export const useBackups = defineStore("backups", () => {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
-  return { doc, load, start, save, download };
+  return { doc, load, start, save, download, scan, test, copyNow };
 });

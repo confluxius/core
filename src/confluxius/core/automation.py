@@ -23,14 +23,19 @@ from confluxius.core.automation_eval import evaluate
 from confluxius.core.automation_rules import (
     All,
     AnyOf,
+    MqttAction,
     Not,
+    NotifyAction,
+    OutputAction,
     Rule,
     Scalar,
     SunTrigger,
     TimeTrigger,
     ValueCond,
     ValueTrigger,
+    needs_control,
 )
+from confluxius.core.automation_text import fill, shown
 from confluxius.core.automation_triggers import ValueTracker, next_occurrence
 from confluxius.core.bus import EventBus, SubscriptionClosed
 from confluxius.core.clock import Clock
@@ -42,6 +47,7 @@ log = logging.getLogger(__name__)
 
 MAX_SLEEP = 30.0  # seconds; the wall clock may jump, so the timers are looked at again
 LATE_GRACE = 120.0  # seconds; a time missed by more (a clock jump) is dropped, not made up
+MESSAGE_GAP = 60.0  # seconds; a rule sends at most one message to a person in this time
 
 
 class Readings(Protocol):
@@ -64,6 +70,21 @@ class Resolver(Protocol):
 
 class Submitter(Protocol):
     async def submit(self, entity_id: str, setpoint: Decimal, *, key: str): ...
+
+
+class Messenger(Protocol):
+    """Messages of the rules: to a person, and to an MQTT broker. Each answers None when the
+    message was taken, else the reason."""
+
+    async def notify(self, title: str, text: str) -> str | None: ...
+
+    async def publish(
+        self, resource: str, topic: str, payload: bytes, *, qos: int, retain: bool
+    ) -> str | None: ...
+
+    def broker_known(self, resource: str) -> bool: ...
+
+    def unit(self, entity_id: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +162,7 @@ class AutomationEngine:
         control_active: Callable[[], bool],
         night: Callable[[], bool | None],
         run_id: str | None = None,
+        messenger: Messenger | None = None,
     ) -> None:
         self._clock = clock
         self._bus = bus
@@ -151,6 +173,9 @@ class AutomationEngine:
         self._zone = zone
         self._control_active = control_active
         self._night = night
+        self._messenger = messenger
+        # rule id: the firing that last sent a message and when it began
+        self._messaged: dict[str, tuple[str, float]] = {}
         self._states: dict[str, _State] = {}
         self._by_entity: dict[str, list[tuple[_State, ValueTracker]]] = {}
         self._changed = asyncio.Event()
@@ -236,11 +261,17 @@ class AutomationEngine:
             entities += _entities(rule.condition)
             if any(not self._resolver.entity_known(entity) for entity in entities):
                 found.append("entity_unknown")
+            outputs = [a for a in rule.actions if isinstance(a, OutputAction)]
             if any(
-                self._resolver.resolve(a.device, a.output, a.do, a.value) is None
-                for a in rule.actions
+                self._resolver.resolve(a.device, a.output, a.do, a.value) is None for a in outputs
             ):
                 found.append("output_unknown")
+            brokers = [a.resource for a in rule.actions if isinstance(a, MqttAction)]
+            if brokers and (
+                self._messenger is None
+                or not all(self._messenger.broker_known(name) for name in brokers)
+            ):
+                found.append("broker_unknown")
         except Exception as error:  # noqa: BLE001
             log.warning("automation: completeness check failed: %s", type(error).__name__)
             found.append("output_unknown")
@@ -361,7 +392,7 @@ class AutomationEngine:
         rule = state.rule
         if not rule.enabled:
             return self._skip(state, "disabled")
-        if not self._control_active():
+        if not self._control_active() and all(needs_control(a) for a in rule.actions):
             return self._skip(state, "control_off")
         if self._incomplete(rule):
             return self._skip(state, "incomplete")
@@ -393,7 +424,7 @@ class AutomationEngine:
         rule = state.rule
         rejected: list[str] = []
         for number, action in enumerate(rule.actions, start=1):
-            reason = await self._one_action(rule.id, firing, number, action)
+            reason = await self._one_action(rule, firing, number, action)
             if reason is not None:
                 rejected.append(reason)
         if not rejected:
@@ -403,7 +434,56 @@ class AutomationEngine:
         else:
             state.stats.result, state.stats.reason = "failed", rejected[0]
 
-    async def _one_action(self, rule_id: str, firing: str, number: int, action) -> str | None:
+    async def _one_action(self, rule: Rule, firing: str, number: int, action) -> str | None:
+        """None if the action was taken, else the reason it was not."""
+        if needs_control(action) and not self._control_active():
+            return "control_off"  # a message to a person goes out with the control off
+        try:
+            if isinstance(action, NotifyAction):
+                return await self._notify(rule, firing, action)
+            if isinstance(action, MqttAction):
+                return await self._publish(rule, action)
+        except Exception as error:  # noqa: BLE001 - one action must not stop the others
+            log.warning("automation %s: message failed: %s", rule.id, type(error).__name__)
+            return "message_failed"
+        return await self._command(rule.id, firing, number, action)
+
+    def _text(self, rule: Rule, template: str, *, units: bool) -> str:
+        """A text with its placeholders filled; the values with their units for a person,
+        as they are for a machine."""
+
+        def value(entity_id: str) -> str | None:
+            found = self._readings.value(entity_id)
+            if found is None:
+                return None
+            unit = self._messenger.unit(entity_id) if units and self._messenger else ""
+            return shown(found, unit) if units else str(found)
+
+        now = self._clock.utc_now().astimezone(self._zone())
+        return fill(template, rule=rule.name, now=now, value=value, missing="–" if units else "")
+
+    async def _notify(self, rule: Rule, firing: str, action: NotifyAction) -> str | None:
+        """The cap counts firings: all messages of one firing go out together."""
+        if self._messenger is None:
+            return "notifications_off"
+        now = self._clock.monotonic()
+        last = self._messaged.get(rule.id)
+        if last is not None and last[0] != firing and now - last[1] < MESSAGE_GAP:
+            return "message_too_soon"
+        if last is None or last[0] != firing:
+            self._messaged[rule.id] = (firing, now)
+        title = self._text(rule, action.title, units=True) or rule.name
+        return await self._messenger.notify(title, self._text(rule, action.text, units=True))
+
+    async def _publish(self, rule: Rule, action: MqttAction) -> str | None:
+        if self._messenger is None:
+            return "broker_unknown"
+        payload = self._text(rule, action.payload, units=False).encode("utf-8")
+        return await self._messenger.publish(
+            action.resource, action.topic, payload, qos=action.qos, retain=action.retain
+        )
+
+    async def _command(self, rule_id: str, firing: str, number: int, action) -> str | None:
         """None if the command was accepted, else the reason it was not."""
         target = self._resolver.resolve(action.device, action.output, action.do, action.value)
         if target is None:

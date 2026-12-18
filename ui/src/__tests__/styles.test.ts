@@ -29,7 +29,7 @@ describe("shared layout rules", () => {
       "views/AutomationsView.vue",
       "views/ExportsView.vue",
       "views/ExportTargetView.vue",
-      "views/ComputedEditorView.vue",
+      "components/computed/ComputedEditor.vue",
       "views/LogView.vue",
       "views/AutomationEditorView.vue",
     ];

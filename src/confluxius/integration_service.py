@@ -46,6 +46,7 @@ _SECRET = "$secret"  # the key of a reference to the secrets file
 # what `update` may change in an integration entry (an entry has no name: devices are named by their plugin)
 CHANGEABLE = frozenset(
     {"settings", "address", "entities", "title", "display", "exports", "outputs", "profile_check"}
+    | {"availability"}  # whether the device is expected to be silent at night
 )
 # changes the running platform takes over without restarting anything
 _LIVE = frozenset({"display", "exports", "outputs"})
@@ -280,6 +281,25 @@ def _is_own_name(name: str, owner: str, field: str) -> bool:
     return re.fullmatch(rf"{re.escape(owner)}_{re.escape(field)}(_\d+)?", name) is not None
 
 
+def _mapping_of(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _own_secrets(section: object, owner: str, place: str, *, old: str | None = None) -> list[str]:
+    """The secrets the group `place` of a section names, if the platform wrote them: under
+    `owner`, or under `old`, the owner of names of an earlier form."""
+    group = section.get(place) if isinstance(section, Mapping) else None
+    if not isinstance(group, Mapping):
+        return []
+    named = {field: ref.get(_SECRET) for field, ref in group.items() if isinstance(ref, Mapping)}
+    owners = [o for o in (owner, old) if o is not None]
+    return [
+        name
+        for field, name in named.items()
+        if isinstance(name, str) and any(_is_own_name(name, o, str(field)) for o in owners)
+    ]
+
+
 def _secret_texts(
     patch: Mapping[str, Any], schema: Field, secret: Collection[str]
 ) -> dict[str, str] | ChangeResult:
@@ -340,6 +360,11 @@ def _apply_plain_changes(
             changed["title"] = title
     if "profile_check" in changes:  # the form is checked by the configuration on saving
         changed["profile_check"] = changes["profile_check"]
+    if "availability" in changes:  # a part of it: what is not named stays
+        changed["availability"] = {
+            **(entry.get("availability") or {}),
+            **changes["availability"],
+        }
     if "address" in changes:
         changed["connection"] = {
             **(entry.get("connection") or {}),
@@ -1023,6 +1048,7 @@ class IntegrationService:
             "title": entry.get("title", ""),
             "address": (entry.get("connection") or {}).get("address"),
             "entities": dict(entry.get("entities") or {}),
+            "availability": dict(entry.get("availability") or {}),
             # the stored choice per device key, and the keys the running instance has
             "display": {
                 str(key): list(device["display"])
@@ -1333,18 +1359,60 @@ class IntegrationService:
         at once (through the activation listeners). The caller has seen to it that the
         section is not held by the YAML file. Under the lock, like every change."""
         async with self._lock:
-            versions = self._versions
-            before = versions.active_revision
-            if base_revision != before:
+            return await self._save_section(name, value, base_revision)
+
+    async def _save_section(
+        self, name: str, value: object, base_revision: int | None
+    ) -> ChangeResult:
+        versions = self._versions
+        before = versions.active_revision
+        if base_revision != before:
+            return ChangeResult(False, "stale_revision", active=before)
+        content = {**await self._content(before), name: value}
+        added = await self._activate(content, before)
+        if isinstance(added, ChangeResult):
+            return added
+        if versions.loaded_revision == before:  # no other change waits for a restart
+            versions.loaded_revision = added
+            self._hooks.mark_applied(added)
+        return ChangeResult(True, None, None, added, versions.restart_required)
+
+    async def save_section_with_secrets(
+        self,
+        name: str,
+        value: Mapping[str, Any],
+        fresh: Mapping[str, Mapping[str, str]],
+        base_revision: int | None,
+    ) -> ChangeResult:
+        """`save_section` for a section with secrets in groups: `fresh` (group -> field -> clear
+        text) goes to the secrets file as `<name>_<group>_<field>`, and the version gets
+        references. What the active version no longer names is removed from the file, but only
+        a name that was written here (also one of the earlier form `<name>_<field>`)."""
+        async with self._lock:
+            before = self._versions.active_revision
+            if base_revision != before:  # checked first: nothing is written in vain
                 return ChangeResult(False, "stale_revision", active=before)
-            content = {**await self._content(before), name: value}
-            added = await self._activate(content, before)
-            if isinstance(added, ChangeResult):
-                return added
-            if versions.loaded_revision == before:  # no other change waits for a restart
-                versions.loaded_revision = added
-                self._hooks.mark_applied(added)
-            return ChangeResult(True, None, None, added, versions.restart_required)
+            old = (await self._content(before)).get(name)
+            written: dict[str, dict[str, str]] = {}
+            try:
+                for place, texts in fresh.items():
+                    written[place] = await self._put_secrets(f"{name}_{place}", texts)
+            except _SecretRefused as refused:
+                await self._drop_unused_secrets([n for w in written.values() for n in w.values()])
+                return ChangeResult(False, refused.code)
+            section = dict(value)
+            for place, names in written.items():
+                references = {field: {_SECRET: secret} for field, secret in names.items()}
+                section[place] = {**_mapping_of(value.get(place)), **references}
+            try:
+                result = await self._save_section(name, section, base_revision)
+            finally:  # after a refusal or an error these are the new ones
+                places = set(fresh) | set(_mapping_of(old))
+                names = [n for w in written.values() for n in w.values()]
+                for place in places:
+                    names += _own_secrets(old, f"{name}_{place}", place, old=name)
+                await self._drop_unused_secrets(names)
+            return result
 
     async def _save_off(self) -> ChangeResult:
         """Save the off on whatever is active now. Some changes are written without the

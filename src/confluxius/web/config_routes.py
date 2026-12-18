@@ -29,6 +29,12 @@ STATUS = {
     "load_not_feasible": 422,
     "backup_target_inside_data": 422,
     "backup_target_missing": 422,
+    "backup_remote_host_invalid": 422,
+    "backup_remote_user_invalid": 422,
+    "backup_remote_folder_invalid": 422,
+    "backup_remote_host_key_invalid": 422,
+    "backup_remote_port_invalid": 422,
+    "backup_remote_incomplete": 422,
     "config_unavailable": 503,
 }
 

@@ -302,6 +302,10 @@ class ResourceManager:
             return None
         return resource.broker.connected
 
+    def status_of(self, resource_id: str) -> ResourceStatus:
+        """The status of a resource; a lent one is open as long as it is lent."""
+        return ResourceStatus.OPEN if resource_id in self._lent else self._get(resource_id).status
+
     def health(self, resource_id: str) -> DeviceHealth:
         lent = self._lent.get(resource_id)
         return lent.health if lent is not None else self._get(resource_id).health

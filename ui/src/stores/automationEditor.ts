@@ -2,7 +2,7 @@ import { asText } from "../asText";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
-import type { AutomationRule, AutomationsDoc, MasterDoc, OutputItem, OutputsReply } from "../api/types";
+import type { AutomationRule, AutomationsDoc, AutomationTargets, MasterDoc, OutputItem, OutputsReply } from "../api/types";
 import type { DeviceRecord, EntityRecord } from "./devices";
 import { emptyForm, fromRule, ruleId, toRule, type RuleForm } from "./ruleForm";
 import { useSession } from "./session";
@@ -50,6 +50,7 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
   const fromYaml = ref(false);
   const loaded = ref(false);
   const outputs = ref<OutputItem[]>([]);
+  const targets = ref<AutomationTargets>({ notify_available: false, brokers: [] });
   const entities = ref<EntityRecord[]>([]);
   const devices = ref<DeviceRecord[]>([]);
   const hasLocation = ref(true);
@@ -71,6 +72,7 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
     revision.value = doc.revision;
     fromYaml.value = doc.from_yaml;
     taken.value = doc.items.map((item) => item.rule.id);
+    targets.value = doc.targets ?? { notify_available: false, brokers: [] };
   }
 
   /** Nothing to edit: no form is left over from the rule before. */
@@ -208,6 +210,7 @@ export const useAutomationEditor = defineStore("automationEditor", () => {
     fromYaml,
     loaded,
     outputs,
+    targets,
     entities,
     devices,
     hasLocation,

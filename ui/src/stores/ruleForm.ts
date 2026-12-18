@@ -21,12 +21,35 @@ export type FormCond =
   | { kind: "between"; from: string; to: string; negate: boolean }
   | { kind: "sun_is"; is: "day" | "night"; negate: boolean };
 
-export interface FormAction {
+/** Switch an output. Without `kind`: the actions of rules made before messages existed. */
+export interface FormOutputAction {
+  kind?: "output";
   device: string;
   output: string;
   do: string;
   value: number | null;
 }
+
+/** A message to a person over ntfy or Telegram; an empty title is the name of the rule. */
+export interface FormNotifyAction {
+  kind: "notify";
+  title: string;
+  text: string;
+}
+
+/** A message to the broker of an MQTT resource. */
+export interface FormMqttAction {
+  kind: "mqtt";
+  resource: string;
+  topic: string;
+  payload: string;
+  retain: boolean;
+  qos: 0 | 1;
+}
+
+export type FormAction = FormOutputAction | FormNotifyAction | FormMqttAction;
+
+export const isOutputAction = (a: FormAction): a is FormOutputAction => a.kind === undefined || a.kind === "output";
 
 export interface RuleForm {
   name: string;
@@ -166,9 +189,39 @@ function conditionsOf(node: unknown): FormCond[] | null {
   return one ? [one] : null;
 }
 
+function notifyOf(body: Obj): FormNotifyAction | null {
+  if (!keys(body, ["text"], ["title"])) return null;
+  const title = body.title ?? "";
+  if (typeof body.text !== "string" || typeof title !== "string") return null;
+  return { kind: "notify", title, text: body.text };
+}
+
+function mqttOf(body: Obj): FormMqttAction | null {
+  if (!keys(body, ["resource", "topic"], ["payload", "retain", "qos"])) return null;
+  const { resource, topic } = body;
+  const payload = body.payload ?? "";
+  const retain = body.retain ?? false;
+  const qos = body.qos ?? 0;
+  if (typeof resource !== "string" || typeof topic !== "string" || typeof payload !== "string") return null;
+  if (typeof retain !== "boolean" || (qos !== 0 && qos !== 1)) return null;
+  return { kind: "mqtt", resource, topic, payload, retain, qos };
+}
+
+const ACTION_KINDS: Record<string, (body: Obj) => FormAction | null> = {
+  output: outputOf,
+  notify: notifyOf,
+  mqtt: mqttOf,
+};
+
 function actionOf(node: unknown): FormAction | null {
-  if (!isObj(node) || !keys(node, ["output"]) || !isObj(node.output)) return null;
-  const body = node.output;
+  if (!isObj(node)) return null;
+  const [kind, ...more] = Object.keys(node);
+  const parse = kind === undefined ? undefined : ACTION_KINDS[kind];
+  const body = kind === undefined ? undefined : node[kind];
+  return more.length === 0 && parse && isObj(body) ? parse(body) : null;
+}
+
+function outputOf(body: Obj): FormOutputAction | null {
   if (!keys(body, ["device", "output", "do"], ["value"])) return null;
   if (typeof body.device !== "string" || typeof body.output !== "string" || typeof body.do !== "string") {
     return null;
@@ -227,6 +280,22 @@ function leaf(cond: FormCond): Obj {
   return cond.negate ? { not: node } : node;
 }
 
+export function actionBody(a: FormAction): Record<string, Obj> {
+  if (a.kind === "notify") return { notify: { ...(a.title.trim() ? { title: a.title.trim() } : {}), text: a.text } };
+  if (a.kind === "mqtt") {
+    return {
+      mqtt: {
+        resource: a.resource,
+        topic: a.topic.trim(),
+        ...(a.payload ? { payload: a.payload } : {}),
+        ...(a.retain ? { retain: true } : {}),
+        ...(a.qos ? { qos: a.qos } : {}),
+      },
+    };
+  }
+  return { output: { device: a.device, output: a.output, do: a.do, ...(a.value === null ? {} : { value: a.value }) } };
+}
+
 /** The rule of a form; the condition key is left out when there is no condition. */
 export function toRule(form: RuleForm, id: string): AutomationRule {
   const rule: AutomationRule = {
@@ -235,14 +304,7 @@ export function toRule(form: RuleForm, id: string): AutomationRule {
     enabled: form.enabled,
     min_interval_seconds: form.minInterval,
     trigger: form.triggers.map(triggerBody),
-    action: form.actions.map((a) => ({
-      output: {
-        device: a.device,
-        output: a.output,
-        do: a.do,
-        ...(a.value === null ? {} : { value: a.value }),
-      },
-    })),
+    action: form.actions.map(actionBody),
   };
   const [single] = form.conditions;
   if (form.conditions.length === 1 && single !== undefined) rule.condition = leaf(single);

@@ -12,6 +12,7 @@ from confluxius.core.scheduler import JobStats
 from confluxius.core.supervisor import GroupState, SupervisedGroup
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api.schema import Issue
+from confluxius.plugin_api.vocabulary import EntityDescription, EntityType
 from confluxius.plugins.host import InstanceState, InstanceStatus
 from confluxius.plugins.problems import PluginProblem
 from confluxius.status import AppStatus
@@ -322,3 +323,23 @@ def test_raw_values_of_a_meter(tmp_path, message):
     )
 
     assert AppStatus(app).raw_values("sim:1") == {"kind": "message", "message": message}
+
+
+def test_set_entity_name_goes_to_the_registry(tmp_path):
+    app = make_app(tmp_path)
+    app.registry = Registry(app.catalog)
+    device = app.registry.add_device("sim", "1", name="Sim")
+    record = app.registry.add_entity(
+        device.uid,
+        EntityDescription(
+            point="p",
+            name="Power",
+            entity_type=EntityType.SENSOR,
+            measurement_class="power",
+            unit="W",
+        ),
+    )
+    status = AppStatus(app)
+    assert status.set_entity_name(record.entity_id, "Roof").display_name == "Roof"
+    assert app.registry.entity(record.uid).overrides.name == "Roof"
+    assert status.set_entity_name("sensor.nope", "x") is None

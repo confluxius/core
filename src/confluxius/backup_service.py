@@ -12,7 +12,7 @@ import asyncio
 import logging
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 
@@ -26,6 +26,7 @@ from confluxius.storage.backup_package import (
     remove_leftovers,
 )
 from confluxius.storage.backup_settings import BackupSettings
+from confluxius.storage.backup_target import bounded, target_kind
 from confluxius.storage.history_cleaner import next_run_delay
 
 log = logging.getLogger(__name__)
@@ -82,6 +83,8 @@ class BackupService:
         version: str,
         grace_seconds: float,
         config_name: str = CONFIG_FILE,
+        notify: Callable[[str, str | None], None] = lambda event, reason: None,
+        after: Callable[[Path, datetime], Awaitable[None]] | None = None,
     ) -> None:
         self._clock = clock
         self._data_dir = data_dir
@@ -102,6 +105,10 @@ class BackupService:
         self._last_error: str | None = None
         self._last_duration: float | None = None
         self._reported: set[str] = set()
+        # `failed` was told and no backup worked since: the next one that works says so
+        self._notify = notify
+        self._told_failure = False
+        self._after = after  # the copy to another server, after a backup that was written
 
     @property
     def running(self) -> bool:
@@ -111,10 +118,16 @@ class BackupService:
         """When the files of the target were made, oldest first, without those from the
         future."""
         limit = self._clock.utc_now() + _AHEAD
-        return [info.created for info in list_packages(self.target) if info.created <= limit]
+        found = bounded(f"list:{self.target}", lambda: list_packages(self.target), [])
+        return [info.created for info in found if info.created <= limit]
 
     def _target_problem(self) -> str | None:
-        return target_problem(self.target, self._data_dir, self._create_target)
+        # a network drive whose server is off must not hold up the platform
+        return bounded(
+            f"problem:{self.target}",
+            lambda: target_problem(self.target, self._data_dir, self._create_target),
+            "target_unreachable",
+        )
 
     def state(self) -> str:
         """off | target_unusable | key_unreadable | waiting_for_password | failed | ok"""
@@ -150,10 +163,24 @@ class BackupService:
 
     def same_device(self) -> bool:
         """Whether the backups lie on the disk of the data they should save."""
-        try:
-            return self.target.stat().st_dev == self._data_dir.stat().st_dev
-        except OSError:
-            return False
+        return self.target_kind() == "same_device"
+
+    def target_kind(self) -> str:
+        """network | other_device | same_device | unknown (unreachable or not there)."""
+        return target_kind(self.target, self._data_dir)
+
+    @property
+    def keep(self) -> int:
+        return self._settings.keep
+
+    def newest(self) -> Path | None:
+        """The newest backup file, None while there is none or the folder does not answer."""
+        found = self.packages()
+        return found[-1].path if found else None
+
+    def packages(self) -> list:
+        """The backup files of the folder, oldest first; none while it does not answer."""
+        return bounded(f"list:{self.target}", lambda: list_packages(self.target), [])
 
     def start_now(self) -> None:
         """Start a backup in the background, also while the schedule is off."""
@@ -181,28 +208,44 @@ class BackupService:
     def key_renewed(self) -> None:
         """The key was made or renewed: if there is no backup yet, make the first one now."""
         try:
-            if self._settings.enabled and not list_packages(self.target):
+            if self._settings.enabled and not self.packages():
                 self.start_now()
         except BackupRefused as refused:
             log.info("no first backup yet: %s", refused.code)
         except Exception as error:  # noqa: BLE001 - signing in must not fail for this
             log.warning("no first backup yet: %s", type(error).__name__)
 
+    def target_check(self) -> str | None:
+        """Why the folder cannot take backups now, or None; waits two seconds at most."""
+        return self._target_problem()
+
+    def _tell(self, event: str, reason: str | None = None) -> None:
+        try:
+            self._notify(event, reason)
+        except Exception as error:  # noqa: BLE001 - telling must never stop the backup
+            log.warning("could not queue a notification about the backup: %s", type(error).__name__)
+
     def _failed(self, kind: str, detail: str = "") -> None:
         self._last_error = kind
         if kind not in self._reported:
             self._reported.add(kind)
             log.error("backup failed: %s%s", kind, detail)
+        if not self._told_failure:
+            self._told_failure = True
+            self._tell("failed", kind)
+
+    def _no_key(self) -> None:
+        problem = self._keeper.problem()
+        if problem is not None:
+            self._failed(problem)
+        else:
+            log.info("no backup yet: waiting for the password of the first operator")
 
     async def _make(self) -> None:
         try:
             key = self._keeper.current()
             if key is None:
-                problem = self._keeper.problem()
-                if problem is not None:
-                    self._failed(problem)
-                else:
-                    log.info("no backup yet: waiting for the password of the first operator")
+                self._no_key()
                 return
             settings = self._settings
             now = self._clock.utc_now()
@@ -228,6 +271,8 @@ class BackupService:
             await asyncio.to_thread(
                 prune_packages, self.target, settings.keep, now=now, protect=result.path
             )
+            if self._after is not None:
+                await self._after(result.path, now)
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - the recording must go on
@@ -240,8 +285,14 @@ class BackupService:
         if result.damaged:  # written, but without the damaged databases
             self._failed("source_damaged", f" ({', '.join(result.damaged)})")
         else:
-            self._reported.clear()
-            self._last_error = None
+            self._succeeded()
+
+    def _succeeded(self) -> None:
+        self._reported.clear()
+        self._last_error = None
+        if self._told_failure:
+            self._told_failure = False
+            self._tell("recovered")
 
     async def run(self) -> None:
         """The loop of the state group: catch up once, then daily."""

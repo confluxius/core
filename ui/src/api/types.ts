@@ -631,10 +631,89 @@ export interface AutomationItem {
   status: AutomationStatus | null;
 }
 
+/** Where the messages of rules can go. */
+export interface AutomationTargets {
+  /** Notifications are switched on: a message to a person can go out. */
+  notify_available: boolean;
+  /** The MQTT broker resources and whether each is connected now. */
+  brokers: { id: string; connected: boolean }[];
+}
+
 export interface AutomationsDoc {
   revision: number | null;
   from_yaml: boolean;
   items: AutomationItem[];
+  /** Older servers do not send it. */
+  targets?: AutomationTargets;
+}
+
+export interface NotificationDevice {
+  id: string;
+  name: string;
+  watched: boolean;
+  /** Only the broker it reports to is watched. */
+  limited: boolean;
+  night: {
+    /** It produces solar power: it may be silent at night. */
+    asked: boolean;
+    /** null: nobody has answered yet. */
+    answer: boolean | null;
+    own_times: boolean;
+    editable: boolean;
+  };
+}
+
+export interface NotificationOutage {
+  id: string;
+  name: string;
+  since: string;
+  reported: boolean;
+}
+
+export interface NotificationsDoc {
+  revision: number | null;
+  from_yaml: boolean;
+  enabled: boolean;
+  after_minutes: number;
+  /** Also tell when a backup fails; older servers do not send it. */
+  backup?: boolean;
+  location_set: boolean;
+  channel: NotificationChannel;
+  /** topic: null for a viewer. */
+  ntfy: { server: string; topic: string | null; topic_set: boolean; token_set: boolean };
+  /** chat_id: null for a viewer; the token is never sent. */
+  telegram: { token_set: boolean; chat_id: string | null; chat_set: boolean; chat_name: string };
+  devices: NotificationDevice[];
+  outages: NotificationOutage[];
+  delivery: { waiting: number; dropped: number; last_delivered: string | null; problem: string | null };
+}
+
+/** A target as it is sent: what is not named stays, token null removes it. */
+export interface NotificationTarget {
+  server: string;
+  topic?: string;
+  token?: string | null;
+}
+
+export type NotificationChannel = "ntfy" | "telegram";
+
+/** The Telegram target as it is sent: a token that is not named stays. */
+export interface TelegramSettings {
+  token?: string;
+  chat_id: string;
+  chat_name: string;
+}
+
+export interface TelegramChat {
+  id: string;
+  type: "private" | "group" | "supergroup";
+  name: string;
+}
+
+/** The bot of a token and the chats that wrote to it lately, the newest first. */
+export interface TelegramChats {
+  bot: { username: string; name: string };
+  chats: TelegramChat[];
 }
 
 export type BackupState =
@@ -652,9 +731,39 @@ export interface BackupSettingsValues {
   target: string;
 }
 
+/** The copy of every backup to another server over SFTP. */
+export interface BackupRemoteSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  user: string;
+  folder: string;
+  /** "<type> <base64>", as confirmed; empty while none is. */
+  host_key: string;
+}
+
+/** What the page shows of the copy; host, user, folder, key and paths are empty or null for a
+ * viewer. */
+export interface BackupRemote {
+  /** OpenSSH is there (Linux only). */
+  available: boolean;
+  settings: BackupRemoteSettings;
+  fingerprint: string | null;
+  public_key: string | null;
+  /** Where the files go on the server, with the folder of this device. */
+  device_folder: string | null;
+  /** Switched on and complete: a copy follows every backup. */
+  active: boolean;
+  running: boolean;
+  last_copy: string | null;
+  last_error: string | null;
+}
+
 /** A change of the backup settings as typed: a keep that is no number goes as text, and the
  * platform says what is wrong with it. */
-export type BackupSettingsChange = Partial<Omit<BackupSettingsValues, "keep"> & { keep: number | string }>;
+export type BackupSettingsChange = Partial<
+  Omit<BackupSettingsValues, "keep"> & { keep: number | string; remote: Partial<BackupRemoteSettings> }
+>;
 
 export interface BackupFile {
   name: string;
@@ -671,10 +780,14 @@ export interface BackupDoc {
   last_error: string | null;
   next_run: string | null;
   same_device: boolean;
+  /** Where the folder lies; older servers do not send it. */
+  target_kind?: "network" | "other_device" | "same_device" | "unknown";
   owner: { name: string; since: string } | null;
   folder: string | null;
   items: BackupFile[];
   settings: BackupSettingsValues;
+  /** Older servers do not send it. */
+  remote?: BackupRemote;
   settings_editable: boolean;
   revision: number | null;
   restart_required: boolean;

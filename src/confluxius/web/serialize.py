@@ -150,6 +150,7 @@ def device_json(
             "points": list(display.tokens),
             "source": display.source,
             "available": list(display.available),
+            "default": list(display.defaults),
         },
     }
 

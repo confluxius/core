@@ -1,7 +1,8 @@
 """The model of an automation and the check of its configuration (Automationen 2a).
 
 A rule is `triggers` (any of them fires), an optional `condition` (a tree of `all`, `any`,
-`not` and leaves) and `actions` (commands to outputs, in order). `parse_rules` takes what the
+`not` and leaves) and `actions` in order: commands to outputs, messages over the way the page
+"notifications" set up, and MQTT messages to a broker resource. `parse_rules` takes what the
 `automations` section holds and returns the valid rules together with the issues found; a
 rule with any issue is not returned. The paths of the issues start with the index of the
 rule. Nothing here looks at devices or entities: whether they exist is the engine's business.
@@ -29,6 +30,8 @@ MAX_INTERVAL = 86_400
 DEFAULT_INTERVAL = 60
 MAX_FOR_MINUTES = 1440
 MAX_OFFSET = 180
+MAX_MESSAGE = 1000  # text of a message, payload of an MQTT message
+MAX_TOPIC = 256
 
 _T = TypeVar("_T")
 
@@ -38,6 +41,7 @@ _DAYS = {"mo": 0, "di": 1, "mi": 2, "do": 3, "fr": 4, "sa": 5, "so": 6}
 _SUN_EVENTS = ("sunrise", "sunset")
 _ACTIONS = ("on", "off", "pulse", "up", "down", "stop", "position", "level", "set")
 _WITH_VALUE = ("position", "level")
+_RESOURCE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _RULE_KEYS = frozenset(
     {"id", "name", "enabled", "min_interval_seconds", "trigger", "condition", "action"}
 )
@@ -109,6 +113,34 @@ class OutputAction:
 
 
 @dataclass(frozen=True, slots=True)
+class NotifyAction:
+    """A message over ntfy or Telegram; an empty title is the name of the rule."""
+
+    title: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class MqttAction:
+    """A message to the broker of an `mqtt` resource."""
+
+    resource: str
+    topic: str
+    payload: str
+    retain: bool
+    qos: int
+
+
+Action = OutputAction | NotifyAction | MqttAction
+
+
+def needs_control(action: object) -> bool:
+    """Whether the main switch of the control must be on: an MQTT message may switch a
+    device as well, only a message to a person goes out without it."""
+    return not isinstance(action, NotifyAction)
+
+
+@dataclass(frozen=True, slots=True)
 class Rule:
     id: str
     name: str
@@ -116,7 +148,7 @@ class Rule:
     min_interval_seconds: int
     triggers: tuple
     condition: object | None
-    actions: tuple[OutputAction, ...]
+    actions: tuple[Action, ...]
 
 
 class _Bad(Exception):
@@ -272,16 +304,67 @@ def _leaf_condition(kind: str, body: Mapping) -> ValueCond | TimeBetween | SunIs
     raise _Bad("")
 
 
-def _action(node: object) -> OutputAction:
+def _action(node: object) -> Action:
     kind, body = _one_key(node)
-    if kind != "output" or not isinstance(body, Mapping):
+    parse = _ACTION_KINDS.get(kind)
+    if parse is None or not isinstance(body, Mapping):
         raise _Bad("")
+    return parse(body)
+
+
+def _text_of(body: Mapping, key: str, longest: int, *, empty: bool) -> str:
+    value = body.get(key, "" if empty else None)
+    if not isinstance(value, str) or len(value) > longest or (not empty and not value.strip()):
+        raise _Bad("")
+    if "\x00" in value:
+        raise _Bad("")
+    return value
+
+
+def _notify_action(body: Mapping) -> NotifyAction:
+    if set(body) - {"title", "text"}:
+        raise _Bad("")
+    return NotifyAction(
+        _text_of(body, "title", MAX_TEXT, empty=True).strip(),
+        _text_of(body, "text", MAX_MESSAGE, empty=False),
+    )
+
+
+def _mqtt_action(body: Mapping) -> MqttAction:
+    if set(body) - {"resource", "topic", "payload", "retain", "qos"}:
+        raise _Bad("")
+    resource, topic = body.get("resource"), body.get("topic")
+    if not isinstance(resource, str) or _RESOURCE.fullmatch(resource) is None:
+        raise _Bad("")
+    if (
+        not isinstance(topic, str)
+        or not 0 < len(topic) <= MAX_TOPIC
+        or any(c in topic for c in "+#\x00")
+        or topic.startswith("$")
+    ):
+        raise _Bad("")
+    retain, qos = body.get("retain", False), body.get("qos", 0)
+    if not isinstance(retain, bool) or qos not in (0, 1) or isinstance(qos, bool):
+        raise _Bad("")
+    return MqttAction(
+        resource, topic, _text_of(body, "payload", MAX_MESSAGE, empty=True), retain, int(qos)
+    )
+
+
+def _output_action(body: Mapping) -> OutputAction:
     if set(body) - {"device", "output", "do", "value"} or body.get("do") not in _ACTIONS:
         raise _Bad("")
     do = str(body["do"])
     return OutputAction(
         _text(body.get("device")), _text(body.get("output")), do, _action_value(do, body)
     )
+
+
+_ACTION_KINDS: dict[str, Callable[[Mapping], Action]] = {
+    "output": _output_action,
+    "notify": _notify_action,
+    "mqtt": _mqtt_action,
+}
 
 
 def _action_value(do: str, body: Mapping) -> Decimal | int | None:

@@ -129,3 +129,10 @@ def test_effective_display_is_a_frozen_value():
 
 def test_a_plugin_without_display_defaults_gives_nothing():
     assert Plugin.display_defaults(None, [entity("a", "W")]) == ()
+
+
+def test_effective_display_names_the_default_also_under_a_choice():
+    entities = [entity("a", "W"), entity("b", None)]
+    assert effective_display(entities, ("b",), ["a"]).defaults == ("b",)
+    assert effective_display(entities, ("b",), None).defaults == ("b",)
+    assert effective_display(entities, (), ["b"]).defaults == ("a",)  # the basic rule

@@ -2,10 +2,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
+import type { NotificationsDoc } from "../api/types";
 import { createAppRouter } from "../router";
 import { useAutomations } from "../stores/automations";
 import { useDevices } from "../stores/devices";
 import { useExports } from "../stores/exports";
+import { useNotifications } from "../stores/notifications";
 import { useSession } from "../stores/session";
 import { useSystem } from "../stores/system";
 import { language } from "../text";
@@ -56,6 +58,18 @@ const AUTOMATIONS = {
   ],
 };
 
+function notifications(extra: Partial<NotificationsDoc> = {}): NotificationsDoc {
+  return {
+    revision: 7, from_yaml: false, enabled: true, after_minutes: 15, location_set: true,
+    channel: "ntfy",
+    ntfy: { server: "https://ntfy.sh", topic: "t", topic_set: true, token_set: false },
+    telegram: { token_set: false, chat_id: "", chat_set: false, chat_name: "" },
+    devices: [], outages: [],
+    delivery: { waiting: 0, dropped: 0, last_delivered: null, problem: null },
+    ...extra,
+  };
+}
+
 let asViewer = false;
 
 async function open(routes: Routes = {}) {
@@ -69,6 +83,7 @@ async function open(routes: Routes = {}) {
     "GET /api/v1/states": reply(200, STATES),
     "GET /api/v1/integrations": reply(200, INTEGRATIONS),
     "GET /api/v1/automations": reply(200, AUTOMATIONS),
+    "GET /api/v1/notifications": reply(200, notifications()),
     ...routes,
   });
   const pinia = createPinia();
@@ -97,6 +112,7 @@ afterEach(() => {
   useDevices().stop();
   useExports().stopPolling();
   useAutomations().stop();
+  useNotifications().stop();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -342,5 +358,54 @@ describe("the overview", () => {
     await router.push("/");
     await router.isReady();
     expect(router.currentRoute.value.fullPath).toBe("/uebersicht");
+  });
+});
+
+describe("outages in the overview", () => {
+  const since = "2026-12-17T10:42:00Z";
+  const dach = { id: "dach", name: "Wechselrichter Dach", since, reported: true };
+
+  it("a reported outage stands first, with its beginning, and leads to the devices", async () => {
+    const waiting = { ...dach, id: "neu", name: "Stromzähler", reported: false };
+    const { wrapper } = await open({
+      "GET /api/v1/notifications": reply(200, notifications({ outages: [dach, waiting] })),
+    });
+    const box = wrapper.get("[data-test=outages]");
+    expect(box.text()).toContain("Wechselrichter Dach antwortet nicht");
+    expect(box.text()).toContain(new Date(since).toLocaleString("de", { dateStyle: "medium", timeStyle: "short" }));
+    expect(box.get("a").attributes("href")).toBe("/geraete");
+    expect(box.text()).not.toContain("Stromzähler"); // it is still within the waiting time
+    const order = box.element.compareDocumentPosition(tile(wrapper, "cpu").element);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("a problem with the delivery leads to the notifications", async () => {
+    const delivery = { waiting: 1, dropped: 0, last_delivered: null, problem: "notifications_refused" };
+    const { wrapper } = await open({ "GET /api/v1/notifications": reply(200, notifications({ delivery })) });
+    const note = wrapper.get("[data-test=delivery-problem]");
+    expect(note.text()).toContain("Prüfen Sie Thema und Token");
+    expect(note.get("a").attributes("href")).toBe("/benachrichtigungen");
+  });
+
+  it("without either nothing is there", async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find("[data-test=outages]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=delivery-problem]").exists()).toBe(false);
+  });
+
+  it("when only this cannot be read, the rest stays, and no old outage is shown", async () => {
+    let fails = false;
+    const { wrapper } = await open({
+      "GET /api/v1/notifications": () =>
+        fails
+          ? reply(503, { error: { code: "config_unavailable", message: "x", params: {} } })
+          : reply(200, notifications({ outages: [dach] })),
+    });
+    expect(wrapper.find("[data-test=outages]").exists()).toBe(true);
+    fails = true;
+    await useNotifications().load();
+    await flushPromises();
+    expect(wrapper.find("[data-test=outages]").exists()).toBe(false);
+    expect(tile(wrapper, "cpu").text()).toContain("12,5 %");
   });
 });

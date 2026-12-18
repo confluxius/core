@@ -35,6 +35,76 @@ Unter Windows geht der Ordner `data-backups` verloren, wenn Sie den Programmordn
 
 Ein eigener Ordner (zum Beispiel auf einem USB-Stick) muss **vorhanden** sein, außerhalb des Datenverzeichnisses liegen und unter Linux für das Dienstkonto `confluxius` beschreibbar sein. Geben Sie jedem Gerät seinen eigenen Ordner, denn alte Dateien werden dort automatisch entfernt.
 
+### Auf ein Netzlaufwerk sichern
+
+Damit eine Sicherung den Verlust der Speicherkarte übersteht, legen Sie den Ordner auf ein Netzlaufwerk, etwa die NAS-Funktion einer FRITZ!Box, ein NAS (Synology, QNAP) oder eine Windows-Freigabe. Die Dateien sind verschlüsselt; wer Zugriff auf das Netzlaufwerk hat, kann sie ohne das Passwort nicht lesen. So binden Sie eine SMB-Freigabe auf einem Raspberry Pi oder einem anderen Linux-Gerät ein:
+
+1. **Freigabe vorbereiten.** Legen Sie auf dem Netzlaufwerk einen Benutzer mit Schreibrecht an. Bei der FRITZ!Box: „Heimnetz → USB / Speicher → Heimnetzfreigabe“ einschalten und unter „System → FRITZ!Box-Benutzer“ einen Benutzer mit dem Recht „Zugang zu NAS-Inhalten“ (lesen und schreiben) anlegen.
+2. **Programm für SMB installieren:**
+
+   ```
+   sudo apt install cifs-utils
+   ```
+
+3. **Zugangsdaten ablegen**, lesbar nur für root:
+
+   ```
+   sudo install -m 600 /dev/null /etc/confluxius-nas
+   sudo nano /etc/confluxius-nas
+   ```
+
+   Inhalt (Ihre Daten statt der Beispiele):
+
+   ```
+   username=sicherung
+   password=IhrPasswort
+   ```
+
+4. **Einhängepunkt anlegen und in `/etc/fstab` eintragen** (eine Zeile; Adresse und Freigabe anpassen, bei der FRITZ!Box heißt sie meist `FRITZ.NAS`):
+
+   ```
+   sudo mkdir -p /mnt/nas
+   echo '//fritz.box/FRITZ.NAS /mnt/nas cifs credentials=/etc/confluxius-nas,uid=confluxius,gid=confluxius,file_mode=0600,dir_mode=0700,vers=3.0,nofail,_netdev,x-systemd.automount 0 0' | sudo tee -a /etc/fstab
+   sudo systemctl daemon-reload
+   ```
+
+   `nofail` und `x-systemd.automount` sorgen dafür, dass das Gerät auch startet, wenn das Netzlaufwerk gerade aus ist; eingehängt wird beim ersten Zugriff.
+5. **Einen eigenen Ordner für dieses Gerät anlegen.** Jedes Gerät braucht seinen eigenen Ordner, denn alte Dateien werden dort automatisch entfernt; sichern zwei Geräte in denselben Ordner, löscht das eine die Sicherungen des anderen. Der Gerätename im Ordnernamen hält sie auseinander:
+
+   ```
+   sudo -u confluxius mkdir /mnt/nas/confluxius-$(hostname)
+   ```
+
+   Meldet der Befehl „Permission denied“ oder „Host is down“, stimmen Benutzer, Passwort oder Adresse in den Schritten 3 und 4 nicht.
+6. **In confluxius eintragen:** Seite „Sicherung“ → „Einstellungen“ → Ordner, zum Beispiel `/mnt/nas/confluxius-raspi4`, speichern und confluxius neu starten. Danach „Jetzt sichern“. Die Seite sagt nun „Der Ordner liegt auf einem Netzlaufwerk“.
+
+Ist das Netzlaufwerk zur Zeit der Sicherung nicht erreichbar, schreibt confluxius nicht ersatzweise auf die Speicherkarte: Die Sicherung schlägt fehl, die Seite „Sicherung“ zeigt das, und mit eingerichteten Benachrichtigungen kommt eine Nachricht. Antwortet das Netzlaufwerk nicht, wartet jede Prüfung höchstens zwei Sekunden; danach gilt es eine halbe Minute lang ohne neues Warten als nicht erreichbar. So hält ein ausgeschaltetes Netzlaufwerk confluxius nur einmal kurz auf.
+
+### Zusätzlich auf einen anderen Server kopieren (SFTP)
+
+Statt oder zusätzlich zum Netzlaufwerk kann confluxius jede Sicherung per SFTP auf einen anderen Rechner kopieren: einen NAS mit SSH (Synology, QNAP), einen Linux-Server, einen zweiten Raspberry Pi oder einen gemieteten Speicher mit SFTP-Zugang (etwa eine Storage Box). Die Datei bleibt verschlüsselt. Auf dem Server gilt dieselbe Regel wie hier: Von jedem Tag bleibt die neueste Datei, so viele Tage wie unter „Aufheben (Tage)“ eingestellt.
+
+Die Kopie gibt es zunächst nur unter Linux (also auch auf dem Raspberry Pi); sie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Unter Windows zeigt die Seite einen Hinweis.
+
+1. **Benutzer auf dem Server.** Legen Sie dort am besten einen eigenen Benutzer an, etwa `sicherung`, und erlauben Sie ihm die Anmeldung per SSH-Schlüssel. Bei einem Synology-NAS: „Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren“ und „Benutzer → Erweitert → Home-Dienst aktivieren“.
+2. **Seite „Sicherung“ → „Kopie auf einen anderen Server (SFTP)“.** Tragen Sie Server, Port (meist 22), Benutzer und, wenn gewünscht, einen Ordner ein. Leer bedeutet das Home-Verzeichnis des Benutzers. Der Ordner darf keine Zeichen `* ? [ ]` enthalten. confluxius legt darin selbst einen Ordner für dieses Gerät an, aus dem Gerätenamen und einer kurzen Kennung des Geräts, etwa `confluxius-raspi4-1a2b3c4d`; so kommen sich zwei Geräte am selben Ziel nicht ins Gehege.
+3. **Schlüssel eintragen.** Die Seite zeigt den öffentlichen Schlüssel dieses Geräts. Kopieren Sie ihn mit „Schlüssel kopieren“ und hängen Sie ihn auf dem Server an die Datei `~/.ssh/authorized_keys` des Benutzers an, zum Beispiel:
+
+   ```
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   echo 'ssh-ed25519 AAAA… confluxius@raspi4' >> ~/.ssh/authorized_keys
+   chmod 600 ~/.ssh/authorized_keys
+   ```
+
+   Ein Passwort braucht confluxius nicht und speichert auch keines. Der geheime Teil des Schlüssels liegt im Datenverzeichnis unter `ssh/` und ist nur für das Konto von confluxius lesbar.
+4. **„Server prüfen“.** confluxius fragt den Server nach seinem Schlüssel und zeigt dessen Fingerabdruck (`SHA256:…`). Vergleichen Sie ihn mit dem, was der Server selbst sagt (auf einem Linux-Server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), und klicken Sie nur bei Übereinstimmung auf „Fingerabdruck bestätigen“. Meldet sich der Server später mit einem anderen Schlüssel, kopiert confluxius nicht mehr und meldet das.
+5. **„Verbindung testen“** schreibt eine kleine Probedatei in den Ordner und löscht sie wieder.
+6. **Haken „Jede Sicherung auf den Server kopieren“ setzen und „Kopie speichern“.** Die Einstellung gilt sofort, ohne Neustart. Mit „Jetzt kopieren“ geht die neueste Sicherung gleich hinüber.
+
+Die Seite zeigt, wann zuletzt kopiert wurde, und bei einem Fehler den Grund, etwa „Der Server hat die Anmeldung abgelehnt“. Mit eingerichteten [Benachrichtigungen](benachrichtigungen.md) kommt eine Nachricht, wenn die Kopie fehlschlägt und wenn sie wieder klappt. Schlägt die Kopie fehl, bleibt die Sicherung hier trotzdem gültig.
+
+**Wiederherstellen aus der Kopie:** Laden Sie die Datei vom Server herunter (etwa mit WinSCP, FileZilla oder `sftp`) und spielen Sie sie wie unten beschrieben ein. Ein neues Gerät hat einen neuen Schlüssel: Tragen Sie danach dessen öffentlichen Schlüssel auf dem Server ein; Server, Benutzer, Ordner und Fingerabdruck kommen mit der Sicherung zurück.
+
 ### Passwort wechseln
 
 Jede Datei behält das Passwort, das beim Erstellen galt. Nach einem Passwortwechsel öffnet das neue Passwort nur Dateien, die danach entstehen. Legen Sie am besten gleich mit „Jetzt sichern“ eine neue an.

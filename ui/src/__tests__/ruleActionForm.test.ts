@@ -3,7 +3,7 @@ import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OutputItem, OutputKind, OutputSettings } from "../api/types";
 import ActionForm from "../components/rules/ActionForm.vue";
-import type { FormAction } from "../stores/ruleForm";
+import type { FormOutputAction } from "../stores/ruleForm";
 import { language } from "../text";
 
 const out = (key: string, kind: OutputKind, settings: Partial<OutputSettings> = {}): OutputItem =>
@@ -29,7 +29,7 @@ const OUTPUTS = [
   out("locked", "switch", { allowed: false }),
   out("asks", "switch", { confirm: true }),
 ];
-const blank: FormAction = { device: "", output: "", do: "", value: null };
+const blank: FormOutputAction = { device: "", output: "", do: "", value: null };
 
 beforeEach(() => {
   language.value = "de";
@@ -39,7 +39,7 @@ const last = (wrapper: ReturnType<typeof mount>) => {
   const events = defined(wrapper.emitted("update:modelValue"));
   return defined(events[events.length - 1])[0];
 };
-const mountForm = (modelValue: FormAction) => mount(ActionForm, { props: { modelValue, outputs: OUTPUTS } });
+const mountForm = (modelValue: FormOutputAction) => mount(ActionForm, { props: { modelValue, outputs: OUTPUTS } });
 const choose = (wrapper: ReturnType<typeof mount>, key: string) =>
   wrapper.get("[data-test=action-output]").setValue(`dev|${key}`);
 
@@ -125,7 +125,7 @@ describe("ActionForm", () => {
   });
 
   it("does not change the object it was given", async () => {
-    const action: FormAction = { device: "dev", output: "relay", do: "on", value: null };
+    const action: FormOutputAction = { device: "dev", output: "relay", do: "on", value: null };
     const wrapper = mountForm(action);
     await wrapper.get("[data-test=action-do]").setValue("off");
     expect(action.do).toBe("on");

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 import httpx
@@ -84,6 +84,14 @@ class FakeProvider:
 
     def entity_by_uid(self, uid: str) -> EntityRecord | None:
         return next((e for e in self.entity_records if e.uid == uid), None)
+
+    def set_entity_name(self, entity_id: str, name: str | None) -> EntityRecord | None:
+        record = self.entity(entity_id)
+        if record is None:
+            return None
+        named = replace(record, overrides=replace(record.overrides, name=name))
+        self.entity_records[self.entity_records.index(record)] = named
+        return named
 
     def states(self) -> list[State]:
         return list(self.state_records)

@@ -552,6 +552,7 @@ def test_details_show_what_the_dialog_may_change_and_never_a_secret(tmp_path):
             "address": "3",
             "title": "",
             "entities": {"p1": {"role": "grid_import"}},
+            "availability": {},
             "display": {},
             "device_keys": [],
             "settings": {},
@@ -2117,5 +2118,131 @@ def test_changing_the_address_to_a_taken_one_is_refused_and_other_changes_go_thr
         # its own address again, and a change of anything else, are no conflict
         assert (await service.update(2, "b", {"address": "226"})).ok
         assert (await service.update(3, "b", {"title": "MPPT"})).ok
+
+    scenario(tmp_path, body)
+
+
+# --- sections with secrets, and the night setting ---
+
+
+def with_secrets(versions, hooks, tmp_path):
+    from confluxius.config.secret_store import SecretStore
+
+    service = service_of(versions, hooks)
+    path = tmp_path / "secrets.yaml"
+    service._secrets = SecretStore(path, lambda _: None)
+    return service, path
+
+
+def test_a_section_keeps_its_secrets_in_the_file(tmp_path):
+    async def body(versions):
+        service, path = with_secrets(versions, FakeHooks(), tmp_path)
+        path.write_text('notifications_ntfy_topic: "von Hand"\n', encoding="utf-8")
+
+        async def save(fresh, ntfy, base):
+            section = {"enabled": True, "ntfy": ntfy}
+            return await service.save_section_with_secrets(
+                "notifications", section, {"ntfy": fresh}, base
+            )
+
+        first = await save({"topic": "eins", "token": "tk"}, {}, None)
+        assert first.ok
+        stored = (await content_of(versions, first.revision))["notifications"]
+        assert stored["ntfy"] == {
+            "topic": {"$secret": "notifications_ntfy_topic_2"},
+            "token": {"$secret": "notifications_ntfy_token"},
+        }
+        # another topic, the token stays as it is
+        kept = {"token": stored["ntfy"]["token"]}
+        second = await save({"topic": "zwei"}, kept, first.revision)
+        assert second.ok
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert sorted(lines) == [
+            'notifications_ntfy_token: "tk"',
+            'notifications_ntfy_topic: "von Hand"',
+            'notifications_ntfy_topic_3: "zwei"',
+        ]
+        # a refused change leaves nothing behind
+        stale = await save({"topic": "drei"}, kept, first.revision)
+        assert (stale.code, stale.active) == ("stale_revision", second.revision)
+        invalid = await service.save_section_with_secrets(
+            "notifications",
+            {"enabled": "ja", "ntfy": {}},
+            {"ntfy": {"topic": "vier"}},
+            second.revision,
+        )
+        assert invalid.code == "invalid"
+        assert path.read_text(encoding="utf-8").splitlines() == lines
+
+    scenario(tmp_path, body)
+
+
+def test_a_section_with_secrets_needs_a_store(tmp_path):
+    async def body(versions):
+        service = service_of(versions, FakeHooks())
+        result = await service.save_section_with_secrets(
+            "notifications", {"ntfy": {}}, {"ntfy": {"topic": "x"}}, None
+        )
+        assert (result.ok, result.code) == (False, "secret_store_unavailable")
+
+    scenario(tmp_path, body)
+
+
+def test_secrets_of_two_groups_and_an_old_name(tmp_path):
+    """Each group has its own names; a name of the old form (without the group) is still the
+    platform's own and goes when it is replaced."""
+
+    async def body(versions):
+        service, path = with_secrets(versions, FakeHooks(), tmp_path)
+        path.write_text('notifications_topic: "alt"\n', encoding="utf-8")
+        old = {"enabled": False, "ntfy": {"topic": {"$secret": "notifications_topic"}}}
+        first = await service.save_section_with_secrets("notifications", old, {}, None)
+        assert first.ok
+        section = {"enabled": False, "ntfy": {}, "telegram": {"chat_id": "7"}}
+        fresh = {"ntfy": {"topic": "neu"}, "telegram": {"token": "123:aaaaaaaaaaaaaaaaaaaaaaaaa"}}
+        second = await service.save_section_with_secrets(
+            "notifications", section, fresh, first.revision
+        )
+        assert second.ok
+        stored = (await content_of(versions, second.revision))["notifications"]
+        assert stored["ntfy"] == {"topic": {"$secret": "notifications_ntfy_topic"}}
+        assert stored["telegram"] == {
+            "chat_id": "7",
+            "token": {"$secret": "notifications_telegram_token"},
+        }
+        assert sorted(path.read_text(encoding="utf-8").splitlines()) == [
+            'notifications_ntfy_topic: "neu"',
+            'notifications_telegram_token: "123:aaaaaaaaaaaaaaaaaaaaaaaaa"',
+        ]
+
+    scenario(tmp_path, body)
+
+
+PLACE = {"latitude": 52.5, "longitude": 13.4, "timezone": "Europe/Berlin"}
+
+
+def test_the_night_setting_keeps_the_times_that_are_there(tmp_path):
+    async def body(versions):
+        hooks = FakeHooks()
+        service = service_of(versions, hooks)
+        entry = {**integration(), "availability": {"after_sunset_minutes": -20}}
+        added = await service.add(None, entry, resource())
+        refused = await service.update(
+            added.revision, "netz", {"availability": {"offline_at_night": True}}
+        )
+        assert refused.code == "invalid"
+        assert [issue.code for issue in refused.issues] == ["requires_location"]
+        placed = await service.save_section("location", PLACE, added.revision)
+        hooks.calls.clear()
+        changed = await service.update(
+            placed.revision, "netz", {"availability": {"offline_at_night": True}}
+        )
+        assert changed.ok
+        assert hooks.calls == [("stop", None, "netz"), ("start", None, "netz")]
+        details = await service.details("netz")
+        assert details["availability"] == {
+            "after_sunset_minutes": -20,
+            "offline_at_night": True,
+        }
 
     scenario(tmp_path, body)

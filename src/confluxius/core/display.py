@@ -25,6 +25,8 @@ class EffectiveDisplay:
     tokens: tuple[str, ...]
     source: str  # "config" or "plugin" (the basic rule counts as "plugin")
     available: tuple[str, ...]
+    # what the row shows without a choice of the user (plugin defaults, else the basic rule)
+    defaults: tuple[str, ...] = ()
 
 
 def _first_with_unit(entities: Sequence[EntityDescription], units: frozenset[str]) -> str | None:
@@ -73,10 +75,12 @@ def effective_display(
     chosen: Sequence[str] | None,
 ) -> EffectiveDisplay:
     """The user's choice (even an empty one) wins; else the plugin's defaults; else the basic
-    rule. Entries the device does not offer (any more) are skipped."""
+    rule. Entries the device does not offer (any more) are skipped. `defaults` of the result is
+    what applies without a choice, so that a page can show it before the choice is dropped."""
     available = _available(entities)
     known = set(available)
+    default = tuple(t for t in defaults if t in known) or basic_display(entities)
     if chosen is not None:
-        return EffectiveDisplay(tuple(t for t in chosen if t in known), "config", available)
-    wanted = tuple(t for t in defaults if t in known)
-    return EffectiveDisplay(wanted or basic_display(entities), "plugin", available)
+        chosen_known = tuple(t for t in chosen if t in known)
+        return EffectiveDisplay(chosen_known, "config", available, default)
+    return EffectiveDisplay(default, "plugin", available, default)

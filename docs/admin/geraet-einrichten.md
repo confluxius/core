@@ -116,7 +116,7 @@ Hat die Anlage einmal einen Zähler, einen Akku oder einen Wechselrichter gemeld
 
 confluxius vergibt von selbst **Erzeugung (PV)** an die PV-Leistung, **Netz** an die Netzleistung und **Akku** an die Akkuleistung. Den Hausverbrauch rechnet die Bilanz selbst.
 
-Haben Sie in confluxius schon einen anderen Zähler mit den Rollen für Netzbezug und Einspeisung, zählt die Bilanz doppelt. Setzen Sie dann in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“ bei einem der beiden die Rolle auf **„Keine Rolle“**. Dasselbe gilt für die PV-Erzeugung, wenn ein weiteres Gerät dieselben Wechselrichter misst, und für mehrere GEN24, die denselben Zähler melden.
+Haben Sie in confluxius schon einen anderen Zähler mit den Rollen für Netzbezug und Einspeisung, zählt die Bilanz doppelt. Setzen Sie dann in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“ bei einem der beiden die Rolle auf **„Keine Rolle“**. Dasselbe gilt für die PV-Erzeugung, wenn ein weiteres Gerät dieselben Wechselrichter misst, und für mehrere GEN24, die denselben Zähler melden.
 
 ### GoodWe-Wechselrichter
 
@@ -401,7 +401,7 @@ confluxius vergibt von selbst:
 **Netzbezug und Einspeisung bekommen keine Rolle.** Diese Werte stammen vom SMA-Energiezähler der Anlage, und jedes SMA-Gerät meldet denselben Zähler; bei zwei Geräten würde die Bilanz doppelt zählen. Wollen Sie die Werte nutzen und haben Sie keinen anderen Zähler mit diesen Rollen in confluxius, geben Sie sie **genau einem** Gerät:
 
 - beim Anlegen im Schritt **Name und Rollen**, oder
-- später in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“:
+- später in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“:
   „Netzbezug“ auf „Netzbezug“ und „Netzbezug gesamt“, „Netzeinspeisung“ auf „Netzeinspeisung“ und „Netzeinspeisung gesamt“.
 
 Wer das Gerät in der YAML-Datei einträgt, schreibt dort:
@@ -557,7 +557,7 @@ Der dreiphasige Energiezähler **Carlo Gavazzi EM24 Ethernet** (Bestellnummern E
 
 Mit Strom- oder Spannungswandlern meldet der Zähler die Werte auf der Primärseite. Tarif-, Teil- und Mittelwertzähler, Phasenfolge und Betriebsstunden liest confluxius nicht. Der EM24 mit RS485 statt Netzwerkbuchse wird noch nicht unterstützt.
 
-Der Assistent vergibt **keine Rolle**: Ob der Zähler am Netzanschluss, an der PV-Anlage oder an einem Verbraucher sitzt, wissen nur Sie. Vergeben Sie die Rolle nach dem Einrichten in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“.
+Der Assistent vergibt **keine Rolle**: Ob der Zähler am Netzanschluss, an der PV-Anlage oder an einem Verbraucher sitzt, wissen nur Sie. Vergeben Sie die Rolle nach dem Einrichten in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“.
 
 ### Eastron-SDM-Zähler
 
@@ -580,7 +580,7 @@ Die Energiezähler der Reihe Eastron SDM werden über Modbus gelesen, nie beschr
 5. **Test.** Beim SDM120 vergleicht confluxius das Zählerkennzeichen und **warnt**, wenn ein anderes Modell antwortet. Die anderen Modelle lassen sich so nicht erkennen: Wählen Sie das Modell sorgfältig.
 6. **Prüfung** (freiwillig, ungeprüftes Profil), **Name** und **Anlegen.** Vergleichen Sie die gezeigten Werte wirklich mit dem Display. Zeigt die Frequenz keinen gültigen Wert und stehen Spannung oder Strom auf (fast) 0, sendet der Zähler die beiden Register eines Werts vermutlich in umgekehrter Reihenfolge („Register Order“, nur über Modbus umstellbar); dann passt das Profil nicht, antworten Sie „Nein, stimmt nicht“.
 
-**Rollen** vergibt der Assistent hier nicht, denn nur Sie wissen, wo der Zähler sitzt. Vergeben Sie sie nach dem Einrichten in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“:
+**Rollen** vergibt der Assistent hier nicht, denn nur Sie wissen, wo der Zähler sitzt. Vergeben Sie sie nach dem Einrichten in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“:
 
 - **Netzanschluss:** der Wirkleistung die Rolle „Netzleistung (Bezug positiv)“, oder den Energien „Netzbezug“ und „Netzeinspeisung“.
 - **PV-Anlage:** die Rolle „Erzeugung (PV)“ auf die Energie, die bei Erzeugung wächst: bei üblichem Anschluss (positiv heißt Bezug) ist das **„Energie Einspeisung“**, bei andersherum angeschlossenem Zähler „Energie Bezug“. Nicht auf die Wirkleistung legen, solange sie beim Erzeugen negativ ist: Die Bilanz zählt bei dieser Rolle nur positive Leistung, es käme 0 heraus.
@@ -637,7 +637,7 @@ Die Alarmzustände der Module liest confluxius nicht: Sie sind Einstellungen des
 
 #### Rollen in der Energiebilanz
 
-Der Assistent vergibt **keine Rolle**, denn nur Sie wissen, wo das Modul sitzt (Batterie, Solarfeld, ein einzelner Verbraucher). Meist braucht ein Gleichstrom-Modul keine Rolle. Vergeben Sie bei Bedarf eine nach dem Einrichten in der Geräteliste unter **Bearbeiten** → „Rolle in der Energiebilanz (erweitert)“.
+Der Assistent vergibt **keine Rolle**, denn nur Sie wissen, wo das Modul sitzt (Batterie, Solarfeld, ein einzelner Verbraucher). Meist braucht ein Gleichstrom-Modul keine Rolle. Vergeben Sie bei Bedarf eine nach dem Einrichten in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“.
 
 #### Noch offen
 
@@ -653,7 +653,7 @@ Das „MQTT-Gerät“ macht aus Nachrichten eines Brokers (zum Beispiel Mosquitt
 2. **Mithören.** Zehn Sekunden lang wird gezeigt, was ankommt. `#` steht für alles, `haus/#` für alles unter `haus`. Es werden höchstens 200 Themen angezeigt; bei mehr wählen Sie einen engeren Filter. Es wird nichts gesendet.
 3. **Werte.** Kreuzen Sie an, was Sie brauchen; bei JSON-Nachrichten einzelne Felder. Name, Art (Zahl oder Text) und Einheit lassen sich anpassen. Mit „Wert von Hand anlegen“ tragen Sie ein Thema selbst ein.
 
-Später ändern Sie die Werte in der Geräteliste über „Werte“. Art und Einheit eines gespeicherten Werts bleiben.
+Später ändern Sie die Werte in der Geräteliste über „MQTT-Themen“. Art und Einheit eines gespeicherten Werts bleiben.
 
 - **Broker im Heimnetz oder auf demselben Rechner.** Läuft der Broker auf demselben Rechner wie confluxius, tragen Sie `127.0.0.1` oder `localhost` ein. Adressen im Internet werden nicht angenommen.
 - **TLS** richten Sie in der YAML-Datei ein (siehe „MQTT empfangen“ in [Ressourcen und Verbindungen](ressourcen-und-verbindungen.md)).

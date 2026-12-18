@@ -4,18 +4,18 @@ import type { OutputItem, OutputKind } from "../../api/types";
 import { outputLabel } from "../../stores/automationText";
 import type { DeviceRecord, EntityRecord } from "../../stores/devices";
 import { isReleased, refusalOf, valueControlOf, type ValueControl } from "../../stores/outputView";
-import type { FormAction } from "../../stores/ruleForm";
+import type { FormOutputAction } from "../../stores/ruleForm";
 import { deviceName } from "../../stores/ruleNames";
 import { t } from "../../text";
 
 /** One action: which output, and what it does. Every edit is a new object. */
 const props = defineProps<{
-  modelValue: FormAction;
+  modelValue: FormOutputAction;
   outputs: OutputItem[];
   devices?: DeviceRecord[];
   entities?: EntityRecord[];
 }>();
-const emit = defineEmits<{ "update:modelValue": [value: FormAction] }>();
+const emit = defineEmits<{ "update:modelValue": [value: FormOutputAction] }>();
 
 const DO_BY_KIND: Partial<Record<OutputKind, string[]>> = {
   switch: ["on", "off", "pulse"],

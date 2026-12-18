@@ -1,6 +1,6 @@
 import { textsOf } from "../guards";
 import type { AutomationRule, OutputItem } from "../api/types";
-import type { FormAction, FormCond, FormTrigger } from "./ruleForm";
+import type { FormAction, FormCond, FormOutputAction, FormTrigger } from "./ruleForm";
 import { triggerBody } from "./ruleForm";
 import type { DeviceRecord, EntityRecord } from "./devices";
 import { outputName, valueControlOf, valueInWords } from "./outputView";
@@ -21,6 +21,12 @@ export const KNOWN_SKIPS = [
   "internal_error",
   "submit_failed",
   "output_unknown",
+  "broker_unknown",
+  "notifications_off",
+  "message_failed",
+  "message_too_soon",
+  "broker_unavailable",
+  "mqtt_topic_invalid",
 ];
 
 function offset(minutes: number): string {
@@ -112,19 +118,33 @@ export function outputLabel(output: OutputItem, entities: EntityRecord[] = []): 
 }
 
 /** The value an action sets, in words: the text of its state, else the number with its unit. */
-function setText(action: FormAction, output: OutputItem | undefined, entities: EntityRecord[]): string {
+function setText(action: FormOutputAction, output: OutputItem | undefined, entities: EntityRecord[]): string {
   if (action.value === null) return "";
   const control = output ? valueControlOf(output, entities, null) : null;
   return control ? valueInWords(control, String(action.value)) : String(action.value);
 }
 
 /** One action, in words; an output that is gone is named as unknown. */
+/** A text cut to a length that fits on a card. */
+function short(text: string, most = 60): string {
+  const plain = text.replaceAll(/\s+/g, " ").trim();
+  return plain.length > most ? `${plain.slice(0, most - 1)}…` : plain;
+}
+
 export function actionText(
   action: FormAction,
   outputs: OutputItem[],
   devices: DeviceRecord[] = [],
   entities: EntityRecord[] = [],
 ): string {
+  if (action.kind === "notify") {
+    return action.text.trim() ? t("automation.notify.text", { text: short(action.text) }) : t("automation.notify.none");
+  }
+  if (action.kind === "mqtt") {
+    return action.topic.trim()
+      ? t("automation.mqtt.text", { topic: short(action.topic, 50), broker: action.resource })
+      : t("automation.mqtt.none");
+  }
   const found = outputs.find((o) => o.device_uid === action.device && o.key === action.output);
   let name = t(action.device ? "automation.output.unknown" : "automation.output.choose");
   if (found) name = withDevice(outputLabel(found, entities), deviceName(found.device_uid, devices));

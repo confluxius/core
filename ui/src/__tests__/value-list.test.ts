@@ -7,7 +7,7 @@ import { listValues } from "../stores/display";
 import { useSession } from "../stores/session";
 import { language, t } from "../text";
 import DevicesView from "../views/DevicesView.vue";
-import { mockApi, reply, instance } from "./helpers";
+import { mockApi, reply } from "./helpers";
 
 vi.mock("../clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("../stores/display", async (original) => {
@@ -77,10 +77,15 @@ async function open() {
 
 type Page = Awaited<ReturnType<typeof open>>;
 const get = (w: Page, id: string) => w.get(`[data-test='${id}']`);
+/** The button "All values" of a device (DeviceActions is a stub here; it only sends the event). */
 async function unfold(w: Page, uid: string): Promise<void> {
-  const details = get(w, `ids-${uid}`);
-  instance(details.element, HTMLDetailsElement).open = true;
-  await details.trigger("toggle");
+  const actions = w.findAllComponents({ name: "DeviceActions" }).find((c) => {
+    const device: unknown = c.props("device");
+    return typeof device === "object" && device !== null && "uid" in device && device.uid === uid;
+  });
+  if (!actions) throw new Error(`no actions for ${uid}`);
+  actions.vm.$emit("toggle-values");
+  await flushPromises();
 }
 const row = (w: Page, id: string) => get(w, `id-row-sensor.${id}`).text().replaceAll(/\s+/g, " ");
 async function copy(w: Page, id: string): Promise<void> {
@@ -94,9 +99,8 @@ async function copy2(w: Page, id: string): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 async function fold(w: Page, uid: string): Promise<void> {
-  const details = get(w, `ids-${uid}`);
-  instance(details.element, HTMLDetailsElement).open = false;
-  await details.trigger("toggle");
+  await get(w, `ids-close-${uid}`).trigger("click");
+  await flushPromises();
 }
 
 beforeEach(() => {
@@ -113,15 +117,21 @@ afterEach(() => {
 });
 
 describe("the values and ids of a device", () => {
-  it("every shown device with values has the list, closed", async () => {
+  it("is closed until \u201eAlle Werte\u201c opens it, in a box with the name of the device", async () => {
     const w = await open();
-    const lists = w.findAll("details[data-test^='ids-']");
-    expect(lists.map((x) => x.attributes("data-test"))).toEqual(["ids-a", "ids-b"]);
-    for (const list of lists) {
-      expect(instance(list.element, HTMLDetailsElement).open).toBe(false);
-      expect(list.get("summary").text()).toBe("Werte und Kennungen");
-    }
+    expect(w.findAll("[data-test^='ids-']")).toHaveLength(0);
     expect(w.text()).not.toContain("sensor.");
+    await unfold(w, "a");
+    expect(get(w, "ids-a").get(".title").text()).toBe("„Netz“: alle Werte");
+    expect(w.find("[data-test='ids-b']").exists()).toBe(false);
+  });
+
+  it("closes with Esc as with \u201eSchließen\u201c", async () => {
+    const w = await open();
+    await unfold(w, "a");
+    await get(w, "ids-a").trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(w.find("[data-test='ids-a']").exists()).toBe(false);
   });
 
   it("lists name, value and id", async () => {
@@ -144,16 +154,14 @@ describe("the values and ids of a device", () => {
     await unfold(w, "a");
     useDevices().apply({ event: "state", data: state("a:a_power", "-900") });
     await flushPromises();
-    expect(instance(get(w, "ids-a").element, HTMLDetailsElement).open).toBe(true);
+    expect(w.find("[data-test='ids-a']").exists()).toBe(true);
     expect(row(w, "a_power")).toContain("−900 W");
   });
 
   it("closes again", async () => {
     const w = await open();
     await unfold(w, "a");
-    const details = get(w, "ids-a");
-    instance(details.element, HTMLDetailsElement).open = false;
-    await details.trigger("toggle");
+    await fold(w, "a");
     expect(w.text()).not.toContain("sensor.");
   });
 

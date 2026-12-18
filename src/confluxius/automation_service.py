@@ -46,11 +46,15 @@ class AutomationService:
         engine_status: Callable[[], list[RuleStatus]],
         yaml_owned: Callable[[], bool],
         yaml_rules: Callable[[], list[dict]],
+        *,
+        targets: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self._sections = sections
         self._status = engine_status
         self._yaml_owned = yaml_owned
         self._yaml_rules = yaml_rules  # what the file holds, shown when it owns the section
+        # where messages can go: whether notifications are on, the broker resources
+        self._targets = targets
 
     async def _rules(self) -> tuple[int | None, list[dict]]:
         revision, stored = await self._sections.stored_section(SECTION)
@@ -68,7 +72,15 @@ class AutomationService:
             found = status.get(str(rule.get("id")))
             shown = None if found is None else _shown(found)
             items.append({"rule": rule, "status": shown})
-        return {"revision": revision, "from_yaml": self._yaml_owned(), "items": items}
+        targets = (
+            {"notify_available": False, "brokers": []} if self._targets is None else self._targets()
+        )
+        return {
+            "revision": revision,
+            "from_yaml": self._yaml_owned(),
+            "items": items,
+            "targets": targets,
+        }
 
     async def put(self, rule: Mapping[str, object], base_revision: int | None) -> ChangeResult:
         if self._yaml_owned():

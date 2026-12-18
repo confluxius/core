@@ -10,6 +10,7 @@ import { useDevices } from "../stores/devices";
 import { useSession } from "../stores/session";
 import { language } from "../text";
 import ComputedEditorView from "../views/ComputedEditorView.vue";
+import DevicesView from "../views/DevicesView.vue";
 import type { Component } from "vue";
 import { masterDoc, mockApi, nth, reply, START, type SentIntegration, defined, instance, shaped, isSentChange, readPath } from "./helpers";
 
@@ -24,7 +25,7 @@ const CATALOG = {
 const WR = { uid: "m:wr", integration: "meter", device_key: "wr", name: "WR1", manufacturer: "", model: "", instance: "wr", display: null };
 const CALC = {
   uid: "computed:calc", integration: "computed", device_key: "calc", name: "Meine Werte", manufacturer: "", model: "",
-  instance: "calc", display: { points: ["old", "gone"], source: "config", available: ["old", "gone"] },
+  instance: "calc", display: { points: ["old", "gone"], source: "config", available: ["old", "gone"], default: ["old"] },
 };
 const entity = (uid: string, device_uid: string, point: string, label: string) => ({
   uid, entity_id: `sensor.${point}`, device_uid, point, name_text: label, entity_type: "sensor", unit: "W",
@@ -160,11 +161,15 @@ describe("the ways to the editor", () => {
     device_key: "calc", display: null, ...extra,
   });
 
-  it("editing a computed device opens the page instead of the dialog", async () => {
+  it("\u201eGerät bearbeiten\u201c of a computed device opens its editor under it, without a new page", async () => {
     await mounted(DeviceActions, { device: view({}) });
+    expect(defined(wrapper).get("[data-test='edit-computed:calc']").text()).toBe("Gerät bearbeiten");
     await click("edit-computed:calc");
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/geraete/berechnet/calc"));
-    expect(defined(wrapper).find("form").exists()).toBe(false);
+    await vi.waitFor(() => expect(has("computed-editor")).toBe(true));
+    expect(router.currentRoute.value.name).not.toBe("computed-edit");
+    expect(defined(wrapper).get("[data-test=computed-editor] legend").text()).toBe("Allgemein");
+    await click("editor-cancel");
+    expect(has("computed-editor")).toBe(false);
   });
 
   it("removing stays as it is, and a YAML device stays locked", async () => {
@@ -182,15 +187,8 @@ describe("a new computed device", () => {
   const CREATED = reply(201, SAVED);
 
   it("is added without a connection, with the id it was checked with", async () => {
-    let made = "";
-    const { api, editor } = await open("/geraete/berechnet/neu", {
-      "POST /api/v1/integrations": (init) => {
-        const body = JSON.parse(String(init.body));
-        made = body.integration.id;
-        return CREATED.clone();
-      },
-    });
-    made = editor.instance;
+    const { api, editor } = await open("/geraete/berechnet/neu");
+    const made = editor.instance;
     const details = { ...DETAILS, id: made, revision: 8, title: "PV Summe" };
     expect(made).toMatch(/^berechnet_[a-z0-9]{6}$/);
     await fillNew();
@@ -226,17 +224,13 @@ describe("a new computed device", () => {
     const checks = sent.mock.calls.filter(([url]) => url === "/api/v1/setup/check");
     expect(JSON.parse(String(defined(defined(checks[0])[1]).body)).id).toBe(made);
     expect(api).toBeDefined();
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/geraete/berechnet/${made}`));
-    expect(part("editor-saved").text()).toContain("Gespeichert");
-    expect(has("display")).toBe(true);
-    expect(has("roles")).toBe(true);
-    expect(editor.dirty).toBe(false);
+    // once it exists it is changed in the device list, as every other device
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/geraete"));
   });
 
   it("has no roles and no display choice before it exists", async () => {
     await open("/geraete/berechnet/neu");
-    expect(has("display")).toBe(false);
-    expect(has("roles")).toBe(false);
+    expect(has("values-table")).toBe(false);
     expect(cards()).toHaveLength(1);
     expect(part(`card-${cards()[0]}`).find("[data-test=value-name]").exists()).toBe(true); // open
   });
@@ -375,7 +369,7 @@ describe("changing a computed device", () => {
 
   it("sends roles with the values, on top of the saved overrides", async () => {
     const { api } = await open("/geraete/berechnet/calc", ok);
-    await part("edit-role-gone").setValue("pv_production");
+    useComputedEditor().setRoles({ ...useComputedEditor().roles, gone: "pv_production" });
     await save();
     expect(readPath(nth(patches(api), 0), "changes")).toEqual({
       settings: { values: VALUES },
@@ -383,16 +377,22 @@ describe("changing a computed device", () => {
     });
   });
 
+  it("has no display and no roles of its own: \u201eWerte bearbeiten\u201c has them", async () => {
+    await open("/geraete/berechnet/calc", ok);
+    expect(has("values-table")).toBe(false);
+  });
+
+
   it("sends a display choice alone", async () => {
     const { api } = await open("/geraete/berechnet/calc", ok);
-    await part("display-down-old").trigger("click");
+    useComputedEditor().selectionEdit = ["gone", "old"];
     await save();
     expect(patches(api)).toEqual([{ base_revision: 7, changes: { display: { calc: ["gone", "old"] } } }]);
   });
 
   it("drops a removed value from a display choice it sends", async () => {
     const { api } = await open("/geraete/berechnet/calc", ok);
-    await part("display-down-old").trigger("click");
+    useComputedEditor().selectionEdit = ["gone", "old"];
     await openCard("gone");
     await inCard("gone", "value-remove").trigger("click");
     await part("confirm-ok").trigger("click");
@@ -794,7 +794,7 @@ describe("what is changed while a save runs", () => {
 
   it("keeps a role chosen meanwhile as a change", async () => {
     const { editor, finish } = await saving();
-    await part("edit-role-old").setValue("pv_production");
+    editor.setRoles({ ...editor.roles, old: "pv_production" });
     await finish();
     expect(editor.roles.old).toBe("pv_production");
     expect(editor.dirty).toBe(true);
@@ -803,7 +803,7 @@ describe("what is changed while a save runs", () => {
 
   it("keeps a display choice made meanwhile as a change", async () => {
     const { editor, finish } = await saving();
-    await part("display-down-old").trigger("click");
+    editor.selectionEdit = ["gone", "old"];
     await finish();
     expect(editor.selection).toEqual(["gone", "old"]);
     expect(editor.dirty).toBe(true);
@@ -987,5 +987,63 @@ describe("the editor uses framed groups", () => {
     const values = part("editor-group-values");
     expect(values.element.tagName).toBe("FIELDSET");
     expect(values.find("[data-test=editor-add]").exists()).toBe(true);
+  });
+});
+
+describe("a computed device in the device list", () => {
+  async function list(extra: Routes = {}) {
+    const api = mockApi(routes(extra));
+    pinia = createPinia();
+    setActivePinia(pinia);
+    useSession().token = "tok";
+    router = createAppRouter(createMemoryHistory());
+    await router.push("/geraete");
+    await router.isReady();
+    wrapper = mount(DevicesView, { attachTo: document.body, global: { plugins: [pinia, router] } });
+    await flushPromises();
+    return api;
+  }
+
+  it("has the same buttons as every other device", async () => {
+    await list();
+    const all = part("all-values-computed:calc");
+    const labels = [...defined(all.element.parentElement).querySelectorAll(":scope > button")].map((b) => b.textContent?.trim());
+    expect(labels).toEqual(["Gerät bearbeiten", "Werte bearbeiten", "Alle Werte", "Entfernen"]);
+  });
+
+  it("\u201eWerte bearbeiten\u201c is the common table, with own names, and sends a role alone", async () => {
+    const api = await list({
+      "PATCH /api/v1/integrations/calc": reply(200, SAVED),
+    });
+    await click("values-edit-computed:calc");
+    expect(part("values-table").find("[data-test='edit-name-sensor.old']").exists()).toBe(true);
+    await part("edit-role-gone").setValue("pv_production");
+    await click("save-edit");
+    expect(calls(api, "PATCH /api/v1/integrations/calc")).toEqual([
+      { base_revision: 7, changes: { entities: { ...DETAILS.entities, gone: { role: "pv_production" } } } },
+    ]);
+  });
+
+  it("asks before a changed formula goes, then switches to \u201eWerte bearbeiten\u201c", async () => {
+    await list();
+    await click("edit-computed:calc");
+    await part("editor-title").setValue("Andere Werte");
+    await click("values-edit-computed:calc");
+    expect(part("discard-question").text()).toContain("Ungespeicherte Änderungen verwerfen?");
+    expect(has("computed-editor")).toBe(true);
+    await click("discard-yes");
+    expect(has("computed-editor")).toBe(false);
+    expect(has("values-table")).toBe(true);
+    expect(useComputedEditor().dirty).toBe(false);
+  });
+
+  it("closes the box after saving and loads the list again", async () => {
+    const api = await list({ "PATCH /api/v1/integrations/calc": reply(200, SAVED) });
+    await click("edit-computed:calc");
+    await part("editor-title").setValue("Andere Werte");
+    await click("editor-save");
+    await vi.waitFor(() => expect(has("computed-editor")).toBe(false));
+    expect(calls(api, "PATCH /api/v1/integrations/calc")).toHaveLength(1);
+    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices").length).toBeGreaterThan(1);
   });
 });

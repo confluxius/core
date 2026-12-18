@@ -345,6 +345,12 @@ class AppStatus:
         except RegistryError:
             return None
 
+    def set_entity_name(self, entity_id: str, name: str | None) -> EntityRecord | None:
+        record = self.entity(entity_id)
+        if record is None:
+            return None
+        return self._app.registry.set_name(record.uid, name)
+
     def states(self) -> list[State]:
         return self._app.states.all()
 

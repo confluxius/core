@@ -527,6 +527,16 @@ class PluginHost:
         inst = self._instances.get(instance_id)
         return None if inst is None else inst.plugin
 
+    def state_of(self, instance_id: str) -> InstanceState | None:
+        """The state of an instance; None for an unknown one."""
+        inst = self._instances.get(instance_id)
+        return None if inst is None else inst.state
+
+    def category(self, instance_id: str) -> str:
+        """The category of the plugin of an instance, empty if it has none."""
+        inst = self._instances.get(instance_id)
+        return "" if inst is None or inst.candidate is None else inst.candidate.manifest.category
+
     def kind(self, instance_id: str) -> PluginKind | None:
         """The kind of the plugin of an instance; None for an unknown or unprepared one."""
         inst = self._instances.get(instance_id)

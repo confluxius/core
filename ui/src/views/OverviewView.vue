@@ -7,6 +7,7 @@ import { useAutomations } from "../stores/automations";
 import { useDevices } from "../stores/devices";
 import { statusOf } from "../stores/exportSelection";
 import { useExports } from "../stores/exports";
+import { useNotifications } from "../stores/notifications";
 import { useSystem } from "../stores/system";
 import { language, t } from "../text";
 
@@ -14,6 +15,7 @@ const system = useSystem();
 const devices = useDevices();
 const exports = useExports();
 const automations = useAutomations();
+const notifications = useNotifications();
 
 onMounted(() => {
   system.start();
@@ -22,13 +24,25 @@ onMounted(() => {
   void exports.loadPlugins();
   exports.startPolling();
   automations.start();
+  notifications.start();
 });
 onBeforeUnmount(() => {
   system.stop();
   exports.stopPolling();
   devices.stop();
   automations.stop();
+  notifications.stop();
 });
+
+/** Only what is known now: after a failed read nothing old is claimed. */
+const watched = computed(() => (notifications.failed ? null : notifications.doc));
+const outages = computed(() => watched.value?.outages.filter((outage) => outage.reported) ?? []);
+const deliveryProblem = computed(() => watched.value?.delivery.problem ?? null);
+
+function since(iso: string): string {
+  const date = new Date(iso).toLocaleString(language.value, { dateStyle: "medium", timeStyle: "short" });
+  return t("overview.outage_since", { date });
+}
 
 const number = (value: number, digits = 1) =>
   new Intl.NumberFormat(language.value, { maximumFractionDigits: digits }).format(value);
@@ -180,6 +194,17 @@ const DOT = { ok: "ok", problem: "bad", unknown: "warn" } as const;
       </div>
     </div>
 
+    <ul v-if="outages.length" class="note bad outages" role="status" :aria-label="t('overview.outages')" data-test="outages">
+      <li v-for="outage in outages" :key="outage.id">
+        <RouterLink to="/geraete">{{ t("overview.outage", { name: outage.name }) }}</RouterLink>
+        {{ since(outage.since) }}
+      </li>
+    </ul>
+    <p v-if="deliveryProblem" class="note warn" role="status" data-test="delivery-problem">
+      {{ t("notifications.problem", { reason: t(`error.${deliveryProblem}`) }) }}
+      <RouterLink to="/benachrichtigungen">{{ t("overview.to_notifications") }}</RouterLink>
+    </p>
+
     <div v-if="system.update?.newer && system.update.latest !== null" class="note update" role="status" data-test="update-notice">
       <span>{{ t("overview.update_available", { version: system.update.latest }) }}</span>
       <code data-test="update-command">{{ UPDATE_COMMAND }}</code>
@@ -279,6 +304,9 @@ const DOT = { ok: "ok", problem: "bad", unknown: "warn" } as const;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+.outages {
+  list-style: none;
 }
 .update-status {
   margin: 8px 0 0;

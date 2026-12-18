@@ -21,6 +21,7 @@ const first = [
   { icon: "devices", route: "/geraete", label: "nav.devices" },
   { icon: "exports", route: "/exporte", label: "nav.exports" },
   { icon: "automations", route: "/automationen", label: "nav.automations" },
+  { icon: "notifications", route: "/benachrichtigungen", label: "nav.notifications" },
 ];
 const master = { icon: "master", route: "/stammdaten", label: "nav.master" };
 const account = { icon: "users", route: "/konto", label: "nav.account" };

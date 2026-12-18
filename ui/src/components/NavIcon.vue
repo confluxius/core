@@ -10,6 +10,7 @@ const PATHS: Record<string, string> = {
   logs: "M4 6h16M4 12h10M4 18h13",
   exports: "M4 12h11M11 7l5 5-5 5M20 4v16",
   automations: "M13 3L5 14h6l-1 7 8-11h-6z",
+  notifications: "M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4",
   backup: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
 };
 </script>

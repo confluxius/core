@@ -29,6 +29,7 @@ automations:
       - value: {entity: batterie_soc, below: 20, for_minutes: 5}
     action:
       - output: {device: "shelly:112233445566", output: relay_0, do: "on"}
+      - notify: {text: "Akku fast leer, Ladegerät um {zeit} eingeschaltet"}
 ```
 
 | Feld | Bedeutung |
@@ -57,12 +58,34 @@ Höchstens 100 Regeln.
 
 `output: {device: <Geräte-UID>, output: <Ausgang>, do: on | off | pulse | up | down | stop | position | level | set, value: <Zahl>}`. `device` und `output` stehen wie in der Ausgangs-Liste (`GET /api/v1/outputs`). `value` nur bei `position` (Rollladen, ganze Zahl 0..100), `level` (Helligkeit eines Lichts, ganze Zahl 0..100) und `set` (ein Wert an einem Ausgang der Art `value`, zum Beispiel eine Leistungsgrenze; Pflicht, eine Zahl, auch mit Nachkommastellen). Bei `set` zeigt der Editor für einen Umschalter (feste, benannte Zustände) dieselbe Auswahl der Zustandsnamen wie die Steuerung, zum Beispiel „Betriebsart: Akku zuerst“; gespeichert wird die Zahl. Zahlenwerte bleiben ein Zahlfeld mit Einheit und Grenzen. Bei `set` prüfen Sie die Grenzen selbst nicht: Der Befehlsweg lehnt einen Wert außerhalb der Grenzen, der Schrittweite oder der erlaubten Werte ab (`limits` in der Ausgangs-Liste), die Regel meldet dann den Grund des abgelehnten Befehls. Alle Aktionen laufen der Reihe nach, auch wenn eine abgelehnt wird; das Ergebnis der Regel ist `ok`, `partial` (einige abgelehnt) oder `failed` (alle abgelehnt).
 
+### Nachricht senden
+
+`notify: {title: <Text>, text: <Text>}` schickt eine Nachricht über den Weg, der auf der Seite [„Benachrichtigungen“](benachrichtigungen.md) eingerichtet ist (ntfy oder Telegram). `text` ist Pflicht (höchstens 1000 Zeichen), `title` optional (höchstens 128 Zeichen; leer: der Name der Regel). Sind die Benachrichtigungen ausgeschaltet, wird die Aktion mit `notifications_off` abgelehnt; die übrigen Aktionen laufen trotzdem. Eine Nachricht geht **auch bei ausgeschalteter Steuerung** hinaus, denn sie schaltet nichts. Je Regel geht höchstens **eine Nachricht pro Minute** hinaus (`message_too_soon`), gleich wie kurz der Mindestabstand der Regel ist. Zugestellt wird mit einem einzigen Versuch; klappt er nicht, heißt der Grund `message_failed`.
+
+### MQTT-Nachricht senden
+
+`mqtt: {resource: <Broker-Ressource>, topic: <Thema>, payload: <Inhalt>, retain: true|false, qos: 0|1}` veröffentlicht eine Nachricht beim Broker einer MQTT-Ressource (siehe [Ressourcen und Verbindungen](ressourcen-und-verbindungen.md)), etwa um Home Assistant, Node-RED oder ein Tasmota-Gerät anzustoßen. `topic` ist Pflicht (höchstens 256 Zeichen, ohne `+` und `#`, nicht mit `$` am Anfang); `payload` (höchstens 1000 Zeichen), `retain` (Vorgabe `false`) und `qos` (Vorgabe 0) sind optional. Gibt es die Ressource nicht oder ist sie kein Broker, ist die Regel **unvollständig** (`broker_unknown`). Ist der Broker gerade nicht verbunden, wird die Aktion mit `broker_unavailable` abgelehnt; nachgeholt wird nichts.
+
+Eine MQTT-Nachricht kann ein Gerät schalten. Das geschieht **an den Freigaben, Bestätigungen, Sollwertgrenzen und dem Befehlsprotokoll von confluxius vorbei**. Deshalb gilt für sie der Hauptschalter der Steuerung wie für Ausgänge: Ist die Steuerung aus, wird sie nicht gesendet (`control_off`).
+
+### Platzhalter
+
+In `title`, `text` und `payload` ersetzt die Plattform beim Auslösen:
+
+| Platzhalter | Wird zu |
+|---|---|
+| `{regel}` | Name der Regel |
+| `{zeit}`, `{datum}` | Uhrzeit (`07:05`) und Datum (`18.12.2026`) am Ort der Anlage |
+| `{<Entitäts-Kennung>}`, etwa `{sensor.speicher_soc}` | der aktuelle Wert; in einer Nachricht mit Einheit (`95 %`), in einer MQTT-Nachricht ohne (`95`). Ohne gültigen Wert: `–` in der Nachricht, leer bei MQTT |
+
+Andere geschweifte Klammern bleiben, wie sie sind; ein JSON-Inhalt wie `{"state": "ON"}` lässt sich also direkt schreiben. Die Kennungen der Werte zeigt die Seite „Geräte“ unter „Alle Werte“.
+
 ## Schutz
 
 * Alle Schutzebenen des Befehlskerns gelten: Hauptschalter, Freigabe des Ausgangs, Sollwertgrenzen, Mindestabstände je Gerät, Doppelbefehlsabwehr.
 * Ein Ausgang mit **„Vor dem Schalten nachfragen“** wird von Automationen nicht geschaltet: der Befehl wird mit `confirmation_required` abgelehnt und steht im Befehlsprotokoll. Wer ihn automatisieren will, nimmt das Häkchen heraus. Ein **Stopp** ist davon ausgenommen.
-* Ist die Steuerung aus, passiert nichts und es wird nichts nachgeholt (`control_off`).
-* Zeigt eine Regel auf ein entferntes Gerät oder eine entfernte Entität, ist sie **unvollständig** und löst nicht aus, bis sie ausgebessert ist; die Plattform startet trotzdem.
+* Ist die Steuerung aus, werden weder Ausgänge geschaltet noch MQTT-Nachrichten gesendet, und es wird nichts nachgeholt (`control_off`). Nachrichten an Personen gehen trotzdem hinaus; eine Regel ohne solche Nachricht wird ganz übersprungen.
+* Zeigt eine Regel auf ein entferntes Gerät, eine entfernte Entität oder einen Broker, den es nicht gibt, ist sie **unvollständig** und löst nicht aus, bis sie ausgebessert ist; die Plattform startet trotzdem.
 * Gegen Schleifen (zwei Regeln schalten einander) wirken der Mindestabstand je Regel und die Doppelbefehlsabwehr.
 
 ## Wo die Regeln stehen
@@ -71,11 +94,11 @@ Wie die Geräte: entweder in `confluxius.yaml` (dann nur dort änderbar; Oberfl�
 
 ## Editor in der Oberfläche
 
-Die Seite „Automationen“ hat für Bediener „Neue Regel“ und „Bearbeiten“. Der Editor deckt Regeln ab, die aus Auslösern, einer **flachen** Liste von Bedingungen (alle müssen gelten, je Bedingung „Nicht“ möglich) und Aktionen bestehen. Regeln mit `any`, verschachtelten Gruppen oder anderen Besonderheiten bleiben in der Datei oder der API; der Editor zeigt sie nur an und ändert sie nie. Beim Speichern prüft der Server wie bei der API. Die Kennung einer neuen Regel wird aus dem Namen gebildet (Umlaute als ae/oe/ue, Leerzeichen und Sonderzeichen als `_`).
+Die Seite „Automationen“ hat für Bediener „Neue Regel“ und „Bearbeiten“. Unter „Dann“ wählt „+ Aktion“ die Art: „Ausgang schalten“, „Nachricht senden“ oder „MQTT-Nachricht senden“. Sind die Benachrichtigungen aus oder ist kein Broker eingerichtet, sagt das Formular es gleich. Der Editor deckt Regeln ab, die aus Auslösern, einer **flachen** Liste von Bedingungen (alle müssen gelten, je Bedingung „Nicht“ möglich) und Aktionen bestehen. Regeln mit `any`, verschachtelten Gruppen oder anderen Besonderheiten bleiben in der Datei oder der API; der Editor zeigt sie nur an und ändert sie nie. Beim Speichern prüft der Server wie bei der API. Die Kennung einer neuen Regel wird aus dem Namen gebildet (Umlaute als ae/oe/ue, Leerzeichen und Sonderzeichen als `_`).
 
 ## API
 
-* `GET /api/v1/automations` – Regeln mit Status (`revision`, `from_yaml`, `items[{rule, status}]`).
+* `GET /api/v1/automations` – Regeln mit Status (`revision`, `from_yaml`, `items[{rule, status}]`) und `targets: {notify_available, brokers: [{id, connected}]}`: ob Nachrichten an Personen hinausgehen können und welche Broker-Ressourcen es gibt.
 * `GET /api/v1/automations/{id}` – eine Regel.
 * `PUT /api/v1/automations/{id}` mit `{"base_revision": n, "rule": {…}}` – anlegen oder ersetzen; Kennung im Pfad und in der Regel müssen gleich sein.
 * `DELETE /api/v1/automations/{id}` mit `{"base_revision": n}`.
@@ -85,6 +108,7 @@ Lesen darf jeder angemeldete Benutzer, ändern nur ein Bediener. Eine veraltete 
 
 ## Fehlersuche
 
-* Die Seite „Automationen“ zeigt je Regel das letzte Ergebnis und den Grund (`disabled`, `control_off`, `incomplete`, `too_soon`, `running`, `condition_false`, `value_unavailable`). Löst eine Regel aus, während ihre Aktionen noch laufen, heißt der Grund `running`, auch wenn zugleich der Mindestabstand nicht erreicht ist.
+* Die Seite „Automationen“ zeigt je Regel das letzte Ergebnis und den Grund (`disabled`, `control_off`, `incomplete`, `too_soon`, `running`, `condition_false`, `value_unavailable`; bei Nachrichten `notifications_off`, `message_too_soon`, `message_failed`, `broker_unavailable`, `mqtt_topic_invalid`; als unvollständig `output_unknown`, `entity_unknown`, `broker_unknown`). Löst eine Regel aus, während ihre Aktionen noch laufen, heißt der Grund `running`, auch wenn zugleich der Mindestabstand nicht erreicht ist.
+* Nachrichten und MQTT-Nachrichten stehen nicht im Befehlsprotokoll; das Log nennt nur, wenn eine nicht zugestellt wurde, nie ihren Inhalt.
 * Die Befehle einer Regel stehen im Befehlsprotokoll (Protokoll → Befehle) mit der Herkunft `automation` und dem Schlüssel `auto:<Kennung>:<Laufkennung>-<Nr der Auslösung>:<Nr der Aktion>`. Die Laufkennung wird bei jedem Start neu ausgelost, die Nummer zählt alle Auslösungen seit dem Start. So hat jede Auslösung einen eigenen Schlüssel, auch nach einem Neustart, und die Doppelbefehlsabwehr hält einen späteren Befehl nicht für einen Wiederholer.
 * Der Status steht nur im Speicher: nach einem Neustart beginnen Zähler und „zuletzt ausgelöst“ von vorn.

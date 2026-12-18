@@ -18,7 +18,8 @@ export interface DeviceRecord {
   firmware?: string | null;
   instance?: string | null;
   orphaned?: boolean;
-  display?: { points: string[]; source: "plugin" | "config"; available: string[] } | null;
+  /** `default`: what applies without a stored choice (older servers do not send it). */
+  display?: { points: string[]; source: "plugin" | "config"; available: string[]; default?: string[] } | null;
 }
 export interface EntityRecord {
   uid: string;

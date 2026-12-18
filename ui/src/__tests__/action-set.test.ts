@@ -79,7 +79,7 @@ describe("the action set value", () => {
       "r",
     );
     expect(rule.action).toEqual([{ output: { device: "dev", output: "mode", do: "set", value: 1 } }]);
-    expect(fromRule(rule)?.actions[0]?.do).toBe("set");
+    expect(fromRule(rule)?.actions[0]).toMatchObject({ do: "set" });
   });
 
   it("an output without a given name is called by the name of its value", async () => {

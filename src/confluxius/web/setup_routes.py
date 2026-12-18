@@ -65,6 +65,9 @@ INTEGRATION_STATUS = {
     "plugin_unknown": 422,
     "section_owned_by_yaml": 409,
     "load_not_feasible": 422,
+    "notifications_address_not_allowed": 422,
+    "notifications_token_invalid": 422,
+    "notifications_telegram_incomplete": 422,
 }
 INTEGRATION_KEYS = frozenset(
     {"id", "plugin", "title", "settings", "profile", "variant", "entities", "connection", "enabled"}
@@ -437,6 +440,8 @@ def _check_change_fields(changes: dict[str, Any]) -> None:
         raise _Bad("changes.profile_check")
     if "exports" in changes:
         parse_targets(changes["exports"], "changes.exports")
+    if "availability" in changes and not _settings_shape_ok(changes["availability"]):
+        raise _Bad("changes.availability")
     # a partial change: `{field: value | null}`, at least one field
     if "settings" in changes and not _settings_shape_ok(changes["settings"]):
         raise _Bad("changes.settings")

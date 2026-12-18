@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
@@ -97,7 +97,7 @@ describe("change and remove devices", () => {
       "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, entities: {} }),
       "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 8, restart_required: false }),
     });
-    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
     await flushPromises();
     await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
     await wrapper.get("[data-test=save-edit]").trigger("click");
@@ -255,7 +255,7 @@ describe("change and remove devices", () => {
     expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(true);
   });
 
-  it("folds the roles away when none is set, and names the values the way the plugin does", async () => {
+  it("opens the roles with \u201eWerte bearbeiten\u201c, by the names the plugin gives the values", async () => {
     const entities = {
       items: [
         { ...ENTITIES.items[0], name_text: "Energie 1" },
@@ -266,21 +266,118 @@ describe("change and remove devices", () => {
       "GET /api/v1/entities": reply(200, entities),
       "GET /api/v1/integrations/zaehler_iskra": reply(200, { ...DETAILS, entities: {} }),
     });
-    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
     await flushPromises();
-    const roles = instance(wrapper.get("[data-test=roles]").element, HTMLDetailsElement);
-    expect(roles.open).toBe(false);
-    expect(wrapper.get("label[for='role-meter:a-p1']").text()).toBe("Energie 1");
+    expect(wrapper.text()).toContain("„Iskra“: Werte bearbeiten");
+    expect(wrapper.find("[data-test=panel-device]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=edit-address]").exists()).toBe(false);
+    expect(wrapper.get("[data-test='edit-role-p1']").attributes("aria-label")).toContain("Energie 1");
   });
 
-  it("shows the roles open where one is set already", async () => {
+  it("offers two buttons, and \u201eGerät bearbeiten\u201c shows no values", async () => {
     const { wrapper } = await open();
+    expect(wrapper.get("[data-test='edit-meter:a']").text()).toBe("Gerät bearbeiten");
+    expect(wrapper.get("[data-test='values-edit-meter:a']").text()).toBe("Werte bearbeiten");
     await wrapper.get("[data-test='edit-meter:a']").trigger("click");
     await flushPromises();
-    expect(instance(wrapper.get("[data-test=roles]").element, HTMLDetailsElement).open).toBe(true);
+    expect(wrapper.text()).toContain("„Iskra“: Gerät bearbeiten");
+    expect(wrapper.find("[data-test=edit-address]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=values-table]").exists()).toBe(false);
+    expect(wrapper.find("[role=tab]").exists()).toBe(false);
   });
 
-  it("edits the address and a role and sends only what changed", async () => {
+  describe("one box at a time", () => {
+    const click = async (wrapper: VueWrapper, id: string) => {
+      await wrapper.get(`[data-test='${id}']`).trigger("click");
+      await flushPromises();
+    };
+    const title = (wrapper: VueWrapper) => wrapper.get("form.dialog > p").text();
+
+    it("switches from \u201eGerät bearbeiten\u201c to \u201eWerte bearbeiten\u201c at once without changes", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "edit-meter:a");
+      await click(wrapper, "values-edit-meter:a");
+      expect(title(wrapper)).toContain("Werte bearbeiten");
+      expect(wrapper.find("[data-test=discard-question]").exists()).toBe(false);
+    });
+
+    it("asks before unsaved changes go; \u201eWeiter bearbeiten\u201c keeps them", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "edit-meter:a");
+      await wrapper.get("[data-test=edit-address]").setValue("5");
+      await click(wrapper, "values-edit-meter:a");
+      expect(wrapper.get("[data-test=discard-question]").text()).toContain("Ungespeicherte Änderungen verwerfen?");
+      expect(title(wrapper)).toContain("Gerät bearbeiten");
+      await click(wrapper, "discard-no");
+      expect(wrapper.find("[data-test=discard-question]").exists()).toBe(false);
+      expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("5");
+    });
+
+    it("\u201eVerwerfen\u201c drops the changes and opens what was clicked", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "edit-meter:a");
+      await wrapper.get("[data-test=edit-address]").setValue("5");
+      await click(wrapper, "values-edit-meter:a");
+      await click(wrapper, "discard-yes");
+      expect(title(wrapper)).toContain("Werte bearbeiten");
+      await click(wrapper, "edit-meter:a");
+      expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("3");
+    });
+
+    it("asks also for a changed name before \u201eAlle Werte\u201c, then shows only the list", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "values-edit-meter:a");
+      const name = wrapper.findAll("[data-test^='edit-name-']")[0];
+      await defined(name).setValue("Neu");
+      await click(wrapper, "all-values-meter:a");
+      expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(false);
+      await click(wrapper, "discard-yes");
+      expect(wrapper.find("form.dialog").exists()).toBe(false);
+      expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(true);
+    });
+
+    it("closes \u201eAlle Werte\u201c when an edit dialog opens", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "all-values-meter:a");
+      expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(true);
+      await click(wrapper, "edit-meter:a");
+      expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(false);
+      expect(title(wrapper)).toContain("Gerät bearbeiten");
+    });
+
+    it("keeps the dialog when its own button is clicked again", async () => {
+      const { wrapper } = await open();
+      await click(wrapper, "edit-meter:a");
+      await wrapper.get("[data-test=edit-address]").setValue("5");
+      await click(wrapper, "edit-meter:a");
+      expect(wrapper.find("[data-test=discard-question]").exists()).toBe(false);
+      expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("5");
+    });
+  });
+
+  it("has \u201eAlle Werte\u201c before \u201eEntfernen\u201c and opens and closes the list with it", async () => {
+    const { wrapper } = await open();
+    const all = wrapper.get("[data-test='all-values-meter:a']");
+    const labels = defined(all.element.parentElement).querySelectorAll(":scope > button");
+    expect([...labels].map((b) => b.textContent?.trim())).toEqual(["Gerät bearbeiten", "Werte bearbeiten", "Alle Werte", "Entfernen"]);
+    expect(all.attributes("aria-expanded")).toBe("false");
+    await all.trigger("click");
+    await flushPromises();
+    expect(all.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(true);
+    await wrapper.get("[data-test='ids-close-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-test='ids-meter:a']").exists()).toBe(false);
+    expect(all.attributes("aria-expanded")).toBe("false");
+  });
+
+  it("offers no \u201eWerte bearbeiten\u201c for a device without values", async () => {
+    const { wrapper } = await open({ "GET /api/v1/entities": reply(200, { items: [] }) });
+    expect(wrapper.find("[data-test='edit-meter:a']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='values-edit-meter:a']").exists()).toBe(false);
+  });
+
+  it("edits the address and sends only what changed", async () => {
     const { wrapper, api } = await open({
       "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 3, restart_required: false }),
     });
@@ -288,18 +385,28 @@ describe("change and remove devices", () => {
     await flushPromises();
     const address = wrapper.get("[data-test=edit-address]");
     expect(instance(address.element, HTMLInputElement).value).toBe("3");
+    await address.setValue("5");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
+    expect(sent.body).toEqual({ base_revision: 7, changes: { address: "5" } });
+    expect(wrapper.find("[data-test=edit-address]").exists()).toBe(false); // closed after success
+  });
+
+  it("edits a role, keeps the others and offers none for a value without power or energy", async () => {
+    const { wrapper, api } = await open({
+      "PATCH /api/v1/integrations/zaehler_iskra": reply(200, { ok: true, state: "running", revision: 3, restart_required: false }),
+    });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
     expect(instance(wrapper.get("[data-test=edit-role-p1]").element, HTMLSelectElement).value).toBe("grid_import");
     expect(wrapper.find("[data-test=edit-role-p2]").exists()).toBe(false); // no energy or power value
-    await address.setValue("5");
+    expect(wrapper.get("[data-test=role-none-p2]").text()).toBe("Keine Rolle möglich (nur Leistung und Energie)");
     await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     const sent = defined(api.calls.find((c) => c.key === "PATCH /api/v1/integrations/zaehler_iskra"));
-    expect(sent.body).toEqual({
-      base_revision: 7,
-      changes: { address: "5", entities: { p1: { role: "grid_export" } } },
-    });
-    expect(wrapper.find("[data-test=edit-address]").exists()).toBe(false); // closed after success
+    expect(sent.body).toEqual({ base_revision: 7, changes: { entities: { p1: { role: "grid_export" } } } });
   });
 
   it("sends nothing when nothing changed", async () => {
@@ -431,43 +538,43 @@ describe("choose the values shown for a device", () => {
   const patches = (api: ReturnType<typeof mockApi>) => api.calls.filter((c) => c.key.startsWith("PATCH"));
   async function edit(display: unknown, extra: Record<string, unknown> = {}) {
     const opened = await open({ ...withDisplay(display), ...extra });
-    await opened.wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await opened.wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
     await flushPromises();
     return opened;
   }
 
-  it("lists every selectable value by its name, closed while nothing is stored", async () => {
+  it("lists every value by its name, the selectable ones with a checkbox", async () => {
     const { wrapper } = await edit(PLUGIN);
-    const section = wrapper.get("[data-test=display]");
-    expect(section.attributes("open")).toBeUndefined();
-    expect(section.text()).toContain("Bezug");
-    expect(section.text()).toContain("Summe der Leistung");
+    const table = wrapper.get("[data-test=values-table]");
+    expect(table.text()).toContain("Summe der Leistung");
+    expect(instance(wrapper.get("[data-test='edit-name-sensor.a_bezug']").element, HTMLInputElement).placeholder).toBe("Bezug");
     expect(instance(wrapper.get("[data-test='display-check-p1']").element, HTMLInputElement).checked).toBe(true);
     expect(instance(wrapper.get("[data-test='display-check-sum:power']").element, HTMLInputElement).checked).toBe(false);
   });
 
   it("separates the shown values from the others, each row with a checkbox and a name", async () => {
     const { wrapper } = await edit(PLUGIN);
-    const section = wrapper.get("[data-test=display]");
-    expect(section.get("[data-test=display-group-shown]").text()).toBe("Angezeigt");
-    expect(section.get("[data-test=display-group-more]").text()).toBe("Weitere Werte");
-    const row = section.get("[data-test='display-row-sum:power']");
+    const table = wrapper.get("[data-test=values-table]");
+    expect(table.get("[data-test=display-group-shown]").text()).toBe("Angezeigt");
+    expect(table.get("[data-test=display-group-more]").text()).toBe("Weitere Werte");
+    const row = table.get("[data-test='value-row-sum:power']");
     expect(row.find("input[type=checkbox]").exists()).toBe(true);
-    expect(row.get("label").text()).toBe("Summe der Leistung");
-    expect(row.findAll("button")).toHaveLength(0);
-    expect(section.get("[data-test=display-row-p1]").findAll("button")).toHaveLength(2);
+    expect(row.text()).toContain("Summe der Leistung");
+    expect(row.find("[data-test^=display-up]").exists()).toBe(false);
+    expect(table.get("[data-test=value-row-p1]").findAll("[data-test^=display-]")).toHaveLength(3); // check, up, down
   });
 
-  it("shows no group heading for an empty group", async () => {
+  it("shows a value that cannot be shown without a checkbox, under the other values", async () => {
     const { wrapper } = await edit({ points: ["p1"], source: "plugin", available: ["p1"] });
-    const section = wrapper.get("[data-test=display]");
-    expect(section.find("[data-test=display-group-shown]").exists()).toBe(true);
-    expect(section.find("[data-test=display-group-more]").exists()).toBe(false);
+    const table = wrapper.get("[data-test=values-table]");
+    expect(table.find("[data-test=display-group-shown]").exists()).toBe(true);
+    expect(table.find("[data-test=display-group-more]").exists()).toBe(true);
+    expect(table.get("[data-test=value-row-p2]").find("input[type=checkbox]").exists()).toBe(false);
   });
 
-  it("opens the section where a selection is stored", async () => {
-    const { wrapper } = await edit({ ...PLUGIN, source: "config" });
-    expect(wrapper.get("[data-test=display]").attributes("open")).toBeDefined();
+  it("offers to go back to the default only where a selection is stored", async () => {
+    expect((await edit(PLUGIN)).wrapper.find("[data-test=display-reset]").exists()).toBe(false);
+    expect((await edit({ ...PLUGIN, source: "config" })).wrapper.find("[data-test=display-reset]").exists()).toBe(true);
   });
 
   it("sends only the display, in the chosen order, when a value is unchecked", async () => {
@@ -494,12 +601,33 @@ describe("choose the values shown for a device", () => {
     expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p1", "p2", "sum:power"] } } });
   });
 
-  it("sends null to go back to the default", async () => {
-    const { wrapper, api } = await edit({ ...PLUGIN, source: "config", points: ["p2"] });
+  it("shows the default at once on reset and sends null to go back to it", async () => {
+    const { wrapper, api } = await edit({ ...PLUGIN, source: "config", points: ["p2"], default: ["p1"] });
+    const check = (key: string) => instance(wrapper.get(`[data-test='display-check-${key}']`).element, HTMLInputElement);
+    expect([check("p1").checked, check("p2").checked]).toEqual([false, true]);
     await wrapper.get("[data-test=display-reset]").trigger("click");
+    expect([check("p1").checked, check("p2").checked]).toEqual([true, false]);
+    expect(wrapper.get("[data-test=display-reset-note]").text()).toContain("Namen und Rollen bleiben");
+    expect(wrapper.find("[data-test=display-reset]").exists()).toBe(false);
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: null } } });
+  });
+
+  it("keeps the names on reset, and a new choice after it replaces the reset", async () => {
+    const { wrapper, api } = await edit(
+      { ...PLUGIN, source: "config", points: ["p2"], default: ["p1"] },
+      { "PUT /api/v1/entities/sensor.a_bezug/name": reply(200, {}) },
+    );
+    await wrapper.get("[data-test='edit-name-sensor.a_bezug']").setValue("Netz");
+    await wrapper.get("[data-test=display-reset]").trigger("click");
+    expect(instance(wrapper.get("[data-test='edit-name-sensor.a_bezug']").element, HTMLInputElement).value).toBe("Netz");
+    await wrapper.get("[data-test='display-check-sum:power']").setValue(true);
+    expect(wrapper.find("[data-test=display-reset-note]").exists()).toBe(false);
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key === "PUT /api/v1/entities/sensor.a_bezug/name")).toBe(true);
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p1", "sum:power"] } } });
   });
 
   it("sends nothing when the display is unchanged", async () => {
@@ -509,14 +637,14 @@ describe("choose the values shown for a device", () => {
     expect(patches(api)).toHaveLength(0);
   });
 
-  it("sends the title and the display in one request", async () => {
+  it("sends only the display when the values are edited", async () => {
     const { wrapper, api } = await edit(PLUGIN);
-    await wrapper.get("[data-test=edit-title]").setValue("Zähler Keller");
+    expect(wrapper.find("[data-test=edit-title]").exists()).toBe(false);
     await wrapper.get("[data-test='display-check-p2']").setValue(false);
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
     expect(patches(api)).toHaveLength(1);
-    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { title: "Zähler Keller", display: { a: ["p1"] } } });
+    expect(defined(patches(api)[0]).body).toEqual({ base_revision: 7, changes: { display: { a: ["p1"] } } });
   });
 
   it("allows at most twelve values", async () => {
@@ -629,7 +757,7 @@ describe("settings of the plugin in the edit dialog", () => {
     const { wrapper } = await openSettings({}, { ...DETAILS, plugin: "meter" });
     expect(wrapper.find("[data-test=settings]").exists()).toBe(false);
     expect(wrapper.find("[data-test=edit-title]").exists()).toBe(true);
-    expect(wrapper.find("[data-test=roles]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=values-table]").exists()).toBe(false);
   });
 
   it("has no section when the plugin is not in the list or the list cannot be read", async () => {
@@ -1021,5 +1149,136 @@ describe("a viewer cannot change devices", () => {
     expect(wrapper.find("[data-test='add-device']").exists()).toBe(true);
     expect(wrapper.find("[data-test='edit-meter:a']").exists()).toBe(true);
     expect(wrapper.find("[data-test='sendto-meter:b']").exists()).toBe(true);
+  });
+});
+
+describe("names of the values", () => {
+  const PUT_A = "PUT /api/v1/entities/sensor.a_bezug/name";
+  const entitiesWith = (name: string | null) => ({
+    items: ENTITIES.items.map((e) => (e.point === "p1" ? { ...e, name_text: "Bezug", name } : { ...e, name_text: "Status" })),
+  });
+
+  it("shows the profile name as placeholder and no reset while no name is set", async () => {
+    const { wrapper } = await open({ "GET /api/v1/entities": reply(200, entitiesWith(null)) });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    const input = instance(wrapper.get("[data-test='edit-name-sensor.a_bezug']").element, HTMLInputElement);
+    expect(input.placeholder).toBe("Bezug");
+    expect(input.value).toBe("");
+    expect(input.maxLength).toBe(64);
+    expect(wrapper.find("[data-test='reset-name-sensor.a_bezug']").exists()).toBe(false);
+  });
+
+  it("saves only a changed name, without a change of the device, and reloads", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/entities": reply(200, entitiesWith(null)),
+      [PUT_A]: reply(200, {}),
+    });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test='edit-name-sensor.a_bezug']").setValue("  Hausanschluss  ");
+    const loads = count(api, "GET /api/v1/entities");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(defined(api.calls.find((c) => c.key === PUT_A)).body).toEqual({ name: "Hausanschluss" });
+    expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+    expect(api.calls.some((c) => c.key === "PUT /api/v1/entities/sensor.a_status/name")).toBe(false);
+    expect(count(api, "GET /api/v1/entities")).toBeGreaterThan(loads);
+    expect(wrapper.find("[data-test=values-table]").exists()).toBe(false); // closed
+  });
+
+  it("says which profile name a given name replaces and resets it", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/entities": reply(200, entitiesWith("Hausanschluss")),
+      [PUT_A]: reply(200, {}),
+    });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=value-row-p1]").text()).toContain("statt „Bezug“");
+    await wrapper.get("[data-test='reset-name-sensor.a_bezug']").trigger("click");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(defined(api.calls.find((c) => c.key === PUT_A)).body).toEqual({ name: null });
+  });
+
+  it("keeps the dialog open and changes nothing else when a name is refused", async () => {
+    const { wrapper, api } = await open({
+      "GET /api/v1/entities": reply(200, entitiesWith(null)),
+      [PUT_A]: reply(422, { error: { code: "invalid_parameter", message: "bad", params: { name: "name" } } }),
+    });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    await wrapper.get("[data-test='edit-name-sensor.a_bezug']").setValue("Hausanschluss");
+    await wrapper.get("[data-test=save-edit]").trigger("click");
+    await flushPromises();
+    expect(count(api, PUT_A)).toBe(1);
+    expect(api.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+    expect(wrapper.find("[data-test=action-error]").exists()).toBe(true);
+    expect(wrapper.find("[data-test=values-table]").exists()).toBe(true);
+  });
+
+  it("names the role and the display of a value by its given name", async () => {
+    const { wrapper } = await open({ "GET /api/v1/entities": reply(200, entitiesWith("Hausanschluss")) });
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=edit-role-p1]").attributes("aria-label")).toContain("Hausanschluss");
+  });
+
+  it("keeps the buttons at the lower edge of the window", async () => {
+    const { wrapper } = await open();
+    await wrapper.get("[data-test='values-edit-meter:a']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=save-edit]").element.parentElement?.classList.contains("buttons")).toBe(true);
+  });
+});
+
+describe("leaving the page with unsaved changes", () => {
+  async function editing() {
+    const api = mockApi(routes({}));
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useSession().token = "tok";
+    const router = createAppRouter(createMemoryHistory());
+    await router.push("/geraete");
+    await router.isReady();
+    const wrapper = mount(DevicesView, { attachTo: document.body, global: { plugins: [pinia, router] } });
+    await flushPromises();
+    await wrapper.get("[data-test='edit-meter:a']").trigger("click");
+    await flushPromises();
+    return { api, router, wrapper };
+  }
+
+  it("leaves at once without changes", async () => {
+    const { router, wrapper } = await editing();
+    await router.push("/exporte");
+    expect(router.currentRoute.value.path).toBe("/exporte");
+    wrapper.unmount();
+  });
+
+  it("asks in the dialog first; \u201eWeiter bearbeiten\u201c stays, \u201eVerwerfen\u201c leaves", async () => {
+    const { router, wrapper } = await editing();
+    await wrapper.get("[data-test=edit-address]").setValue("5");
+    await router.push("/exporte");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/geraete");
+    expect(wrapper.get("[data-test=discard-question]").text()).toContain("Ungespeicherte Änderungen verwerfen?");
+    await wrapper.get("[data-test=discard-no]").trigger("click");
+    expect(instance(wrapper.get("[data-test=edit-address]").element, HTMLInputElement).value).toBe("5");
+    await router.push("/exporte");
+    await flushPromises();
+    await wrapper.get("[data-test=discard-yes]").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/exporte");
+    wrapper.unmount();
+  });
+
+  it("holds a reload of the browser while changes are unsaved", async () => {
+    // only the prevention is checked: dialogs of earlier tests of this file are still mounted
+    const { wrapper } = await editing();
+    await wrapper.get("[data-test=edit-address]").setValue("5");
+    const after = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(true);
+    wrapper.unmount();
   });
 });

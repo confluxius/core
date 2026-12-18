@@ -30,10 +30,11 @@ class BackoffPolicy:
 
 
 class _Device:
-    __slots__ = ("availability", "blocked_until", "failures", "next_delay")
+    __slots__ = ("answered", "availability", "blocked_until", "failures", "next_delay")
 
     def __init__(self, initial: float) -> None:
         self.availability = Availability.UNKNOWN
+        self.answered: float | None = None  # when it answered last
         self.blocked_until = 0.0
         self.failures = 0
         self.next_delay = initial
@@ -93,6 +94,7 @@ class DeviceHealth:
             state.failures = 0
             state.blocked_until = 0.0
             state.next_delay = self._policy.initial
+            state.answered = self._clock.monotonic()
             self._change(device, state, Availability.ONLINE)
             return
         state.failures += 1
@@ -127,8 +129,17 @@ class DeviceHealth:
         state = self._devices.get(device)
         return Availability.UNKNOWN if state is None else state.availability
 
+    def answered(self, device: str) -> float | None:
+        """When the device answered last (monotonic). `ONLINE` alone may be old: a connection
+        that fails as a whole says nothing about the devices behind it."""
+        state = self._devices.get(device)
+        return None if state is None else state.answered
+
     def set_availability(self, device: str, availability: Availability) -> None:
-        self._change(device, self._device(device), availability)
+        state = self._device(device)
+        if availability is Availability.ONLINE:
+            state.answered = self._clock.monotonic()
+        self._change(device, state, availability)
 
     def _change(self, device: str, state: _Device, availability: Availability) -> None:
         if state.availability is availability:

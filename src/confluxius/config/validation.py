@@ -18,6 +18,16 @@ from typing import TYPE_CHECKING
 
 from confluxius.config.loader import SecretRef, YamlProblem, load_yaml
 from confluxius.config.merge import Origins, VersionDocument, from_json_secrets, merge
+from confluxius.config.notifications import (
+    NOTIFICATIONS_SCHEMA,
+    SECRET_FIELDS,
+    TELEGRAM_SECRET_FIELDS,
+    chats_as_text,
+    notification_checks,
+)
+from confluxius.config.notifications import (
+    SECTION as NOTIFICATIONS,
+)
 from confluxius.core.automation_rules import parse_rules
 from confluxius.core.catalog import default_catalog
 from confluxius.core.display import check_display
@@ -197,6 +207,18 @@ BACKUP_SCHEMA = Field(
         "pages": Field(kind="integer", minimum=0, maximum=100000, default=0),
         "pause_ms": Field(kind="integer", minimum=0, maximum=5000, default=20),
         "include_secrets": Field(kind="boolean", default=False),
+        # a copy of every backup on another server over SFTP (storage/backup_remote.py)
+        "remote": Field(
+            kind="object",
+            fields={
+                "enabled": Field(kind="boolean", default=False),
+                "host": Field(kind="string", maximum=253, default=""),
+                "port": Field(kind="integer", minimum=1, maximum=65535, default=22),
+                "user": Field(kind="string", maximum=64, default=""),
+                "folder": Field(kind="string", maximum=512, default=""),
+                "host_key": Field(kind="string", maximum=4096, default=""),
+            },
+        ),
     },
 )
 
@@ -277,6 +299,7 @@ CORE_SCHEMA = Field(
         "control": CONTROL_SCHEMA,
         # the rules of the automations; the form is checked by core.automation_rules
         "automations": Field(kind="list", default=[], item=Field(kind="any")),
+        "notifications": NOTIFICATIONS_SCHEMA,
         "watchdog": Field(
             kind="object",
             fields={
@@ -989,6 +1012,7 @@ CORE_CROSS_CHECKS: tuple[Check, ...] = (
     export_selection_checks,
     profile_check_checks,
     automation_checks,
+    notification_checks,
 )
 
 
@@ -1033,7 +1057,7 @@ def load_config(
     issues: list[Issue] = []
     data = _resolve_secrets(raw, (), secrets, issues)
     if not issues:
-        data, issues = validate(schema, data)
+        data, issues = validate(schema, chats_as_text(data))
         issues += _empty_selections(raw)
     for checks in (cross_checks, plausibility_checks):
         if issues:
@@ -1071,36 +1095,68 @@ def _load_secrets(secrets_path: Path | None) -> tuple[dict, ConfigResult | None]
     return {}, None
 
 
-def _clear_secrets(version: VersionDocument) -> list[ConfigIssue]:
-    """A secret field of a resource in a version holds a reference, never clear text.
-    Fields of plugin settings are checked by phase 10."""
+def _in_clear(entry: Mapping, names: Sequence[str]) -> list[str]:
+    """The fields of `entry` that hold a value which is no reference."""
+    return [
+        name
+        for name in names
+        if entry.get(name) not in ("", None) and not isinstance(entry[name], SecretRef)
+    ]
+
+
+def _clear_issue(version: VersionDocument, path: tuple) -> ConfigIssue:
     from confluxius.config.merge import version_source
 
+    source = version_source(version.revision)
+    return ConfigIssue(source, path, None, "secret_in_clear", {"field": path[-1]})
+
+
+def _clear_notification_secrets(version: VersionDocument) -> list[ConfigIssue]:
+    content = version.content
+    section = content.get(NOTIFICATIONS) if isinstance(content, Mapping) else None
+    if not isinstance(section, Mapping):
+        return []
+    issues = []
+    for block, names in (("ntfy", SECRET_FIELDS), ("telegram", TELEGRAM_SECRET_FIELDS)):
+        target = section.get(block)
+        if isinstance(target, Mapping):
+            issues.extend(
+                _clear_issue(version, (NOTIFICATIONS, block, name))
+                for name in _in_clear(target, names)
+            )
+    return issues
+
+
+def _clear_secrets(version: VersionDocument) -> list[ConfigIssue]:
+    """A secret field of a resource or of the notifications in a version holds a reference,
+    never clear text. Fields of plugin settings are checked by phase 10."""
+    issues = _clear_notification_secrets(version)
     resources = version.content.get("resources") if isinstance(version.content, Mapping) else None
     if not isinstance(resources, list):
-        return []
+        return issues
     secret_fields = [name for name, spec in RESOURCE_SCHEMA.fields.items() if spec.secret]
-    issues = []
     for index, entry in enumerate(resources):
-        if not isinstance(entry, Mapping):
-            continue
-        for name in secret_fields:
-            value = entry.get(name)
-            if name in entry and value not in ("", None) and not isinstance(value, SecretRef):
-                issues.append(
-                    ConfigIssue(
-                        version_source(version.revision),
-                        ("resources", index, name),
-                        None,
-                        "secret_in_clear",
-                        {"field": name},
-                    )
-                )
+        if isinstance(entry, Mapping):
+            issues += [
+                _clear_issue(version, ("resources", index, name))
+                for name in _in_clear(entry, secret_fields)
+            ]
     return issues
 
 
 def _from_problem(path: Path, problem: YamlProblem) -> ConfigIssue:
     return ConfigIssue(path.name, (), problem.line, problem.code, problem.params)
+
+
+def resolve_stored(raw: object, secrets_path: Path) -> object:
+    """A part of a version with its references filled in ({} for nothing); None if a secret is
+    missing or the secrets file cannot be read."""
+    secrets, refused = _load_secrets(secrets_path)
+    if refused is not None:
+        return None
+    issues: list[Issue] = []
+    data = _resolve_secrets(from_json_secrets({} if raw is None else raw), (), secrets, issues)
+    return None if issues else data
 
 
 def _resolve_secrets(value: object, path: tuple, secrets: dict, issues: list[Issue]) -> object:

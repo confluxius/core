@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from contextvars import ContextVar
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
@@ -34,6 +35,7 @@ from confluxius.web.control_routes import (
     build_control_routes,
 )
 from confluxius.web.export_routes import build_export_routes
+from confluxius.web.notification_routes import NotificationsApi, build_notification_routes
 from confluxius.web.provider import StatusProvider
 from confluxius.web.resolution import (
     PERIOD_SECONDS,
@@ -387,6 +389,20 @@ class _StatusApi:
             return self.error("unknown_entity", 404, entity_id=entity_id)
         return _json(self._entity_json(record))
 
+    async def set_entity_name(self, request: Request) -> JSONResponse:
+        entity_id = request.path_params["entity_id"]
+        try:
+            body = await request.json()
+        except (ValueError, RecursionError):
+            body = None
+        name = _entity_name(body)
+        if name is False:
+            return self.error("invalid_parameter", 422, name="name")
+        record = self.provider.set_entity_name(entity_id, name)
+        if record is None:
+            return self.error("unknown_entity", 404, entity_id=entity_id)
+        return _json(self._entity_json(record))
+
     async def states(self, request: Request) -> JSONResponse:
         result = []
         for state in self.provider.states():
@@ -676,6 +692,7 @@ def create_app(
     control: SwitchApi | None = None,
     control_state: SwitchState | None = None,
     automations: AutomationsApi | None = None,
+    notifications: NotificationsApi | None = None,
     restart: Callable[[], None] | None = None,
     restart_available: Callable[[], bool] = lambda: False,
     metrics: MetricsApi | None = None,
@@ -707,6 +724,7 @@ def create_app(
         Route(f"{API_PREFIX}/devices/{{uid}}/raw-values", api.raw_values, methods=["GET"]),
         Route(f"{API_PREFIX}/entities", api.entities, methods=["GET"]),
         Route(f"{API_PREFIX}/entities/{{entity_id}}", api.entity, methods=["GET"]),
+        Route(f"{API_PREFIX}/entities/{{entity_id}}/name", api.set_entity_name, methods=["PUT"]),
         Route(f"{API_PREFIX}/states", api.states, methods=["GET"]),
         Route(f"{API_PREFIX}/states/{{entity_id}}", api.state, methods=["GET"]),
         Route(f"{API_PREFIX}/history/{{entity_id}}", api.history, methods=["GET"]),
@@ -740,6 +758,7 @@ def create_app(
         *build_export_routes(integration_api, error),
         *build_control_routes(outputs, control, error, control_state),
         *build_automation_routes(automations, error),
+        *build_notification_routes(notifications, error),
         *build_ui_start_route(
             language,
             lambda: bool(getattr(auth, "setup_pending", False)),
@@ -770,6 +789,25 @@ def create_app(
             InvalidParameter: api.invalid_parameter,
         },
     )
+
+
+ENTITY_NAME_MAX = 64
+
+
+def _entity_name(body: object) -> str | None | Literal[False]:
+    """The name in a body `{"name": ...}`: trimmed text, None to go back to the profile's name
+    (also for empty text), or False if the body is not right."""
+    if not isinstance(body, dict) or set(body) != {"name"}:
+        return False
+    name = body["name"]
+    if name is None:
+        return None
+    if not isinstance(name, str):
+        return False
+    name = name.strip()
+    if len(name) > ENTITY_NAME_MAX or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        return False
+    return name or None
 
 
 def _level_number(name: object) -> int:

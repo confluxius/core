@@ -212,3 +212,21 @@ def test_app_knows_its_resources_for_the_load_check(tmp_path):
     assert seen["net"] == ResourceInfo("tcp", None)
     assert seen["rs"] == ResourceInfo("serial", 19200)
     assert seen["nope"] is None
+
+
+def test_switching_the_night_rule_off_removes_it(tmp_path):
+    from confluxius.app import App
+
+    app = App(RecordingPlatform(tmp_path), clock=FakeClock(NIGHT))
+    app.resources = ResourceManager(app.clock, EventBus())
+    ours, _ = MemoryTransport.pair(app.clock)
+    app.resources.register(
+        ResourceSpec(id="gw", kind=ResourceKind.SERIAL, adapter="modbus_rtu", limits=LIMITS), ours
+    )
+    app._move({"latitude": 52.52, "longitude": 13.405, "elevation": 0, "timezone": "Europe/Berlin"})
+    times = {"after_sunset_minutes": 0, "before_sunrise_minutes": 0}
+    health = app.resources.health("gw")
+    for night in (True, False):  # the instance is restarted with the other setting
+        entry = {"id": "a", "availability": {"offline_at_night": night, **times}}
+        app._register_night_rule(entry, "gw", "1")
+        assert health.offline_expected("1") is night

@@ -208,3 +208,33 @@ def test_orphan_device_marks_all_its_entities_and_nothing_else(registry):
     again = registry.sync_entities(DEV, [power("a"), power("b")])  # the device comes back
     assert set(again.restored) == {a.uid, b.uid}
     assert not registry.entity(a.uid).orphaned
+
+
+def test_set_name_keeps_the_rest_of_the_overrides(registry):
+    record = registry.add_entity(DEV, power())
+    registry.set_overrides(record.uid, EntityOverrides(enabled=False))
+    named = registry.set_name(record.uid, "South roof")
+    assert named.overrides == EntityOverrides(name="South roof", enabled=False)
+    assert named.display_name == "South roof"
+    assert registry.sink_log[-1] == ("entity", record.uid)
+    cleared = registry.set_name(record.uid, None)
+    assert cleared.overrides == EntityOverrides(enabled=False)
+    assert cleared.display_name == "AC power"
+
+
+def test_set_name_of_an_unknown_entity_is_an_error(registry):
+    with pytest.raises(RegistryError) as caught:
+        registry.set_name("sma:nope:x", "x")
+    assert caught.value.code == "unknown_entity"
+
+
+def test_a_name_survives_sync_orphaning_and_restoring(registry):
+    record = registry.add_entity(DEV, power("a"))
+    registry.set_name(record.uid, "Own name")
+    registry.sync_entities(DEV, [power("a", name="Profile name")])
+    assert registry.entity(record.uid).display_name == "Own name"
+    registry.sync_entities(DEV, [power("b")])
+    assert registry.entity(record.uid).orphaned
+    registry.sync_entities(DEV, [power("a"), power("b")])
+    restored = registry.entity(record.uid)
+    assert (restored.orphaned, restored.display_name) == (False, "Own name")

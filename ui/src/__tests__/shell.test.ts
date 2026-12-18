@@ -55,6 +55,13 @@ describe("app shell", () => {
     expect(wrapper.find("[data-test=nav-locked]").exists()).toBe(false);
   });
 
+  it("the notifications stand after the automations", async () => {
+    const { wrapper } = await open(reply(200, HEALTH));
+    const links = wrapper.findAll("nav a").map((a) => a.attributes("href"));
+    expect(links.indexOf("/benachrichtigungen")).toBe(links.indexOf("/automationen") + 1);
+    expect(wrapper.get("a[href='/benachrichtigungen'] path").attributes("d")).not.toBe("");
+  });
+
   it("the overview and the account page are real links", async () => {
     const { wrapper } = await open(reply(200, HEALTH));
     expect(wrapper.find("a[href='/uebersicht']").exists()).toBe(true);
@@ -118,7 +125,7 @@ describe("the order of the menu", () => {
   it("has the overview first, the exports and automations under the devices, and the log at the end", async () => {
     const { wrapper } = await open(reply(200, HEALTH));
     expect(wrapper.findAll("nav a").map((a) => a.attributes("href"))).toEqual([
-      "/uebersicht", "/geraete", "/exporte", "/automationen", "/stammdaten", "/konto", "/sicherung", "/protokoll",
+      "/uebersicht", "/geraete", "/exporte", "/automationen", "/benachrichtigungen", "/stammdaten", "/konto", "/sicherung", "/protokoll",
     ]);
   });
 });

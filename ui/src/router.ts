@@ -78,6 +78,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             component: () => import("./views/MqttDeviceView.vue"),
           },
           {
+            path: "benachrichtigungen",
+            name: "notifications",
+            component: () => import("./views/NotificationsView.vue"),
+          },
+          {
             path: "exporte",
             name: "exports",
             component: () => import("./views/ExportsView.vue"),

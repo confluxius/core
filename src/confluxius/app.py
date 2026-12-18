@@ -39,11 +39,17 @@ from typing import TYPE_CHECKING
 from confluxius import __version__
 from confluxius.auth import SETUP_CODE_FILE, AuthService
 from confluxius.auth_settings import AuthSettings
-from confluxius.automation_adapters import CommandSubmitter, OutputResolver, StateReadings
+from confluxius.automation_adapters import (
+    AutomationMessenger,
+    CommandSubmitter,
+    OutputResolver,
+    StateReadings,
+)
 from confluxius.automation_service import AutomationService
 from confluxius.backup_admin import BackupAdmin
+from confluxius.backup_copy import BackupCopier
 from confluxius.backup_keeper import BackupKeeper
-from confluxius.backup_service import BackupService, target_problem
+from confluxius.backup_service import BackupService
 from confluxius.closings import ClosingService
 from confluxius.commands import CommandManager, NoWritePoints
 from confluxius.computed_review import PLUGIN as COMPUTED
@@ -58,6 +64,13 @@ from confluxius.config import (
     profile_checks,
 )
 from confluxius.config.loader import load_yaml
+from confluxius.config.notifications import (
+    SECTION as NOTIFICATIONS,
+)
+from confluxius.config.notifications import (
+    resolve_section,
+    settings_from,
+)
 from confluxius.config.secret_store import SecretStore
 from confluxius.config.validation import RESOURCE_SCHEMA
 from confluxius.config.versions import ActiveSource, ConfigVersions, active_version
@@ -76,6 +89,7 @@ from confluxius.core.endpoints import is_serial_bus
 from confluxius.core.events import PlatformStarted, PlatformStopping
 from confluxius.core.export_selection import ExportSelection
 from confluxius.core.loadcheck import LoadMonitor, ResourceInfo
+from confluxius.core.outages import OutageNotice
 from confluxius.core.outputs import ControlState, OutputId, is_value
 from confluxius.core.readplan import instance_display, instance_roles, instance_schedules
 from confluxius.core.registry import EntityRecord, Registry, RegistryError
@@ -113,6 +127,13 @@ from confluxius.logsetup import (
     loop_exception_handler,
     reset_logging,
 )
+from confluxius.notification_runtime import NotificationRuntime, PlatformFacts
+from confluxius.notification_service import NotificationService
+from confluxius.notify_channels import ChannelSender
+from confluxius.notify_delivery import Delivery
+from confluxius.notify_system import SystemNotices
+from confluxius.notify_text import Kind, message_of
+from confluxius.notify_text import Message as NotificationText
 from confluxius.outputs_service import OutputsService
 from confluxius.platform import PlatformServices
 from confluxius.plugin_api import (
@@ -154,7 +175,10 @@ from confluxius.storage.auth import AUTH_DB, AUTH_MIGRATIONS
 from confluxius.storage.backup import BACKUP_PREFIX as _BACKUP_PREFIX  # noqa: F401
 from confluxius.storage.backup import SECRETS_FILE
 from confluxius.storage.backup_package import remove_leftovers
+from confluxius.storage.backup_remote import RemoteCopy, RemoteSettings
+from confluxius.storage.backup_remote import available as remote_available
 from confluxius.storage.backup_settings import BackupSettings
+from confluxius.storage.backup_target import bounded
 from confluxius.storage.closings import CLOSINGS_DB, CLOSINGS_MIGRATIONS
 from confluxius.storage.closings_settings import ClosingsSettings
 from confluxius.storage.commands import COMMANDS_DB, COMMANDS_MIGRATIONS
@@ -507,6 +531,8 @@ class App:
         self._integrations: IntegrationService | None = None
         self.closings: ClosingService | None = None
         self.backup: BackupService | None = None
+        self.backup_notices: SystemNotices | None = None
+        self.backup_copier: BackupCopier | None = None
         self.backup_keeper: BackupKeeper | None = None
         self.restore: RestoreService | None = None  # the restore of the first setup
         self._closings_db: Database | None = None
@@ -516,8 +542,10 @@ class App:
         self.commands: CommandManager | None = None  # the command core (phase 8a)
         self._commands_db: Database | None = None
         self._control_bridge: StateBridge | None = None  # states to the command core (8b1)
+        self.automation_messenger: AutomationMessenger | None = None
         self.automation: AutomationEngine | None = None  # the rules (automations 2a)
         self.automation_rules_from_yaml = False  # the section stands in the file
+        self.notifications: NotificationRuntime | None = None  # tells about silent devices
         # the master switch and the releases; everything off until a configuration was read
         self.control = ControlState()
         self.outdated_releases: list[OutputId] = []  # releases from before the regrouping
@@ -790,6 +818,8 @@ class App:
         log.info("platform stopping")
         self.platform.notify_stopping()
         self.bus.publish(PlatformStopping())
+        if self.notifications is not None:
+            self.notifications.freeze()
         heartbeat.stop()
         window = self.settings["lifecycle"]["stop_timeout_seconds"]
         deadline = self.clock.monotonic() + window
@@ -869,6 +899,7 @@ class App:
                 state_group.start(*self._state_factories())
             if plugin_group is not None and self.plugins is not None:
                 await self._start_plugin_groups(plugin_group, self.plugins)
+                self._start_notifications(self.plugins)
             await self._open_auth()
             self._start_web()
             heartbeat.start()
@@ -1001,6 +1032,7 @@ class App:
                 control=self._integration_service(),
                 control_state=self.control,
                 automations=self._automation_service(),
+                notifications=self._notification_service(),
                 editor=self._editor_service(),
                 restart=self.request_stop,
                 restart_available=running_as_service,
@@ -1044,11 +1076,37 @@ class App:
         if sections is None or self.automation is None:
             return None
         engine = self.automation
+        messenger = self.automation_messenger
         return AutomationService(
             sections,
             engine.status,
             lambda: self.automation_rules_from_yaml,
             lambda: list(self.settings["automations"]),
+            targets=None
+            if messenger is None
+            else lambda: {
+                "notify_available": messenger.notify_available(),
+                "brokers": messenger.brokers(),
+            },
+        )
+
+    def _notification_service(self) -> NotificationService | None:
+        """The service behind the page "notifications"; None in diagnose mode and while there
+        are no versions."""
+        sections = self._integration_service()
+        if sections is None or self.notifications is None:
+            return None
+        owned = NOTIFICATIONS in self._yaml_sections()  # read once: the page asks every 5 s
+        return NotificationService(
+            sections,
+            self.notifications,
+            ChannelSender.for_version(__version__),
+            clock=self.clock,
+            yaml_owned=lambda: owned,
+            entries=lambda: self.integration_entries,
+            location_set=lambda: self.sun_calendar is not None,
+            language=lambda: str(self.settings["language"]),
+            translator=self.translator,
         )
 
     def _integration_service(self) -> IntegrationService | None:
@@ -1250,6 +1308,7 @@ class App:
             return None
         return BackupAdmin(
             self.backup,
+            copier=self.backup_copier,
             keeper=self.backup_keeper,
             versions=self.config_versions,
             data_dir=self.platform.data_dir,
@@ -1677,6 +1736,12 @@ class App:
             self.automation_rules_from_yaml = isinstance(data, dict) and "automations" in data
         except Exception:  # noqa: BLE001 - a broken file owns nothing
             self.automation_rules_from_yaml = False
+        self.automation_messenger = AutomationMessenger(
+            self.registry,
+            lambda: None if self.notifications is None else self.notifications.settings,
+            ChannelSender.for_version(__version__),
+            lambda: self.resources,
+        )
         self.automation = AutomationEngine(
             clock=self.clock,
             bus=self.bus,
@@ -1687,6 +1752,7 @@ class App:
             zone=lambda: _user_zone(self._location) or UTC,
             control_active=lambda: self.control.active,
             night=self._is_night,
+            messenger=self.automation_messenger,
         )
         self._load_automations(self.settings["automations"])
 
@@ -1707,6 +1773,67 @@ class App:
         if self.automation_rules_from_yaml:
             return
         self._load_automations(content.get("automations"))
+
+    def _start_notifications(self, host: PluginHost) -> None:
+        """Watch the chosen devices; a probe and a platform in diagnose mode watch nothing."""
+        if self.resources is None or self._only_instance is not None:
+            return
+        facts = PlatformFacts(
+            self.clock,
+            host=host,
+            resources=self.resources,
+            registry=self.registry,
+            states=self.states,
+            entries=lambda: self.integration_entries,
+            language=lambda: str(self.settings["language"]),
+        )
+        self.notifications = NotificationRuntime(
+            self.clock,
+            facts,
+            lambda target: Delivery(
+                self.clock,
+                ChannelSender.for_version(__version__),
+                self.platform.data_dir / "notifications.json",
+                target=target,
+                compose=self._notification,
+            ),
+            settings_from(self.settings[NOTIFICATIONS]),
+            fallback_name=lambda: self.translator.translate(
+                "core.notify.device", str(self.settings["language"])
+            ),
+        )
+        group = SupervisedGroup("notifications", self.bus)
+        group.start(self.notifications.run, self.notifications.deliver)
+        self.groups["notifications"] = group
+
+    def _notification(self, kind: Kind, notice: OutageNotice) -> NotificationText:
+        """The text of a notification, with the times as the clock of the place shows them."""
+        assert self.notifications is not None
+        moment = self.notifications.moment
+        return message_of(
+            kind,
+            notice.names,
+            moment(notice.started),
+            None if notice.ended is None else moment(notice.ended),
+            notice.last_value,
+            now=self.clock.utc_now(),
+            # without a place: the zone of the machine
+            zone=_user_zone(self._location) or datetime.now().astimezone().tzinfo or UTC,
+            language=str(self.settings["language"]),
+            translator=self.translator,
+        )
+
+    def _apply_notifications(self, content: Mapping[str, object]) -> None:
+        """A version was activated: its notification settings apply at once, unless the file
+        holds the section."""
+        if self.notifications is None or NOTIFICATIONS in self._yaml_sections():
+            return
+        secrets = self.config_file.parent / SECRETS_FILE
+        settings = resolve_section(content.get(NOTIFICATIONS), secrets)
+        if settings is None:
+            log.warning("the notification settings cannot be used; the running ones stay")
+            return
+        self.notifications.apply(settings)
 
     def apply_master(self, values: Mapping[str, object]) -> None:
         """Take over saved master data while the platform runs: name, language and place."""
@@ -2190,7 +2317,10 @@ class App:
         """A device that is dark at night is expected to be offline between the sun times."""
         availability = entry["availability"]
         location = self._location
-        if not availability["offline_at_night"] or self.resources is None:
+        if self.resources is None:
+            return
+        if not availability["offline_at_night"]:
+            self._drop_night_rule(resource, address)
             return
         if None in (location.get("latitude"), location.get("longitude"), location.get("timezone")):
             log.warning("integration %s: night rule not registered (no_location)", entry["id"])
@@ -2208,6 +2338,15 @@ class App:
         except ResourceError as error:
             # a rejected resource is not registered
             log.warning("integration %s: night rule not registered (%s)", entry["id"], error.code)
+
+    def _drop_night_rule(self, resource: str, address: str) -> None:
+        """The instance was started again without the setting: the rule it had before goes."""
+        if self.resources is None:
+            return
+        try:
+            self.resources.health(resource).expect_offline(address, None)
+        except ResourceError:
+            return  # a rejected resource has no rules
 
     async def _close_resources(self, deadline: float) -> None:
         try:
@@ -2495,7 +2634,13 @@ class App:
         settings = BackupSettings.from_settings(section)
         target = settings.target or self.platform.backup_dir
         create = settings.target is None and self.platform.creates_backup_dir
-        remove_leftovers(data_dir, target)
+        self.backup_notices = SystemNotices(
+            self.clock,
+            ChannelSender.for_version(__version__),
+            lambda: None if self.notifications is None else self.notifications.settings,
+            language=lambda: str(self.settings["language"]),
+            translator=self.translator,
+        )
         self.backup = BackupService(
             clock=self.clock,
             data_dir=data_dir,
@@ -2508,27 +2653,46 @@ class App:
             tz=self.user_zone,
             version=__version__,
             grace_seconds=self.settings["scheduler"]["time_sync_grace_seconds"],
+            notify=self.backup_notices.backup_changed,
+            after=self._copy_backup,
         )
+        service = self.backup
+        self.backup_copier = BackupCopier(
+            self.clock,
+            RemoteCopy(data_dir),
+            RemoteSettings.from_settings(section.get("remote")),
+            keep=lambda: service.keep,
+            newest=service.newest,
+            available=remote_available(),
+            notify=self.backup_notices.backup_changed,
+        )
+        # a network drive whose server is off must not hold up the start: each look at the
+        # folder waits two seconds at most, the leftovers go with the next backup
+        bounded(f"leftovers:{target}", lambda: remove_leftovers(data_dir, target), None)
         if not settings.enabled:
             return
-        reason = target_problem(target, data_dir, create)
+        reason = self.backup.target_check()
         if reason is not None:
             log.warning("backup target unusable: %s; no backups are made", reason)
             return
-        try:
-            same_device = target.stat().st_dev == data_dir.stat().st_dev
-        except OSError:
-            same_device = False
-        if same_device:
+        if self.backup.same_device():
             log.warning(
                 "backup target is on the same device as the data directory;"
                 " a failing disk takes both"
             )
 
+    async def _copy_backup(self, path: Path, now: datetime) -> None:
+        if self.backup_copier is not None:
+            await self.backup_copier.after_backup(path, now)
+
     async def _close_backup(self, deadline: float) -> None:
         """End a backup under way; what it has not finished is removed."""
+        if self.backup_copier is not None:
+            await self.backup_copier.close()
         if self.backup is not None:
             await self.backup.close(deadline - self.clock.monotonic())
+        if self.backup_notices is not None:
+            await self.backup_notices.close()
 
     async def _close_commands(self, deadline: float | None = None) -> None:
         manager, self.commands = self.commands, None
@@ -2612,6 +2776,7 @@ class App:
         )
         versions.add_activation_listener(self._apply_releases)
         versions.add_activation_listener(self._apply_automations)
+        versions.add_activation_listener(self._apply_notifications)
         try:
             await versions.start(restore=restore)
         except (sqlite3.Error, OSError, ValueError) as error:
