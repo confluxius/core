@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import stat
+import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -76,14 +77,19 @@ def data(tmp_path):
     return tmp_path / "data"
 
 
-def test_the_key_is_made_once_and_only_the_platform_may_read_it(data):
+def test_the_key_is_made_once(data):
     first = public_key(data)
     assert first.startswith("ssh-ed25519 ")
     assert public_key(data) == first
     private = data / "ssh" / "id_ed25519"
-    assert stat.S_IMODE(private.stat().st_mode) == 0o600
-    assert stat.S_IMODE((data / "ssh").stat().st_mode) == 0o700
     assert private.read_text().startswith("-----BEGIN OPENSSH PRIVATE KEY-----")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows knows no file modes")
+def test_only_the_platform_may_read_the_key(data):
+    public_key(data)
+    assert stat.S_IMODE((data / "ssh" / "id_ed25519").stat().st_mode) == 0o600
+    assert stat.S_IMODE((data / "ssh").stat().st_mode) == 0o700
 
 
 def test_the_fingerprint_is_the_one_openssh_shows():
