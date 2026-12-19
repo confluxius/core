@@ -654,11 +654,15 @@ class App:
                 " the YAML file only (config_versions_lost)"
             )
 
-    async def start_probe(self, result: ConfigResult) -> None:
+    async def start_probe(self, result: ConfigResult, series_dir: Path | None = None) -> None:
         """Prepare the plugin host for the one instance of `only_instance` and open its resource.
 
         Neither the scheduler nor the host is run: the caller starts `self.plugins.run()` and
-        reads the jobs from `self.scheduler`. Nothing is stored and no file is written."""
+        reads the jobs from `self.scheduler`. Nothing is stored in the data directory; with
+        `series_dir` (a throwaway directory of the caller) a service can publish its series
+        there, so that its round runs as it does in operation."""
+        if series_dir is not None:
+            await self._open_series(series_dir)
         self._prepare_plugins(result)
         if self.resources is not None and self.resources.info():
             await self.resources.open_all()
@@ -679,7 +683,10 @@ class App:
                     runner.cancel()
                     await asyncio.gather(runner, return_exceptions=True)
             finally:
-                await self._close_resources(deadline)
+                try:
+                    await self._close_resources(deadline)
+                finally:
+                    await self._close_series(deadline)
 
     def _prepare_run(self) -> ConfigResult:
         """The start of `run` before the groups: stop handler, data directory, configuration,
@@ -983,15 +990,23 @@ class App:
             return
         try:
             from confluxius.system_metrics import SystemMetrics
-            from confluxius.web.access import effective_bind
+            from confluxius.web.access import effective_bind, present_host
             from confluxius.web.api import create_app
             from confluxius.web.server import WebServer
             from confluxius.web.stream import StreamLimiter
 
             settings = AuthSettings.from_settings(self.settings["auth"], section)
             has_users = self.auth is not None and self.auth.enforcing
+            configured = section["host"]
+            listen = present_host(configured)
+            if listen != configured:
+                log.warning(
+                    "web_host_absent: %s is not an address of this machine (a backup of another"
+                    " device, or the network is not up yet); listening on all addresses",
+                    configured,
+                )
             host, network = effective_bind(
-                section["host"],
+                listen,
                 has_users=has_users,
                 # without a login that works there is nothing to set up: loopback only
                 setup_from_network=section["setup_from_network"]
@@ -2553,13 +2568,14 @@ class App:
             settings=settings,
         )
 
-    async def _open_series(self) -> None:
-        """Open series.db for the versioned series (prices, forecasts). A failure leaves the
-        platform running without them: publishing and the API answer `series_unavailable`."""
+    async def _open_series(self, directory: Path | None = None) -> None:
+        """Open series.db for the versioned series (prices, forecasts), in the data directory
+        unless a probe names another. A failure leaves the platform running without them:
+        publishing and the API answer `series_unavailable`."""
         settings = SeriesSettings.from_settings(self.settings["storage"]["series"])
         if not settings.enabled:
             return
-        path = self.platform.data_dir / SERIES_DB
+        path = (directory or self.platform.data_dir) / SERIES_DB
         database = Database(
             path,
             migrations=SERIES_MIGRATIONS,

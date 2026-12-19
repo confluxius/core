@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from confluxius.core.netguard import check_target
+from confluxius.core.netguard import check_target, check_targets
 from confluxius.core.tool_errors import ToolError
 
 
@@ -188,3 +188,22 @@ def test_loopback_at_the_port_of_the_platform_is_its_own_port():
             local_addresses=lambda: {"127.0.0.1"},
         )
     assert refused.value.code == "own_port"
+
+
+def test_every_checked_address_of_a_name_in_the_order_of_the_lookup():
+    async def both(_host, _port):
+        return ["::1", "127.0.0.1"]
+
+    assert asyncio.run(check_targets("localhost", 1883, resolver=both, allow_loopback=True)) == [
+        "::1",
+        "127.0.0.1",
+    ]
+    assert asyncio.run(check_target("localhost", 1883, resolver=both, allow_loopback=True)) == "::1"
+
+
+def test_one_address_not_allowed_refuses_the_whole_name():
+    async def mixed(_host, _port):
+        return ["192.168.1.10", "8.8.8.8"]
+
+    with pytest.raises(ToolError, match="address_not_allowed"):
+        asyncio.run(check_targets("broker.example", 1883, resolver=mixed))

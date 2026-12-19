@@ -103,6 +103,8 @@ def test_restore_prints_json_and_exits_0(env, tmp_path, monkeypatch, capsys):
 
 
 def test_restore_says_that_releases_come_with_the_backup(env, tmp_path, monkeypatch, capsys):
+    for name in ("LC_ALL", "LC_MESSAGES", "LANG"):  # an English terminal
+        monkeypatch.delenv(name, raising=False)
     _, _, target = env
     assert main(["backup", str(target)]) == 0
     path = json.loads(capsys.readouterr().out)["path"]
@@ -245,3 +247,60 @@ def test_the_configuration_named_with_config_is_the_one_saved_and_restored(
     assert code == 0, capsys.readouterr().err
     assert there.read_text(encoding="utf-8") == "name: Meine\n"
     assert not (other / "config" / "confluxius.yaml").exists()
+
+
+def test_restore_with_config_names_the_configuration_files(env, tmp_path, monkeypatch, capsys):
+    # the output listed only the databases, though confluxius.yaml and secrets.yaml came back too
+    _, config, target = env
+    (config / "confluxius.yaml").write_text("web: {port: 8470}\n", encoding="utf-8")
+    (config / "secrets.yaml").write_text("{}\n", encoding="utf-8")
+    assert main(["backup", str(target)]) == 0
+    path = json.loads(capsys.readouterr().out)["path"]
+    other_folders(tmp_path, monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORD + "\n"))
+
+    assert main(["restore", path, "--password-stdin", "--with-config"]) == 0
+
+    body = json.loads(capsys.readouterr().out)
+    assert body["configuration"] == ["confluxius.yaml", "secrets.yaml"]
+
+
+def test_restore_without_config_names_no_configuration(env, tmp_path, monkeypatch, capsys):
+    _, _, target = env
+    assert main(["backup", str(target)]) == 0
+    path = json.loads(capsys.readouterr().out)["path"]
+    other_folders(tmp_path, monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORD + "\n"))
+
+    assert main(["restore", path, "--password-stdin"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["configuration"] == []
+
+
+@pytest.mark.parametrize(
+    ("variables", "words"),
+    [
+        ({"LANG": "de_DE.UTF-8"}, "Hauptschalter"),
+        ({"LANG": "en_GB.UTF-8"}, "master switch"),
+        ({"LC_ALL": "de_AT.UTF-8", "LANG": "en_US.UTF-8"}, "Hauptschalter"),
+        ({}, "master switch"),
+    ],
+)
+def test_the_restore_note_speaks_the_language_of_the_terminal(
+    env, tmp_path, monkeypatch, capsys, variables, words
+):
+    # in a German terminal the note was English
+    for name in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    _, _, target = env
+    assert main(["backup", str(target)]) == 0
+    path = json.loads(capsys.readouterr().out)["path"]
+    other_folders(tmp_path, monkeypatch)
+    monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORD + "\n"))
+
+    assert main(["restore", path, "--password-stdin"]) == 0
+
+    notes = [line for line in capsys.readouterr().err.splitlines() if line.startswith("note:")]
+    assert len(notes) == 1 and words in notes[0]

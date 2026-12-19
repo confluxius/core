@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import { RouterLink } from "vue-router";
 import { reasonText, resultText, resultTone, summary } from "../stores/automationText";
 import { useAutomations } from "../stores/automations";
-import { valueName, valueText } from "../stores/ruleNames";
+import { valueName, valueText, valueUnit } from "../stores/ruleNames";
 import { useSession } from "../stores/session";
 import { t } from "../text";
 
@@ -18,6 +18,7 @@ onBeforeUnmount(() => automations.stop());
 
 const nameOf = (id: string): string => valueName(id, automations.entities, automations.devices);
 const valueOf = (id: string, code: string): string => valueText(id, code, automations.entities);
+const unitOf = (id: string): string => valueUnit(id, automations.entities);
 const canSwitch = computed(() => session.role === "operator");
 /** Rules in the file cannot be changed here; the others only by an operator. */
 const canEdit = computed(() => canSwitch.value && !automations.fromYaml);
@@ -68,7 +69,7 @@ async function toggle(id: string, stored: boolean, event: Event): Promise<void> 
           <RouterLink v-if="canEdit" class="edit" :to="`/automationen/${encodeURIComponent(item.rule.id)}`" :data-test="`edit-${item.rule.id}`">
             {{ t("automations.editor.edit") }}
           </RouterLink>
-          <span class="dim" data-test="summary">{{ summary(item.rule, nameOf, valueOf) }}</span>
+          <span class="dim" data-test="summary">{{ summary(item.rule, nameOf, valueOf, unitOf) }}</span>
           <span v-if="item.status && item.status.incomplete.length > 0" class="warnline" data-test="incomplete">
             {{ t("automations.incomplete") }}:
             {{ item.status.incomplete.map((reason) => t(`automations.incomplete.${reason}`)).join(", ") }}

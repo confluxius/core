@@ -8,6 +8,10 @@ enforced, exactly as before phase 8c.
 
 from __future__ import annotations
 
+import errno
+import ipaddress
+import socket
+from collections.abc import Callable
 from typing import Literal, Protocol
 
 from starlette.responses import JSONResponse
@@ -132,6 +136,32 @@ class AuthGate(Protocol):
     def authenticate(self, token: str) -> Principal | None: ...
 
     def is_live(self, token_id: int) -> bool: ...
+
+
+def _can_bind(host: str) -> bool:
+    """Whether this machine has the address: binding to it with a free port works. Only a missing
+    address says no; any other failure is left to the real start, which reports it."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.bind((host, 0))
+    except OSError as error:
+        return error.errno != errno.EADDRNOTAVAIL
+    return True
+
+
+def present_host(host: str, *, can_bind: Callable[[str], bool] = _can_bind) -> str:
+    """The host to listen on: a literal address this machine does not have, such as one a backup
+    of another device brought along or one whose network is not up yet, would leave the interface
+    unreachable; then all addresses, as a new installation listens. Names, loopback and the
+    unspecified addresses stay."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if address.is_unspecified or address.is_loopback or can_bind(host):
+        return host
+    return "::" if address.version == 6 else "0.0.0.0"
 
 
 def effective_bind(

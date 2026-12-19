@@ -468,5 +468,6 @@
   "notify.month.9": "9",
   "notify.month.10": "10",
   "notify.month.11": "11",
-  "notify.month.12": "12"
+  "notify.month.12": "12",
+  "cli.restore_note": "Eine Sicherung bringt den Hauptschalter der Steuerung und die Ausgangsfreigaben auf ihrem damaligen Stand mit; prüfen Sie beide, bevor Sie sich darauf verlassen."
 }

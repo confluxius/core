@@ -8,6 +8,7 @@ import getpass
 import json
 import logging
 import math
+import os
 import sqlite3
 import sys
 from dataclasses import asdict
@@ -47,10 +48,23 @@ from confluxius.storage.restore import KNOWN_SCHEMAS, RestoreResult, restore_bac
 from confluxius.submission.cli import capture_command
 
 _SECRETS_FILE = "secrets.yaml"
-_RESTORE_NOTE = (
-    "note: a backup brings the master switch of control and the output releases it was made"
-    " with; check them before you rely on them."
-)
+
+
+def _terminal_language() -> str:
+    """The language of the terminal (LC_ALL, LC_MESSAGES, LANG), for lines meant for people;
+    English when none is set. JSON and keywords stay as they are."""
+    for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(name, "")
+        if value and value not in ("C", "POSIX"):
+            return value.split(".")[0].split("_")[0].lower()
+    return "en"
+
+
+def _restore_note() -> str:
+    translator = Translator()
+    translator.load_namespace("core", CORE_LOCALES)
+    return "note: " + translator.translate("core.cli.restore_note", _terminal_language())
+
 
 _CONFIG_HELP = "configuration file"
 _CONFIG_NAME = "confluxius.yaml"
@@ -317,6 +331,7 @@ def _storage_command(argv: list[str]) -> int:
             done = _restore(args, platform.data_dir, config_dir, now)
             body = {
                 "restored": done.restored,
+                "configuration": done.configuration,
                 "moved_to": None if done.moved_to is None else str(done.moved_to),
             }
     except KeyFileError as error:
@@ -327,7 +342,7 @@ def _storage_command(argv: list[str]) -> int:
         return 1
     print(json.dumps(body, indent=2, ensure_ascii=False))
     if argv[0] == "restore":
-        print(_RESTORE_NOTE, file=sys.stderr)
+        print(_restore_note(), file=sys.stderr)
     return 0
 
 

@@ -129,6 +129,32 @@ def _checked(text: str, allow_loopback: bool) -> str:
     return str(address)
 
 
+async def check_targets(
+    host: str,
+    port: int,
+    *,
+    own_ports: Collection[int] = (),
+    resolver: Resolver = system_resolver,
+    local_addresses: Callable[[], Collection[str]] | None = None,
+    allow_loopback: bool = False,
+    resolve_seconds: float = RESOLVE_SECONDS,
+) -> list[str]:
+    """Every checked address of `host` as text, in the order of the lookup, or `ToolError` as in
+    `check_target`. A connection tries them one after the other: a name such as `localhost`
+    often comes as `::1` first, while the server listens on IPv4 only."""
+    if not _supported(host, port):
+        raise ToolError("unsupported_host")
+    literal = _address(host.strip("[]"))
+    if literal is not None:
+        found = [str(literal) if literal.version == 4 else host.strip("[]")]
+    else:
+        found = await _resolved(host, port, resolver, resolve_seconds, allow_loopback)
+    checked = [_checked(text, allow_loopback) for text in found]
+    if port in own_ports and any(_own(address, local_addresses) for address in checked):
+        raise ToolError("own_port")
+    return checked
+
+
 async def check_target(
     host: str,
     port: int,
@@ -144,14 +170,13 @@ async def check_target(
     for tests and for `confluxius capture`, run at the machine itself; for any other address
     typed in the web interface it is never set. `local_addresses` replaces the question to the machine which addresses
     are its own (tests)."""
-    if not _supported(host, port):
-        raise ToolError("unsupported_host")
-    literal = _address(host.strip("[]"))
-    if literal is not None:
-        found = [str(literal) if literal.version == 4 else host.strip("[]")]
-    else:
-        found = await _resolved(host, port, resolver, resolve_seconds, allow_loopback)
-    checked = [_checked(text, allow_loopback) for text in found]
-    if port in own_ports and any(_own(address, local_addresses) for address in checked):
-        raise ToolError("own_port")
+    checked = await check_targets(
+        host,
+        port,
+        own_ports=own_ports,
+        resolver=resolver,
+        local_addresses=local_addresses,
+        allow_loopback=allow_loopback,
+        resolve_seconds=resolve_seconds,
+    )
     return checked[0]

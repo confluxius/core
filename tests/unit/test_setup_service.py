@@ -1319,3 +1319,31 @@ def test_the_rows_of_a_profile_check_carry_names_and_value_texts(loaded):
     assert row["name_text"] == "Status"
     assert row["value_texts"]["mpp_search"] == "MPP-Suche"
     assert row["raw"] == "3"  # the raw value stays as the device sent it
+
+
+def test_a_broker_name_is_tried_at_each_of_its_addresses(loaded, tmp_path, monkeypatch):
+    """`localhost` often resolves to ::1 first; a broker that listens on IPv4 only is still found
+    (the test went to the first address only and reported `unreachable`)."""
+    import functools
+
+    import confluxius.setup_service as setup_module
+    from confluxius.core.netguard import check_targets
+    from confluxius.simulator.mqtt import MqttBroker
+
+    async def both(_host, _port):
+        return ["::1", "127.0.0.1"]
+
+    async def scenario():
+        broker = MqttBroker()
+        port = await broker.start("127.0.0.1", 0)
+        try:
+            # the platform's own check, with a lookup that gives ::1 before 127.0.0.1
+            monkeypatch.setattr(
+                setup_module, "check_targets", functools.partial(check_targets, resolver=both)
+            )
+            service = broker_service(loaded, tmp_path)
+            return await service.test(broker_draft(port, host="broker.example"))
+        finally:
+            await broker.close()
+
+    assert asyncio.run(scenario()) == {"ok": True, "problem": None}

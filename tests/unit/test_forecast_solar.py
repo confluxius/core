@@ -265,6 +265,8 @@ def test_the_device_has_the_four_points_and_shows_power_now():
     (device,) = context.devices
     assert device.device_key == DEVICE_KEY == "forecast"
     assert device.manufacturer == "Forecast.Solar"
+    # a service has no model: the list showed "Forecast.Solar estimate"
+    assert device.model == ""
     assert tuple(e.point for e in device.entities) == POINTS
     assert [e.unit for e in device.entities] == ["W", "kWh", "kWh", "kWh"]
     assert plugin.display_defaults(device.entities) == ("power_now",)

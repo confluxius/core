@@ -39,7 +39,7 @@ const FOUND = {
     format: "sml",
     server_id: "1EMH0012345",
     manufacturer: "EMH",
-    known: ["1-0:1.8.0*255", "1-0:2.8.0*255", "1-0:16.7.0*255"],
+    known: ["1-0:1.8.0*255", "1-0:2.8.0*255", "1-0:16.7.0*255", "1-0:32.7.0*255"],
     unknown: [],
     coarse_counters: false,
   },
@@ -127,6 +127,10 @@ describe("wizard, SML meter", () => {
     expect(wrapper.get("[data-test=found]").text()).toContain("SML");
     expect(wrapper.get("[data-test=found]").text()).toContain("9600");
     expect(wrapper.get("[data-test=found]").text()).toContain("1EMH0012345");
+    // the values by name; an unknown one by its short code
+    expect(wrapper.get("[data-test=found]").text()).toContain("Bezug gesamt (1.8.0), Einspeisung gesamt (2.8.0), Wirkleistung (16.7.0)");
+    expect(wrapper.get("[data-test=found]").text()).toContain("Wirkleistung (16.7.0), 32.7.0");
+    expect(wrapper.get("[data-test=found]").text()).not.toContain("1-0:1.8.0*255");
     await wrapper.get("[data-test=wizard-next]").trigger("click");
     await flushPromises();
     const grid = instance(wrapper.get("[data-test=role-obis_1_0_1_8_0_255]").element, HTMLSelectElement);
@@ -176,6 +180,8 @@ describe("wizard, SML meter", () => {
   it("create posts resource and integration with roles", async () => {
     const { wrapper, api } = await fillAndCreate({ "POST /api/v1/integrations": CREATED });
     expect(wrapper.get("[data-test=summary]").text()).toContain("Netzübergabe");
+    expect(wrapper.get("[data-test=summary]").text()).toContain("SML");
+    expect(wrapper.get("[data-test=summary]").text()).not.toMatch(/\bsml\b/);
     await wrapper.get("[data-test=create]").trigger("click");
     await flushPromises();
     const body = sentBody(api, "POST /api/v1/integrations", isSentIntegration);

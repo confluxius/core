@@ -25,6 +25,12 @@ const router = useRouter();
 const added = ref(typeof route?.query.added === "string" ? route.query.added : null);
 const addedFirst = typeof route?.query.state === "string" ? route.query.state : "";
 const addedState = computed(() => (added.value ? devices.instanceState(added.value) : null) ?? addedFirst);
+/** The new device by the name the list shows; its instance id until the device has reported. */
+const addedName = computed(() => {
+  const id = added.value;
+  if (!id) return "";
+  return devices.devices.find((d) => d.instance === id && !d.orphaned)?.name || id;
+});
 const addedText = computed(() => {
   const key = `wizard.state.${addedState.value}`;
   const text = t(key);
@@ -196,7 +202,7 @@ function stateText(device: DeviceView): string {
     </div>
 
     <p v-if="added" class="note ok" role="status" data-test="added-note">
-      {{ t("wizard.added", { name: added, state: addedText }) }}
+      {{ t("wizard.added", { name: addedName, state: addedText }) }}
     </p>
 
     <p v-if="!devices.connected" class="note" role="status" data-test="stream-lost">

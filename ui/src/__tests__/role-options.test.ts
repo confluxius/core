@@ -43,6 +43,27 @@ describe("rolesForUnit", () => {
 });
 
 describe("the roles in the step name", () => {
+  it("names a value as the test told it, not by its point", () => {
+    setActivePinia(createPinia());
+    const wizard = useWizard();
+    wizard.testResult = {
+      ok: true,
+      state: "ok",
+      entities: [
+        { point: "ac_power", value: "107", quality: "good", unit: "W", name_text: "AC-Leistung", role_default: "pv_production", role_suggested: null },
+        { point: "obis_1_0_1_8_0_255", value: "1", quality: "good", unit: "kWh", role_default: null, role_suggested: null },
+        { point: "odd_point", value: "1", quality: "good", unit: "W", role_default: null, role_suggested: null },
+      ],
+      items: [],
+    };
+    wizard.roles = { ac_power: "pv_production", obis_1_0_1_8_0_255: "grid_import", odd_point: "none" };
+    const labels = mount(StepName).findAll("label").map((l) => l.text());
+    expect(labels).toContain("AC-Leistung");
+    expect(labels).toContain("Bezug gesamt (1.8.0)");
+    expect(labels).toContain("odd_point");
+    expect(labels).not.toContain("ac_power");
+  });
+
   it("offers all power roles for a power value of the test", () => {
     setActivePinia(createPinia());
     const wizard = useWizard();

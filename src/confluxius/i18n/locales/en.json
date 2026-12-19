@@ -468,5 +468,6 @@
   "notify.month.9": "Sep",
   "notify.month.10": "Oct",
   "notify.month.11": "Nov",
-  "notify.month.12": "Dec"
+  "notify.month.12": "Dec",
+  "cli.restore_note": "a backup brings the master switch of control and the output releases it was made with; check them before you rely on them."
 }

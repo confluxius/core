@@ -259,13 +259,11 @@ export const useDevices = defineStore("devices", () => {
     }
     states.value = { ...states.value, [record.entity_uid]: record };
     if (fresh) fresh[record.entity_uid] = record;
-    // a value of an entity that is not listed yet: a device appeared (learned from its data)
+    // a value of an entity that is not listed yet (a device appeared, learned from its data) or
+    // that is listed as orphaned (a removed device was set up again): the lists are out of date
     const now = Date.now();
-    if (
-      loaded.value &&
-      !entities.value.some((e) => e.uid === record.entity_uid) &&
-      now - lastReload > MIN_RELOAD_MS
-    ) {
+    const listed = entities.value.find((e) => e.uid === record.entity_uid);
+    if (loaded.value && (!listed || listed.orphaned) && now - lastReload > MIN_RELOAD_MS) {
       lastReload = now;
       void loadAll().catch(() => undefined);
     }

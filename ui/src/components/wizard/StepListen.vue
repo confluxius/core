@@ -9,6 +9,17 @@ const wizard = useWizard();
 
 const found = computed(() => wizard.listenResult?.found ?? null);
 
+/** A value the meter sends, by name where the wizard knows it: `1-0:1.8.0*255` is "Bezug gesamt (1.8.0)";
+ * an unknown one keeps its short code (C.D.E). */
+function valueText(code: string): string {
+  const point = pointName(code);
+  const text = t(`wizard.point.${point}`);
+  if (text !== `wizard.point.${point}`) return text;
+  // obis_A_B_C_D_E_F: the short code is C.D.E
+  const parts = point.split("_");
+  return parts.length === 7 ? parts.slice(3, 6).join(".") : code;
+}
+
 async function run(): Promise<void> {
   const device = wizard.resource?.device;
   if (!device) return;
@@ -71,7 +82,7 @@ const causes = ["cause_head", "cause_wire", "cause_baud", "cause_busy"] as const
           <dd>{{ found.manufacturer }}</dd>
         </template>
         <dt>{{ t("wizard.listen.values") }}</dt>
-        <dd class="data">{{ Array.isArray(found.known) ? found.known.join(", ") : "" }}</dd>
+        <dd class="data">{{ Array.isArray(found.known) ? found.known.map(valueText).join(", ") : "" }}</dd>
       </dl>
     </div>
     <div v-else-if="wizard.listenResult" class="none" data-test="no-telegram">

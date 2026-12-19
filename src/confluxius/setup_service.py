@@ -26,7 +26,7 @@ from confluxius.core.broker_check import check_broker, generate_client_id
 from confluxius.core.broker_listen import Heard, listen_broker
 from confluxius.core.clock import Clock, within
 from confluxius.core.endpoints import default_port, is_serial_bus
-from confluxius.core.netguard import check_target
+from confluxius.core.netguard import check_target, check_targets
 from confluxius.core.session import Session
 from confluxius.core.tool_errors import ToolError
 from confluxius.core.transport import Transport
@@ -38,6 +38,8 @@ from confluxius.plugin_api import (
     BrokerSettings,
     Connection,
     Credentials,
+    EntityDescription,
+    EntityType,
     ExportIntegration,
     PluginKind,
     Secret,
@@ -53,6 +55,7 @@ from confluxius.plugins.profile_check import (
 )
 from confluxius.plugins.raw_values import raw_values_block
 from confluxius.probe import EXIT_COMMUNICATION, probe_instance
+from confluxius.transports.resolver import FixedAddresses
 from confluxius.transports.tcp import TcpTransport
 
 __all__ = ["ProbePlatform", "SetupService", "ToolError"]
@@ -146,6 +149,68 @@ def _entity_row(
     }
 
 
+def _published(body: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """The values an instance published itself in the probe (a service); malformed ones are
+    left out."""
+    published = body.get("published")
+    if not isinstance(published, Mapping):
+        return {}
+    return {
+        point: outcome
+        for point, outcome in published.items()
+        if isinstance(point, str) and isinstance(outcome, Mapping)
+    }
+
+
+def _registered(body: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Model and firmware a plugin without a profile told through its device record, in the
+    shape of an identification without checks; None when it told neither."""
+    told = body.get("registered")
+    if not isinstance(told, Mapping):
+        return None
+    model, firmware = told.get("model"), told.get("firmware")
+    if not (isinstance(model, str) and isinstance(firmware, str)) or not (model or firmware):
+        return None
+    return {
+        "model": model,
+        "firmware": firmware,
+        "serial": "",
+        "checks": [],
+        "suggestions": [],
+        "firmware_unchecked": [],
+    }
+
+
+def _every_of(netcheck: Callable[..., Awaitable[str]]) -> Callable[..., Awaitable[list[str]]]:
+    """A check of one address as a check of every address (a check put in for tests)."""
+
+    async def every(host: str, port: int, **options: Any) -> list[str]:
+        return [await netcheck(host, port, **options)]
+
+    return every
+
+
+def _discovered_entities(body: Mapping[str, Any]) -> dict[str, EntityDescription]:
+    """The descriptions the probe found in the discovery of a plugin without a profile; a
+    malformed one is left out (its value is then called by its key)."""
+    found: dict[str, EntityDescription] = {}
+    for item in body.get("described") or ():
+        try:
+            entity = EntityDescription(
+                point=item["point"],
+                name=item["name"],
+                entity_type=EntityType(item["entity_type"]),
+                measurement_class=item["measurement_class"],
+                unit=item["unit"],
+                role=item["role"],
+                name_params=item["name_params"],
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        found[entity.point] = entity
+    return found
+
+
 def _named_row(
     row: dict[str, Any], entity: Any, translator: Translator, plugin: str, language: str
 ) -> dict[str, Any]:
@@ -159,18 +224,27 @@ def _named_row(
 
 
 def named_values(
-    answer: dict[str, Any], profile: Any, translator: Translator, plugin: str, language: str
+    answer: dict[str, Any],
+    profile: Any,
+    translator: Translator,
+    plugin: str,
+    language: str,
+    discovered: Mapping[str, EntityDescription] | None = None,
 ) -> dict[str, Any]:
     """A test answer whose values (and the rows of its profile check) carry their names and the
-    texts of their codes in `language`, as the profile describes them."""
+    texts of their codes in `language`, as the profile describes them; without a profile, as the
+    plugin's discovery (`discovered`) did."""
     points = profile.points if profile is not None else {}
+    found = discovered or {}
+
+    def entity_of(point: str) -> Any:
+        if profile is not None:
+            return getattr(points.get(point), "entity", None)
+        return found.get(point)
 
     def named(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [
-            _named_row(
-                row, getattr(points.get(row["point"]), "entity", None), translator, plugin, language
-            )
-            for row in rows
+            _named_row(row, entity_of(row["point"]), translator, plugin, language) for row in rows
         ]
 
     result = {**answer, "entities": named(answer["entities"])}
@@ -332,6 +406,8 @@ class SetupService:
         self._listening = listening
         self._prober = prober
         self._netcheck = netcheck
+        # a broker: every checked address, tried in turn; a check put in for tests stays the one
+        self._netcheck_all = check_targets if netcheck is check_target else _every_of(netcheck)
         self._own_ports = own_ports
         # the addresses of this machine; None: the platform asks the system (tests set it)
         self._local_addresses: Callable[[], Collection[str]] | None = None
@@ -597,11 +673,11 @@ class SetupService:
         if set(draft) != {"resource"}:
             raise ToolError("invalid_parameter")
         with self._alone():
-            address, port, protocol, login = await self._broker_login(
+            addresses, port, protocol, login = await self._broker_login(
                 _READER_BROKER, draft["resource"]
             )
             problem = await check_broker(
-                TcpTransport(self._clock, address, port),
+                self._broker_transport(addresses, port),
                 protocol,
                 self._clock,
                 PROBE_RESPONSE_SECONDS,
@@ -640,8 +716,8 @@ class SetupService:
         return await self._listen(*dialed, topic_filter)
 
     async def _heard_at(self, resource: object, topic_filter: str) -> Heard:
-        address, port, protocol, login = await self._broker_login(_READER_BROKER, resource)
-        transport = TcpTransport(self._clock, address, port)
+        addresses, port, protocol, login = await self._broker_login(_READER_BROKER, resource)
+        transport = self._broker_transport(addresses, port)
         return await self._listen(transport, protocol, login, topic_filter)
 
     async def _listen(
@@ -658,13 +734,17 @@ class SetupService:
             had_credentials=login,
         )
 
+    def _broker_transport(self, addresses: list[str], port: int) -> TcpTransport:
+        """A connection to a broker that tries each checked address in turn, no other."""
+        return TcpTransport(self._clock, addresses[0], port, resolver=FixedAddresses(addresses))
+
     async def _broker_login(
         self, attachment, resource: object
-    ) -> tuple[str, int, BrokerProtocol, bool]:
-        """The checked address of a typed broker, the protocol with its login, and whether
+    ) -> tuple[list[str], int, BrokerProtocol, bool]:
+        """The checked addresses of a typed broker, the protocol with its login, and whether
         there is one."""
         typed = self._typed_broker(resource)
-        address, port = await self._checked_broker(attachment, typed)
+        addresses, port = await self._checked_broker(attachment, typed)
         username = typed.get("username") or ""
         credentials = (
             Credentials(username, Secret(typed.get("password") or "")) if username else None
@@ -677,7 +757,7 @@ class SetupService:
         except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
             log.error("broker test: no protocol: %s", type(error).__name__)
             raise ToolError("test_failed") from None
-        return address, port, protocol, credentials is not None
+        return addresses, port, protocol, credentials is not None
 
     def confirm_profile(
         self,
@@ -771,7 +851,9 @@ class SetupService:
         }
         code, body = await self._probe(resource, entry, lent)
         answer = self._answer(code, body, candidate, extras.get("profile"), extras.get("variant"))
-        return self._named(answer, candidate, extras.get("profile"), language)
+        return self._named(
+            answer, candidate, extras.get("profile"), language, _discovered_entities(body)
+        )
 
     async def _test_export(self, target: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
         """The test of an export target: at a server of its own or at a broker."""
@@ -899,22 +981,23 @@ class SetupService:
             raise ToolError("invalid_parameter")
         return dict(resource)
 
-    async def _checked_broker(self, attachment, typed: Mapping[str, Any]) -> tuple[str, int]:
-        """The one checked address and the port of a typed broker; it may run on this machine."""
+    async def _checked_broker(self, attachment, typed: Mapping[str, Any]) -> tuple[list[str], int]:
+        """Every checked address and the port of a typed broker; it may run on this machine.
+        All of them: `localhost` often comes as ::1 first while the broker listens on IPv4."""
         port = typed.get("port")
         if port is None:
             port = attachment.default_port or 1883
         options = self._net_options()
-        return await self._netcheck(typed["host"], port, allow_loopback=True, **options), port
+        return await self._netcheck_all(typed["host"], port, allow_loopback=True, **options), port
 
     async def _test_broker(self, candidate: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
         """Log in at the broker and leave again; nothing is published and nothing is kept."""
         if set(draft) != {"plugin", "resource"}:
             raise ToolError("invalid_parameter")
         attachment = self._broker_attachment(candidate)
-        address, port, protocol, login = await self._broker_login(attachment, draft["resource"])
+        addresses, port, protocol, login = await self._broker_login(attachment, draft["resource"])
         problem = await check_broker(
-            TcpTransport(self._clock, address, port),
+            self._broker_transport(addresses, port),
             protocol,
             self._clock,
             PROBE_RESPONSE_SECONDS,
@@ -1231,11 +1314,16 @@ class SetupService:
         return json.dumps(content)  # JSON is YAML
 
     def _named(
-        self, answer: dict[str, Any], candidate: Candidate, profile_key: str | None, language: str
+        self,
+        answer: dict[str, Any],
+        candidate: Candidate,
+        profile_key: str | None,
+        language: str,
+        discovered: Mapping[str, EntityDescription] | None = None,
     ) -> dict[str, Any]:
         profile = next((p for p in candidate.profiles if p.key == profile_key), None)
         plugin = candidate.manifest.id if candidate.manifest else ""
-        return named_values(answer, profile, self._translator, plugin, language)
+        return named_values(answer, profile, self._translator, plugin, language, discovered)
 
     def _answer(
         self,
@@ -1252,24 +1340,35 @@ class SetupService:
             for name, point in (profile.points.items() if profile is not None else ())
             if point.entity is not None
         }
+        if profile is None:
+            described = _discovered_entities(body)
         entities = [
             _entity_row(point, outcome, described.get(point), suggested.get(point))
             for item in body.get("items", [])
             for point, outcome in item.get("points", {}).items()
         ]
+        if not entities and code == 0:
+            # a service reads no groups: its values are those it published after its fetch
+            entities = [
+                _entity_row(point, outcome, described.get(point), suggested.get(point))
+                for point, outcome in _published(body).items()
+            ]
         if code == 0 and not entities and _refused_all(body):
             # the device answered, but refused every register (each asked alone): what answers
             # at this address is not a device of this kind
             device = {**body.get("device", {}), "last_error": "device_exception"}
             code, body = EXIT_COMMUNICATION, {**body, "device": device}
         state = {0: "ok"}.get(code, "failed")
+        # the device record tells model and firmware only of a device without a profile: with a
+        # profile it may carry the profile's model, and a service names its interface there
+        own_record = profile is None and candidate.manifest.kind != PluginKind.SERVICE.value
         answer: dict[str, Any] = {
             "ok": code == 0,
             "problem": None if code == 0 else _problem(body, candidate),
             "state": state,
             "exit_code": code,
             "device": body.get("device", {}),
-            "identity": body.get("identity"),
+            "identity": body.get("identity") or (_registered(body) if own_record else None),
             "entities": entities,
             "items": body.get("items", []),
         }

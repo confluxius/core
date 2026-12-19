@@ -83,7 +83,7 @@ onMounted(() => {
       <BusySpinner />{{ t("wizard.test.running") }}
     </p>
     <template v-else-if="result?.ok">
-      <p>{{ t("wizard.test.ok") }}</p>
+      <p>{{ t(wizard.plugin?.kind === "service" ? "wizard.test.ok_service" : "wizard.test.ok") }}</p>
       <dl v-if="identity" data-test="identity">
         <dt>{{ t("wizard.test.model") }}</dt>
         <dd>{{ identity.model }}</dd>

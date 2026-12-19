@@ -88,3 +88,41 @@ def test_two_planes_land_as_one_series(tmp_path):
     assert {p.value for p in power.points} == {Decimal(150)}  # both planes summed
     assert seen["devices"] == [("PV-Prognose", "forecast_solar")]
     assert seen["states"].count(Decimal("3.45")) == 2  # 23 h x 150 Wh, today and tomorrow
+
+
+def test_the_probe_of_the_wizard_shows_the_forecast(tmp_path):
+    """The wizard's test of Forecast.Solar: the throwaway platform stores the series in a
+    throwaway store, and the values of the forecast come back for the test page."""
+    from confluxius.platform import GenericPlatform
+    from confluxius.probe import probe_instance
+
+    port = free_port()
+    config = tmp_path / "confluxius.yaml"
+    config.write_text(
+        "resources:\n"
+        f"  - {{id: fs, kind: http, host: 127.0.0.1, port: {port}, adapter: http}}\n"
+        "integrations:\n"
+        "  - {id: pv, plugin: forecast_solar, connection: {resource: fs},"
+        " settings: {latitude: 52, longitude: 12,"
+        " plane1_declination: 30, plane1_azimuth: 180, plane1_kwp: 4}}\n",
+        encoding="utf-8",
+    )
+    platform = GenericPlatform(tmp_path, tmp_path / "data")
+
+    async def scenario():
+        device = HttpDevice(routes={"/estimate/52/12/30/0/4": estimate_body(100)})
+        server = await device.serve("127.0.0.1", port)
+        try:
+            return await probe_instance(platform, config, "pv", probe_seconds=15.0)
+        finally:
+            server.close()
+            device.drop_connections()
+            await server.wait_closed()
+
+    code, body = asyncio.run(scenario())
+
+    assert code == 0 and body["device"]["fetched"] is True
+    published = body["published"]
+    assert Decimal(published["energy_today"]["value"]) == Decimal("2.3")  # 23 hours of 100 Wh
+    assert {d["point"]: d["unit"] for d in body["described"]}["energy_today"] == "kWh"
+    assert not list((tmp_path / "data").glob("series*"))

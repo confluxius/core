@@ -101,7 +101,7 @@ Kostal-Wechselrichter (PIKO IQ, PLENTICORE, PIKO CI) und Smart Energy Meter übe
 
 ## Stromzähler
 
-Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lesekopf.
+Elektronische Haushaltszähler (eHZ) und andere Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lesekopf.
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |

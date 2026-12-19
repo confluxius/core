@@ -1,6 +1,6 @@
 {
   "name": "Meters",
-  "description": "Electricity meters with an optical interface (SML, D0) over a USB infrared reading head.",
+  "description": "Electronic household meters (eHZ) and other electricity meters with an optical interface (SML, D0) over a USB infrared reading head.",
   "meter.obis.1_8_0": "Import total",
   "meter.obis.1_8_1": "Import tariff 1",
   "meter.obis.1_8_2": "Import tariff 2",

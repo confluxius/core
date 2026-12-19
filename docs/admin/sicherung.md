@@ -116,7 +116,7 @@ Jede Datei behält das Passwort, das beim Erstellen galt. Nach einem Passwortwec
 Vorher beachten:
 
 - **Läuft das alte Gerät noch, schalten Sie es aus.** Die Sicherung bringt Hauptschalter und Ausgangsfreigaben mit; beide Geräte könnten sonst dieselben Geräte schalten.
-- Mit `confluxius.yaml` kommt auch die Adresse der Oberfläche zurück. Danach ist sie möglicherweise unter einem anderen Port erreichbar.
+- Mit `confluxius.yaml` kommt auch die Adresse der Oberfläche zurück. Danach ist sie möglicherweise unter einem anderen Port erreichbar. Steht dort eine feste IP-Adresse, die das neue Gerät nicht hat, lauscht confluxius auf allen Adressen des Geräts und nennt das im Log (`web_host_absent`); tragen Sie dann die neue Adresse oder `0.0.0.0` ein.
 - Das neue Gerät braucht dieselbe oder eine **neuere** Fassung von confluxius als die, mit der gesichert wurde.
 - Auf dem Datenträger muss genug Platz sein: für die Datei, für etwa das Doppelte der ausgepackten Daten und 256 MB Reserve.
 
@@ -168,7 +168,7 @@ set CONFLUXIUS_DATA_DIR=%cd%\data
 python\python.exe -m confluxius restore C:\Pfad\confluxius-backup-<Zeit>.cfxbackup --with-config
 ```
 
-Der Befehl fragt nach dem Passwort der Sicherung, wenn der Schlüssel des Geräts nicht zur Datei passt. Ohne `--with-config` kommen nur die Daten zurück, die beiden Konfigurationsdateien bleiben, wie sie sind. Alle Anmeldungen der Browser werden beendet.
+Der Befehl fragt nach dem Passwort der Sicherung, wenn der Schlüssel des Geräts nicht zur Datei passt. Ohne `--with-config` kommen nur die Daten zurück, die beiden Konfigurationsdateien bleiben, wie sie sind. Die Ausgabe nennt unter `restored` die Datenbanken und unter `configuration` die zurückgespielten Konfigurationsdateien. Der Hinweis zu Hauptschalter und Freigaben am Ende erscheint in der Sprache des Terminals (`LANG`). Alle Anmeldungen der Browser werden beendet.
 
 ## Was mit dem alten Stand geschieht
 
@@ -186,7 +186,7 @@ Die bisherigen Daten werden nicht gelöscht, sondern in den Ordner `before-resto
 | Auf dem Datenträger ist nicht genug Platz | Schaffen Sie Platz, zum Beispiel durch Löschen alter `before-restore-…`-Ordner. |
 | Die Oberfläche bietet „Aus einer Sicherung wiederherstellen“ nicht an | Es gibt schon einen Benutzer (dann Weg 2), oder Sie greifen nicht vom Gerät selbst zu (SSH-Tunnel). |
 | Eine andere Instanz verwendet die Daten | Beenden Sie die andere Instanz und starten Sie neu. |
-| Nach dem Einspielen ist die Oberfläche nicht erreichbar | Die Sicherung hat ihre Adresse mitgebracht. Öffnen Sie die Oberfläche unter dem Port, der damals eingestellt war. |
+| Nach dem Einspielen ist die Oberfläche nicht erreichbar | Die Sicherung hat ihre Adresse mitgebracht. Öffnen Sie die Oberfläche unter dem Port, der damals eingestellt war. Eine feste IP-Adresse, die das Gerät nicht hat, ersetzt confluxius durch alle Adressen des Geräts (`web_host_absent` im Log). |
 
 Näheres steht im Log (unter Linux: `journalctl -u confluxius`).
 

@@ -3,6 +3,7 @@ import type { EntityRecord } from "../../stores/devices";
 import { checkedOf, fieldValue } from "../../eventTarget";
 import { isOneOf } from "../../guards";
 import { COMPARES, compareOps, pickedEntity, type FormCond } from "../../stores/ruleForm";
+import { limitLabel } from "../../stores/automationText";
 import { t } from "../../text";
 import EntityPicker from "./EntityPicker.vue";
 
@@ -62,7 +63,7 @@ function operator(op: string): void {
         </select>
       </label>
       <label class="field">
-        <span>{{ t("automations.editor.field.limit") }}</span>
+        <span>{{ limitLabel(modelValue.entity, modelValue.op, entities) }}</span>
         <input
           type="text"
           :inputmode="modelValue.op === 'equals' ? 'text' : 'decimal'"

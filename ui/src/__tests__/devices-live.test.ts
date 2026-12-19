@@ -111,6 +111,21 @@ describe("a device that appears while the page is open", () => {
   });
 });
 
+describe("a removed device that is set up again while the page is open", () => {
+  it("is loaded again when a value of its orphaned entity arrives", async () => {
+    const orphaned = { items: ENTITIES.items.map((e) => (e.device_uid === "d2" ? { ...e, orphaned: true } : e)) };
+    const { devices, api } = setup({ "GET /api/v1/entities": reply(200, orphaned) });
+    await devices.loadAll();
+    const before = api.calls.filter((c) => c.key === "GET /api/v1/devices").length;
+    devices.apply({ event: "state", data: state("n1", "101") }); // a listed entity: nothing to load
+    await flushPromises();
+    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices")).toHaveLength(before);
+    devices.apply({ event: "state", data: state("n2", "98766") }); // the device is back
+    await flushPromises();
+    expect(api.calls.filter((c) => c.key === "GET /api/v1/devices")).toHaveLength(before + 1);
+  });
+});
+
 describe("a state event without the shape of a state", () => {
   it("is left out, and the known values stay", async () => {
     const { devices } = setup();
@@ -159,6 +174,16 @@ describe("the note after adding a device", () => {
     devices.apply({ event: "plugin", data: { instance: "stromzaehler_iskra", plugin: "meter", state: "retrying", code: null } });
     await flushPromises();
     expect(wrapper.get("[data-test=added-note]").text()).toContain("erneut");
+  });
+
+  it("names the device as the list does, not by the id of its instance", async () => {
+    const { wrapper, devices } = await open();
+    expect(wrapper.get("[data-test=added-note]").text()).toContain("stromzaehler_iskra");
+    devices.devices = devices.devices.map((d) => (d.uid === "d1" ? { ...d, instance: "stromzaehler_iskra" } : d));
+    await flushPromises();
+    const text = wrapper.get("[data-test=added-note]").text();
+    expect(text).toContain("Iskra");
+    expect(text).not.toContain("stromzaehler_iskra");
   });
 
   it("is gone after a reload: the address no longer carries it", async () => {

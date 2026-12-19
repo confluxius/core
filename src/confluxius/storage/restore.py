@@ -15,7 +15,7 @@ import shutil
 import sqlite3
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -55,6 +55,7 @@ _SUFFIXES = ("", "-wal", "-shm")
 class RestoreResult:
     restored: list[str]
     moved_to: Path | None
+    configuration: list[str] = field(default_factory=list)  # the configuration files put back
 
 
 def allowed_name(name: str) -> bool:
@@ -496,4 +497,9 @@ def restore_backup(
         raise _refusal(error, complete, aside) from None
     _clear_staging(staging, config_dir)
     restored = sorted(n for n in wanted if n in DATABASES)
-    return RestoreResult(restored, aside if moved else None)
+    configuration = sorted(
+        _place_of(f"config/{n}", data_dir, config_dir, config_name).name
+        for n in wanted
+        if n in _CONFIGURATION
+    )
+    return RestoreResult(restored, aside if moved else None, configuration)

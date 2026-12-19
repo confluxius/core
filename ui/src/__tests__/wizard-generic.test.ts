@@ -354,6 +354,15 @@ describe("a service with presets", () => {
     expect(test.body).toEqual({ plugin: "wetter", settings: {}, preset: "ch" });
   });
 
+  it("says that the service answered, not a device", async () => {
+    const one = weather([nth(WEATHER_PRESETS, 0)]);
+    const { wrapper } = await open({ "POST /api/v1/setup/test": reply(200, GOOD) }, one);
+    await click(wrapper, "[data-test=kind-wetter]");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Der Dienst hat geantwortet.");
+    expect(wrapper.text()).not.toContain("Das Gerät hat geantwortet.");
+  });
+
   it("does not ask when there is exactly one preset", async () => {
     const one = weather([nth(WEATHER_PRESETS, 0)]);
     const { wrapper, api, wizard } = await open({ "POST /api/v1/setup/test": reply(200, GOOD) }, one);

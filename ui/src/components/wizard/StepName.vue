@@ -14,6 +14,15 @@ function rolesFor(point: string): string[] {
   return rolesForUnit(unit, wizard.roles[point]);
 }
 
+/** The name of a value: the one the test told (from the profile, in the language of the user), else the
+ * name of the wizard's own list, else the point itself. */
+function pointText(point: string): string {
+  const told = wizard.testResult?.entities.find((e) => e.point === point)?.name_text;
+  if (told) return told;
+  const text = t(`wizard.point.${point}`);
+  return text === `wizard.point.${point}` ? point : text;
+}
+
 function roleText(role: string): string {
   const text = t(`wizard.role.${role}`);
   return text === `wizard.role.${role}` ? role : text;
@@ -36,7 +45,7 @@ function setRole(point: string, event: Event): void {
       <h3>{{ t("wizard.roles.title") }}</h3>
       <p class="help">{{ t("wizard.roles.help") }}</p>
       <div v-for="point in points" :key="point" class="field role">
-        <label :for="`role-${point}`">{{ t(`wizard.point.${point}`) === `wizard.point.${point}` ? point : t(`wizard.point.${point}`) }}</label>
+        <label :for="`role-${point}`">{{ pointText(point) }}</label>
         <select :id="`role-${point}`" :value="wizard.roles[point]" :data-test="`role-${point}`" @change="setRole(point, $event)">
           <option v-for="role in rolesFor(point)" :key="role" :value="role">{{ roleText(role) }}</option>
         </select>

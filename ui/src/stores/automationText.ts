@@ -4,7 +4,7 @@ import type { FormAction, FormCond, FormOutputAction, FormTrigger } from "./rule
 import { triggerBody } from "./ruleForm";
 import type { DeviceRecord, EntityRecord } from "./devices";
 import { outputName, valueControlOf, valueInWords } from "./outputView";
-import { deviceName, withDevice } from "./ruleNames";
+import { deviceName, valueUnit, withDevice } from "./ruleNames";
 import { t } from "../text";
 
 const DAYS = new Set(["mo", "di", "mi", "do", "fr", "sa", "so"]);
@@ -40,8 +40,16 @@ const asWritten: NameOf = (entity) => entity;
 /** How a code a value is compared with is called; without texts it is the code. The rule keeps the code. */
 export type ValueOf = (entity: string, code: string) => string;
 const asCode: ValueOf = (_entity, code) => code;
+/** The unit of a value of a rule; without one, nothing. */
+export type UnitOf = (entity: string) => string;
+const noUnit: UnitOf = () => "";
 
-function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, valueOf: ValueOf): string {
+/** A limit a number is compared with, with the unit of its value: "1000 W". */
+function limitText(limit: string, unit: string): string {
+  return unit && limit !== "" ? `${limit} ${unit}` : limit;
+}
+
+function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, valueOf: ValueOf, unitOf: UnitOf): string {
   const [kind, body] = Object.entries(trigger)[0] ?? ["", {}];
   if (kind === "sun") {
     const event = body.event === "sunrise" ? "sunrise" : "sunset";
@@ -53,24 +61,29 @@ function one(trigger: Record<string, Record<string, unknown>>, nameOf: NameOf, v
     const names = days.map((d) => t(`automation.day.${d}`)).join(", ");
     return t("automation.trigger.time_days", { at: String(body.at), days: names });
   }
-  if (kind === "value") return valueTrigger(body, nameOf, valueOf);
+  if (kind === "value") return valueTrigger(body, nameOf, valueOf, unitOf);
   return t("automation.trigger.unknown");
 }
 
-function valueTrigger(body: Record<string, unknown>, nameOf: NameOf, valueOf: ValueOf): string {
+function valueTrigger(body: Record<string, unknown>, nameOf: NameOf, valueOf: ValueOf, unitOf: UnitOf): string {
   let key = "equals";
   if ("above" in body) key = "above";
   else if ("below" in body) key = "below";
   const entity = String(body.entity);
-  const limit = key === "equals" ? valueOf(entity, String(body[key])) : String(body[key]);
+  const limit = key === "equals" ? valueOf(entity, String(body[key])) : limitText(String(body[key]), unitOf(entity));
   const text = t(`automation.trigger.value_${key}`, { entity: nameOf(entity), limit });
   const minutes = Number(body.for_minutes ?? 0);
   return minutes > 0 ? `${text}${t("automation.trigger.for", { minutes })}` : text;
 }
 
 /** What fires a rule, in words. */
-export function summary(rule: AutomationRule, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
-  return rule.trigger.map((trigger) => one(trigger, nameOf, valueOf)).join("; ");
+export function summary(
+  rule: AutomationRule,
+  nameOf: NameOf = asWritten,
+  valueOf: ValueOf = asCode,
+  unitOf: UnitOf = noUnit,
+): string {
+  return rule.trigger.map((trigger) => one(trigger, nameOf, valueOf, unitOf)).join("; ");
 }
 
 export function resultText(result: string | null): string {
@@ -93,16 +106,35 @@ export function reasonText(reason: string | null): string {
   return command.startsWith("command.reason.") ? reason : command;
 }
 
+/** The label of the limit field: with the unit of the value, unless a text is compared. */
+export function limitLabel(entity: string, op: string, entities: EntityRecord[]): string {
+  const unit = op === "equals" ? "" : valueUnit(entity, entities);
+  return unit ? t("automations.editor.field.limit_unit", { unit }) : t("automations.editor.field.limit");
+}
+
 /** One trigger of the form, in words. */
-export function formTriggerText(trigger: FormTrigger, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
-  return one(triggerBody(trigger), nameOf, valueOf);
+export function formTriggerText(
+  trigger: FormTrigger,
+  nameOf: NameOf = asWritten,
+  valueOf: ValueOf = asCode,
+  unitOf: UnitOf = noUnit,
+): string {
+  if (trigger.kind === "value" && trigger.entity === "") return t("automation.value.none");
+  return one(triggerBody(trigger), nameOf, valueOf, unitOf);
 }
 
 /** One condition of the form, in words. */
-export function conditionText(cond: FormCond, nameOf: NameOf = asWritten, valueOf: ValueOf = asCode): string {
+export function conditionText(
+  cond: FormCond,
+  nameOf: NameOf = asWritten,
+  valueOf: ValueOf = asCode,
+  unitOf: UnitOf = noUnit,
+): string {
   let text: string;
-  if (cond.kind === "value") {
-    const limit = cond.op === "equals" ? valueOf(cond.entity, cond.limit) : cond.limit;
+  if (cond.kind === "value" && cond.entity === "") {
+    text = t("automation.value.none");
+  } else if (cond.kind === "value") {
+    const limit = cond.op === "equals" ? valueOf(cond.entity, cond.limit) : limitText(cond.limit, unitOf(cond.entity));
     text = t(`automation.cond.value_${cond.op}`, { entity: nameOf(cond.entity), limit });
   } else if (cond.kind === "between") {
     text = t("automation.cond.between", { from: cond.from, to: cond.to });

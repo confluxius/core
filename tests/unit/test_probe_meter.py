@@ -101,8 +101,8 @@ def test_probe_meter_resource_fails_after_start(tmp_path, monkeypatch, caplog):
     caplog.set_level("ERROR")
     original = app_module.App.start_probe
 
-    async def start_probe(self, result):
-        await original(self, result)
+    async def start_probe(self, result, series_dir=None):
+        await original(self, result, series_dir)
         info = self.resources.info
 
         def failing():

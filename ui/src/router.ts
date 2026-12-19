@@ -5,6 +5,7 @@ import {
   type RouteLocationRaw,
   type RouterHistory,
 } from "vue-router";
+import { isStaleChunk, reloadForUpdate } from "./staleBundle";
 import { useSession } from "./stores/session";
 
 /** Where a page that needs a sign-in or a role sends the person; true: it may be shown. */
@@ -155,5 +156,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     return signedInRoute(to, session);
   });
 
+  // a page open since before an update asks for files of the old interface: load it anew
+  router.onError((error, to) => {
+    if (isStaleChunk(error)) reloadForUpdate(to.fullPath);
+  });
   return router;
 }

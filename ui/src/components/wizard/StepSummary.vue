@@ -18,6 +18,13 @@ function whereText(): string {
   return wizard.resource?.device ?? wizard.existingResource;
 }
 
+/** The telegram format of a meter as the listen step shows it: SML, D0 (IEC 62056-21). */
+function formatText(format: string): string {
+  if (format === "sml") return "SML";
+  if (format === "d0") return "D0 (IEC 62056-21)";
+  return format;
+}
+
 const rows = computed(() => [
   [t("wizard.summary.name"), wizard.name],
   [t("wizard.summary.type"), wizard.plugins.find((p) => p.id === wizard.pluginId)?.name ?? wizard.pluginId],
@@ -31,7 +38,7 @@ const rows = computed(() => [
       ? `${wizard.resource.baudrate} ${wizard.resource.bytesize}${wizard.resource.parity}${wizard.resource.stopbits}`
       : "",
   ],
-  [t("wizard.summary.format"), asText(wizard.settings.format)],
+  [t("wizard.summary.format"), formatText(asText(wizard.settings.format))],
   [t("wizard.summary.address"), wizard.address === null ? "" : String(wizard.address)],
   [t("wizard.summary.shared"), wizard.existingResource],
 ]);

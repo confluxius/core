@@ -190,7 +190,8 @@ def test_adding_it_with_a_country_creates_resource_and_instance(tmp_path):
 
 
 def probe_over_http(tmp_path, status, headers=()):
-    """Throwaway platform (no series store), the real plugin, a local server that answers."""
+    """Throwaway platform (its series store is thrown away too), the real plugin, a local
+    server that answers."""
     hits = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -258,7 +259,7 @@ def probe_over_http(tmp_path, status, headers=()):
     return code, body
 
 
-def test_a_good_answer_makes_the_probe_succeed_without_a_series_store(tmp_path):
+def test_a_good_answer_makes_the_probe_succeed(tmp_path):
     code, body = probe_over_http(tmp_path, 200)
 
     assert code == 0
@@ -269,3 +270,46 @@ def test_a_rate_limit_answer_is_told_by_the_probe(tmp_path):
     code, body = probe_over_http(tmp_path, 429, [("Retry-After", "60")])
 
     assert code == 2 and body["device"]["last_error"] == "rate_limited"
+
+
+def test_the_probe_hands_over_the_values_the_service_published(tmp_path):
+    """A service publishes its values after its first fetch: the probe gives them back, with
+    their descriptions, so the wizard can show them as it does for a device."""
+    code, body = probe_over_http(tmp_path, 200)
+
+    assert code == 0
+    assert not list((tmp_path / "data").glob("series*"))  # the series went to a throwaway store
+    published = body["published"]
+    assert set(published) >= {"price_now", "price_min", "price_max"}
+    assert published["price_now"]["quality"] == "valid"
+    assert published["price_now"]["value"] is not None
+    described = {d["point"]: d for d in body["described"]}
+    assert described["price_now"]["name"] == "awattar.point.price_now"
+
+
+def test_the_test_shows_the_published_values_with_names_and_units(loaded, tmp_path):  # noqa: F811
+    body = {
+        "items": [],
+        "device": {"fetched": True},
+        "published": {"price_now": {"value": "27.5", "quality": "valid"}},
+        "registered": {"model": "Marketdata v1", "firmware": ""},
+        "described": [
+            {
+                "point": "price_now",
+                "name": "awattar.point.price_now",
+                "name_params": {},
+                "entity_type": "sensor",
+                "measurement_class": "price",
+                "unit": "ct/kWh",
+                "role": "none",
+            }
+        ],
+    }
+    service = service_of(loaded, tmp_path, Prober(code=0, body=body))
+    answer = run(service.test(draft(), "de"))
+
+    assert answer["ok"] is True
+    (row,) = answer["entities"]
+    assert (row["point"], row["value"], row["unit"]) == ("price_now", "27.5", "ct/kWh")
+    assert row["name_text"] != "price_now"
+    assert answer["identity"] is None  # the "model" of a service names its interface: not shown

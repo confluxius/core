@@ -121,3 +121,40 @@ def test_the_real_check_refuses_the_simulator_on_loopback(tmp_path):
     with pytest.raises(ToolError) as refused:
         asyncio.run(service.test(draft(free_port())))
     assert refused.value.code == "address_not_allowed"
+
+
+def test_a_shelly_without_a_profile_shows_names_units_and_identity(tmp_path):
+    """A Shelly has no profile: its values, their names and units come from its discovery. The
+    test shows them as the device list will, and model and firmware as the device told them."""
+    port = free_port()
+    device = HttpDevice(routes=load_routes(FIXTURES / "routes_gen2_plus1pm.yaml"))
+    answer = asyncio.run(against(device, port, service_of(tmp_path), draft(port)))
+    assert answer["ok"] is True
+    rows = {row["point"]: row for row in answer["entities"]}
+    power = rows["switch_0_power"]
+    assert (power["unit"], power["entity_type"]) == ("W", "sensor")
+    assert power["name_text"] == "Switch 1 power"  # in the language of the test, English here
+    assert rows["switch_0_voltage"]["unit"] == "V"
+    assert all(row["name_text"] != row["point"] for row in answer["entities"])
+    identity = answer["identity"]
+    assert (identity["model"], identity["firmware"]) == ("SNSW-001P16EU", "1.3.3")
+    assert identity["checks"] == []
+
+
+def test_a_shelly_without_a_profile_is_named_in_the_language_asked_for(tmp_path):
+    port = free_port()
+    device = HttpDevice(routes=load_routes(FIXTURES / "routes_gen2_plus1pm.yaml"))
+    service = service_of(tmp_path)
+
+    async def in_german():
+        server = await device.serve("127.0.0.1", port)
+        try:
+            return await service.test(draft(port), "de")
+        finally:
+            server.close()
+            device.drop_connections()
+            await server.wait_closed()
+
+    answer = asyncio.run(in_german())
+    rows = {row["point"]: row for row in answer["entities"]}
+    assert rows["switch_0_voltage"]["name_text"] == "Schalter 1 Spannung"

@@ -11,6 +11,7 @@ import ipaddress
 import queue
 import socket
 import threading
+from collections.abc import Awaitable, Sequence
 
 from confluxius.core.clock import Clock, within
 
@@ -155,3 +156,15 @@ class Resolver:
         requests, self._requests, self._thread = self._requests, None, None
         if requests is not None:
             requests.put(None)
+
+
+class FixedAddresses:
+    """A resolver that answers with addresses checked before (by `netguard`): the connection
+    tries each in turn, and never one that was not checked."""
+
+    def __init__(self, addresses: Sequence[str]) -> None:
+        self._addresses = tuple(addresses)
+
+    def resolve(self, *_question: object) -> Awaitable[tuple[str, ...]]:
+        """The addresses, whatever is asked (clock, host, port, timeout): nothing to look up."""
+        return asyncio.sleep(0, self._addresses)

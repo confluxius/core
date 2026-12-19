@@ -160,7 +160,8 @@ def _forecast_document():
 
 
 def probe_owm_over_http(tmp_path, status):
-    """Throwaway platform (no series store), the real plugin, a local server that answers."""
+    """Throwaway platform (its series store is thrown away too), the real plugin, a local
+    server that answers."""
     import threading
     from datetime import UTC, datetime
     from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -232,7 +233,7 @@ def probe_owm_over_http(tmp_path, status):
     return code, body
 
 
-def test_a_good_key_makes_the_probe_succeed_without_a_series_store(tmp_path):
+def test_a_good_key_makes_the_probe_succeed(tmp_path):
     code, body = probe_owm_over_http(tmp_path, 200)
 
     assert code == 0

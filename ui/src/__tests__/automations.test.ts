@@ -2,7 +2,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutomationItem, AutomationRule } from "../api/types";
-import { reasonText, resultText, summary } from "../stores/automationText";
+import { conditionText, formTriggerText, reasonText, resultText, summary } from "../stores/automationText";
+import ConditionForm from "../components/rules/ConditionForm.vue";
+import TriggerForm from "../components/rules/TriggerForm.vue";
 import { useAutomations } from "../stores/automations";
 import { useSession } from "../stores/session";
 import { valueText } from "../stores/ruleNames";
@@ -291,5 +293,46 @@ describe("texts of choice values in rules", () => {
     expect(valueText("sensor.wr_mode", "constructor", entities)).toBe("constructor");
     expect(valueText("sensor.wr_mode", "battery", entities)).toBe("Batterie");
     expect(stored.trigger[0]).toEqual({ value: { entity: "sensor.wr_mode", equals: "battery" } });
+  });
+});
+
+describe("limits with their unit, and a value not chosen yet", () => {
+  const power = (id: string) => (id === "sensor.pv" ? "W" : "");
+
+  it("names the unit of the value after a limit", () => {
+    expect(summary(rule({ trigger: [{ value: { entity: "sensor.pv", above: 1000 } }] }), (id) => id, undefined, power)).toBe(
+      "Wenn sensor.pv über 1000 W steigt",
+    );
+    const cond = { kind: "value", entity: "sensor.pv", op: "above", limit: "1000", negate: false } as const;
+    expect(conditionText(cond, (id) => id, undefined, power)).toBe("sensor.pv über 1000 W");
+    // a value without unit, or a text compared with, stays as it is
+    expect(conditionText({ ...cond, entity: "sensor.x" }, (id) => id, undefined, power)).toBe("sensor.x über 1000");
+    expect(conditionText({ ...cond, op: "equals", limit: "on" }, (id) => id, undefined, power)).toBe("sensor.pv gleich on");
+  });
+
+  it("says a value is not chosen yet, instead of a bare comparison", () => {
+    // it read just "unter" until a value was chosen
+    expect(conditionText({ kind: "value", entity: "", op: "below", limit: "", negate: false })).toBe(
+      "Wert: noch keiner gewählt",
+    );
+    expect(formTriggerText({ kind: "value", entity: "", op: "below", limit: "", forMinutes: 0 })).toBe(
+      "Wert: noch keiner gewählt",
+    );
+  });
+
+  it("shows the unit at the limit field", () => {
+    const entities = [entityRecord({ entity_id: "sensor.pv", unit: "W" })];
+    const cond = mount(ConditionForm, {
+      props: { modelValue: { kind: "value", entity: "sensor.pv", op: "above", limit: "", negate: false }, entities },
+    });
+    expect(cond.text()).toContain("Grenzwert (W)");
+    const trigger = mount(TriggerForm, {
+      props: {
+        modelValue: { kind: "value", entity: "sensor.pv", op: "above", limit: "", forMinutes: 0 },
+        entities,
+        hasLocation: true,
+      },
+    });
+    expect(trigger.text()).toContain("Grenzwert (W)");
   });
 });

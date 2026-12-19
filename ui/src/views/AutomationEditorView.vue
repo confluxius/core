@@ -9,7 +9,7 @@ import NotifyActionForm from "../components/rules/NotifyActionForm.vue";
 import ConditionForm from "../components/rules/ConditionForm.vue";
 import TriggerForm from "../components/rules/TriggerForm.vue";
 import { actionText, conditionText, formTriggerText } from "../stores/automationText";
-import { valueName, valueText } from "../stores/ruleNames";
+import { valueName, valueText, valueUnit } from "../stores/ruleNames";
 import { useAutomationEditor, type Section } from "../stores/automationEditor";
 import { useAutomations } from "../stores/automations";
 import { refusalOf, valueControlOf } from "../stores/outputView";
@@ -189,6 +189,7 @@ async function toggleUnsupported(event: Event): Promise<void> {
 }
 const nameOf = (id: string): string => valueName(id, editor.entities, editor.devices);
 const fieldValue = (id: string, code: string): string => valueText(id, code, editor.entities);
+const unitOf = (id: string): string => valueUnit(id, editor.entities);
 </script>
 
 <template>
@@ -247,12 +248,12 @@ const fieldValue = (id: string, code: string): string => valueText(id, code, edi
             :data-bad="bad('trigger', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ formTriggerText(trigger, nameOf, fieldValue) }}</span>
+              <span class="text">{{ formTriggerText(trigger, nameOf, fieldValue, unitOf) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf, fieldValue)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${formTriggerText(trigger, nameOf, fieldValue, unitOf)}`" :data-test="`edit-trigger-${i}`" @click="flip(`trigger-${i}`)">
                   {{ opened[`trigger-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf, fieldValue)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${formTriggerText(trigger, nameOf, fieldValue, unitOf)}`" :data-test="`remove-trigger-${i}`" @click="form.triggers.splice(i, 1); forget('trigger')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>
@@ -298,12 +299,12 @@ const fieldValue = (id: string, code: string): string => valueText(id, code, edi
             :data-bad="bad('condition', i) ? '' : undefined"
           >
             <div class="line">
-              <span class="text">{{ conditionText(cond, nameOf, fieldValue) }}</span>
+              <span class="text">{{ conditionText(cond, nameOf, fieldValue, unitOf) }}</span>
               <span v-if="editable" class="acts">
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf, fieldValue)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.card_open')}: ${conditionText(cond, nameOf, fieldValue, unitOf)}`" :data-test="`edit-condition-${i}`" @click="flip(`condition-${i}`)">
                   {{ opened[`condition-${i}`] ? t("automations.editor.card_close") : t("automations.editor.card_open") }}
                 </button>
-                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf, fieldValue)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
+                <button class="btn" type="button" :aria-label="`${t('automations.editor.remove')}: ${conditionText(cond, nameOf, fieldValue, unitOf)}`" :data-test="`remove-condition-${i}`" @click="form.conditions.splice(i, 1); forget('condition')">
                   {{ t("automations.editor.remove") }}
                 </button>
               </span>

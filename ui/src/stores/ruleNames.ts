@@ -18,6 +18,11 @@ export function valueName(id: string, entities: EntityRecord[], devices: DeviceR
   return entity ? withDevice(valueLabel(entity), deviceName(entity.device_uid, devices)) : id;
 }
 
+/** The unit of a value of a rule; nothing when it has none or is not known. */
+export function valueUnit(id: string, entities: EntityRecord[]): string {
+  return entities.find((item) => item.entity_id === id)?.unit ?? "";
+}
+
 /** The text of a code a value of a rule is compared with; the code when there is none. */
 export function valueText(id: string, code: string, entities: EntityRecord[]): string {
   return textOf(entities.find((item) => item.entity_id === id)?.value_texts, code);

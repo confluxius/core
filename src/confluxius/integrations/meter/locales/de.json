@@ -1,6 +1,6 @@
 {
   "name": "Stromzähler",
-  "description": "Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lesekopf.",
+  "description": "Elektronische Haushaltszähler (eHZ) und andere Stromzähler mit optischer Schnittstelle (SML, D0) über einen USB-Infrarot-Lesekopf.",
   "meter.obis.1_8_0": "Bezug gesamt",
   "meter.obis.1_8_1": "Bezug Tarif 1",
   "meter.obis.1_8_2": "Bezug Tarif 2",

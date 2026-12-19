@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -29,7 +31,7 @@ from confluxius.plugin_api.contracts import PluginKind
 from confluxius.plugins.identity import IdentityReport
 from confluxius.plugins.problems import CONFIGURATION_CODES
 from confluxius.web.provider import GroupDiagnostics
-from confluxius.web.serialize import diagnostics_json
+from confluxius.web.serialize import diagnostics_json, value_json
 
 log = logging.getLogger(__name__)
 
@@ -98,10 +100,18 @@ async def _learned_jobs(app: App, instance: str, seconds: float) -> list:
     return list(jobs)
 
 
+def _round_over(app: App, instance: str) -> bool:
+    """Whether the first round of a service that fetched has ended: it published a value, or
+    it failed after the fetch (its `last_error`, say a series it could not store)."""
+    if any(app.states.get(record.uid) is not None for record in app.registry.entities()):
+        return True
+    return isinstance(_described(app, instance).get("last_error"), str)
+
+
 def _service_result(app: App, instance: str, body: dict) -> int | None:
     """What a data service has told so far through `describe()`: `fetched` (its first request
-    worked) is success, a `last_error` text is failure, nothing yet is `None`. The series store
-    is not asked: the throwaway platform has none and a good key must not fail on that."""
+    worked) is success, a `last_error` text is failure, nothing yet is `None`. A failure after
+    the fetch (the series of the throwaway store) does not make a good key fail."""
     assert app.plugins is not None
     plugin = app.plugins.plugin(instance)
     told = dict(plugin.describe()) if plugin is not None else {}
@@ -114,6 +124,18 @@ def _service_result(app: App, instance: str, body: dict) -> int | None:
     return None
 
 
+def _service_answer(app: App, instance: str, body: dict, *, at_deadline: bool) -> int | None:
+    """The result of a data service the probe can give now; None to wait on. After a good
+    fetch the round goes on (series, values): the probe waits for its end, at the deadline the
+    good fetch is enough."""
+    told = _service_result(app, instance, body)
+    if told is None:
+        return None
+    if told != EXIT_OK or at_deadline or _round_over(app, instance):
+        return told
+    return None
+
+
 async def _probe_stream(app: App, instance: str, seconds: float, body: dict) -> tuple[int, dict]:
     """Wait up to `seconds` for the first pushed run of a stream instance (D23)."""
     assert app.scheduler is not None and app.plugins is not None and app.resources is not None
@@ -123,11 +145,11 @@ async def _probe_stream(app: App, instance: str, seconds: float, body: dict) -> 
     service = app.plugins.kind(instance) is PluginKind.SERVICE
     deadline = app.clock.monotonic() + seconds
     while not (runs := app.scheduler.push_runs(instance)):
+        remaining = deadline - app.clock.monotonic()
         if service:  # a data service pushes nothing the probe could count: it tells its result
-            told = _service_result(app, instance, body)
+            told = _service_answer(app, instance, body, at_deadline=remaining <= 0)
             if told is not None:
                 return told, body
-        remaining = deadline - app.clock.monotonic()
         if remaining <= 0:
             log.error("instance %s: no_telegram", instance)
             body["device"] = _described(app, instance)  # it may have found the reason meanwhile
@@ -140,6 +162,40 @@ async def _probe_stream(app: App, instance: str, seconds: float, body: dict) -> 
         if run.error is not None:
             code = EXIT_COMMUNICATION
     return code, body
+
+
+def _discovered(app: App, body: dict) -> None:
+    """What the instance's discovery told: the description of each value (name key, unit, type)
+    under `described`, model and firmware of its device record under `registered`, and the
+    values it published itself under `published` (point -> value and quality). The test
+    of a plugin without a profile names its values and the device from this, as the device list
+    will. The record of a device with a profile may carry the profile's model, not the device's:
+    it is no identification. The probe runs one instance: every record is its own."""
+    body["described"] = [
+        {
+            "point": d.point,
+            "name": d.name,
+            "name_params": d.name_params_map,
+            "entity_type": str(d.entity_type),
+            "measurement_class": d.measurement_class,
+            "unit": d.unit,
+            "role": d.role,
+        }
+        for d in (record.description for record in app.registry.entities())
+    ]
+    device = next((d for d in app.registry.devices() if d.model or d.firmware), None)
+    if device is not None:
+        body["registered"] = {"model": device.model, "firmware": device.firmware}
+    # what the instance published itself: a service has no groups to read, its values are these
+    published = {}
+    for record in app.registry.entities():
+        state = app.states.get(record.uid)
+        if state is not None:
+            published[record.description.point] = {
+                "value": value_json(state.value)[1],
+                "quality": str(state.quality),
+            }
+    body["published"] = published
 
 
 def _described(app: App, instance: str) -> dict:
@@ -170,10 +226,12 @@ def _config_refusal(app: App, result: ConfigResult, instance: str) -> bool:
     return False
 
 
-async def _prepare_probe(app: App, result: ConfigResult, instance: str) -> int | None:
+async def _prepare_probe(
+    app: App, result: ConfigResult, instance: str, series_dir: Path
+) -> int | None:
     """Prepare plugins and host; an exit code when the instance cannot be probed."""
     try:
-        await app.start_probe(result)
+        await app.start_probe(result, series_dir)
     except Exception as error:  # noqa: BLE001 - plugin discovery and imports
         log.error("cannot prepare the probe: %s", type(error).__name__)
         return EXIT_CONFIG
@@ -227,7 +285,9 @@ async def _probe_running(
     if app.plugins.kind(instance) is PluginKind.EXPORT:
         body["export"] = True  # an exporter reads nothing: running is the result
         return EXIT_OK, body
-    return await _read_jobs(app, instance, probe_seconds, body)
+    code, body = await _read_jobs(app, instance, probe_seconds, body)
+    _discovered(app, body)
+    return code, body
 
 
 async def probe_instance(
@@ -256,8 +316,10 @@ async def probe_instance(
     result = app.read_config()
     if _config_refusal(app, result, instance):
         return EXIT_CONFIG, body
+    # a service publishes its series during its round: into a throwaway store, never the data
+    series_dir = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="confluxius-probe-"))
     try:
-        refused = await _prepare_probe(app, result, instance)
+        refused = await _prepare_probe(app, result, instance, series_dir)
         if refused is not None:
             return refused, body
         return await _probe_running(app, instance, probe_seconds, body, held)
@@ -267,6 +329,9 @@ async def probe_instance(
         try:
             await app.stop_probe()
         finally:
-            if held.host_task is not None:
-                held.host_task.cancel()
-                await asyncio.gather(held.host_task, return_exceptions=True)
+            try:
+                if held.host_task is not None:
+                    held.host_task.cancel()
+                    await asyncio.gather(held.host_task, return_exceptions=True)
+            finally:
+                await asyncio.to_thread(shutil.rmtree, series_dir, True)

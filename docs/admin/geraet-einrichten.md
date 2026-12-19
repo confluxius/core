@@ -529,8 +529,15 @@ Nicht dabei sind der MultiPlus und andere Wechselrichter (`vebus`), Generator, T
 
 **Dieses Plugin liest nur einen Infrarot-Lesekopf, der per USB (seriell) am Gerät steckt.** Es hört dem Zähler über die serielle Schnittstelle zu. Leseköpfe mit WLAN (zum Beispiel der Hichi-Lesekopf oder der WattWächter, die meist Tasmota-Firmware tragen) gehören **nicht** dazu: Sie sind keine serielle Schnittstelle, sondern Geräte im Netzwerk, die ihre Werte selbst entschlüsseln. Das Plugin Tasmota liest von solchen Geräten nur Temperatur, Luftfeuchte, Luftdruck und den Energiemesser einer Steckdose, **nicht** die Zählerwerte eines Lesekopfs (Bezug, Einspeisung, Leistung): Ein Lesekopf mit WLAN wird von confluxius **noch nicht** unterstützt.
 
+**Am Gerät erprobt** (im Dauerbetrieb, SML über USB-Lesekopf, 9600 8N1):
+
+- **Landis+Gyr** (eHZ): Bezug gesamt (1.8.0), Einspeisung gesamt (2.8.0) und Zählerkennung. Die Momentanleistung sendet der Zähler erst nach Eingabe der PIN am Zähler.
+- **Iskraemeco** (Iskra): zusätzlich Wirkleistung gesamt und je Phase, Spannung und Strom je Phase, Netzfrequenz und Phasenwinkel.
+
+Andere Zähler mit SML oder D0 erkennt der Assistent ebenso; welche Werte erscheinen, hängt davon ab, was der Zähler sendet.
+
 1. **Gerätetyp** „Stromzähler (eHZ)“.
-2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes. Jeder USB-Adapter nennt seine USB-Buchse (zum Beispiel „USB-Buchse 1.2“); haben Sie einem Anschluss einen eigenen Namen gegeben, steht er ganz oben (siehe [Serielle Anschlüsse benennen](#serielle-anschlüsse-benennen-linux)).
+2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes. Jeder USB-Adapter nennt seine USB-Buchse (zum Beispiel „USB-Buchse 1.2“); haben Sie einem Anschluss einen eigenen Namen gegeben, steht er fett als Überschrift dieses Anschlusses (siehe [Serielle Anschlüsse benennen](#serielle-anschlüsse-benennen-linux)).
 3. **Erkennen.** confluxius hört auf der Schnittstelle nur zu und probiert gängige Einstellungen durch (Baudrate, Format). Das kann bis zu einer Minute dauern. Es wird **nichts gesendet**. Bei Erfolg zeigt die Seite Format (SML oder D0), Übertragung (zum Beispiel `9600 8N1`), Zählerkennung, Hersteller und die gefundenen Werte. Kommt kein Telegramm, nennt die Seite die üblichen Ursachen (Lesekopf sitzt falsch, Kabel, PIN am Zähler, Schnittstelle belegt) und bietet „Noch einmal versuchen“.
 4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich.
 5. **Zusammenfassung** und **Gerät anlegen.** Danach zeigt die Geräteliste „… wurde angelegt: läuft“.

@@ -344,7 +344,7 @@ class ForecastSolar(ServiceIntegration):
                 device_key=DEVICE_KEY,
                 name="PV-Prognose",
                 manufacturer="Forecast.Solar",
-                model="estimate",
+                model="",  # a service, no device: no model (it showed "Forecast.Solar estimate")
                 entities=_entities(len(self.planes)),
                 push_interval_seconds=self.interval + 900,
             )
