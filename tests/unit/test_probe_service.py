@@ -5,6 +5,7 @@ import asyncio
 import json
 
 from plugin_factory import make_plugin
+from probe_driver import drive
 
 from confluxius.core.clock import FakeClock
 from confluxius.platform import GenericPlatform
@@ -60,11 +61,7 @@ def probe(tmp_path, plugin_id, source):
         task = asyncio.create_task(
             probe_instance(platform, config, "svc", clock=clock, probe_seconds=5.0)
         )
-        for _ in range(100):
-            if task.done():
-                break
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock)
 
     return asyncio.run(scenario())
 
@@ -112,11 +109,7 @@ def probe_owm(tmp_path, location):
         task = asyncio.create_task(
             probe_instance(platform, config, "wetter", clock=clock, probe_seconds=5.0)
         )
-        for _ in range(100):
-            if task.done():
-                break
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock)
 
     return asyncio.run(scenario())
 
@@ -216,12 +209,7 @@ def probe_owm_over_http(tmp_path, status):
         task = asyncio.create_task(
             probe_instance(platform, config, "wetter", clock=clock, probe_seconds=10.0)
         )
-        for _ in range(400):
-            if task.done():
-                break
-            await asyncio.sleep(0.02)  # the real socket needs real time
-            await clock.advance(0.25)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock, 0.25, pause=0.02)  # the real socket needs real time
 
     try:
         code, body = asyncio.run(scenario())

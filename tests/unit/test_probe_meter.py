@@ -5,6 +5,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
+from probe_driver import drive
 
 import confluxius.app as app_module
 from confluxius.core.clock import FakeClock
@@ -43,13 +44,12 @@ def run_probe(tmp_path, monkeypatch, frame, *, seconds=10.0, break_open=False):
         task = asyncio.create_task(
             probe_instance(platform, config, "m1", clock=clock, probe_seconds=seconds)
         )
-        for _ in range(400):
-            if task.done():
-                break
+
+        async def send():
             if frame:
                 await meter.write(frame)
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+
+        return await drive(task, clock, each=send, pause=0)
 
     return asyncio.run(scenario()), ours
 

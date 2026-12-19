@@ -114,7 +114,7 @@ Unter „Exporte“ legen Sie fest, wohin confluxius Werte sendet und was jedes 
 **Anlegen** („Ziel hinzufügen“) geht in drei Schritten:
 
 1. **Art** wählen.
-2. **Verbindung:** Name des Ziels, Adresse und Port des Brokers, Benutzername und Passwort (beides freiwillig, ein Passwort aber nur zusammen mit einem Benutzernamen) und das Basisthema. Unter „Erweitert“ stehen die übrigen Einstellungen des Plugins. „Verbindung testen“ meldet sich beim Broker an und trennt wieder; dabei wird nichts veröffentlicht. Der Test kann einige Sekunden dauern. Weiter geht es nach einem gelungenen Test; schlägt er fehl, zum Beispiel weil der Broker gerade aus ist, gibt es „Trotzdem weiter“.
+2. **Verbindung:** Name des Ziels, Adresse und Port des Brokers, Benutzername und Passwort (beides freiwillig, ein Passwort aber nur zusammen mit einem Benutzernamen) und das Basisthema. Unter „Erweitert“ stehen die übrigen Einstellungen des Plugins. „Verbindung testen“ meldet sich beim Broker an und trennt wieder; dabei wird nichts veröffentlicht. Hat ein Name mehrere Adressen (etwa `localhost`: `::1` und `127.0.0.1`), versucht der Test jede der Reihe nach, wie später der Export. Der Test kann einige Sekunden dauern. Weiter geht es nach einem gelungenen Test; schlägt er fehl, zum Beispiel weil der Broker gerade aus ist, gibt es „Trotzdem weiter“.
 3. **Was senden:** der Schalter „Neue Geräte automatisch senden“ und je Gerät die Wahl. Erst „Speichern“ legt das Ziel an. Bis dahin wird nichts gesendet und nichts gespeichert.
 
 Das Passwort steht nur in der Geheimnisdatei `secrets.yaml`. Jedes Ziel bekommt eine eigene Verbindung, auch zum selben Broker. Zwei Ziele am selben Broker brauchen verschiedene Basisthemen, sonst meldet die Oberfläche das Basisthema als vergeben.

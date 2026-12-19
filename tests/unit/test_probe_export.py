@@ -3,6 +3,7 @@
 import asyncio
 
 from plugin_factory import make_plugin
+from probe_driver import drive
 
 from confluxius.core.clock import FakeClock
 from confluxius.platform import GenericPlatform
@@ -36,11 +37,7 @@ def probe(tmp_path, plugin_id, source=None):
         task = asyncio.create_task(
             probe_instance(platform, config, "out", clock=clock, probe_seconds=5.0)
         )
-        for _ in range(100):
-            if task.done():
-                break
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock)
 
     return asyncio.run(scenario())
 

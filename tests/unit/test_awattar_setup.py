@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
+from probe_driver import drive
 from test_awattar import document
 from test_setup_service import Prober, loaded, run, service_of  # noqa: F401
 
@@ -243,12 +244,7 @@ def probe_over_http(tmp_path, status, headers=()):
         task = asyncio.create_task(
             probe_instance(platform, config, "strom", clock=clock, probe_seconds=10.0)
         )
-        for _ in range(400):
-            if task.done():
-                break
-            await asyncio.sleep(0.02)  # the real socket needs real time
-            await clock.advance(0.25)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock, 0.25, pause=0.02)  # the real socket needs real time
 
     try:
         code, body = asyncio.run(scenario())

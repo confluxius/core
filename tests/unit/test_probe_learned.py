@@ -5,6 +5,8 @@ import shutil
 import textwrap
 from pathlib import Path
 
+from probe_driver import drive
+
 import confluxius.probe as probe_module
 from confluxius.core.clock import FakeClock
 from confluxius.core.scheduler import LastRun
@@ -99,11 +101,7 @@ def test_probe_waits_for_learned_jobs(tmp_path, monkeypatch):
         task = asyncio.create_task(
             probe_instance(platform, config, "inv", clock=clock, probe_seconds=5.0)
         )
-        for _ in range(100):
-            if task.done():
-                break
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock)
 
     code, body = asyncio.run(scenario())
     assert code == 0

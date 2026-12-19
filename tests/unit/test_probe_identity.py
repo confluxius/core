@@ -5,6 +5,8 @@ import shutil
 import textwrap
 from pathlib import Path
 
+from probe_driver import drive
+
 import confluxius.plugins.host as host_module
 import confluxius.probe as probe_module
 from confluxius.core.clock import FakeClock
@@ -117,11 +119,7 @@ def test_probe_reports_identity_and_suggestion(tmp_path, monkeypatch):
         task = asyncio.create_task(
             probe_instance(platform, config, "inv", clock=clock, probe_seconds=5.0)
         )
-        for _ in range(100):
-            if task.done():
-                break
-            await clock.advance(0.5)
-        return await asyncio.wait_for(task, 60)
+        return await drive(task, clock)
 
     code, body = asyncio.run(scenario())
     assert code == 0  # a mismatch is a hint, not a failure
