@@ -689,8 +689,9 @@ def set_sudo(rig: Rig, present: bool) -> None:
         if not Path(folder).is_dir():
             continue
         for entry in Path(folder).iterdir():
-            if entry.name != "sudo" and not (clean / entry.name).exists():
-                (clean / entry.name).symlink_to(entry)
+            link = clean / entry.name  # first in PATH wins; is_symlink also sees dangling links
+            if entry.name != "sudo" and not link.is_symlink():
+                link.symlink_to(entry)
     rig.env["PATH"] = f"{rig.bin.as_posix()}{os.pathsep}{clean.as_posix()}"
 
 
@@ -731,7 +732,7 @@ def test_the_hint_for_missing_rights_names_root_and_sudo(tmp_path):
     rig = Rig(tmp_path)
     del rig.env["CONFLUXIUS_SKIP_SERVICE"]
     result = rig.run("install.sh", "--check")
-    if os.geteuid() == 0:
+    if getattr(os, "geteuid", lambda: 1)() == 0:  # no geteuid on Windows
         pytest.skip("runs as root")
     assert result.returncode == 1
     assert "als root" in result.stderr and "sudo ./install.sh" in result.stderr
