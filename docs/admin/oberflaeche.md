@@ -8,6 +8,10 @@ Die Oberfläche liegt unter derselben Adresse wie die API, in der Vorgabe `http:
 
 **Rolle „viewer“ (nur lesend):** Wer so angemeldet ist, sieht alle Seiten, kann aber nichts ändern. Die Stammdaten und die Exportziele erscheinen gesperrt mit dem Hinweis auf den lesenden Zugriff; „Neu“, „Gerät bearbeiten“, „Werte bearbeiten“, „Entfernen“, „Daten senden an“, „Speichern“ und das Schalten fehlen. Die Seiten zum Hinzufügen und zum Bearbeiten berechneter Geräte leiten auf die Liste um. Der Server lehnt Änderungen dieser Rolle unabhängig davon ab.
 
+## Hilfe
+
+Der Knopf „Hilfe“ öffnet am Rand das Handbuch (dieselben Seiten wie `docs/admin/`, die der Build in die Oberfläche übernimmt). Das Fenster folgt der Seite, auf der Sie sind, und zeigt nur den dazu passenden Abschnitt samt Unterabschnitten, bei den Stammdaten also zusätzlich „Hell, Dunkel, Sprache“, nicht die ganze Seite des Handbuchs. Unter dem Abschnitt führt „Siehe auch“ zu verwandten Stellen, die darin verlinkt sind; „Ganze Seite: …“ zeigt die ganze Handbuchseite, „Nur den Abschnitt zeigen“ kehrt zurück. Ohne passenden Abschnitt zeigt das Fenster die Einleitung der Seite und ein Inhaltsverzeichnis. Das Handbuch gibt es nur auf Deutsch; Esc oder „Schließen“ schließt das Fenster.
+
 ## Ersteinrichtung
 
 Haben Sie unter Linux den ersten Benutzer schon bei der Installation angelegt, melden Sie sich direkt an; die folgenden Schritte entfallen. Die Stammdaten pflegen Sie dann nach der Anmeldung.
@@ -31,7 +35,7 @@ Scheitert das Einspielen, läuft die Plattform wie zuvor, und die Ersteinrichtun
 
 Name und Passwort, dazu „Angemeldet bleiben“. Ohne Haken gilt die Anmeldung nur, bis der Browser-Tab schließt, mit Haken bleibt sie bis zum Ablauf des Tokens (`auth.session_hours`) im Browser. Läuft das Token ab, kehrt die Oberfläche zur Anmeldung zurück und sagt, warum.
 
-Die Sprache der Oberfläche ist die der Plattform (`language`, Deutsch oder Englisch). Sie wird unter „Stammdaten“ eingestellt; sie gilt nach dem Speichern sofort, in der Oberfläche wie im Server, ohne Neustart. Ohne gespeicherte Wahl gilt die Sprache des Geräts (Deutsch, wenn das Gerät auf Deutsch eingestellt ist, sonst Englisch). Die Sprache steht nur in der Datenbank, nie in `confluxius.yaml`: Ein Eintrag `language` in der Datei wird ignoriert (die Plattform schreibt eine Warnung ins Protokoll), und das Feld ist nie gesperrt.
+Die Sprache der Oberfläche ist die der Plattform (`language`, Deutsch oder Englisch), sobald Sie sie gewählt haben. Solange niemand die Sprache der Plattform gewählt hat, folgt die Oberfläche dem Browser: der ersten Sprache seiner Liste, die confluxius kennt (Deutsch oder Englisch), sonst Englisch. Die Sprache der Plattform wird unter „Stammdaten“ eingestellt; sie gilt nach dem Speichern sofort, in der Oberfläche wie im Server, ohne Neustart. Ohne gespeicherte Wahl gilt für die Plattform die Sprache des Geräts (Deutsch, wenn das Gerät auf Deutsch eingestellt ist, sonst Englisch); die Oberfläche richtet sich dann nach dem Browser. Die Meldungen der Plattform folgen der Sprache der Seite. Die Sprache steht nur in der Datenbank, nie in `confluxius.yaml`: Ein Eintrag `language` in der Datei wird ignoriert (die Plattform schreibt eine Warnung ins Protokoll), und das Feld ist nie gesperrt.
 
 ## Stammdaten
 
@@ -168,7 +172,7 @@ Der Reiter „Befehle“ zeigt das Protokoll der Befehle an Geräte (siehe „St
 
 ## Hell, Dunkel, Sprache
 
-Unter „Dieser Browser“ in den Stammdaten wählen Sie Automatisch (folgt dem Betriebssystem), Hell oder Dunkel sowie die Sprache der Oberfläche (wie der Browser, wie die Plattform, Deutsch oder Englisch). Beides gilt sofort und merkt sich nur dieser Browser; ein Speichern ist nicht nötig. In beiden Darstellungen heben sich Eingabefelder mit eigener Farbe und kräftigerem Rand von der Seite und von Gruppen ab (hell: weiße Felder, dunkel: dunklere Felder). Die Gruppe steht deshalb getrennt oberhalb des Formulars, dessen „Speichern“ nur die Stammdaten der Anlage betrifft. Ohne Browserspeicher gilt die Voreinstellung.
+Unter „Dieser Browser“ in den Stammdaten wählen Sie Automatisch (folgt dem Betriebssystem), Hell oder Dunkel. Das gilt sofort und merkt sich nur dieser Browser; ein Speichern ist nicht nötig. In beiden Darstellungen heben sich Eingabefelder mit eigener Farbe und kräftigerem Rand von der Seite und von Gruppen ab (hell: weiße Felder, dunkel: dunklere Felder). Die Gruppe steht deshalb getrennt oberhalb des Formulars, dessen „Speichern“ nur die Stammdaten der Anlage betrifft. Ohne Browserspeicher gilt die Voreinstellung.
 
 ## Bauen aus den Quellen
 

@@ -146,6 +146,11 @@ class LiveHooks(Protocol):
         with it, or None if it reads no broker."""
         ...
 
+    def multicast_group(self, plugin: str) -> tuple[str, int] | None:
+        """Group and port a device plugin declares for the attachment kind `multicast`, or
+        None if it has none."""
+        ...
+
     def known_devices(self) -> tuple[str, ...]:
         """The uids of all devices the platform knows, whoever registered them."""
         ...
@@ -539,6 +544,8 @@ class IntegrationService:
         if not self._hooks.is_export(plugin):
             if "export_selection" in integration:
                 return wrong("integration.export_selection")
+            if resource is not None and resource.get("kind") == "multicast":
+                return self._check_multicast_device(integration, resource, plugin)
             if not broker:
                 return integration, resource
             return self._check_broker_reader(integration, resource, plugin)
@@ -557,6 +564,35 @@ class IntegrationService:
         if not broker:
             return wrong("resource")
         return self._check_broker_target(completed, resource, attachment)
+
+    def _uses_multicast_of_plugin(
+        self, previous: Mapping[str, Any], integration: Mapping[str, object]
+    ) -> bool:
+        """False if the connection names an existing multicast resource that is not the
+        plugin's (another group or port, or a plugin without a multicast attachment)."""
+        connection = integration.get("connection")
+        wanted = connection.get("resource") if isinstance(connection, Mapping) else None
+        for entry in previous.get("resources", []):
+            if entry.get("id") == wanted and entry.get("kind") == "multicast":
+                declared = self._hooks.multicast_group(str(integration.get("plugin", "")))
+                return declared is not None and (entry.get("group"), entry.get("port")) == declared
+        return True
+
+    def _check_multicast_device(
+        self, integration: Mapping[str, object], resource: Mapping[str, object], plugin: str
+    ) -> AddResult | tuple[Mapping[str, object], Mapping[str, object]]:
+        """A device on a multicast group: the group and port are the plugin's, not the
+        client's; the connection names the resource. Only `interface` is the client's."""
+        declared = self._hooks.multicast_group(plugin)
+        connection = integration.get("connection")
+        if (
+            declared is None
+            or not isinstance(connection, Mapping)
+            or connection.get("resource") != resource.get("id")
+            or (resource.get("group"), resource.get("port")) != declared
+        ):
+            return AddResult(False, "invalid_parameter", field="resource")
+        return integration, resource
 
     def _check_broker_reader(
         self, integration: Mapping[str, object], resource: Mapping[str, object], plugin: str
@@ -796,6 +832,19 @@ class IntegrationService:
         except Exception as error:  # noqa: BLE001 - the add result matters more
             log.error("cannot remove the secret %s: %s", name, type(error).__name__)
 
+    @staticmethod
+    def _with_entry(
+        previous: Mapping[str, Any],
+        integration: Mapping[str, object],
+        resource: Mapping[str, object] | None,
+    ) -> dict[str, Any]:
+        """The content with the new instance and, if it brings one, its resource at the end."""
+        content = dict(previous)
+        content["integrations"] = [*previous.get("integrations", []), dict(integration)]
+        if resource is not None:
+            content["resources"] = [*previous.get("resources", []), dict(resource)]
+        return content
+
     async def _add(
         self,
         base_revision: int | None,
@@ -812,12 +861,11 @@ class IntegrationService:
         issues = self._new_entry_issues(previous, integration)
         if issues:
             return AddResult(False, "invalid", issues=issues)
+        if resource is None and not self._uses_multicast_of_plugin(previous, integration):
+            return AddResult(False, "invalid_parameter", field="resource")
         if resource is not None and self._is_server_target(integration):
             integration, resource = self._server_connection(previous, integration, resource)
-        content = dict(previous)
-        content["integrations"] = [*previous.get("integrations", []), dict(integration)]
-        if resource is not None:
-            content["resources"] = [*previous.get("resources", []), dict(resource)]
+        content = self._with_entry(previous, integration, resource)
         index = len(previous.get("integrations", []))  # of the new entry
         saved = await versions.save_draft(content, before, origin="ui")
         if not saved.ok:

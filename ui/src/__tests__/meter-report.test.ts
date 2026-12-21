@@ -91,6 +91,18 @@ describe("buildMeterReport", () => {
     expect(lines).toContain("Firmware: 1.07");
   });
 
+  it("names the plugin of an SMA device and keeps the eHZ report as it was", () => {
+    const sma = buildMeterReport(
+      input({ plugin: "sma_energy_meter", pluginVersion: "0.1.0", message: { ...MESSAGE, format: "speedwire" } }),
+    ).split("\n");
+    expect(sma[0]).toBe("Rückmeldung zum Zähler: Läuft teilweise");
+    expect(sma).toContain("Plugin: sma_energy_meter 0.1.0");
+    expect(sma).toContain("Format: SPEEDWIRE");
+    const ehz = buildMeterReport(input({ plugin: "meter", pluginVersion: "0.1.0" })).split("\n");
+    expect(ehz[0]).toBe("Rückmeldung zum Stromzähler: Läuft teilweise");
+    expect(ehz).toContain("Plugin: meter 0.1.0");
+  });
+
   it("writes a D0 value with the text the meter sent", () => {
     const value = { code: "1-0:1.8.0*255", raw: "1234500", scaler: 0, unit: 30, point: null, text: false, sent: "001234.5*kWh" };
     const text = buildMeterReport(input({ message: { ...MESSAGE, values: [value] } }));

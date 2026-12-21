@@ -2,7 +2,7 @@ id: mqtt_device
 version: 0.1.0
 kind: service
 entry: plugin:MqttDevice
-api: ">=0.32,<0.33"
+api: ">=0.33,<0.34"
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
 adapters: [mqtt]
 entity_types: [sensor, text]

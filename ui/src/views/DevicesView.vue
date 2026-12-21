@@ -318,6 +318,7 @@ function stateText(device: DeviceView): string {
           <MeterFeedback
             v-if="feedbackFor === device.uid && device.feedback === 'message'"
             class="feedback"
+            :plugin="group.plugin"
             :program-version="session.start?.version ?? ''"
             :known="[device.name, device.instance ?? '']"
             :load="() => loadRaws(device.uid)"

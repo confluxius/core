@@ -4,7 +4,7 @@ Voraussetzungen: Python 3.11 oder neuer (Raspberry Pi OS auf Basis von Debian 12
 Internetzugang während der Installation.
 
 Installieren oder aktualisieren:
-  sudo ./install.sh
+  sudo ./install.sh          (als root, etwa im Container ohne sudo: ./install.sh)
 
 Das Skript richtet Programm, Dienst und Verzeichnisse ein, fragt bei der ersten Installation
 nach Benutzername und Passwort (mindestens 12 Zeichen) und startet confluxius. Am Ende nennt

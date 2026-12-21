@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ApiError } from "../api/client";
 import type { RestoreInfo, RestoreStatus, UiStart } from "../api/types";
+import { startLanguage } from "../i18n";
 import { problemText } from "../restoreText";
 import { useRestore } from "../stores/restore";
 import { useSession } from "../stores/session";
@@ -132,12 +133,12 @@ async function awaitRestart(): Promise<void> {
   if (!start.setup_pending) {
     restore.forget();
     session.start = start;
-    language.value = start.language;
+    language.value = startLanguage(start);
     phase.value = "done";
   } else if (start.restore && !start.restore.confirmed) {
     restore.forget();
     session.start = start;
-    language.value = start.language;
+    language.value = startLanguage(start);
     emit("back");
   } else {
     if (start.restore?.failed) {

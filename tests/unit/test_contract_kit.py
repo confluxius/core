@@ -8,6 +8,8 @@ import yaml
 from plugin_factory import make_plugin
 from test_profiles import EXAMPLE
 
+from confluxius.core.catalog import default_catalog
+from confluxius.i18n import Translator
 from confluxius.plugins import contract
 from confluxius.plugins.contract import (
     Finding,
@@ -16,6 +18,7 @@ from confluxius.plugins.contract import (
     exit_calls,
     import_violations,
 )
+from confluxius.plugins.discovery import find_plugins, load_plugins
 
 DEVICE_LOCALES = {
     "name": "Dev",
@@ -145,6 +148,16 @@ def test_check_leaves_no_modules_behind(tmp_path):
     check_plugin(directory)
     check_plugin(directory)
     assert not [k for k in sys.modules if k.startswith("confluxius_plugins.alpha")]
+
+
+def test_check_reads_the_given_directory_although_the_id_is_already_loaded(tmp_path):
+    (tmp_path / "old").mkdir()
+    (tmp_path / "new").mkdir()
+    loaded = find_plugins([make_plugin(tmp_path / "old", "alpha").parent])
+    load_plugins(loaded, Translator(), default_catalog(), allow_unverified=True)
+    assert "confluxius_plugins.alpha.plugin" in sys.modules
+    broken = make_plugin(tmp_path / "new", "alpha", body="raise RuntimeError\n")
+    assert [f.code for f in errors(check_plugin(broken))] == ["load"]
 
 
 def test_settings_labels_are_checked_recursively(tmp_path):

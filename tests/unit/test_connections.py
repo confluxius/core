@@ -506,3 +506,31 @@ def test_connection_state_of_a_resource_that_is_no_broker():
         assert caught.value.code == "not_a_broker"
 
     asyncio.run(scenario())
+
+
+def test_connection_datagrams_refused_on_tcp():
+    async def scenario():
+        clock = SystemClock()
+        manager = ResourceManager(clock, EventBus())
+        ours, _peer = MemoryTransport.pair(clock, keys=frozenset({"serial:/dev/a"}))
+        manager.register(
+            ResourceSpec(id="bus1", kind=ResourceKind.SERIAL, adapter="modbus_rtu", limits=LIMITS),
+            ours,
+        )
+        connection = ManagedConnection(manager, "bus1", "1", "", None, DeviceTiming())
+        with pytest.raises(CommunicationError) as raised:
+            connection.datagrams()
+        assert raised.value.code == "not_multicast"
+        unknown = ManagedConnection(manager, "nope", "1", "", None, DeviceTiming())
+        with pytest.raises(CommunicationError) as raised:
+            unknown.datagrams()
+        assert raised.value.code == "resource_unavailable"
+
+    asyncio.run(scenario())
+
+
+def test_connection_tells_its_address():
+    connection = ManagedConnection(
+        ResourceManager(SystemClock(), EventBus()), "b", "1900000001", "", None, DeviceTiming()
+    )
+    assert connection.address == "1900000001"

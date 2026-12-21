@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-// The node types are not installed; vitest runs in node and has the module.
-// @ts-expect-error no type declarations for node:fs
 import { readFileSync } from "node:fs";
 
 const read = (path: string): string => readFileSync(`src/${path}`, "utf-8");

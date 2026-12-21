@@ -1,5 +1,7 @@
 export interface UiStart {
   language: "de" | "en";
+  /** False while nobody chose the language of the platform: the page may follow the browser. */
+  language_explicit?: boolean;
   setup_pending: boolean;
   setup_local: boolean;
   version: string;
@@ -308,6 +310,29 @@ export interface TakenAddress {
   title: string;
 }
 
+/** A multicast resource of the configuration, as far as the wizard compares it. */
+export interface MulticastResourceInfo {
+  id: string;
+  group: string;
+  port: number;
+  interface: string;
+}
+
+/** A sender heard on a multicast group; label, summary and taken_by come from the network or the
+ * configuration and are shown as text only. */
+export interface MulticastSender {
+  address: string;
+  label: string;
+  summary: string;
+  taken_by: string;
+}
+
+export interface MulticastListenResult {
+  items: MulticastSender[];
+  heard: number;
+  truncated: boolean;
+}
+
 /** An http resource of the configuration, as far as the wizard compares it. */
 export interface HttpResourceInfo {
   id: string;
@@ -318,7 +343,9 @@ export interface HttpResourceInfo {
 }
 
 export interface SetupAttachment {
-  kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp")[];
+  kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp" | "multicast")[];
+  /** The fixed group and port of the kind multicast. */
+  multicast?: { group: string; port: number };
   tcp_modes?: TcpModeInfo[];
   adapter: string;
   defaults: Record<string, unknown>;
@@ -483,6 +510,8 @@ export interface TestResult {
   identity?: TestIdentity | null;
   entities: TestEntity[];
   items: unknown[];
+  /** Notes of the plugin about what the test found, in the language of the platform. */
+  hint_texts?: string[];
   profile_check?: ProfileCheckBlock;
   /** The raw values of this test for the feedback report; only with a `profile_check`. */
   raw_values?: RawValues;
@@ -888,7 +917,7 @@ export interface MeterValue {
 }
 
 export interface MeterMessage {
-  format: "sml" | "d0";
+  format: "sml" | "d0" | "speedwire";
   telegram: string | null;
   telegram_encoding: "hex" | "text";
   size: number;

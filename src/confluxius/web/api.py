@@ -669,6 +669,12 @@ class _StatusApi:
         return self.error("invalid_parameter", 422, name=exc.name)
 
 
+async def _language_explicit(config: ConfigApi) -> bool:
+    """True when the language of the platform was saved or set in the file, not just defaulted."""
+    master = await config.read()
+    return bool(master.sections["language"].source != "default")
+
+
 def create_app(
     provider: StatusProvider,
     translator: Translator,
@@ -765,6 +771,7 @@ def create_app(
             lambda: provider.health().version,
             lambda: restart is not None and restart_available(),
             None if restore is None else restore.setup_summary,
+            None if config is None else (lambda: _language_explicit(config)),
         ),
     ]
     middleware = [

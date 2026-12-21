@@ -14,6 +14,8 @@ import type {
   SetupProfile,
   TcpModeInfo,
   HttpResourceInfo,
+  MulticastListenResult,
+  MulticastResourceInfo,
   TcpResourceInfo,
   TakenAddress,
   SetupAttachment,
@@ -138,6 +140,8 @@ export const useWizard = defineStore("wizard", () => {
   const variant = ref("");
   const listenResult = ref<ListenResult | null>(null);
   const testResult = ref<TestResult | null>(null);
+  /** The senders heard on the multicast group of the plugin (the step detect of kind multicast). */
+  const multicastResult = ref<MulticastListenResult | null>(null);
   /** The points the person compared with the display, and the record the server issued for them. */
   const compared = ref<string[]>([]);
   const profileCheckRecord = ref<ProfileCheckEntry | null>(null);
@@ -272,6 +276,7 @@ export const useWizard = defineStore("wizard", () => {
     profile.value = "";
     variant.value = "";
     listenResult.value = null;
+    multicastResult.value = null;
     testResult.value = null;
     forgetCheck();
     roles.value = {};
@@ -402,6 +407,32 @@ export const useWizard = defineStore("wizard", () => {
     if (same) httpShared.value = same.id;
   }
 
+  /** Listen on the multicast group of the plugin: who sends there. */
+  async function listenMulticast(): Promise<void> {
+    multicastResult.value = null;
+    const reply = await guard(() =>
+      session.api.send<MulticastListenResult>("POST", "/api/v1/setup/multicast/listen", { plugin: pluginId.value }),
+    );
+    if (reply) multicastResult.value = reply;
+  }
+
+  /** The connection of a multicast device: group and port are the plugin's, the server fills them in. */
+  function multicastDraft(): Record<string, unknown> {
+    return { kind: "multicast" };
+  }
+
+  /** The multicast resource a new device uses: one on the same group and port if there is one, else
+   * `multicast_<port>` with the group and port of the plugin. Returns the id and, if new, the resource. */
+  async function multicastResourceFor(): Promise<{ id: string; created?: Record<string, unknown> }> {
+    const given = attachment.value?.multicast;
+    if (!given) return { id: "" };
+    const reply = await session.api.get<{ items: MulticastResourceInfo[] }>("/api/v1/setup/resources?kind=multicast");
+    const same = reply.items.find((item) => item.group === given.group && item.port === given.port);
+    if (same) return { id: same.id };
+    const id = `multicast_${given.port}`;
+    return { id, created: { id, kind: "multicast", group: given.group, port: given.port } };
+  }
+
   /** The settings without the values of fields that do not show (the server refuses them as
    *  not applicable, and they would not be used). */
   function appliedSettings(): Record<string, unknown> {
@@ -417,6 +448,7 @@ export const useWizard = defineStore("wizard", () => {
     if (existingResource.value) body.resource = { id: existingResource.value };
     else if (preset.value) body.preset = preset.value;
     else if (attachmentKind.value === "tcp") body.resource = tcpResource();
+    else if (attachmentKind.value === "multicast") body.resource = multicastDraft();
     else body.resource = attachmentKind.value === "network" ? networkResource() : resource.value;
     if (address.value !== null && address.value !== "") body.address = address.value;
     if (profile.value) body.profile = profile.value;
@@ -618,9 +650,10 @@ export const useWizard = defineStore("wizard", () => {
     try {
       const master = await session.api.get<MasterDoc>("/api/v1/config/master");
       const id = await freeId();
-      const resourceId = resourceIdFor(id);
+      const shared = attachmentKind.value === "multicast" ? await multicastResourceFor() : null;
+      const resourceId = shared ? shared.id : resourceIdFor(id);
       const body: Record<string, unknown> = { base_revision: master.revision, integration: integrationOf(id, resourceId) };
-      const created = newResource(resourceId);
+      const created = shared ? shared.created : newResource(resourceId);
       if (created) body.resource = created;
       const reply = await session.api.send<{ state: string }>("POST", "/api/v1/integrations", body);
       return { ok: true, state: reply.state, id };
@@ -705,6 +738,7 @@ export const useWizard = defineStore("wizard", () => {
     profile.value = "";
     variant.value = "";
     listenResult.value = null;
+    multicastResult.value = null;
     testResult.value = null;
     forgetCheck();
     roles.value = {};
@@ -757,6 +791,8 @@ export const useWizard = defineStore("wizard", () => {
     profile,
     variant,
     listenResult,
+    multicastResult,
+    listenMulticast,
     testResult,
     compared,
     profileCheckRecord,

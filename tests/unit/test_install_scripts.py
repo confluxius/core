@@ -676,3 +676,72 @@ def test_a_wrapper_that_cannot_be_copied_does_not_undo_the_update(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "confluxius-update" in result.stderr  # the warning
     assert (rig.var / "confluxius.db").read_bytes() == b"data"
+
+
+def set_sudo(rig: Rig, present: bool) -> None:
+    """Make `command -v sudo` succeed (a stand-in first in PATH) or fail (a PATH without any sudo)."""
+    if present:
+        write_script(rig.bin / "sudo", ["#!/bin/bash", "exit 0"])
+        return
+    clean = rig.root / "path-without-sudo"
+    clean.mkdir()
+    for folder in os.environ["PATH"].split(os.pathsep):
+        if not Path(folder).is_dir():
+            continue
+        for entry in Path(folder).iterdir():
+            if entry.name != "sudo" and not (clean / entry.name).exists():
+                (clean / entry.name).symlink_to(entry)
+    rig.env["PATH"] = f"{rig.bin.as_posix()}{os.pathsep}{clean.as_posix()}"
+
+
+def follow_up_commands(tmp_path: Path, *, sudo: bool) -> str:
+    """The commands the end of install.sh prints for the first user, with or without sudo."""
+    rig = asking_rig(tmp_path)
+    del rig.env["CONFLUXIUS_ASK"]  # no questions: the script prints the commands instead
+    set_sudo(rig, sudo)
+    result = rig.run("install.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+def test_the_printed_commands_use_sudo_where_it_exists(tmp_path):
+    out = follow_up_commands(tmp_path, sudo=True)
+    assert "sudo -u confluxius CONFLUXIUS_CONFIG_DIR=" in out
+    assert "sudo systemctl restart confluxius" in out
+    assert "runuser" not in out
+
+
+def test_the_printed_commands_work_as_root_without_sudo(tmp_path):
+    out = follow_up_commands(tmp_path, sudo=False)
+    assert "runuser -u confluxius -- env CONFLUXIUS_CONFIG_DIR=" in out
+    assert "und starten dann neu: systemctl restart confluxius" in out
+    assert "sudo" not in out
+
+
+def test_the_fingerprint_command_follows_the_same_rule(tmp_path):
+    rig = asking_rig(tmp_path)
+    set_sudo(rig, False)
+    result = rig.run("install.sh", answers=["", GOOD, GOOD])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "runuser -u confluxius -- env CONFLUXIUS_CONFIG_DIR=" in result.stdout
+    assert "sudo" not in result.stdout
+
+
+def test_the_hint_for_missing_rights_names_root_and_sudo(tmp_path):
+    rig = Rig(tmp_path)
+    del rig.env["CONFLUXIUS_SKIP_SERVICE"]
+    result = rig.run("install.sh", "--check")
+    if os.geteuid() == 0:
+        pytest.skip("runs as root")
+    assert result.returncode == 1
+    assert "als root" in result.stderr and "sudo ./install.sh" in result.stderr
+
+
+@pytest.mark.parametrize("sudo", [True, False])
+def test_the_venv_hint_uses_sudo_only_where_it_exists(tmp_path, sudo):
+    rig = Rig(tmp_path)
+    set_sudo(rig, sudo)
+    rig.env["FAKE_VENV_OK"] = "0"
+    result = rig.run("install.sh", "--check")
+    hint = [line for line in (result.stdout + result.stderr).splitlines() if "python3-venv" in line]
+    assert hint and all(("sudo apt install" in line) is sudo for line in hint)

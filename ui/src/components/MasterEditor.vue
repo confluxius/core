@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import BusySpinner from "./BusySpinner.vue";
+import HelpLink from "./HelpLink.vue";
+import { FIELD_HELP } from "../help/topics";
 import { computed, onMounted, reactive, ref } from "vue";
 import type { Issue, MasterDoc, MasterValues } from "../api/types";
 import type { Language } from "../i18n";
@@ -199,7 +201,10 @@ function changeLanguage(): void {
 function followSavedLanguage(): void {
   if (!edit.value.language) return;
   uiLanguage.value = form.language;
-  if (session.start) session.start.language = form.language;
+  if (session.start) {
+    session.start.language = form.language;
+    session.start.language_explicit = true;
+  }
 }
 
 </script>
@@ -331,7 +336,9 @@ function followSavedLanguage(): void {
         <div class="field wide">
           <span v-if="errors.location" class="err" data-test="issue-location">{{ errors.location }}</span>
           <span v-if="yamlOwned.location" class="help" data-test="source-location">{{ t("master.yaml_source") }}</span>
-          <span v-else class="help">{{ t("master.location_help") }}</span>
+          <span v-else class="help"
+            >{{ t("master.location_help") }} <HelpLink :topic="FIELD_HELP.master"
+          /></span>
         </div>
       </div>
     </fieldset>

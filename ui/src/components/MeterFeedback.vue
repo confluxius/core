@@ -9,6 +9,8 @@ import FeedbackSend from "./FeedbackSend.vue";
 
 /** The report on an electricity meter with its last telegram. */
 const props = defineProps<{
+  /** The plugin of the device the report is about. */
+  plugin?: string;
   programVersion: string;
   known: string[];
   load: () => Promise<RawValues>;
@@ -27,6 +29,7 @@ const date = new Date().toISOString().slice(0, 10);
 const VERDICTS: Verdict[] = ["works", "partly", "fails"];
 
 const full = computed<MeterReportInput>(() => ({
+  plugin: props.plugin,
   programVersion: props.programVersion,
   pluginVersion: message.value?.plugin_version ?? null,
   message: message.value,

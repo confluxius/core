@@ -29,7 +29,7 @@ from confluxius.core.endpoints import default_port, is_serial_bus
 from confluxius.core.netguard import check_target, check_targets
 from confluxius.core.session import Session
 from confluxius.core.tool_errors import ToolError
-from confluxius.core.transport import Transport
+from confluxius.core.transport import DatagramTransport, Transport
 from confluxius.i18n import Translator, description_text, value_texts
 from confluxius.platform.base import PlatformServices
 from confluxius.plugin_api import (
@@ -46,6 +46,7 @@ from confluxius.plugin_api import (
 )
 from confluxius.plugin_api.schema import Field, hidden_fields, validate
 from confluxius.plugin_api.setup import Attachment, check_setup
+from confluxius.plugin_api.setup import Heard as Sender
 from confluxius.plugins.discovery import Candidate
 from confluxius.plugins.profile_check import (
     needs_confirmation,
@@ -55,6 +56,7 @@ from confluxius.plugins.profile_check import (
 )
 from confluxius.plugins.raw_values import raw_values_block
 from confluxius.probe import EXIT_COMMUNICATION, probe_instance
+from confluxius.transports.multicast import MulticastTransport
 from confluxius.transports.resolver import FixedAddresses
 from confluxius.transports.tcp import TcpTransport
 
@@ -92,6 +94,8 @@ LENT_KEYS = frozenset(
 BROKER_KEYS = frozenset({"kind", "host", "port", "username", "password"})
 BROKER_KEEPALIVE = 30
 LISTEN_SECONDS = 10.0
+MAX_SENDERS = 50  # what one listening reports; more is `truncated`
+MULTICAST_LISTEN_SECONDS = 5.0  # how long the wizard listens for meters on a multicast group
 MAX_FILTER = 256
 # the broker a device reads from: there is no wizard declaration to say it
 _READER_BROKER = Attachment(kinds=("broker",), adapter="mqtt", default_port=1883)
@@ -397,6 +401,9 @@ class SetupService:
         )
         self._broker = broker
         self._server = server
+        # group, port, interface -> a receiver of its own for one listening; it only receives
+        # and shares the port, so a running resource is not disturbed (tests set it)
+        self._multicast: Callable[[str, int, str], DatagramTransport] = MulticastTransport
         self._candidates = candidates
         self._ports = ports
         self._settings = settings
@@ -456,6 +463,22 @@ class SetupService:
             }
             for entry in self._resources()
             if entry.get("kind") == "http"
+        ]
+
+    def multicast_resources(self) -> list[dict[str, Any]]:
+        """The multicast resources, as far as the wizard compares them: a second meter on the
+        same group and port uses the resource that is there."""
+        if self._resources is None:
+            return []
+        return [
+            {
+                "id": entry["id"],
+                "group": str(entry.get("group", "")),
+                "port": int(entry.get("port") or 0),
+                "interface": str(entry.get("interface", "")),
+            }
+            for entry in self._resources()
+            if entry.get("kind") == "multicast"
         ]
 
     # --- the forms ---------------------------------------------------------------------------
@@ -544,8 +567,14 @@ class SetupService:
 
     def _setup(self, wizard, namespace: str, language: str) -> dict[str, Any]:
         attachment = wizard.attachment
+        group = attachment.multicast
         return {
             "attachment": {
+                **(
+                    {"multicast": {"group": group.group, "port": group.port}}
+                    if group is not None
+                    else {}
+                ),
                 "kinds": list(attachment.kinds),
                 "adapter": attachment.adapter,
                 "defaults": dict(attachment.defaults),
@@ -734,6 +763,119 @@ class SetupService:
             had_credentials=login,
         )
 
+    # --- the meters on a multicast group -----------------------------------------------------
+
+    async def multicast_listen(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+        """Who sends on the multicast group of a plugin: each sender the plugin recognizes,
+        once, with the device that already uses its address. Nothing is sent or kept."""
+        wanted = draft.get("plugin")
+        if set(draft) != {"plugin"} or not isinstance(wanted, str):
+            raise ToolError("invalid_parameter")
+        candidate = self._device_candidate(wanted)
+        group, port, identify = self._multicast_of(candidate)
+        with self._alone():
+            interface = self._multicast_interface(group, port)
+            heard, senders = await self._hear(group, port, interface, identify)
+        taken_by = {item["address"]: item["title"] for item in self._multicast_taken(group, port)}
+        items = [
+            {
+                "address": address,
+                "label": sender.label,
+                "summary": sender.summary,
+                "taken_by": taken_by.get(address, ""),
+            }
+            for address, sender in sorted(senders.items())[:MAX_SENDERS]
+        ]
+        return {"items": items, "heard": heard, "truncated": len(senders) > MAX_SENDERS}
+
+    def _device_candidate(self, plugin_id: str) -> Candidate:
+        known = {c.manifest.id: c for c in self._candidates() if c.manifest and c.accepted}
+        candidate = known.get(plugin_id)
+        if candidate is None or candidate.manifest.kind not in (
+            PluginKind.DEVICE.value,
+            PluginKind.SERVICE.value,
+        ):
+            raise ToolError("unknown_plugin")
+        return candidate
+
+    @staticmethod
+    def _multicast_of(candidate: Candidate) -> tuple[str, int, Callable[[bytes], Sender | None]]:
+        """Group, port and `identify` of a plugin that sets up a multicast device."""
+        wizard = getattr(candidate.plugin_class, "wizard", None)
+        attachment = None if wizard is None else wizard.attachment
+        if (
+            attachment is None
+            or attachment.multicast is None
+            or "multicast" not in attachment.kinds
+            or wizard.identify is None
+        ):
+            raise ToolError("invalid_parameter")
+        return attachment.multicast.group, attachment.multicast.port, wizard.identify
+
+    async def _hear(
+        self,
+        group: str,
+        port: int,
+        interface: str,
+        identify: Callable[[bytes], Sender | None],
+    ) -> tuple[int, dict[str, Sender]]:
+        """Listen for MULTICAST_LISTEN_SECONDS; the number of datagrams and the senders (the
+        latest of each address; one more than MAX_SENDERS at most, which says that there are
+        more). The datagrams themselves are never logged."""
+        transport = self._multicast(group, port, interface)
+        try:
+            await transport.open()
+        except OSError as error:
+            log.error("multicast listen: cannot open the socket: errno %s", error.errno)
+            raise ToolError("test_failed") from None
+        senders: dict[str, Sender] = {}
+        heard = 0
+        end = self._clock.monotonic() + MULTICAST_LISTEN_SECONDS
+        try:
+            while (left := end - self._clock.monotonic()) > 0:
+                try:
+                    datagram = await transport.receive(left)
+                except OSError as error:
+                    log.error("multicast listen: receiving failed: errno %s", error.errno)
+                    raise ToolError("test_failed") from None
+                if datagram is None:
+                    continue
+                heard += 1
+                try:
+                    sender = identify(datagram)
+                except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
+                    log.debug("multicast listen: identify failed: %s", type(error).__name__)
+                    continue
+                if sender is not None and (
+                    sender.address in senders or len(senders) <= MAX_SENDERS
+                ):
+                    senders[sender.address] = sender
+        finally:
+            await transport.close(1.0)
+        return heard, senders
+
+    def _multicast_on(self, group: str, port: int) -> list[dict[str, Any]]:
+        """The multicast resources on this group and port, whatever their interface."""
+        return [e for e in self.multicast_resources() if (e["group"], e["port"]) == (group, port)]
+
+    def _multicast_interface(self, group: str, port: int, existing: str | None = None) -> str:
+        """The interface to listen on: that of the resource `existing`, else of the first one on
+        the group (the one the wizard uses for a new device), else empty (the system's choice)."""
+        found = self._multicast_on(group, port)
+        chosen = [e for e in found if e["id"] == existing] or found
+        return str(chosen[0]["interface"]) if chosen else ""
+
+    def _multicast_taken(self, group: str, port: int) -> list[dict[str, str]]:
+        """The devices at the resources that listen on this group and port, on any interface
+        (and the one the wizard names by default)."""
+        ids = {f"multicast_{port}"}
+        ids.update(str(entry["id"]) for entry in self._multicast_on(group, port))
+        found: dict[str, dict[str, str]] = {}
+        for resource_id in sorted(ids):
+            for item in taken(self.configured(), resource_id):
+                found.setdefault(item["address"], item)
+        return list(found.values())
+
     def _broker_transport(self, addresses: list[str], port: int) -> TcpTransport:
         """A connection to a broker that tries each checked address in turn, no other."""
         return TcpTransport(self._clock, addresses[0], port, resolver=FixedAddresses(addresses))
@@ -830,7 +972,9 @@ class SetupService:
         ):
             raise ToolError("unknown_plugin")
         lent: dict[str, Session] = {}
-        if "existing" in extras:
+        if self._is_multicast(extras.get("existing"), resource):
+            resource = self._multicast_resource(candidate, extras.get("existing"))
+        elif "existing" in extras:
             resource, session = self._existing_resource(candidate, extras["existing"])
             if session is None:  # the running device's connection is down: nothing to borrow
                 return self._unreachable(candidate, extras.get("profile"), language)
@@ -851,9 +995,25 @@ class SetupService:
         }
         code, body = await self._probe(resource, entry, lent)
         answer = self._answer(code, body, candidate, extras.get("profile"), extras.get("variant"))
-        return self._named(
+        named = self._named(
             answer, candidate, extras.get("profile"), language, _discovered_entities(body)
         )
+        hints = self._hint_texts(candidate, answer.get("device"), language)
+        return {**named, "hint_texts": hints} if hints else named
+
+    def _hint_texts(self, candidate: Candidate, device: object, language: str) -> list[str]:
+        """The notes a plugin's `describe()` names in `hints` (keys of its own texts), in
+        `language`; a key without a text is left out."""
+        found = device.get("hints") if isinstance(device, Mapping) else None
+        if not isinstance(found, list) or candidate.manifest is None:
+            return []
+        texts = []
+        for key in found:
+            if isinstance(key, str):
+                text = description_text(self._translator, candidate.manifest.id, key, language, {})
+                if text and text != key:
+                    texts.append(text)
+        return texts
 
     async def _test_export(self, target: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
         """The test of an export target: at a server of its own or at a broker."""
@@ -1152,6 +1312,8 @@ class SetupService:
             clean = self._typed_network(resource)
         elif resource.get("kind") == "tcp":
             clean = self._typed_tcp(resource)
+        elif resource.get("kind") == "multicast":
+            clean = self._typed_multicast(resource)
         else:
             clean = self._typed_local(resource)
         _add_choices(draft, extras)
@@ -1163,6 +1325,14 @@ class SetupService:
         """The answer of a test that could not ask the device at all."""
         answer = self._answer(EXIT_COMMUNICATION, {}, candidate, profile)
         return self._named(answer, candidate, profile, language)
+
+    def _is_multicast(self, existing: str | None, resource: Mapping[str, Any]) -> bool:
+        """Whether the draft names a multicast connection: typed, or an existing resource of
+        that kind (nothing to borrow: the test listens on a socket of its own)."""
+        if existing is None:
+            return resource.get("kind") == "multicast"
+        entries = self._resources() if self._resources is not None else []
+        return any(e.get("id") == existing and e.get("kind") == "multicast" for e in entries)
 
     def _existing_resource(
         self, candidate: Candidate, resource_id: str
@@ -1258,6 +1428,21 @@ class SetupService:
         if mode is None:
             raise ToolError("invalid_parameter")
         await self._checked_tcp(resource["host"], resource.get("port"), mode)
+
+    @staticmethod
+    def _typed_multicast(resource: Mapping[str, Any]) -> dict[str, Any]:
+        """A multicast connection of the wizard names nothing: group and port are the plugin's."""
+        if set(resource) - {"kind", "id"}:
+            raise ToolError("invalid_parameter")
+        return {"kind": "multicast"}
+
+    def _multicast_resource(self, candidate: Candidate, existing: str | None) -> dict[str, Any]:
+        """The resource of a multicast device for the throwaway configuration: the plugin's
+        group and port on the interface of the resource that is there, on a socket of its own
+        (the port is shared with a running resource)."""
+        group, port, _ = self._multicast_of(candidate)
+        interface = self._multicast_interface(group, port, existing)
+        return {"kind": "multicast", "group": group, "port": port, "interface": interface}
 
     @staticmethod
     def _typed_local(resource: Mapping[str, Any]) -> dict[str, Any]:

@@ -10,6 +10,8 @@ from confluxius.plugin_api import (
     Field,
     Form,
     FormStep,
+    Heard,
+    Multicast,
     Plugin,
     PluginKind,
     Preset,
@@ -27,7 +29,7 @@ def problems(setup, form=None, kind=PluginKind.DEVICE):
 
 
 def test_the_api_version_follows_the_new_attribute():
-    assert API_VERSION == "0.32.0"
+    assert API_VERSION == "0.33.0"
     assert (
         Plugin.wizard is None
     )  # `setup` is the plugin's coroutine, so the declaration is `wizard`
@@ -245,7 +247,7 @@ def test_all_problems_of_a_declaration_come_in_a_fixed_order():
         "step 'form:x' names no step of the plugin's form",
         "unknown step 'weird'",
         "step 'name' appears more than once",
-        "step 'detect' needs the attachment kind 'serial_stream'",
+        "step 'detect' needs the attachment kind 'serial_stream' or 'multicast'",
         "step 'address' needs the attachment kind 'serial' or 'tcp'",
         "step 'detect' must come after step 'connection'",
         "step 'address' must come after step 'connection'",
@@ -350,3 +352,67 @@ def test_a_tcp_mode_with_rtu_frames_needs_the_serial_bus():
     assert problems(tcp_setup(modes=(bad,))) == [
         "tcp mode 'rtu' uses modbus_rtu without a serial bus"
     ]
+
+
+def identify(datagram):
+    return Heard("1900000001", "Meter", "summary")
+
+
+def multicast_setup(**changes):
+    attachment = Attachment(kinds=("multicast",), multicast=Multicast("239.12.255.254", 9522))
+    setup = Setup(attachment, ("connection", "detect", "name"), identify=identify)
+    return dataclasses.replace(setup, **changes)
+
+
+def test_a_multicast_attachment_is_valid():
+    assert problems(multicast_setup()) == []
+    assert Setup(Attachment(kinds=("none",)), ("name",)).identify is None
+
+
+def test_multicast_kind_needs_the_group():
+    setup = Setup(Attachment(kinds=("multicast",)), ("connection", "name"))
+    assert "attachment kind 'multicast' needs a multicast group and port" in problems(setup)
+
+
+@pytest.mark.parametrize("group", ["192.168.1.5", "not-an-address", "", "ff02::1"])
+def test_multicast_group_must_be_in_224_0_0_0_4(group):
+    attachment = Attachment(kinds=("multicast",), multicast=Multicast(group, 9522))
+    setup = Setup(attachment, ("connection", "name"))
+    assert f"multicast group '{group}' is not an IPv4 multicast address" in problems(setup)
+
+
+@pytest.mark.parametrize("port", [0, 65536, -1])
+def test_multicast_port_must_be_valid(port):
+    attachment = Attachment(kinds=("multicast",), multicast=Multicast("239.12.255.254", port))
+    setup = Setup(attachment, ("connection", "name"))
+    assert "multicast port is invalid" in problems(setup)
+
+
+def test_multicast_without_the_kind_is_refused():
+    attachment = Attachment(kinds=("network",), multicast=Multicast("239.12.255.254", 9522))
+    setup = Setup(attachment, ("connection", "name"))
+    assert "multicast needs the attachment kind 'multicast'" in problems(setup)
+
+
+def test_multicast_kind_stands_alone():
+    attachment = Attachment(
+        kinds=("multicast", "network"), multicast=Multicast("239.12.255.254", 9522)
+    )
+    setup = Setup(attachment, ("connection", "name"))
+    assert "the attachment kind 'multicast' stands alone" in problems(setup)
+
+
+def test_detect_at_multicast_needs_identify():
+    found = problems(multicast_setup(identify=None))
+    assert "step 'detect' at the attachment kind 'multicast' needs identify" in found
+
+
+def test_identify_without_detect_at_multicast_is_valid():
+    assert problems(multicast_setup(steps=("connection", "name"))) == []
+
+
+def test_detect_stays_refused_for_other_kinds():
+    setup = Setup(Attachment(kinds=("network",)), ("connection", "detect"))
+    assert "step 'detect' needs the attachment kind 'serial_stream' or 'multicast'" in problems(
+        setup
+    )

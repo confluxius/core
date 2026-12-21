@@ -25,6 +25,10 @@ def tcp_key(host: str, port: int) -> str:
     return f"tcp:{host.lower()}:{port}"
 
 
+def multicast_key(group: str, port: int, interface: str) -> str:
+    return f"multicast:{group}:{port}:{interface.lower()}"
+
+
 def default_port(kind: str, tls: bool) -> int:
     """Return the port of a network resource that names none."""
     if kind == "tcp":

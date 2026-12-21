@@ -19,7 +19,7 @@ SECTIONS = {
         "sungrow",
         "victron",
     },
-    "meter": {"carlo_gavazzi", "eastron", "emlog", "meter", "peacefair"},
+    "meter": {"carlo_gavazzi", "eastron", "emlog", "meter", "peacefair", "sma_energy_meter"},
     "switch": {"shelly", "tasmota"},
     "service": {"awattar", "forecast_solar", "openweathermap"},
 }
@@ -28,7 +28,7 @@ id: sample
 version: 0.1.0
 kind: device
 entry: plugin:Sample
-api: ">=0.32,<0.33"
+api: ">=0.33,<0.34"
 platforms: [linux-aarch64]
 """
 

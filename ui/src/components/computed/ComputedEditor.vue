@@ -48,10 +48,17 @@ async function save(): Promise<void> {
   // that is needed keeps it open with its button
   if (ok && props.inline && !editor.restartNeeded && editor.failure.length === 0) emit("saved");
 }
+
+/** Esc closes the inline editor and counts as handled, so nothing else (the help panel) reacts. */
+function dismiss(event: KeyboardEvent): void {
+  if (!props.inline) return;
+  event.preventDefault();
+  emit("close");
+}
 </script>
 
 <template>
-  <div class="computed-form" :class="{ dialog: inline }" data-test="computed-editor" @keydown.esc="inline && emit('close')">
+  <div class="computed-form" :class="{ dialog: inline }" data-test="computed-editor" @keydown.esc="dismiss">
     <div v-if="editor.status !== 'ready'" data-test="editor-status" role="status">
       <p v-if="editor.status === 'loading'"><BusySpinner small /> {{ t("computed.editor.loading") }}</p>
       <template v-else>

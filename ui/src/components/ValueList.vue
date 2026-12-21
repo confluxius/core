@@ -56,7 +56,7 @@ onBeforeUnmount(forget);
     tabindex="-1"
     :aria-label="t('devices.ids.heading', { name: deviceName })"
     :data-test="`ids-${deviceUid}`"
-    @keydown.esc="emit('close')"
+    @keydown.esc.prevent="emit('close')"
   >
     <p class="title"><b>{{ t("devices.ids.heading", { name: deviceName }) }}</b></p>
     <p class="help" data-test="ids-help">{{ t("devices.ids.help") }}</p>

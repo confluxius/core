@@ -137,3 +137,8 @@ def test_every_bundled_modbus_profile_suggests_the_factory_address():
     assert sorted(set(missing) - NO_FACTORY_ADDRESS) == []
     # an exemption that no longer applies must go, or it would hide a later regression
     assert sorted(NO_FACTORY_ADDRESS - set(missing)) == []
+
+
+def test_bundled_sma_energy_meter_plugin_passes_the_contract_kit():
+    findings = check_plugin(BUILTIN_ROOT / "sma_energy_meter")
+    assert [f for f in findings if f.severity == "error"] == []

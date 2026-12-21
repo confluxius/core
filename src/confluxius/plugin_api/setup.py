@@ -7,7 +7,8 @@ plugin has to build them. The plugin declares it as the class attribute `wizard`
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import ipaddress
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -19,7 +20,17 @@ if TYPE_CHECKING:  # contracts imports this module for the `Plugin.wizard` annot
 # "broker" (since 0.20.0): an export target at a message broker of its own
 # "server" (since 0.23.0): an export target at an HTTP server; the login is among its settings
 # "tcp" (since 0.26.0): Modbus over the network, with the modes a plugin lists in `tcp_modes`
-ATTACHMENT_KINDS = ("none", "serial_stream", "serial", "network", "broker", "server", "tcp")
+# "multicast" (since 0.33.0): datagrams of a fixed multicast group, received and never sent
+ATTACHMENT_KINDS = (
+    "none",
+    "serial_stream",
+    "serial",
+    "network",
+    "broker",
+    "server",
+    "tcp",
+    "multicast",
+)
 # what `ExportIntegration.check_target` may find (since 0.23.0); each has a text of its own
 TARGET_PROBLEMS = (
     "unreachable",
@@ -61,6 +72,24 @@ class TcpMode:
 
 
 @dataclass(frozen=True, slots=True)
+class Multicast:
+    """The fixed group and port of the kind `multicast` (an IPv4 address in 224.0.0.0/4)."""
+
+    group: str
+    port: int
+
+
+@dataclass(frozen=True, slots=True)
+class Heard:
+    """A sender the wizard heard in a datagram: the address the device is set up with (for
+    example a serial number), a short name and a one-line summary for the list."""
+
+    address: str
+    label: str
+    summary: str
+
+
+@dataclass(frozen=True, slots=True)
 class Attachment:
     """What the plugin connects to. With several `kinds` the wizard asks first which one."""
 
@@ -73,12 +102,15 @@ class Attachment:
     auth: bool = False  # the device may ask for a user name and a password
     presets: tuple[Preset, ...] = ()
     tcp_modes: tuple[TcpMode, ...] = ()  # of the kind `tcp`; the wizard asks if there are several
+    multicast: Multicast | None = None  # of the kind `multicast`: the group to listen to
 
 
 @dataclass(frozen=True, slots=True)
 class Setup:
     attachment: Attachment
     steps: tuple[str, ...]  # core steps, or `form:<key>` for a step of the plugin's own form
+    # the step `detect` at a `multicast` attachment: names the sender of one datagram, or None
+    identify: Callable[[bytes], Heard | None] | None = None
 
 
 def check_setup(
@@ -92,6 +124,7 @@ def check_setup(
     kinds = attachment.kinds
     problems = _kind_problems(attachment)
     problems += _tcp_problems(attachment)
+    problems += _multicast_problems(attachment)
     if attachment.presets:
         problems += _preset_problems(attachment)
     step_problems, seen = _step_problems(setup.steps, form)
@@ -144,6 +177,31 @@ def _tcp_problems(attachment: Attachment) -> list[str]:
     return problems
 
 
+def _multicast_problems(attachment: Attachment) -> list[str]:
+    """The kind `multicast` stands alone and needs a group of 224.0.0.0/4 and a valid port;
+    the group without the kind is a mistake."""
+    problems: list[str] = []
+    group = attachment.multicast
+    if "multicast" not in attachment.kinds:
+        if group is not None:
+            problems.append("multicast needs the attachment kind 'multicast'")
+        return problems
+    if attachment.kinds != ("multicast",):
+        problems.append("the attachment kind 'multicast' stands alone")
+    if group is None:
+        problems.append("attachment kind 'multicast' needs a multicast group and port")
+        return problems
+    try:
+        address = ipaddress.IPv4Address(group.group)
+    except ValueError:
+        address = None
+    if address is None or not address.is_multicast:
+        problems.append(f"multicast group '{group.group}' is not an IPv4 multicast address")
+    if not 1 <= group.port <= 65535:
+        problems.append("multicast port is invalid")
+    return problems
+
+
 def _preset_problems(attachment: Attachment) -> list[str]:
     """The presets: only for a network connection, each with a unique key, a host and a
     valid port."""
@@ -185,8 +243,10 @@ def _connection_problems(setup: Setup, seen: set[str]) -> list[str]:
     """The core steps against the attachment kinds, and their order around `connection`."""
     problems: list[str] = []
     kinds = setup.attachment.kinds
-    if "detect" in seen and kinds != ("serial_stream",):
-        problems.append("step 'detect' needs the attachment kind 'serial_stream'")
+    if "detect" in seen and kinds not in (("serial_stream",), ("multicast",)):
+        problems.append("step 'detect' needs the attachment kind 'serial_stream' or 'multicast'")
+    if "detect" in seen and kinds == ("multicast",) and setup.identify is None:
+        problems.append("step 'detect' at the attachment kind 'multicast' needs identify")
     if "address" in seen and not (kinds and set(kinds) <= {"serial", "tcp"}):
         problems.append("step 'address' needs the attachment kind 'serial' or 'tcp'")
 

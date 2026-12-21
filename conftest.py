@@ -2,11 +2,19 @@
 
 Each test goes to the part named by a checksum of its id, so every worker of pytest-xdist and every
 job picks the same tests, and the parts together are the whole suite. Without the option nothing
-is left out."""
+is left out.
 
+After each test the plugins it loaded from a temporary directory are forgotten."""
+
+import sys
 import zlib
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+
+_ROOT = Path(__file__).resolve().parent
+_PLUGINS = "confluxius_plugins."
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -46,3 +54,14 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if left:
         config.hook.pytest_deselected(items=left)
         items[:] = kept
+
+
+@pytest.fixture(autouse=True)
+def forget_temporary_plugins() -> Iterator[None]:
+    """Tests write plugins of the same id with different code; a module left in `sys.modules`
+    would give the next test the code of the previous one. Plugins of the repository stay."""
+    yield
+    for name in [k for k in sys.modules if k.startswith(_PLUGINS)]:
+        file = getattr(sys.modules[name], "__file__", None)
+        if file is not None and not Path(file).resolve().is_relative_to(_ROOT):
+            del sys.modules[name]

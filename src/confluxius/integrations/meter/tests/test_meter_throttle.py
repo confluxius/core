@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from confluxius.integrations.meter.throttle import Throttle
+from confluxius.plugin_api.throttle import Throttle
 
 
 def run(throttle, counter):

@@ -5,9 +5,11 @@ import type { NotificationChannel } from "../api/types";
 import { copyText } from "../clipboard";
 import BusySpinner from "../components/BusySpinner.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import HelpLink from "../components/HelpLink.vue";
 import NotificationDevices from "../components/NotificationDevices.vue";
 import TelegramTarget from "../components/TelegramTarget.vue";
 import { issuesOf } from "../guards";
+import { FIELD_HELP } from "../help/topics";
 import {
   chatComplete,
   draftOf,
@@ -192,7 +194,7 @@ async function submit(): Promise<void> {
         </div>
         <TelegramTarget v-if="draft.channel === 'telegram'" v-model="draft" :doc="doc" :disabled="!canEdit" :read-only="session.readOnly" />
         <template v-else>
-          <p class="help">{{ t("notifications.target_help") }}</p>
+          <p class="help">{{ t("notifications.target_help") }} <HelpLink :topic="FIELD_HELP.notificationsTarget" /></p>
           <p v-if="session.readOnly" data-test="topic-state">
             {{ t(doc.ntfy.topic_set ? "notifications.topic_set" : "notifications.topic_missing") }}
           </p>

@@ -34,6 +34,10 @@ class FakeSetup:
         await self.test(draft)
         return {"ok": True, "problem": None, "topics": [], "truncated": False}
 
+    async def multicast_listen(self, draft):
+        await self.test(draft)
+        return {"items": [], "heard": 0, "truncated": False}
+
     async def test(self, draft, language="en"):
         self.drafts.append(draft)
         self.languages.append(language)
@@ -77,6 +81,26 @@ def test_a_refused_listening_has_its_status(code, status):
     setup = FakeSetup(error=ToolError(code))
     reply = call(setup, "POST", BROKER_ROUTES[1], body={})
     assert (reply.status_code, reply.json()["error"]["code"]) == (status, code)
+
+
+MULTICAST_LISTEN = "/api/v1/setup/multicast/listen"
+
+
+def test_the_multicast_listen_route_is_for_the_operator():
+    setup = FakeSetup()
+    body = {"plugin": "sma_energy_meter"}
+    assert call(setup, "POST", MULTICAST_LISTEN, token=VIEWER, body=body).status_code == 403
+    assert call(setup, "POST", MULTICAST_LISTEN, token=None, body=body).status_code == 401
+    assert setup.drafts == []
+    reply = call(setup, "POST", MULTICAST_LISTEN, body=body)
+    assert (reply.status_code, reply.json()) == (200, {"items": [], "heard": 0, "truncated": False})
+    assert setup.drafts == [body]
+    assert call(setup, "POST", MULTICAST_LISTEN, body=[1]).status_code == 422
+
+
+def test_a_refused_multicast_listening_has_its_status():
+    reply = call(FakeSetup(error=ToolError("setup_busy")), "POST", MULTICAST_LISTEN, body={})
+    assert (reply.status_code, reply.json()["error"]["code"]) == (409, "setup_busy")
 
 
 def test_plugins_are_listed_in_the_platform_language():

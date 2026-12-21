@@ -185,6 +185,8 @@ def test_every_issue_code_has_an_english_text_and_hint(translator):
         "duplicate_key",
         "unknown_secret",
         "unreadable_file",
+        "not_multicast_group",
+        "not_ipv4_address",
     ]
     for code in codes:
         for kind in ("error", "hint"):

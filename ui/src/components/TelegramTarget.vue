@@ -2,10 +2,12 @@
 import { computed, ref } from "vue";
 import { ApiError } from "../api/client";
 import type { NotificationsDoc, TelegramChat, TelegramChats } from "../api/types";
+import { FIELD_HELP } from "../help/topics";
 import { searchToken, type NotificationDraft } from "../stores/notificationDraft";
 import { useNotifications } from "../stores/notifications";
 import { t, translateError } from "../text";
 import BusySpinner from "./BusySpinner.vue";
+import HelpLink from "./HelpLink.vue";
 
 /** Telegram as the way of the notifications: the steps to a bot, its token, and the chat. */
 const props = defineProps<{ doc: NotificationsDoc; disabled: boolean; readOnly: boolean }>();
@@ -69,7 +71,7 @@ function choose(chat: TelegramChat): void {
               :disabled="disabled"
               @input="forgetChat"
             />
-            <span class="help">{{ t("notifications.telegram.token_help") }}</span>
+            <span class="help">{{ t("notifications.telegram.token_help") }} <HelpLink :topic="FIELD_HELP.telegram" /></span>
           </div>
         </li>
         <li>{{ t("notifications.telegram.step_start") }}</li>

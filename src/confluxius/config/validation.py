@@ -8,6 +8,7 @@ of check functions that later phases fill.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import sys
@@ -35,6 +36,7 @@ from confluxius.core.endpoints import (
     default_port,
     hardware_key,
     is_serial_bus,
+    multicast_key,
     serial_key,
     tcp_key,
 )
@@ -58,7 +60,9 @@ RESOURCE_SCHEMA = Field(
     fields={
         "id": Field(kind="string", required=True, pattern=PLUGIN_ID),
         "kind": Field(
-            kind="choice", required=True, choices=("serial", "serial_stream", "tcp", "http", "mqtt")
+            kind="choice",
+            required=True,
+            choices=("serial", "serial_stream", "tcp", "http", "mqtt", "multicast"),
         ),
         "adapter": Field(kind="string", default=""),
         "device": Field(kind="string", default=""),
@@ -71,6 +75,10 @@ RESOURCE_SCHEMA = Field(
         # None: the default port of the kind (see core.endpoints.default_port)
         "port": Field(kind="integer", minimum=1, maximum=65535, default=None),
         "connections": Field(kind="integer", minimum=1, maximum=16, default=1),
+        # multicast: the group (IPv4, 224.0.0.0/4) and the local interface address to join on;
+        # the port is the one above and has no default for this kind
+        "group": Field(kind="string", default="", visible_when={"kind": "multicast"}),
+        "interface": Field(kind="string", default="", visible_when={"kind": "multicast"}),
         # None: a serial bus if the adapter is modbus_rtu. Without visible_when, so that a value
         # on another kind gets its own code (serial_bus_only_tcp) and not not_applicable
         "serial_bus": Field(kind="boolean", default=None),
@@ -569,6 +577,13 @@ def _empty_selections(raw: object) -> list[Issue]:
     ]
 
 
+def _ipv4(text: str) -> ipaddress.IPv4Address | None:
+    try:
+        return ipaddress.IPv4Address(text)
+    except ValueError:
+        return None
+
+
 def _secret_text(value: object) -> str:
     return value.reveal() if isinstance(value, Secret) else str(value)
 
@@ -594,6 +609,8 @@ class _ResourceScan:
         self.ids.add(entry["id"])
         self._required_fields(index, entry, kind)
         self._serial_endpoint(index, entry, kind)
+        if kind == "multicast":
+            self._multicast_rules(index, entry)
         self._bus_rules(index, entry, kind)
         self._credential_rules(index, entry, kind)
         if kind in ("tcp", "http", "mqtt"):
@@ -609,6 +626,10 @@ class _ResourceScan:
             self.add(index, "device", "required_for_kind", {"kind": kind})
         if kind in ("tcp", "http", "mqtt") and not entry["host"]:
             self.add(index, "host", "required_for_kind", {"kind": kind})
+        if kind == "multicast":
+            for name in ("group", "port"):
+                if not entry[name]:
+                    self.add(index, name, "required_for_kind", {"kind": kind})
         if kind in ("serial", "tcp", "http", "mqtt") and not entry["adapter"]:
             self.add(index, "adapter", "required_for_kind", {"kind": kind})
 
@@ -620,9 +641,27 @@ class _ResourceScan:
                 self.add(index, "device", "duplicate_endpoint")
             self.endpoints.add(key)
 
+    def _multicast_rules(self, index: int, entry: dict) -> None:
+        for name in ("host", "device"):
+            if entry[name]:
+                self.add(index, name, "not_applicable")
+        group = _ipv4(entry["group"])
+        if entry["group"] and (group is None or not group.is_multicast):
+            self.add(index, "group", "not_multicast_group")
+        interface = _ipv4(entry["interface"])
+        if entry["interface"] and (interface is None or interface.is_multicast):
+            self.add(index, "interface", "not_ipv4_address")
+        if group is not None and group.is_multicast and entry["port"]:
+            key = multicast_key(entry["group"], entry["port"], entry["interface"])
+            if key in self.endpoints:
+                self.add(index, "group", "duplicate_endpoint")
+            self.endpoints.add(key)
+
     def _bus_rules(self, index: int, entry: dict, kind: str) -> None:
         if entry["connections"] > 1 and (
-            kind in ("serial", "serial_stream") or kind == "mqtt" or is_serial_bus(entry)
+            kind in ("serial", "serial_stream", "multicast")
+            or kind == "mqtt"
+            or is_serial_bus(entry)
         ):
             self.add(index, "connections", "connections_not_allowed")
         if entry["serial_bus"] is not None and kind != "tcp":

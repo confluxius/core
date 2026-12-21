@@ -86,3 +86,24 @@ def test_drain_input_drops_what_is_buffered_at_once():
         assert await b.read_some(timeout=0.0) == b""
 
     asyncio.run(scenario())
+
+
+def test_datagram_close_aborts_a_waiting_receive():
+    import errno
+
+    from confluxius.transports.memory import MemoryDatagramTransport
+
+    async def scenario():
+        clock = FakeClock()
+        transport = MemoryDatagramTransport(clock)
+        await transport.open()
+        waiting = asyncio.create_task(transport.receive(5.0))
+        await clock.advance(0.1)
+        await transport.close(1.0)
+        with pytest.raises(OSError) as raised:
+            await asyncio.wait_for(waiting, 1.0)
+        assert raised.value.errno == errno.ECONNABORTED
+        await transport.open()  # reopened: receives again
+        assert await transport.receive(0.0) is None
+
+    asyncio.run(scenario())

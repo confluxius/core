@@ -3,6 +3,6 @@ version: 0.1.0
 kind: service
 category: service
 entry: plugin:Awattar
-api: ">=0.32,<0.33"
+api: ">=0.33,<0.34"
 adapters: [http]
 platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]

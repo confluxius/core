@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { HELP_PANEL_ID } from "../help/ids";
+import { topicOfRoute } from "../help/topics";
 import { useHealth } from "../stores/health";
+import { useHelp } from "../stores/help";
 import { useSession } from "../stores/session";
 import { useSystem } from "../stores/system";
 import { t } from "../text";
+import HelpPanel from "./HelpPanel.vue";
 import NavIcon from "./NavIcon.vue";
 import RestartBar from "./RestartBar.vue";
 import ThemeSwitch from "./ThemeSwitch.vue";
@@ -14,6 +18,46 @@ const health = useHealth();
 const system = useSystem();
 const router = useRouter();
 const route = useRoute();
+const help = useHelp();
+const helpButton = useTemplateRef<HTMLButtonElement>("helpButton");
+
+/** The section of the view itself (a wizard step), else the one of the page. */
+function topicOfPage() {
+  return help.context ?? topicOfRoute(route.name) ?? null;
+}
+
+function toggleHelp(): void {
+  if (help.topic !== null) {
+    help.close();
+    return;
+  }
+  const topic = topicOfPage();
+  if (topic) help.open(topic);
+}
+
+/** An open panel follows the page: the help of the new route (never a context), or closed when it has none. */
+watch(
+  () => route.name,
+  () => {
+    if (help.topic === null) return;
+    /* not the context: the view that set it may be leaving and clears it only afterwards */
+    const topic = topicOfRoute(route.name);
+    if (topic) help.open(topic);
+    else help.close();
+  },
+);
+
+/** Closing gives the focus back to the button, but only when it was in the panel (not when the person is elsewhere on the page). */
+watch(
+  () => help.topic,
+  async (now, before) => {
+    if (now !== null || before === null) return;
+    const inside = document.getElementById(HELP_PANEL_ID)?.contains(document.activeElement) ?? false;
+    if (!inside) return;
+    await nextTick();
+    helpButton.value?.focus();
+  },
+);
 
 /** The main entries, then the system ones; the log stays at the end. */
 const first = [
@@ -64,6 +108,8 @@ onBeforeUnmount(() => health.stop());
 
 async function logout(): Promise<void> {
   await session.logout();
+  help.close();
+  help.setContext(null);
   await router.push({ name: "login" });
 }
 </script>
@@ -100,12 +146,26 @@ async function logout(): Promise<void> {
           <span class="dot" :class="state.tone" aria-hidden="true" />{{ t(state.key) }}
         </span>
         <div class="who">
+          <button
+            ref="helpButton"
+            class="btn small"
+            type="button"
+            data-test="help-button"
+            :aria-expanded="help.topic !== null"
+            :disabled="help.topic === null && topicOfPage() === null"
+            @click="toggleHelp"
+          >
+            ? {{ t("help.button") }}
+          </button>
           <ThemeSwitch />
           <button class="btn small" type="button" data-test="logout" @click="logout">{{ t("nav.logout") }}</button>
         </div>
       </header>
       <RestartBar />
-      <main class="page" :class="{ wide: route.meta.wide }"><slot /></main>
+      <div class="body">
+        <main class="page" :class="{ wide: route.meta.wide }"><slot /></main>
+        <HelpPanel />
+      </div>
     </div>
   </div>
 </template>
@@ -212,6 +272,15 @@ async function logout(): Promise<void> {
 }
 .dot.bad {
   background: var(--bad);
+}
+.body {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+.body > .page {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .page {
   padding: 28px 24px 36px;

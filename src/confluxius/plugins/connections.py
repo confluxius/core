@@ -12,6 +12,7 @@ from confluxius.core.resources import ResourceError, ResourceManager
 from confluxius.core.session import DeviceTiming
 from confluxius.plugin_api import (
     CommunicationError,
+    Datagrams,
     Message,
     PointReader,
     PointWriter,
@@ -28,6 +29,7 @@ _TRANSLATED = {
     "not_a_stream": "not_a_stream",
     "not_transactional": "not_transactional",
     "not_a_broker": "not_a_broker",
+    "not_multicast": "not_multicast",
     "unknown_resource": "resource_unavailable",
 }
 
@@ -58,6 +60,11 @@ class ManagedConnection:
     def resource(self) -> str:
         """The resource the connection uses (for the load check)."""
         return self._resource
+
+    @property
+    def address(self) -> str:
+        """The address the device is set up with, as text."""
+        return self._address
 
     @property
     def response_timeout(self) -> float | None:
@@ -124,6 +131,12 @@ class ManagedConnection:
     def stream(self) -> Stream:
         try:
             return self._manager.stream(self._resource)
+        except ResourceError as error:
+            raise _translate(error) from None
+
+    def datagrams(self) -> Datagrams:
+        try:
+            return self._manager.datagrams(self._resource)
         except ResourceError as error:
             raise _translate(error) from None
 

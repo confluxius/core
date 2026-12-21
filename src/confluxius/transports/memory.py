@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 
 from confluxius.core.clock import Clock, within
 
@@ -135,5 +136,63 @@ class MemoryTransport:
             self._check()
             if len(self._buffer) >= size:
                 return
+            self._changed.clear()
+            await self._changed.wait()
+
+
+class MemoryDatagramTransport:
+    """A datagram receiver fed by the test through `push()`; `fail()` makes the next or the
+    waiting `receive()` raise."""
+
+    def __init__(self, clock: Clock, keys: frozenset[str] = frozenset({"memory-datagram"})) -> None:
+        self._clock = clock
+        self._keys = keys
+        self._queue: list[bytes] = []
+        self._error: OSError | None = None
+        self._changed = asyncio.Event()
+        self._aborted = False
+        self.opened = 0
+        self.closed = 0
+
+    @property
+    def keys(self) -> frozenset[str]:
+        return self._keys
+
+    def push(self, datagram: bytes) -> None:
+        self._queue.append(datagram)
+        self._changed.set()
+
+    def fail(self, error: OSError) -> None:
+        self._error = error
+        self._changed.set()
+
+    async def open(self) -> None:
+        self.opened += 1
+        self._aborted = False
+
+    async def close(self, timeout: float) -> bool:
+        self.closed += 1
+        self._aborted = True  # a waiting receive ends like on the real transport
+        self._changed.set()
+        return True
+
+    async def receive(self, timeout: float) -> bytes | None:
+        if not self._queue and self._error is None and not self._aborted and timeout > 0:
+            try:
+                await within(self._clock, self._wait(), timeout)
+            except TimeoutError:
+                return None
+        self._raise_error()
+        return self._queue.pop(0) if self._queue else None
+
+    def _raise_error(self) -> None:
+        error, self._error = self._error, None
+        if error is None and self._aborted and not self._queue:
+            error = OSError(errno.ECONNABORTED, "closed")
+        if error is not None:
+            raise error
+
+    async def _wait(self) -> None:
+        while not self._queue and self._error is None and not self._aborted:
             self._changed.clear()
             await self._changed.wait()

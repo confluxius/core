@@ -25,7 +25,6 @@ from confluxius.integrations.meter.discovery import EntitySet
 from confluxius.integrations.meter.feedback import message
 from confluxius.integrations.meter.sml import SmlError, parse_sml
 from confluxius.integrations.meter.telegram import Telegram
-from confluxius.integrations.meter.throttle import Throttle
 from confluxius.plugin_api import (
     Attachment,
     CommunicationError,
@@ -39,6 +38,7 @@ from confluxius.plugin_api import (
     Quality,
     ReadGroup,
     Setup,
+    Throttle,
 )
 from confluxius.plugin_api.schema import Field
 

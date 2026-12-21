@@ -10,17 +10,18 @@ import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from confluxius.core.bus import EventBus
 from confluxius.core.clock import CANCEL_GRACE, Clock, abandon, wait_tasks, within
+from confluxius.core.datagrams import DatagramHub, Datagrams
 from confluxius.core.events import ResourceStateChanged
 from confluxius.core.health import Availability, BackoffPolicy, DeviceHealth
 from confluxius.core.messages import BrokerRefused, BrokerSession
 from confluxius.core.request_queue import RequestQueue
 from confluxius.core.session import Exchange, Session, SessionLimits
 from confluxius.core.streams import StreamReceiver
-from confluxius.core.transport import Transport
+from confluxius.core.transport import DatagramTransport, Transport
 from confluxius.plugin_api import BrokerProtocol, CommunicationError, Credentials, Priority, Stream
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ class ResourceKind(StrEnum):
     TCP = "tcp"
     HTTP = "http"
     MQTT = "mqtt"
+    MULTICAST = "multicast"
 
 
 class ResourceStatus(StrEnum):
@@ -97,7 +99,7 @@ class _Resource:
     def __init__(
         self,
         spec: ResourceSpec,
-        transports: list[Transport],
+        transports: list[Transport | DatagramTransport],
         queue: RequestQueue | None,
         health: DeviceHealth,
     ) -> None:
@@ -107,6 +109,7 @@ class _Resource:
         self.health = health
         self.session: Session | None = None
         self.receiver: StreamReceiver | None = None
+        self.hub: DatagramHub | None = None
         self.broker: BrokerSession | None = None
         self.status = ResourceStatus.CLOSED
 
@@ -151,7 +154,7 @@ class ResourceManager:
     def register(
         self,
         spec: ResourceSpec,
-        transport: Transport | Sequence[Transport],
+        transport: Transport | DatagramTransport | Sequence[Transport | DatagramTransport],
         *,
         broker: Callable[[], BrokerProtocol] | None = None,
     ) -> None:
@@ -178,7 +181,15 @@ class ResourceManager:
             resource.receiver = StreamReceiver(
                 self._clock,
                 health,
-                transports[0],
+                cast(Transport, transports[0]),
+                spec.absence,
+                on_io_error=lambda kind, _id=spec.id: self._failed(_id, kind),
+            )
+        elif spec.kind is ResourceKind.MULTICAST:
+            resource.hub = DatagramHub(
+                self._clock,
+                health,
+                cast(DatagramTransport, transports[0]),
                 spec.absence,
                 on_io_error=lambda kind, _id=spec.id: self._failed(_id, kind),
             )
@@ -186,7 +197,7 @@ class ResourceManager:
             assert broker is not None
             resource.broker = BrokerSession(
                 self._clock,
-                transports[0],
+                cast(Transport, transports[0]),
                 broker,
                 health,
                 spec.limits.response_timeout,
@@ -198,7 +209,7 @@ class ResourceManager:
             resource.queue = RequestQueue(self._clock, capacity=len(transports))
             resource.session = Session(
                 self._clock,
-                transports,
+                cast(list[Transport], transports),
                 resource.queue,
                 spec.limits,
                 peer=spec.peer,
@@ -213,7 +224,7 @@ class ResourceManager:
     async def add(
         self,
         spec: ResourceSpec,
-        transport: Transport | Sequence[Transport],
+        transport: Transport | DatagramTransport | Sequence[Transport | DatagramTransport],
         *,
         broker: Callable[[], BrokerProtocol] | None = None,
     ) -> ResourceStatus:
@@ -237,6 +248,8 @@ class ResourceManager:
             resource.queue.close()
         if resource.receiver is not None:
             resource.receiver.close()
+        if resource.hub is not None:
+            resource.hub.close()
         if resource.broker is not None:
             resource.broker.close()
         tasks = [t for key, t in self._tasks.items() if key[0] == resource_id]
@@ -286,6 +299,13 @@ class ResourceManager:
         if receiver is None:
             raise ResourceError("not_a_stream")
         return receiver.attach()
+
+    def datagrams(self, resource_id: str) -> Datagrams:
+        """Attach a receiver to a `multicast` resource: it gets every datagram from now on."""
+        hub = self._get(resource_id).hub
+        if hub is None:
+            raise ResourceError("not_multicast")
+        return hub.attach()
 
     def broker(self, resource_id: str) -> BrokerSession:
         """The broker session of an `mqtt` resource."""
@@ -343,33 +363,44 @@ class ResourceManager:
             while not self._closed:
                 self._wake.clear()
                 for resource in self._resources.values():
-                    resource_id = resource.spec.id
-                    if (
-                        resource.status is ResourceStatus.FAILED
-                        and (resource_id, "open") not in self._tasks
-                    ):
-                        self._start(resource_id, "open", self._reopen(resource))
-                    if (
-                        resource.receiver is not None
-                        and resource.status is ResourceStatus.OPEN
-                        and (resource_id, "read") not in self._tasks
-                    ):
-                        self._start(resource_id, "read", self._read(resource, resource.receiver))
-                    if (
-                        resource.broker is not None
-                        and resource.status is ResourceStatus.OPEN
-                        and (resource_id, "broker") not in self._tasks
-                    ):
-                        self._start(
-                            resource_id, "broker", self._run_broker(resource, resource.broker)
-                        )
+                    self._start_due(resource)
                 await self._wake.wait()
         finally:
             await self._stop_tasks()
 
+    def _start_due(self, resource: _Resource) -> None:
+        """Start what a resource needs now and what does not run yet: the reopening of a failed
+        one, the read loop or the broker connection of an open one."""
+        if resource.status is ResourceStatus.FAILED:
+            self._start_once(resource, "open", lambda: self._reopen(resource))
+        if resource.status is not ResourceStatus.OPEN:
+            return
+        receiver, hub, broker = resource.receiver, resource.hub, resource.broker
+        if receiver is not None:
+            self._start_once(resource, "read", lambda: self._read(resource, receiver))
+        if hub is not None:
+            self._start_once(resource, "read", lambda: self._read_hub(resource, hub))
+        if broker is not None:
+            self._start_once(resource, "broker", lambda: self._run_broker(resource, broker))
+
+    def _start_once(
+        self,
+        resource: _Resource,
+        name: str,
+        work: Callable[[], Coroutine[object, object, None]],
+    ) -> None:
+        if (resource.spec.id, name) not in self._tasks:
+            self._start(resource.spec.id, name, work())
+
     def _close_handles(self) -> None:
         for resource in self._resources.values():
-            for handle in (resource.session, resource.queue, resource.receiver, resource.broker):
+            for handle in (
+                resource.session,
+                resource.queue,
+                resource.receiver,
+                resource.hub,
+                resource.broker,
+            ):
                 if handle is not None:
                     handle.close()
 
@@ -430,26 +461,33 @@ class ResourceManager:
     def _messages(resource: _Resource) -> int:
         if resource.receiver is not None:
             return resource.receiver.chunks
+        if resource.hub is not None:
+            return resource.hub.received
         return resource.broker.messages if resource.broker is not None else 0
 
     @staticmethod
     def _dropped(resource: _Resource) -> int:
         if resource.receiver is not None:
             return resource.receiver.dropped
+        if resource.hub is not None:
+            return resource.hub.dropped
         return resource.broker.dropped if resource.broker is not None else 0
 
     @staticmethod
     def _stream_offline(resource: _Resource) -> None:
         """No read loop runs while a stream resource is failed, so nothing else would notice
         that the meter has gone: it is offline until the next byte after the reopen."""
-        if resource.receiver is not None:
+        if resource.receiver is not None or resource.hub is not None:
             resource.health.set_availability("", Availability.OFFLINE)
 
-    async def _open_one(self, transport: Transport) -> str | None:
+    async def _open_one(self, transport: Transport | DatagramTransport) -> str | None:
         """Open once, bounded; the error type name on failure, None on success."""
         try:
             await within(self._clock, transport.open(), OPEN_TIMEOUT)
         except Exception as error:  # noqa: BLE001 - only the type is reported
+            if isinstance(error, OSError) and error.errno is not None:
+                # some transports (multicast) re-raise without text: the number says why
+                return f"{type(error).__name__} errno {error.errno}"
             return type(error).__name__
         return None
 
@@ -525,6 +563,12 @@ class ResourceManager:
         except Exception as error:  # noqa: BLE001 - only the type is reported
             self._failed(resource.spec.id, type(error).__name__)
 
+    async def _read_hub(self, resource: _Resource, hub: DatagramHub) -> None:
+        try:
+            await hub.run()
+        except Exception as error:  # noqa: BLE001 - only the type is reported
+            self._failed(resource.spec.id, type(error).__name__)
+
     async def _run_broker(self, resource: _Resource, broker: BrokerSession) -> None:
         try:
             await broker.run()
@@ -542,7 +586,7 @@ class ResourceManager:
         results = await asyncio.gather(*(self._close_one(t, timeout) for t in resource.transports))
         return all(results)
 
-    async def _close_one(self, transport: Transport, timeout: float) -> bool:
+    async def _close_one(self, transport: Transport | DatagramTransport, timeout: float) -> bool:
         try:
             return await within(
                 self._clock,

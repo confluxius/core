@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTranslator } from "../i18n";
+import { browserLanguage, createTranslator, startLanguage } from "../i18n";
 
 const catalogs = {
   de: { "app.name": "confluxius", "greeting": "Hallo {name}", "error.stale_revision": "Geändert (Version {active})" },
@@ -63,5 +63,31 @@ describe("translating a configuration issue", () => {
   it("falls back to the code when the API gave no message, and has no hint where there is none", () => {
     const { translateIssue } = createTranslator(issueCatalogs, () => "en");
     expect(translateIssue({ code: "x", params: {}, message: "" })).toEqual({ message: "x", hint: "" });
+  });
+});
+
+describe("the language of the page", () => {
+  it("takes the first browser language we have, by its primary subtag", () => {
+    expect(browserLanguage(["fr-FR", "de-AT", "en"])).toBe("de");
+    expect(browserLanguage(["en-GB", "de"])).toBe("en");
+    expect(browserLanguage(["DE"])).toBe("de");
+  });
+
+  it("falls back to English when the browser offers neither", () => {
+    expect(browserLanguage(["fr", "es-ES"])).toBe("en");
+    expect(browserLanguage([])).toBe("en");
+  });
+
+  it("follows the browser while the platform language was never set", () => {
+    expect(startLanguage({ language: "en", language_explicit: false }, ["de-DE"])).toBe("de");
+    expect(startLanguage({ language: "de", language_explicit: false }, ["fr"])).toBe("en");
+  });
+
+  it("follows the platform when its language was set, whatever the browser says", () => {
+    expect(startLanguage({ language: "en", language_explicit: true }, ["de-DE"])).toBe("en");
+  });
+
+  it("follows the platform when an older server does not say", () => {
+    expect(startLanguage({ language: "en" }, ["de-DE"])).toBe("en");
   });
 });

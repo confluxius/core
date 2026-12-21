@@ -106,6 +106,17 @@ describe("session", () => {
     expect(language.value).toBe("en"); // the tests run in a German browser
   });
 
+  it("the page follows the browser while the platform language was not set", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(reply(200, { ...START, language: "en", language_explicit: false })),
+    );
+    const session = useSession();
+    await session.loadStart();
+    expect(session.start?.language).toBe("en"); // the platform keeps its own language
+    expect(language.value).toBe("de"); // the tests run in a German browser
+  });
+
   it("an old language choice of the browser is ignored", async () => {
     localStorage.setItem("confluxius.language", "de");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(200, { ...START, language: "en" })));

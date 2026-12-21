@@ -14,6 +14,27 @@ class PeerClosed(Exception):
     """The peer ended a connection that is rebuilt on demand."""
 
 
+class DatagramTransport(Protocol):
+    """Receives whole datagrams (multicast); what a `multicast` resource needs."""
+
+    @property
+    def keys(self) -> frozenset[str]:
+        """Endpoint keys for uniqueness of resources."""
+        ...
+
+    async def open(self) -> None:
+        """Raise OSError if the endpoint is not reachable."""
+        ...
+
+    async def close(self, timeout: float) -> bool:
+        """Never raises; False if a worker did not end in time."""
+        ...
+
+    async def receive(self, timeout: float) -> bytes | None:
+        """The next datagram; None after `timeout` seconds; OSError on a socket error."""
+        ...
+
+
 class Transport(Protocol):
     @property
     def keys(self) -> frozenset[str]:

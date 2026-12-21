@@ -78,7 +78,7 @@ def _value_problems(host, instance_id: str, plugin: str) -> tuple[tuple[str, str
 
 
 _SERIAL_KINDS = frozenset({"serial", "serial_stream"})
-_NETWORK_KINDS = frozenset({"tcp", "http", "mqtt"})
+_NETWORK_KINDS = frozenset({"tcp", "http", "mqtt", "multicast"})
 
 
 def attachment_of(resource: str | None, kinds: Mapping[str, str]) -> str:

@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { ApiClient } from "../api/client";
 import type { LoginReply, Me, Role, UiStart } from "../api/types";
 import { storedToken } from "../prefs";
+import { startLanguage } from "../i18n";
 import { language } from "../text";
 
 export const useSession = defineStore("session", () => {
@@ -38,7 +39,7 @@ export const useSession = defineStore("session", () => {
   });
 
   function applyLanguage(): void {
-    if (start.value) language.value = start.value.language;
+    if (start.value) language.value = startLanguage(start.value);
   }
 
   async function loadStart(): Promise<void> {

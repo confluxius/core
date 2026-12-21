@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { fieldValue } from "../../eventTarget";
 import BusySpinner from "../BusySpinner.vue";
+import HelpLink from "../HelpLink.vue";
+import { PLUGIN_HELP } from "../../help/topics";
 import { computed, onMounted, ref } from "vue";
 import { useSession } from "../../stores/session";
 import { useWizard } from "../../stores/wizard";
 import { t } from "../../text";
 
 const wizard = useWizard();
+const topic = computed(() => PLUGIN_HELP[wizard.plugin?.id ?? ""] ?? null);
 const session = useSession();
 /** A tcp device has a unit id, not an address on a bus the platform could ask. */
 const tcp = computed(() => wizard.attachmentKind === "tcp");
@@ -76,7 +79,9 @@ function wizardBody(): Record<string, unknown> {
         data-test="address-input"
         @input="onInput"
       />
-      <span class="help">{{ t(tcp ? "wizard.address.unit_help" : "wizard.address.help") }}</span>
+      <span class="help"
+        >{{ t(tcp ? "wizard.address.unit_help" : "wizard.address.help") }} <HelpLink v-if="topic" :topic="topic"
+      /></span>
       <span v-if="suggested" class="help" data-test="address-suggested">{{ t("wizard.address.suggested") }}</span>
     </div>
     <p v-if="wizard.addressHolder" class="note bad" data-test="address-taken">

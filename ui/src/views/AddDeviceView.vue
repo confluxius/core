@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import BusySpinner from "../components/BusySpinner.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import StepAddress from "../components/wizard/StepAddress.vue";
 import StepProfile from "../components/wizard/StepProfile.vue";
@@ -9,11 +9,15 @@ import StepConnection from "../components/wizard/StepConnection.vue";
 import StepForm from "../components/wizard/StepForm.vue";
 import StepKind from "../components/wizard/StepKind.vue";
 import StepListen from "../components/wizard/StepListen.vue";
+import StepMulticast from "../components/wizard/StepMulticast.vue";
 import StepName from "../components/wizard/StepName.vue";
 import StepSummary from "../components/wizard/StepSummary.vue";
 import StepTest from "../components/wizard/StepTest.vue";
+import HelpLink from "../components/HelpLink.vue";
 import WizardFrame from "../components/WizardFrame.vue";
 import { visibleFields } from "../components/fieldVisibility";
+import { PLUGIN_HELP } from "../help/topics";
+import { useHelp } from "../stores/help";
 import { useWizard, type CreateOutcome } from "../stores/wizard";
 import { t, translateError, translateIssue } from "../text";
 
@@ -21,10 +25,17 @@ const wizard = useWizard();
 const router = useRouter();
 const failure = ref<string[] | null>(null);
 
+/* before the help watcher below reads the plugin: the store keeps the last device when the wizard is left by the nav rail */
+wizard.reset();
+
 onMounted(async () => {
-  wizard.reset();
   await Promise.all([wizard.loadPlugins(), wizard.loadPorts()]);
 });
+
+const help = useHelp();
+const pluginTopic = computed(() => PLUGIN_HELP[wizard.plugin?.id ?? ""] ?? null);
+watch(pluginTopic, (topic) => help.setContext(topic), { immediate: true });
+onBeforeUnmount(() => help.setContext(null));
 
 const key = computed(() => wizard.steps[wizard.step] ?? "kind");
 
@@ -47,11 +58,18 @@ function requiredMissing(): boolean {
 function connectionReady(): boolean {
   if (wizard.attachmentKind === "") return false;
   if (wizard.attachmentKind === "tcp") return wizard.tcpReady && wizard.tcpConflict === "";
+  if (wizard.attachmentKind === "multicast") return true;
   if (wizard.attachmentKind === "network") {
     if (wizard.attachment?.presets.length) return wizard.preset !== "";
     return wizard.host.trim() !== "" && wizard.portNumber !== null;
   }
   return Boolean(wizard.resource?.device);
+}
+
+/** A meter was heard, or at a multicast connection one was chosen or its serial typed. */
+function meterChosen(): boolean {
+  if (wizard.attachmentKind === "multicast") return wizard.address !== null && String(wizard.address) !== "";
+  return wizard.listenResult?.found != null;
 }
 
 const canNext = computed(() => {
@@ -60,7 +78,7 @@ const canNext = computed(() => {
     case "connection":
       return connectionReady();
     case "detect":
-      return wizard.listenResult?.found != null;
+      return meterChosen();
     case "address":
       return wizard.address !== null && String(wizard.address).trim() !== "" && wizard.addressHolder === null;
     case "test":
@@ -126,6 +144,7 @@ async function create(): Promise<void> {
   <div class="add-device">
     <h1>{{ t("wizard.title") }}</h1>
     <p class="lead">{{ t("wizard.lead") }}</p>
+    <p v-if="pluginTopic" class="device-help"><HelpLink :topic="pluginTopic" /></p>
     <WizardFrame
       :steps="wizard.steps"
       :labels="labels"
@@ -143,6 +162,7 @@ async function create(): Promise<void> {
       <StepKind v-if="key === 'kind'" />
       <StepProfile v-else-if="key === 'profile'" />
       <StepConnection v-else-if="key === 'connection'" />
+      <StepMulticast v-else-if="key === 'detect' && wizard.attachmentKind === 'multicast'" />
       <StepListen v-else-if="key === 'detect'" :key="wizard.resource?.device" />
       <StepForm v-else-if="key.startsWith('form:')" :step="key" />
       <StepAddress v-else-if="key === 'address'" />
@@ -164,3 +184,11 @@ async function create(): Promise<void> {
     </WizardFrame>
   </div>
 </template>
+
+<style scoped>
+.device-help {
+  margin: -12px 0 18px;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+</style>

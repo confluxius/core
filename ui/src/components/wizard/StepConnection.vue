@@ -29,6 +29,7 @@ function choose(kind: AttachmentKind): void {
   wizard.username = "";
   wizard.testResult = null;
   wizard.listenResult = null;
+  wizard.multicastResult = null;
   wizard.preset = "";
   if (kind === "tcp") wizard.selectDefaultMode();
 }
@@ -53,6 +54,13 @@ function choose(kind: AttachmentKind): void {
       </div>
     </template>
     <StepNetwork v-if="wizard.attachmentKind === 'network'" />
+    <template v-else-if="wizard.attachmentKind === 'multicast'">
+      <h2>{{ t("wizard.multicast.connection_title") }}</h2>
+      <p class="help">{{ t("wizard.multicast.connection_lead") }}</p>
+      <button class="btn primary" type="button" data-test="search-meters" @click="wizard.next()">
+        {{ t("wizard.multicast.search") }}
+      </button>
+    </template>
     <StepTcp v-else-if="wizard.attachmentKind === 'tcp'" />
     <StepPort v-else-if="wizard.attachmentKind === 'serial' || wizard.attachmentKind === 'serial_stream'" />
   </div>

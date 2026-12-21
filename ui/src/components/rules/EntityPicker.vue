@@ -37,6 +37,13 @@ function leave(event: FocusEvent): void {
   if (!(next instanceof Node) || !root.value?.contains(next)) editing.value = false;
 }
 
+/** Esc closes a visible list and counts as handled, so nothing else (the help panel) reacts; with no list it passes on. */
+function dismiss(event: KeyboardEvent): void {
+  const listShown = editing.value && options.value.length > 0;
+  editing.value = false;
+  if (listShown) event.preventDefault();
+}
+
 function pick(entity: EntityRecord): void {
   emit("update:modelValue", entity.entity_id);
   editing.value = false;
@@ -53,7 +60,7 @@ function pick(entity: EntityRecord): void {
       :aria-label="t('automations.editor.field.entity')"
       data-test="entity-search"
       @input="typed"
-      @keydown.esc="editing = false"
+      @keydown.esc="dismiss"
     />
     <span v-if="modelValue !== '' && !known" class="warn" data-test="entity-unknown">
       {{ t("automations.editor.field.entity_unknown") }}

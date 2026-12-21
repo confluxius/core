@@ -5,7 +5,9 @@ import type { BackupRemote, BackupRemoteSettings } from "../api/types";
 import { copyText } from "../clipboard";
 import { useBackups } from "../stores/backups";
 import { language, t, translateError } from "../text";
+import { FIELD_HELP } from "../help/topics";
 import BusySpinner from "./BusySpinner.vue";
+import HelpLink from "./HelpLink.vue";
 
 const props = defineProps<{ remote: BackupRemote; canEdit: boolean; readOnly: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -177,7 +179,7 @@ async function copyKey(): Promise<void> {
         <div v-if="remote.public_key" class="key">
           <label for="copy-key">{{ t("backup.copy.key") }}</label>
           <textarea id="copy-key" class="data" rows="3" readonly :value="remote.public_key" data-test="copy-key" />
-          <span class="help">{{ t("backup.copy.key_help") }}</span>
+          <span class="help">{{ t("backup.copy.key_help") }} <HelpLink :topic="FIELD_HELP.backup" /></span>
           <div>
             <button class="btn small" type="button" data-test="copy-key-button" @click="copyKey">
               {{ t("backup.copy.key_copy") }}
@@ -192,7 +194,7 @@ async function copyKey(): Promise<void> {
           </p>
           <div v-else-if="scanned" class="note warn" data-test="copy-scanned">
             <p class="path">{{ t("backup.copy.scanned", { fingerprint: scanned.fingerprint }) }}</p>
-            <p>{{ t("backup.copy.scanned_help") }}</p>
+            <p>{{ t("backup.copy.scanned_help") }} <HelpLink :topic="FIELD_HELP.backupFingerprint" /></p>
             <button class="btn small primary" type="button" data-test="copy-confirm" @click="confirm">
               {{ t("backup.copy.confirm") }}
             </button>

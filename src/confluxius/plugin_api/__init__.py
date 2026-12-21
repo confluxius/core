@@ -19,6 +19,7 @@ from confluxius.plugin_api.communication import (
     COMMUNICATION_CODES,
     CommunicationError,
     Connection,
+    Datagrams,
     Link,
     Priority,
     Stream,
@@ -106,11 +107,14 @@ from confluxius.plugin_api.series import (
 from confluxius.plugin_api.setup import (
     TARGET_PROBLEMS,
     Attachment,
+    Heard,
+    Multicast,
     Preset,
     Setup,
     TcpMode,
     check_setup,
 )
+from confluxius.plugin_api.throttle import Throttle
 from confluxius.plugin_api.vocabulary import (
     NONE,
     EntityDescription,
@@ -119,7 +123,7 @@ from confluxius.plugin_api.vocabulary import (
     Quality,
 )
 
-API_VERSION = "0.32.0"
+API_VERSION = "0.33.0"
 
 __all__ = [
     "ADDRESSING",
@@ -144,6 +148,7 @@ __all__ = [
     "Connection",
     "Crc16",
     "Credentials",
+    "Datagrams",
     "Delivered",
     "DeviceInfo",
     "DeviceIntegration",
@@ -158,6 +163,7 @@ __all__ = [
     "Flag",
     "Form",
     "FormStep",
+    "Heard",
     "HistoryBacklog",
     "HistoryBatch",
     "HistoryFeed",
@@ -166,6 +172,7 @@ __all__ = [
     "HttpResponse",
     "Link",
     "Message",
+    "Multicast",
     "Option",
     "OutputAction",
     "OutputKind",
@@ -206,6 +213,7 @@ __all__ = [
     "Stream",
     "Subscription",
     "TcpMode",
+    "Throttle",
     "Value",
     "VariantSetup",
     "Verification",

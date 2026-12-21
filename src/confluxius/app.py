@@ -353,6 +353,9 @@ class _AppHooks:
     def broker_adapter(self, plugin: str) -> str | None:
         return self._app.broker_adapter_of(plugin)
 
+    def multicast_group(self, plugin: str) -> tuple[str, int] | None:
+        return self._app.multicast_group_of(plugin)
+
     def known_devices(self) -> tuple[str, ...]:
         return tuple(device.uid for device in self._app.registry.devices())
 
@@ -1276,6 +1279,20 @@ class App:
             if c.manifest
         )
         return "mqtt" if reads else None
+
+    def multicast_group_of(self, plugin_id: str) -> tuple[str, int] | None:
+        """Group and port of the `multicast` attachment of a device or service plugin."""
+        host = self.plugins
+        if host is None:
+            return None
+        for candidate in host.candidates():
+            if candidate.manifest is None or candidate.manifest.id != plugin_id:
+                continue
+            wizard = getattr(candidate.plugin_class, "wizard", None)
+            declared = None if wizard is None else wizard.attachment.multicast
+            if declared is not None and "multicast" in wizard.attachment.kinds:
+                return declared.group, declared.port
+        return None
 
     def _export_attachment(self, plugin_id: str) -> ExportAttachment | None:
         """How an export target is connected that is set up in the interface: at a broker, or

@@ -17,6 +17,8 @@ cd confluxius-<Version>
 sudo ./install.sh
 ```
 
+In einem schlanken Container (zum Beispiel Debian unter Proxmox) gibt es oft kein `sudo`: Sie sind dort ohnehin `root`, starten das Skript mit `./install.sh` und lassen bei allen Befehlen dieser Seite das `sudo` weg. Statt `sudo -u confluxius …` schreiben Sie `runuser -u confluxius -- env …`. Die Befehle am Ende des Skripts passen sich daran an.
+
 Das Skript richtet das Programm unter `/opt/confluxius` ein, legt ein eigenes Dienstkonto und die Verzeichnisse `/etc/confluxius` (Konfiguration), `/var/lib/confluxius` (Daten), `/var/backups/confluxius` (Sicherungen) und `/var/backups/confluxius-update` (Sicherungen vor einem Update, nur für `root`) an und startet confluxius als Dienst. Der Dienst startet bei jedem Neustart des Rechners von selbst. Auf dem Raspberry Pi 2 dauert die Installation einige Minuten.
 
 **Ersteinrichtung:** Bei der ersten Installation fragt das Skript nach Benutzername (Enter übernimmt `admin`) und Passwort (mindestens 12 Zeichen). Danach startet der Dienst, und Sie öffnen von einem Rechner im Heimnetz `https://<Adresse des Geräts>:8470/` und melden sich an. Der Browser warnt beim ersten Aufruf vor dem Zertifikat: confluxius erzeugt es selbst, die Verbindung ist trotzdem verschlüsselt. Den Fingerabdruck zum Vergleichen zeigt `sudo -u confluxius CONFLUXIUS_CONFIG_DIR=/etc/confluxius CONFLUXIUS_DATA_DIR=/var/lib/confluxius /opt/confluxius/venv/bin/confluxius tls`. Die Adresse nennt das Skript am Ende.

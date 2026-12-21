@@ -44,3 +44,23 @@ export function createTranslator(catalogs: Catalogs, language: () => Language) {
   }
   return { t, translateError, translateIssue };
 }
+
+/** The first language of the browser we have (`de-AT` is `de`), otherwise English. */
+export function browserLanguage(tags: readonly string[] = globalThis.navigator?.languages ?? []): Language {
+  for (const tag of tags) {
+    const base = tag.toLowerCase().split("-")[0];
+    if (base === "de" || base === "en") return base;
+  }
+  return "en";
+}
+
+/**
+ * The language of the page at the start: the platform's when somebody set it (an older server
+ * does not say, which counts as set), otherwise the browser's.
+ */
+export function startLanguage(
+  start: { language: Language; language_explicit?: boolean },
+  tags?: readonly string[],
+): Language {
+  return start.language_explicit === false ? browserLanguage(tags) : start.language;
+}

@@ -82,6 +82,8 @@ RESOURCE_KEYS = frozenset(
 NETWORK_RESOURCE_KEYS = frozenset(
     {"id", "kind", "adapter", "host", "port", "tls", "username", "password"}
 )
+# a multicast connection the wizard adds: the plugin's group and port, the local interface
+MULTICAST_RESOURCE_KEYS = frozenset({"id", "kind", "group", "port", "interface"})
 # the broker of an export target; adapter and status topic are the platform's business
 BROKER_RESOURCE_KEYS = frozenset({"id", "kind", "host", "port", "username", "password"})
 MAX_TEXT = 300
@@ -192,6 +194,9 @@ def _check_resource(resource: object) -> None:
     if not isinstance(resource, dict):
         raise _Bad("resource")
     kind = resource.get("kind")
+    if kind == "multicast":
+        _check_multicast_resource(resource)
+        return
     network = kind in ("http", "mqtt", "tcp")
     allowed = {
         "http": NETWORK_RESOURCE_KEYS,
@@ -208,6 +213,22 @@ def _check_resource(resource: object) -> None:
         _check_network_resource(resource)
     if "serial_bus" in resource and not isinstance(resource["serial_bus"], bool):
         raise _Bad("resource.serial_bus")
+
+
+def _check_multicast_resource(resource: dict[str, Any]) -> None:
+    if set(resource) - MULTICAST_RESOURCE_KEYS:
+        raise _Bad("resource")
+    for key in ("id", "group"):
+        value = resource.get(key)
+        if not isinstance(value, str) or not value or len(value) > MAX_TEXT:
+            raise _Bad(f"resource.{key}")
+    port = resource.get("port")
+    if isinstance(port, bool) or not isinstance(port, int):
+        raise _Bad("resource.port")
+    if "interface" in resource and (
+        not isinstance(resource["interface"], str) or len(resource["interface"]) > MAX_TEXT
+    ):
+        raise _Bad("resource.interface")
 
 
 def _check_network_resource(resource: dict[str, Any]) -> None:
@@ -233,9 +254,13 @@ class SetupApi(Protocol):
 
     async def broker_topics(self, draft: dict[str, Any]) -> dict[str, Any]: ...
 
+    async def multicast_listen(self, draft: dict[str, Any]) -> dict[str, Any]: ...
+
     def resources(self) -> list[dict[str, Any]]: ...
 
     def http_resources(self) -> list[dict[str, Any]]: ...
+
+    def multicast_resources(self) -> list[dict[str, Any]]: ...
 
     def taken_addresses(self, resource_id: str) -> list[dict[str, str]]: ...
 
@@ -269,12 +294,14 @@ def parse_confirm(body: object) -> tuple[str, str, str, list[str], str, str]:
 
 def _resource_items(query: Mapping[str, str], service: SetupApi) -> list[dict[str, Any]]:
     """What GET /setup/resources lists: the addresses in use at one connection (`taken`), the
-    http resources (`kind=http`) or the tcp resources."""
+    http resources (`kind=http`), the multicast resources (`kind=multicast`) or the tcp resources."""
     taken = query.get("taken")
     if taken is not None:
         return list(service.taken_addresses(taken))
     if query.get("kind") == "http":
         return service.http_resources()
+    if query.get("kind") == "multicast":
+        return service.multicast_resources()
     return service.resources()
 
 
@@ -316,6 +343,9 @@ def build_setup_routes(  # noqa: C901  # the count is the sum of small, independ
     async def broker_topics(request: Request, service: SetupApi) -> Response:
         return JSONResponse(await service.broker_topics(await draft_of(request)))
 
+    async def multicast_listen(request: Request, service: SetupApi) -> Response:
+        return JSONResponse(await service.multicast_listen(await draft_of(request)))
+
     async def resources(request: Request, service: SetupApi) -> Response:
         return JSONResponse({"items": _resource_items(request.query_params, service)})
 
@@ -333,6 +363,7 @@ def build_setup_routes(  # noqa: C901  # the count is the sum of small, independ
         Route(f"{base}/test", guarded(test), methods=["POST"]),
         Route(f"{base}/broker/test", guarded(broker_test), methods=["POST"]),
         Route(f"{base}/broker/listen", guarded(broker_topics), methods=["POST"]),
+        Route(f"{base}/multicast/listen", guarded(multicast_listen), methods=["POST"]),
         Route(f"{base}/resources", guarded(resources), methods=["GET"]),
         Route(f"{base}/profile-check", guarded(confirm), methods=["POST"]),
     ]

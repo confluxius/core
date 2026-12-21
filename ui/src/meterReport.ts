@@ -5,6 +5,8 @@ import type { MeterMessage, MeterValue } from "./api/types";
 import { FEEDBACK_ADDRESS, PASTE_HINT, VERDICT_WORD, fitsMail, scrub, type Verdict } from "./profileReport";
 
 export interface MeterReportInput {
+  /** The plugin of the device; the report of the eHZ plugin `meter` is the default. */
+  plugin?: string;
   programVersion: string;
   pluginVersion: string | null;
   /** null: no telegram yet; undefined: not known (still loading, or loading failed). */
@@ -76,11 +78,13 @@ function messageLines(input: MeterReportInput): string[] {
 }
 
 function head(input: MeterReportInput): string[] {
+  const plugin = input.plugin || "meter";
+  const title = plugin === "meter" ? "Rückmeldung zum Stromzähler" : "Rückmeldung zum Zähler";
   return [
-    `Rückmeldung zum Stromzähler: ${VERDICT_WORD[input.verdict]}`,
+    `${title}: ${VERDICT_WORD[input.verdict]}`,
     ...(input.message ? [`Format: ${input.message.format.toUpperCase()}`] : []),
     `Programmversion: ${input.programVersion}`,
-    ...(input.pluginVersion ? [`Plugin: meter ${input.pluginVersion}`] : []),
+    ...(input.pluginVersion ? [`Plugin: ${plugin} ${input.pluginVersion}`] : []),
     ...firmwareLines(input.message),
     `Datum: ${input.date}`,
   ];

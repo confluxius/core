@@ -300,11 +300,17 @@ def _import_findings(directory: Path, manifest: Manifest) -> list[Finding]:
 # --- load ------------------------------------------------------------------------------------
 
 
+def _forget_modules(package: str) -> None:
+    for key in [k for k in sys.modules if k == package or k.startswith(package + ".")]:
+        del sys.modules[key]
+
+
 def _load(
     directory: Path, manifest: Manifest, catalog: Catalog
 ) -> tuple[type[Plugin] | None, list[Finding]]:
     candidate = Candidate(directory, manifest, [], [])
     prefix = f"confluxius_plugins.{manifest.id}"
+    _forget_modules(prefix)  # a plugin of this id from another directory may still be loaded
     try:
         load_plugins([candidate], Translator(), catalog, allow_unverified=True)
         plugin_class = candidate.plugin_class
@@ -313,9 +319,8 @@ def _load(
             for p in candidate.problems
             if p.code in _LOAD_CODES
         ]
-    finally:  # repeated checks must not see stale modules
-        for key in [k for k in sys.modules if k == prefix or k.startswith(prefix + ".")]:
-            del sys.modules[key]
+    finally:
+        _forget_modules(prefix)
     return plugin_class, findings
 
 

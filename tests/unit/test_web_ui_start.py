@@ -7,6 +7,7 @@ import pytest
 from test_web_access import FakeGate
 from web_fakes import FakeProvider, request
 
+from confluxius.config_service import MasterData, Section
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.web.api import create_app
 
@@ -25,8 +26,26 @@ def translator():
     return result
 
 
-def fetch(translator, *, gate=None, language="de", client=("127.0.0.1", 50000), headers=None):
-    app = create_app(FakeProvider(), translator, auth=gate or FakeGate(), language=lambda: language)
+class FakeMaster:
+    """The master data with the language saved (`version`) or not at all (`default`)."""
+
+    def __init__(self, source):
+        self.source = source
+
+    async def read(self):
+        return MasterData(1, False, {"language": Section("de", self.source, True)})
+
+
+def fetch(
+    translator, *, gate=None, language="de", client=("127.0.0.1", 50000), headers=None, config=None
+):
+    app = create_app(
+        FakeProvider(),
+        translator,
+        auth=gate or FakeGate(),
+        language=lambda: language,
+        config=config,
+    )
     return asyncio.run(request(app, START, client=client, headers=headers))
 
 
@@ -40,6 +59,7 @@ def test_start_has_exactly_these_keys(translator):
     body = fetch(translator, gate=PendingGate()).json()
     assert body == {
         "language": "de",
+        "language_explicit": False,
         "setup_pending": True,
         "setup_local": True,
         "version": "0.0.0",
@@ -63,3 +83,14 @@ def test_setup_local_false_for_remote_client(translator):
 def test_forward_headers_do_not_make_a_remote_client_local(translator):
     reply = fetch(translator, headers={"X-Forwarded-For": "192.168.1.20"})
     assert reply.json()["setup_local"] is False
+
+
+@pytest.mark.parametrize(("source", "explicit"), [("version", True), ("default", False)])
+def test_start_tells_whether_the_platform_language_was_set(translator, source, explicit):
+    body = fetch(translator, config=FakeMaster(source)).json()
+    assert body["language_explicit"] is explicit
+    assert body["language"] == "de"  # the language itself stays as it was
+
+
+def test_start_without_master_data_says_the_language_was_not_set(translator):
+    assert fetch(translator).json()["language_explicit"] is False

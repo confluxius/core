@@ -54,3 +54,12 @@ def test_fingerprint_bytes_accepts_colons_and_case():
     text = ":".join(["AB"] * 32)
     assert fingerprint_bytes(text) == bytes([0xAB]) * 32
     assert fingerprint_bytes("ab" * 32) == bytes([0xAB]) * 32
+
+
+def test_multicast_key_lowercases_interface():
+    from confluxius.core.endpoints import multicast_key
+
+    assert (
+        multicast_key("239.12.255.254", 9522, "FE80::1") == "multicast:239.12.255.254:9522:fe80::1"
+    )
+    assert multicast_key("239.12.255.254", 9522, "") == "multicast:239.12.255.254:9522:"

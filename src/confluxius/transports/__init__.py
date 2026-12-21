@@ -18,8 +18,9 @@ from confluxius.core.endpoints import (
 from confluxius.core.health import BackoffPolicy
 from confluxius.core.resources import ResourceKind, ResourceSpec
 from confluxius.core.session import SessionLimits
-from confluxius.core.transport import Transport, byte_seconds, frame_gap
+from confluxius.core.transport import DatagramTransport, Transport, byte_seconds, frame_gap
 from confluxius.plugin_api import Credentials, Secret
+from confluxius.transports.multicast import MulticastTransport
 from confluxius.transports.resolver import Resolver
 from confluxius.transports.serial import SerialTransport
 from confluxius.transports.tcp import TcpTransport
@@ -40,7 +41,7 @@ def _bus_byte_seconds(entry: Mapping[str, Any]) -> float:
 
 def create_transports(
     entry: Mapping[str, Any], clock: Clock, resolver: Resolver
-) -> list[Transport]:
+) -> list[Transport | DatagramTransport]:
     """Build the transports of a validated resource entry, one per connection (none is opened).
 
     The TLS context is built by the transport at its first open (decision D8), so a missing CA
@@ -62,6 +63,8 @@ def create_transports(
             )
             for _ in range(entry.get("connections", 1))
         ]
+    if entry["kind"] == "multicast":
+        return [MulticastTransport(entry["group"], entry["port"], entry["interface"])]
     if is_unstable_serial_path(entry["device"]):
         # the path itself is a setting value and stays out of the log
         log.warning(

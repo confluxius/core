@@ -176,10 +176,10 @@ class BlockingHandler(logging.Handler):
 
     def __init__(self):
         super().__init__()
-        self.release = threading.Event()
+        self.unblock = threading.Event()
 
     def emit(self, record):
-        self.release.wait(5)
+        self.unblock.wait(5)
 
 
 def test_stall_handler_exits_and_records_even_if_logging_hangs(tmp_path, monkeypatch):
@@ -196,7 +196,7 @@ def test_stall_handler_exits_and_records_even_if_logging_hangs(tmp_path, monkeyp
         assert exited.wait(2)
         assert path.exists()  # recorded before the log could hang
     finally:
-        blocking.release.set()
+        blocking.unblock.set()
         logging.getLogger("confluxius.core.watchdog").removeHandler(blocking)
         thread.join(2)
 

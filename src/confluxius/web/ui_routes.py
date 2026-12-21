@@ -6,7 +6,7 @@ name, no address, no device count."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from starlette.requests import Request
@@ -39,12 +39,15 @@ def build_ui_start_route(
     version: Callable[[], str],
     restart_available: Callable[[], bool] = lambda: False,
     restore: Callable[[], dict[str, object]] | None = None,
+    language_explicit: Callable[[], Awaitable[bool]] | None = None,
 ) -> list[Route]:
     async def start(request: Request) -> JSONResponse:
         pending = setup_pending()
         local = client_may_setup(request)
         body: dict[str, object] = {
             "language": language(),
+            # False: nobody chose it, `language` is the default; the UI may then follow the browser
+            "language_explicit": False if language_explicit is None else await language_explicit(),
             "setup_pending": pending,
             "setup_local": local,
             "version": version(),

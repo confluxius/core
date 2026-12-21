@@ -32,15 +32,24 @@ if [ "$#" -gt 1 ] || { [ "$#" = 1 ] && [ "$1" != "--check" ]; }; then
   die "Unbekanntes Argument: $*. Erlaubt ist nur --check (prüft die Voraussetzungen und beendet sich)."
 fi
 
+# the commands printed at the end: a bare Debian container has no sudo (and the script runs as root)
+if command -v sudo > /dev/null 2>&1; then
+  AS_SERVICE="sudo -u confluxius"
+  AS_ROOT="sudo "
+else
+  AS_SERVICE="runuser -u confluxius -- env"
+  AS_ROOT=""
+fi
+
 check() {
   if [ "$SKIP" != 1 ] && [ "$(id -u)" != 0 ]; then
-    die "Bitte mit Administratorrechten starten: sudo ./install.sh"
+    die "Bitte mit Administratorrechten starten: als root (./install.sh) oder mit sudo ./install.sh"
   fi
   command -v python3 > /dev/null 2>&1 || die "Python 3 wurde nicht gefunden. Benötigt wird Python 3.11 oder neuer."
   [ "$(python3 -c 'import sys; print(sys.version_info >= (3, 11))')" = True ] ||
     die "Dieses System hat Python $(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])'), das ist zu alt. Benötigt wird Python 3.11 oder neuer; ein neueres Betriebssystem (zum Beispiel Raspberry Pi OS auf Basis von Debian 12 oder 13) bringt es mit."
   python3 -c 'import ensurepip, venv' > /dev/null 2>&1 ||
-    die "Das Python-Paket für virtuelle Umgebungen fehlt. Installieren Sie es mit: sudo apt install python3-venv"
+    die "Das Python-Paket für virtuelle Umgebungen fehlt. Installieren Sie es mit: ${AS_ROOT}apt install python3-venv"
   WHEEL=$(ls "$HERE"/confluxius-*.whl 2> /dev/null | head -n 1 || true)
   [ -n "$WHEEL" ] || die "Die Programmdatei confluxius-*.whl liegt nicht neben diesem Skript."
   [ -f "$HERE/constraints.txt" ] || die "Die Datei constraints.txt liegt nicht neben diesem Skript."
@@ -381,7 +390,7 @@ echo "confluxius läuft."
 if [ -n "$CREATED" ]; then
   echo "Melden Sie sich als „$CREATED“ an: https://${ADDRESS:-<Adresse des Geräts>}:8470/"
   echo "Der Browser warnt einmal vor dem Zertifikat, das confluxius selbst erzeugt hat; den Fingerabdruck zeigt:"
-  echo "  sudo -u confluxius CONFLUXIUS_CONFIG_DIR=$ETC CONFLUXIUS_DATA_DIR=$VAR $PREFIX/venv/bin/confluxius tls"
+  echo "  $AS_SERVICE CONFLUXIUS_CONFIG_DIR=$ETC CONFLUXIUS_DATA_DIR=$VAR $PREFIX/venv/bin/confluxius tls"
   exit 0
 fi
 if has_user; then
@@ -393,8 +402,8 @@ fi
 echo "Die Ersteinrichtung geht auf diesem Rechner im Browser: http://127.0.0.1:8470/"
 echo "Den Einmalcode dafür finden Sie in: $VAR/setup-code.txt"
 echo "Ohne Bildschirm legen Sie den ersten Benutzer so an:"
-echo "  sudo -u confluxius CONFLUXIUS_CONFIG_DIR=$ETC CONFLUXIUS_DATA_DIR=$VAR $PREFIX/venv/bin/confluxius auth setup --name admin"
-echo "und starten dann neu: sudo systemctl restart confluxius"
+echo "  $AS_SERVICE CONFLUXIUS_CONFIG_DIR=$ETC CONFLUXIUS_DATA_DIR=$VAR $PREFIX/venv/bin/confluxius auth setup --name admin"
+echo "und starten dann neu: ${AS_ROOT}systemctl restart confluxius"
 echo "Danach erreichen Sie die Oberfläche im Heimnetz unter https://${ADDRESS:-<Adresse des Geräts>}:8470/"
 echo "(der Browser warnt einmal vor dem Zertifikat, das confluxius selbst erzeugt)."
 echo "Vom PC aus einrichten, ohne Bildschirm am Gerät: Tragen Sie unter web: in $ETC/confluxius.yaml"

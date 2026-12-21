@@ -21,12 +21,12 @@ from confluxius.plugin_api import (
 
 
 def test_api_version():
-    assert API_VERSION == "0.32.0"
+    assert API_VERSION == "0.33.0"
 
 
 def test_codes_include_the_broker_codes():
     assert {"not_a_broker", "subscription_refused"} <= COMMUNICATION_CODES
-    assert len(COMMUNICATION_CODES) == 19
+    assert len(COMMUNICATION_CODES) == 20
 
 
 def test_message_hides_its_payload_in_repr():
@@ -131,6 +131,7 @@ def test_codes_are_exactly_the_planned_ones():
         "invalid_address",
         "not_a_broker",
         "not_a_stream",
+        "not_multicast",
         "not_transactional",
         "overdue",
         "queue_timeout",

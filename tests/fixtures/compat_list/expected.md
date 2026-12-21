@@ -154,6 +154,14 @@ SMA-Wechselrichter und Batterie-Wechselrichter über Modbus TCP. Noch an keinem 
 | SMA | Sunny Tripower Smart Energy 5.0–10.0 |  |  | ungeprüft | modbus | Modbus TCP ist am SMA-Gerät ab Werk ausgeschaltet. Schalten Sie in der Weboberfläche des Geräts den Modbus-TCP-Server ein (Port 502).; Die Unit ID ist bei SMA ab Werk 3.; Netzbezug und Einspeisung liefert das Gerät nur mit einem SMA-Energiezähler. Sie haben keine Rolle in der Bilanz, weil jedes SMA-Gerät der Anlage denselben Zähler meldet: Geben Sie die Rolle nur bei einem Gerät. |
 | SMA | Sunny Tripower Storage X 30 / 50 |  |  | ungeprüft | modbus | Modbus TCP ist am SMA-Gerät ab Werk ausgeschaltet. Schalten Sie in der Weboberfläche des Geräts den Modbus-TCP-Server ein (Port 502).; Die Unit ID ist bei SMA ab Werk 3. |
 
+## SMA Energy Meter
+
+SMA Energy Meter (EMETER-10, 1.0, 2.0) und Sunny Home Manager 2.0: liest die Messwerte des Zählers aus dem Speedwire-Multicast im Heimnetz. Das Gerät wird nie angesprochen.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| erkennt Geräte selbst |  |  |  |  |  |  |
+
 ## SolarEdge-Wechselrichter
 
 SolarEdge-Wechselrichter für Häuser mit Stromzähler und Batterie über Modbus (Netzwerk oder RS485). Noch an keinem Gerät geprüft.

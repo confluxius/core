@@ -2,6 +2,8 @@
 reuses. Only tcp, and only what the wizard needs to compare."""
 
 import asyncio
+import tempfile
+from pathlib import Path
 
 import pytest
 from test_web_access import OPERATOR, VIEWER, FakeGate
@@ -202,3 +204,29 @@ def test_the_taken_addresses_of_every_kind_of_connection_with_the_device_named(t
     ]
     assert service.taken_addresses("port") == [{"address": "1", "id": "sgi", "title": "sgi"}]
     assert service.taken_addresses("nowhere") == []
+
+
+# --- the multicast resources: a second meter on the same group and port uses the one that is there --
+
+
+def test_only_multicast_resources_are_listed():
+    mc = {"id": "multicast_9522", "kind": "multicast", "group": "239.12.255.254", "port": 9522}
+    service = service_of(Path(tempfile.mkdtemp()), lambda: [BUS, mc])
+    assert service.multicast_resources() == [
+        {"id": "multicast_9522", "group": "239.12.255.254", "port": 9522, "interface": ""}
+    ]
+
+
+def test_the_route_lists_the_multicast_resources_with_kind_multicast():
+    class WithMulticast(FakeSetup):
+        def multicast_resources(self):
+            return [{"id": "m", "group": "239.12.255.254", "port": 9522, "interface": ""}]
+
+    translator = Translator()
+    translator.load_namespace("core", CORE_LOCALES)
+    app = create_app(
+        FakeProvider(), translator, auth=FakeGate(), setup=WithMulticast(), language=lambda: "de"
+    )
+    headers = {"Authorization": f"Bearer {OPERATOR}"}
+    answer = asyncio.run(request(app, URL + "?kind=multicast", method="GET", headers=headers))
+    assert answer.json() == {"items": WithMulticast().multicast_resources()}

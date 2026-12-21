@@ -19,7 +19,7 @@ from confluxius.notify_delivery import Delivery
 from confluxius.notify_ntfy import SendError
 from confluxius.notify_text import Message
 from confluxius.plugin_api.contracts import PluginKind
-from confluxius.plugin_api.vocabulary import EntityDescription, EntityType
+from confluxius.plugin_api.vocabulary import EntityDescription, EntityType, Flag, Quality
 from confluxius.plugins.host import InstanceState
 
 UP, DOWN, QUIET, UNKNOWN, ABSENT = (
@@ -111,7 +111,9 @@ class World:
         )
         self.entities.append(SimpleNamespace(uid=uid, description=description, orphaned=False))
         measured = self.clock.utc_now()
-        self.values[uid] = SimpleNamespace(value=value, measured_at=measured)
+        self.values[uid] = SimpleNamespace(
+            value=value, measured_at=measured, quality=Quality.VALID, flags=frozenset()
+        )
 
     def last_value(self):
         self.status = ResourceStatus.FAILED
@@ -258,11 +260,56 @@ def test_an_inverter_that_answers_at_night_is_up(world):
     assert world.condition() is UP
 
 
-@pytest.mark.parametrize("kind", [ResourceKind.SERIAL_STREAM, ResourceKind.MQTT])
+@pytest.mark.parametrize(
+    "kind", [ResourceKind.SERIAL_STREAM, ResourceKind.MQTT, ResourceKind.MULTICAST]
+)
 def test_the_resource_stands_for_the_device(world, kind):
     world.kind = kind
     world.health_of.set_availability("", Availability.OFFLINE)
     assert world.condition() is DOWN
+
+
+def multicast(world):
+    """A meter on a multicast group on which something is sending."""
+    world.kind = ResourceKind.MULTICAST
+    world.value("import_power", 100, "W")
+    world.value("frequency", 50, "Hz")
+    world.health_of.set_availability("", Availability.ONLINE)
+
+
+def test_a_multicast_device_that_sends_is_up(world):
+    multicast(world)
+    assert world.condition() is UP
+    # one value that is missing or wrong is no outage
+    world.values["frequency"].quality = Quality.UNAVAILABLE
+    world.values["import_power"].quality = Quality.IMPLAUSIBLE
+    assert world.condition() is UP
+
+
+def test_a_silent_multicast_device_is_down_while_another_one_sends(world):
+    multicast(world)
+    for state in world.values.values():
+        state.quality = Quality.UNAVAILABLE
+    assert world.condition() is DOWN
+
+
+def test_a_multicast_device_that_never_sent_is_down(world):
+    multicast(world)
+    world.device = None  # it registers with its first packet
+    assert world.condition() is DOWN
+
+
+def test_values_from_before_a_restart_do_not_count_as_sending(world):
+    multicast(world)
+    for state in world.values.values():
+        state.quality, state.flags = Quality.STALE, frozenset({Flag.RESTORED})
+    assert world.condition() is DOWN
+
+
+def test_a_multicast_device_is_unknown_until_anything_arrives(world):
+    world.kind = ResourceKind.MULTICAST
+    world.device = None
+    assert world.condition() is UNKNOWN
 
 
 def test_devices_at_one_resource_share_the_group(world):

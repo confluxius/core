@@ -41,7 +41,7 @@ function choose(uid: string): void {
 </script>
 
 <template>
-  <div class="picker" @keydown.esc.stop="close">
+  <div class="picker" @keydown.esc.stop.prevent="close">
     <button
       :id="id"
       ref="button"

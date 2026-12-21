@@ -66,7 +66,11 @@ async function run(): Promise<void> {
 onMounted(() => {
   if (!wizard.testResult) void run();
   // the name of the kind of device, and on a bus its address: "Eastron-Zähler (SDM) 2"
-  wizard.name ||= `${wizard.plugin?.name ?? ""} ${wizard.address ?? ""}`.trim();
+  // the address of a multicast device is its serial number: the name gets the last four digits
+  // only, because it goes into the id, the log and the messages that leave the house
+  const address = String(wizard.address ?? "");
+  const shown = wizard.attachmentKind === "multicast" ? address.slice(-4) : address;
+  wizard.name ||= `${wizard.plugin?.name ?? ""} ${shown}`.trim();
 });
 </script>
 
@@ -108,6 +112,9 @@ onMounted(() => {
         :data-test="`identity-warning-${code}`"
       >
         {{ t(`wizard.test.check.${code}`) }}
+      </p>
+      <p v-for="text in result.hint_texts ?? []" :key="text" class="note" role="status" data-test="test-hint">
+        {{ text }}
       </p>
       <ul class="values" data-test="test-values">
         <li v-for="entity in result.entities" :key="entity.point">

@@ -30,6 +30,7 @@ Im ersten Schritt wählen Sie das Gerät. Die Kacheln stehen in den Abschnitten 
 - [Eastron-SDM-Zähler](#eastron-sdm-zähler)
 - [Emlog (Datenlogger)](#emlog-datenlogger)
 - [Peacefair-Module (PZEM)](#peacefair-module-pzem)
+- [SMA Energy Meter und Sunny Home Manager](#sma-energy-meter-und-sunny-home-manager)
 
 **Schalter, Netzwerkgeräte und Dienste**
 
@@ -649,6 +650,64 @@ Der Assistent vergibt **keine Rolle**, denn nur Sie wissen, wo das Modul sitzt (
 #### Noch offen
 
 Weil kein Gerät zum Vergleich vorlag, ist unbekannt, ob die Energie nach 9999 kWh wieder bei 0 beginnt und ob jeder RS485-Netzwerkadapter zwei Stoppbits verträgt. Rückmeldungen sind willkommen (siehe „Rückmeldung zum Profil“).
+
+### SMA Energy Meter und Sunny Home Manager
+
+Der **SMA Energy Meter** (EMETER-10 sowie die Fassungen 1.0 und 2.0) und der **Sunny Home Manager 2.0** senden ihre Messwerte ungefragt in Ihr Heimnetz, per **Multicast** an die Gruppe `239.12.255.254`, Port 9522 (Speedwire). confluxius hört dort nur zu: Es **sendet nie** etwas an den Zähler und schreibt nichts in ihn. Das Profil ist **im Feld getestet**: Ein Anwender hat es im Dezember 2026 mit confluxius 0.7.1 an einem **EMETER-10** (Firmware 1.2.4.R) gelesen und Bezug, Zählerstand sowie Spannung, Strom und Leistung je Phase mit einer anderen Ablesung (evcc) verglichen; sie stimmten überein. Die **Einspeisung** ist an einem Gerät noch nicht bestätigt. Der EMETER-10 sendet **keine Netzfrequenz**; dieser Wert bleibt bei ihm leer. Einen eigenen Prüfschritt gibt es bei diesem Zähler nicht. In der Geräteliste gibt es die **Rückmeldung zum Profil**. Vergleichen Sie die Werte mit der Anzeige des Zählers oder der SMA-Weboberfläche.
+
+#### Voraussetzungen
+
+- **Dasselbe Netz.** Multicast kommt nicht über einen Router, ein VPN oder eine Netzwerkbrücke in ein anderes Netz. confluxius und der Zähler müssen im selben Heimnetz hängen.
+- **Multicast am Zähler eingeschaltet lassen.** Es ist ab Werk an; stellen Sie es dort nicht aus. Eine Einrichtung über eine einzelne Zieladresse (Unicast) wird nicht unterstützt.
+- **Virtuelle Maschine oder Docker:** Der Rechner muss die Multicast-Pakete des Heimnetzes auch wirklich sehen. Eine VM braucht eine **Netzwerkbrücke** (nicht NAT), ein Docker-Container das Host-Netzwerk (`--network host`). Sonst kommt nichts an.
+- **Mehrere Netzwerkanschlüsse** (etwa LAN und WLAN am selben Rechner): Der Assistent wählt die Schnittstelle nicht selbst, das System entscheidet. Kommt nichts an, tragen Sie die IPv4-Adresse der Schnittstelle im Netz des Zählers als `interface` in der Konfigurationsdatei ein (Ressource `kind: multicast`, siehe „Multicast-Ressourcen“ in [Ressourcen und Verbindungen](ressourcen-und-verbindungen.md#multicast-ressourcen)). Suche und Test des Assistenten benutzen dann diese Schnittstelle.
+- Andere Programme auf demselben Rechner (zum Beispiel evcc) lesen denselben Multicast weiter mit; der Anschluss wird geteilt.
+- **Die Pakete sind nicht gegen Fälschung geschützt.** Wer in Ihrem Heimnetz senden darf, kann sich als der Zähler ausgeben. confluxius verwirft unmögliche Werte, aber keine glaubhaft gefälschten; ein zu hoch gefälschter Zählerstand sperrt die echten, niedrigeren Stände. Lassen Sie nur Geräte ins Netz, denen Sie vertrauen, bevor Sie mit diesen Werten schalten.
+
+#### Anlegen
+
+1. **Gerätetyp** „SMA Energy Meter“.
+2. **Verbindung** („Zähler im Heimnetz suchen“). Gruppe und Port sind fest vorgegeben, es gibt nichts auszufüllen; die Seite hat nur die Schaltfläche **Zähler suchen**. Die Netzwerkschnittstelle wählt das System; bei LAN und WLAN zugleich siehe „Voraussetzungen“.
+3. **Zähler erkennen.** confluxius hört fünf Sekunden auf der Gruppe zu und zeigt die gefundenen Zähler als Liste mit dem **Ende der Seriennummer**. Zähler, die Sie schon eingerichtet haben, sind markiert. Wählen Sie Ihren Zähler. Findet der Assistent nichts, nennt er mögliche Ursachen (Multicast am Zähler, anderes Netz, falsche Schnittstelle, VM ohne Netzwerkbrücke) und bietet „Erneut suchen“ an; mit **Seriennummer selbst eingeben** tragen Sie die Seriennummer (steht auf dem Typenschild des Geräts) von Hand ein. Den Zähler sehen Sie dann erst im Test.
+4. **Test.** Der Assistent hört auf die Pakete dieses Zählers und zeigt die gelesenen Werte. Ein Hinweis erinnert Sie, die Rollen für Netzbezug und Einspeisung nur an **einem** Gerät zu vergeben, wenn auch ein SMA-Wechselrichter dieselben Netzwerte liefert (siehe „Rollen in der Energiebilanz“).
+5. **Name**, **Zusammenfassung** und **Gerät anlegen.** Der vorgeschlagene Name enthält nur die letzten vier Ziffern der Seriennummer, weil der Name auch im Log und in Benachrichtigungen steht. Danach meldet der Assistent „`<Name>` wurde angelegt: läuft.“
+
+Der Zähler wird an seiner **Seriennummer** erkannt: Jedes Gerät nimmt nur die Pakete seiner Seriennummer. Zwei Zähler im selben Netz legen Sie als zwei Geräte an; die Werte des einen erscheinen nie beim anderen. Pakete anderer SMA-Geräte im Netz, zum Beispiel der Wechselrichter, überhört confluxius ohne Eintrag im Log.
+
+#### Welche Werte es gibt
+
+Gezeigt werden nur Werte, die das Gerät sendet; fehlt ein Wert in den Paketen (das Protokolldokument von SMA nennt zum Beispiel keine Netzfrequenz, ältere Zähler senden sie möglicherweise nicht), bleibt er leer, nie 0.
+
+| Wert | Bedeutung |
+| --- | --- |
+| Bezug und Einspeisung, Leistung | in W; je als eigener Wert |
+| Bezug und Einspeisung, gesamt | Zählerstände in kWh |
+| Blind- und Scheinleistung, Blind- und Scheinenergie | je Richtung, in var, VA, kvarh und kVAh |
+| Leistungsfaktor, Netzfrequenz | gesamt bzw. in Hz |
+| Leistung, Strom, Spannung und Leistungsfaktor je Phase L1, L2, L3 | in W, A, V |
+
+Der Zähler sendet etwa jede Sekunde. confluxius veröffentlicht je Wert höchstens alle **10 Sekunden** (Einstellung „Veröffentlichungsintervall“, 0 veröffentlicht jedes Paket); Leistungen werden dabei gemittelt, Zählerstände behalten den letzten Wert.
+
+#### Rollen in der Energiebilanz
+
+Vorgeschlagen sind die Rollen **Netzbezug** und **Netzeinspeisung** für Leistung und Zählerstand. **Vergeben Sie diese Rollen nur an einem Gerät.** Liefert auch ein SMA-Wechselrichter in confluxius dieselben Netzwerte (siehe „SMA-Wechselrichter“), würde die Bilanz doppelt zählen. Nehmen Sie dann bei einem der beiden Geräte die Rolle weg: in der Geräteliste unter **Werte bearbeiten** → Spalte „Rolle in der Energiebilanz“ auf „Keine Rolle“.
+
+#### Wenn nichts ankommt
+
+Fällt der Empfang aus (der Zähler ist aus, das Netz getrennt), zeigt die Geräteliste das Gerät als nicht verfügbar, und eine Meldung bei Ausfall kann Sie benachrichtigen. Das gilt auch, wenn nur dieser Zähler schweigt und andere SMA-Geräte weiter senden. Kommt von Anfang an nichts an, prüfen Sie der Reihe nach: Zähler und Rechner im selben Netz, Multicast am Zähler eingeschaltet, die richtige Netzwerkschnittstelle (bei LAN und WLAN zugleich: `interface` in der Konfigurationsdatei), bei VM oder Docker die Netzwerkbrücke bzw. das Host-Netzwerk, und ob eine Firewall den UDP-Port 9522 blockiert.
+
+**Hinweis zum Mitlesen:** Mit `tcpdump` oder Wireshark auf dem confluxius-Rechner sehen Sie die Multicast-Pakete des Zählers nur, solange ein Programm der Gruppe `239.12.255.254` beigetreten ist, etwa wenn confluxius läuft oder die Suche im Assistenten offen ist. Sonst liefern Switch und Betriebssystem die Pakete gar nicht an den Rechner. Wundern Sie sich also nicht, wenn der Mitschnitt zunächst leer bleibt.
+
+#### Mitschnitt für eine Rückmeldung
+
+Zum Prüfen oder für eine Fehlermeldung können Sie die Pakete Ihres Zählers aufzeichnen. Das Werkzeug `tools/sma/em_capture.py` aus dem Quellverzeichnis hört nur zu und schreibt eine Zeile je Paket (als Hex-Text), in der die **Seriennummer durch eine erfundene ersetzt** ist (`1900000001`, bei einem zweiten Zähler `1900000002`, …):
+
+```
+python tools/sma/em_capture.py --seconds 10 mitschnitt.txt
+python tools/sma/em_capture.py --seconds 10 --interface 192.168.1.20 mitschnitt.txt
+```
+
+Das Werkzeug zeigt danach, wie viele Pakete von wie vielen Zählern kamen. Die Datei enthält sonst unveränderte Messwerte; sehen Sie sie an, bevor Sie sie weitergeben.
 
 ## Schalter, Netzwerkgeräte und Dienste
 

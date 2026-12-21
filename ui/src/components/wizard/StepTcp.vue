@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import HelpLink from "../HelpLink.vue";
 import NetworkFields from "../NetworkFields.vue";
+import { PLUGIN_HELP } from "../../help/topics";
 import { useWizard } from "../../stores/wizard";
 import { t } from "../../text";
 
 const wizard = useWizard();
+const topic = computed(() => PLUGIN_HELP[wizard.plugin?.id ?? ""] ?? null);
 
 const portBad = computed(() => wizard.port.trim() !== "" && wizard.tcpPort === null);
 </script>
@@ -40,7 +43,7 @@ const portBad = computed(() => wizard.port.trim() !== "" && wizard.tcpPort === n
       :host-help="t('wizard.tcp.host_help')"
       access-help=""
     />
-    <p class="help">{{ t("wizard.tcp.port_help") }}</p>
+    <p class="help">{{ t("wizard.tcp.port_help") }} <HelpLink v-if="topic" :topic="topic" /></p>
     <p v-if="wizard.tcpConflict" class="note bad" role="alert" data-test="tcp-conflict">
       {{ t("wizard.tcp.conflict", { id: wizard.tcpConflict }) }}
     </p>

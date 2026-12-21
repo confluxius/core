@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # files a release cannot do without: the UI, the texts and the manifests of the new plugins
 REQUIRED = (
     "confluxius/web/ui_dist/index.html",
+    "confluxius/web/ui_dist/hilfe/de/index.json",
     "confluxius/i18n/locales/de.json",
     "confluxius/integrations/meter/manifest.yaml",
     "confluxius/integrations/tasmota/manifest.yaml",

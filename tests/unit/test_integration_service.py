@@ -98,6 +98,9 @@ class FakeHooks:
     def broker_adapter(self, plugin):
         return None
 
+    def multicast_group(self, plugin):
+        return None
+
     def known_devices(self):
         return ()
 
@@ -2244,5 +2247,71 @@ def test_the_night_setting_keeps_the_times_that_are_there(tmp_path):
             "after_sunset_minutes": -20,
             "offline_at_night": True,
         }
+
+    scenario(tmp_path, body)
+
+
+def multicast_resource(**changes):
+    return {
+        "id": "multicast_9522",
+        "kind": "multicast",
+        "group": "239.12.255.254",
+        "port": 9522,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    ("changes", "declared", "rid", "ok"),
+    [
+        ({}, ("239.12.255.254", 9522), "multicast_9522", True),
+        ({"interface": "192.168.1.20"}, ("239.12.255.254", 9522), "multicast_9522", True),
+        ({"group": "239.1.1.1"}, ("239.12.255.254", 9522), "multicast_9522", False),
+        ({"port": 9999}, ("239.12.255.254", 9522), "multicast_9522", False),
+        ({}, None, "multicast_9522", False),  # the plugin has no multicast attachment
+        ({}, ("239.12.255.254", 9522), "other", False),  # the connection names another resource
+    ],
+)
+def test_a_multicast_resource_must_be_the_plugins(tmp_path, changes, declared, rid, ok):
+    async def body(versions):
+        hooks = FakeHooks()
+        hooks.multicast_group = lambda plugin: declared
+        service = service_of(versions, hooks)
+        result = await service.add(
+            None, integration("zaehler", rid, "x"), multicast_resource(**changes)
+        )
+        assert result.ok is ok
+        if not ok:
+            assert (result.code, result.field) == ("invalid_parameter", "resource")
+            assert hooks.calls == []
+
+    scenario(tmp_path, body)
+
+
+@pytest.mark.parametrize(
+    ("group", "port", "declared", "ok"),
+    [
+        ("239.12.255.254", 9522, ("239.12.255.254", 9522), True),
+        ("239.1.1.1", 9522, ("239.12.255.254", 9522), False),
+        ("239.12.255.254", 9999, ("239.12.255.254", 9522), False),
+        ("239.12.255.254", 9522, None, False),
+    ],
+)
+def test_a_device_at_an_existing_multicast_resource_needs_the_plugins_group(
+    tmp_path, group, port, declared, ok
+):
+    seeded = {"resources": [multicast_resource(group=group, port=port)]}
+
+    async def body(versions):
+        await active(versions, seeded)
+        hooks = FakeHooks()
+        hooks.multicast_group = lambda plugin: declared
+        service = service_of(versions, hooks)
+        result = await service.add(
+            versions.active_revision, integration("zweiter", "multicast_9522", "x"), None
+        )
+        assert result.ok is ok
+        if not ok:
+            assert (result.code, result.field) == ("invalid_parameter", "resource")
 
     scenario(tmp_path, body)

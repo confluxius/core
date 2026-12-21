@@ -20,6 +20,7 @@ from confluxius.core.outages import Condition, OpenOutage, OutageWatch, Watched
 from confluxius.core.resources import ResourceError, ResourceKind, ResourceStatus
 from confluxius.notify_delivery import Delivery, DeliveryStatus
 from confluxius.plugin_api.contracts import PluginKind
+from confluxius.plugin_api.vocabulary import Flag, Quality
 from confluxius.plugins.host import InstanceState
 
 log = logging.getLogger(__name__)
@@ -36,7 +37,9 @@ _AVAILABILITY = {
 }
 _DOWN_STATES = frozenset({InstanceState.FAILED, InstanceState.RETRYING})
 # the resource stands for the device: its health is kept without an address
-_WITHOUT_ADDRESS = frozenset({ResourceKind.SERIAL_STREAM, ResourceKind.MQTT})
+_WITHOUT_ADDRESS = frozenset(
+    {ResourceKind.SERIAL_STREAM, ResourceKind.MQTT, ResourceKind.MULTICAST}
+)
 _POWER_UNITS = frozenset({"W", "kW"})
 _ENERGY_UNITS = frozenset({"Wh", "kWh"})
 
@@ -202,7 +205,30 @@ class PlatformFacts:
             return Condition.UNKNOWN
         if availability is Availability.ONLINE and not answers:
             return Condition.UNKNOWN  # the last answer is from before the failure
+        if (
+            kind is ResourceKind.MULTICAST
+            and availability is Availability.ONLINE
+            and not self._heard(instance)
+        ):
+            return Condition.DOWN  # only others send on the group
         return _AVAILABILITY[availability]
+
+    def _heard(self, instance: str) -> bool:
+        """Whether a device on a multicast group is sending itself. Its plugin registers it with
+        the first packet and makes all its values unavailable when it goes silent; a value kept
+        from before a restart says nothing."""
+        states = (
+            self._states.get(record.uid)
+            for uid in self._host.devices_of(instance)
+            for record in self._registry.entities(uid)
+            if not record.orphaned
+        )
+        return any(
+            state is not None
+            and state.quality is not Quality.UNAVAILABLE
+            and Flag.RESTORED not in state.flags
+            for state in states
+        )
 
     def _answered_since(self, instance: str, answered: float | None) -> bool:
         """Whether the last answer is newer than the last failure that was seen. A broker tells

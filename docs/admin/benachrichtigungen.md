@@ -24,7 +24,7 @@ Unter „Senden über“ wählen Sie ntfy oder Telegram. Beide Einstellungen ble
 
 Einen gerade offenen Ausfall zeigt auch die Übersicht, sobald er gemeldet ist.
 
-Überwachen lassen sich Geräte mit einer Verbindung. Exportziele und Internetdienste wie Börsenstrompreis oder Wetter stehen nicht in der Liste. Bei **Geräten über MQTT** erkennt confluxius nur den Ausfall des Brokers, nicht den des einzelnen Geräts. Ein **Gerät über HTTP**, das Verbindungen annimmt, aber jede ohne Antwort schließt, gilt weiter als erreichbar; ein solcher Ausfall wird nicht gemeldet.
+Überwachen lassen sich Geräte mit einer Verbindung. Exportziele und Internetdienste wie Börsenstrompreis oder Wetter stehen nicht in der Liste. Bei **Geräten über MQTT** erkennt confluxius nur den Ausfall des Brokers, nicht den des einzelnen Geräts. Bei Zählern, die ihre Werte per **Multicast** senden (SMA Energy Meter, Sunny Home Manager), zählt jeder Zähler für sich: Schweigt einer, kommt die Meldung auch dann, wenn andere weiter senden. Ein **Gerät über HTTP**, das Verbindungen annimmt, aber jede ohne Antwort schließt, gilt weiter als erreichbar; ein solcher Ausfall wird nicht gemeldet.
 
 Schalten Sie ein überwachtes Gerät in confluxius vorübergehend ab, behält es seinen Haken und wird nach dem Einschalten wieder überwacht.
 

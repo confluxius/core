@@ -32,6 +32,7 @@ COMMUNICATION_CODES = frozenset(
         "invalid_address",
         "not_a_broker",
         "not_a_stream",
+        "not_multicast",
         "not_transactional",
         "overdue",
         "queue_timeout",
@@ -114,6 +115,25 @@ class Stream(Protocol):
         ...
 
 
+class Datagrams(Protocol):
+    """The datagrams of a multicast group, one `bytes` each, every receiver gets all of them.
+    Use it as a context manager so the receiver is released:
+
+    `async with connection.datagrams() as datagrams: async for datagram in datagrams: ...`"""
+
+    def __aiter__(self) -> Datagrams: ...
+
+    async def __anext__(self) -> bytes: ...
+
+    async def __aenter__(self) -> Self: ...
+
+    async def __aexit__(self, *exc_info: object) -> None: ...
+
+    async def aclose(self) -> None:
+        """Release the receiver; idempotent."""
+        ...
+
+
 class Connection(Protocol):
     """What a device integration gets for its configured resource and address."""
 
@@ -128,9 +148,21 @@ class Connection(Protocol):
         transaction is refused (`device_blocked`) too while the health check blocks the device."""
         ...
 
+    @property
+    def address(self) -> str:
+        """The address the device is set up with at its resource (since 0.33.0), as text: a
+        serial number on a multicast resource, a unit id on a bus; empty if it has none."""
+        ...
+
     def stream(self) -> Stream:
         """Claim the received chunks; stream resources only. Consumers should use
         `async with connection.stream() as chunks: async for chunk in chunks: ...`."""
+        ...
+
+    def datagrams(self) -> Datagrams:
+        """Receive every datagram of the multicast group (since 0.33.0); multicast resources
+        only (`not_multicast` otherwise). Several receivers may listen at the same time; a
+        plugin never sends. Use `async with connection.datagrams() as datagrams: ...`."""
         ...
 
     def subscribe(self, topic_filter: str) -> Subscription:

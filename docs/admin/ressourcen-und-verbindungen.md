@@ -2,7 +2,7 @@
 
 Teil der Anleitung [Betrieb aus den Quellen](betrieb-aus-quellen.md), die Grundbetrieb, Konfiguration und Start beschreibt.
 
-Die Plattform spricht über **Ressourcen** mit Geräten. Eine Ressource ist ein Anschlussweg: eine serielle Schnittstelle (RS-485, USB-Adapter), ein TCP-Endpunkt (Modbus TCP, oder ein Netzwerkadapter vor einem seriellen Bus), ein HTTP- oder HTTPS-Endpunkt (`kind: http`) oder ein MQTT-Broker (`kind: mqtt`). Jede Verbindung einer Ressource bedient immer **ein** Telegramm bzw. **eine** Anfrage zugleich (bei `connections: 1` also die ganze Ressource); wer warten muss, wird nach Priorität und reihum über die Geräte bedient. Eine MQTT-Ressource ist anders: Sie hat keine Warteschlange, sondern eine dauerhafte Verbindung, über die mehrere Integrationen Themen abonnieren und Nachrichten veröffentlichen (siehe „MQTT-Ressourcen“). Welches Gerät an welcher Adresse hängt, steht bei der Integration unter `connection`. Mitgeliefert sind die Adapter `modbus_rtu` und `modbus_tcp` (Plugin `modbus`), der Adapter `http` (Plugin `http`) und der Adapter `mqtt` (Plugin `mqtt`).
+Die Plattform spricht über **Ressourcen** mit Geräten. Eine Ressource ist ein Anschlussweg: eine serielle Schnittstelle (RS-485, USB-Adapter), ein TCP-Endpunkt (Modbus TCP, oder ein Netzwerkadapter vor einem seriellen Bus), ein HTTP- oder HTTPS-Endpunkt (`kind: http`), ein MQTT-Broker (`kind: mqtt`) oder eine Multicast-Gruppe im Heimnetz (`kind: multicast`). Jede Verbindung einer Ressource bedient immer **ein** Telegramm bzw. **eine** Anfrage zugleich (bei `connections: 1` also die ganze Ressource); wer warten muss, wird nach Priorität und reihum über die Geräte bedient. Eine MQTT-Ressource ist anders: Sie hat keine Warteschlange, sondern eine dauerhafte Verbindung, über die mehrere Integrationen Themen abonnieren und Nachrichten veröffentlichen (siehe „MQTT-Ressourcen“). Welches Gerät an welcher Adresse hängt, steht bei der Integration unter `connection`. Mitgeliefert sind die Adapter `modbus_rtu` und `modbus_tcp` (Plugin `modbus`), der Adapter `http` (Plugin `http`) und der Adapter `mqtt` (Plugin `mqtt`).
 
 Busverkehr erzeugen die Geräte-Plugins beim Lesen; zum Ausprobieren gibt es außerdem das Testplugin `bus_load` (siehe unten). Das Schalten von Geräten ist in „Befehlskern“ beschrieben.
 
@@ -12,6 +12,7 @@ Busverkehr erzeugen die Geräte-Plugins beim Lesen; zum Ausprobieren gibt es au�
 - [HTTP-Ressourcen](#http-ressourcen)
 - [MQTT-Ressourcen](#mqtt-ressourcen)
 - [MQTT empfangen](#mqtt-empfangen)
+- [Multicast-Ressourcen](#multicast-ressourcen)
 - [Mehrere Verbindungen](#mehrere-verbindungen)
 - [Abschnitt `connection` einer Integration](#abschnitt-connection-einer-integration)
 - [Stabile Namen und doppelte Anschlüsse](#stabile-namen-und-doppelte-anschlüsse)
@@ -48,7 +49,7 @@ Allgemeine Felder:
 | Feld | Vorgabe | Bedeutung |
 | --- | --- | --- |
 | `id` | (Pflicht) | Kennung der Ressource wie bei Integrationen: Kleinbuchstaben, Ziffern und Unterstrich, beginnt mit einem Buchstaben; jede Kennung nur einmal |
-| `kind` | (Pflicht) | `serial` (Anfrage und Antwort), `serial_stream` (ein Gerät sendet von sich aus), `tcp`, `http` oder `mqtt` |
+| `kind` | (Pflicht) | `serial` (Anfrage und Antwort), `serial_stream` (ein Gerät sendet von sich aus), `tcp`, `http`, `mqtt` oder `multicast` (siehe „Multicast-Ressourcen“) |
 | `adapter` | leer | Name des Protokolladapters, z. B. `modbus_rtu`, `modbus_tcp`, `http` oder `mqtt`; Pflicht bei `serial`, `tcp`, `http` und `mqtt`, bei `serial_stream` nicht nötig |
 | `response_timeout_seconds` | 1,0 | Frist für die Antwort eines Geräts (0,01 bis 60). Bei seriellen Ressourcen kommt die Übertragungszeit der erwarteten Bytes dazu. Für `http` und `mqtt` empfehlen sich **5 Sekunden**, denn eingebaute Webserver antworten oft langsam, und ein Broker im WLAN braucht für eine Quittung gelegentlich länger |
 | `max_requests` | 8 | Höchstzahl der Telegramme in **einer** Transaktion (1 bis 1000); darüber meldet die Plattform `transaction_limit` |
@@ -108,7 +109,7 @@ Sperre und Wiederöffnen (je Ressource einstellbar):
 | `device_retry_max_seconds` | 600, bei `mqtt` 60, bei `http` 30 | Obergrenze der Sperre (1 bis 86400) |
 | `reopen_initial_seconds` | 5 | Pause vor dem ersten erneuten Öffnen einer ausgefallenen Ressource (0,1 bis 3600) |
 | `reopen_max_seconds` | 300, bei `http` 30 | Obergrenze dieser Pause (1 bis 86400) |
-| `absence_seconds` | 30 | Nur `serial_stream`: so lange ohne Byte gilt das sendende Gerät als abwesend (1 bis 3600) |
+| `absence_seconds` | 30 | Nur `serial_stream` und `multicast`: so lange ohne Byte bzw. Paket gilt das sendende Gerät als abwesend (1 bis 3600) |
 
 ## HTTP-Ressourcen
 
@@ -212,9 +213,40 @@ integrations:
 
 **Wer senden darf, kann schalten.** Jeder, der an diese Themen veröffentlichen kann, bestimmt die Werte und damit, wann Ihre Regeln auslösen. Schützen Sie den Broker mit Anmeldung und, wo er es kann, mit Schreibrechten je Thema, bevor Sie solche Werte zum Schalten verwenden.
 
+## Multicast-Ressourcen
+
+Eine Ressource `kind: multicast` empfängt die Pakete einer Multicast-Gruppe im Heimnetz, die ein Gerät ungefragt sendet (zum Beispiel der SMA Energy Meter). Die Plattform **sendet nie** etwas; sie tritt der Gruppe nur bei. Den Anschluss legt der Einrichtungsassistent mit an; ein eigener Adapter ist nicht nötig.
+
+| Feld | Vorgabe | Bedeutung |
+| --- | --- | --- |
+| `group` | (Pflicht) | IPv4-Adresse der Gruppe aus 224.0.0.0/4, beim SMA Energy Meter `239.12.255.254` |
+| `port` | (Pflicht) | UDP-Port, beim SMA Energy Meter `9522`; hier gibt es keinen Vorgabeport |
+| `interface` | leer | IPv4-Adresse der lokalen Netzwerkschnittstelle, auf der der Gruppe beigetreten wird; leer: das System wählt |
+
+`host`, `device` und `connections` größer 1 sind bei dieser Art nicht erlaubt.
+
+```yaml
+resources:
+  - id: multicast_9522
+    kind: multicast
+    group: 239.12.255.254
+    port: 9522
+    interface: 192.168.1.20   # nur bei mehreren Netzwerkanschlüssen nötig
+integrations:
+  - id: netz
+    plugin: sma_energy_meter
+    connection: {resource: multicast_9522, address: "1900000001"}
+```
+
+**Mehrere Netzwerkanschlüsse.** Hat der Rechner LAN und WLAN zugleich, wählt das System ohne `interface` eine davon, und die Pakete kommen womöglich nicht an. Tragen Sie dann die Adresse der Schnittstelle ein, die im Netz des Geräts liegt (im Beispiel das LAN mit `192.168.1.20`).
+
+**Geteilter Anschluss.** Mehrere Geräte können dieselbe Ressource benutzen und bekommen jedes Paket; jedes Gerät wählt seine Pakete selbst aus (beim SMA Energy Meter nach der Seriennummer). Andere Programme auf demselben Rechner (etwa evcc) empfangen dieselbe Gruppe weiter, die Plattform stört sie nicht. Zwei Einträge mit gleicher Gruppe, gleichem Port und gleicher Schnittstelle sind ein Fehler (`duplicate_endpoint`). Linux bindet an die Gruppenadresse (andere Gruppen und Unicast erreichen den Anschluss nicht), Windows an alle Adressen, weil es nicht an eine Multicast-Adresse binden kann.
+
+**Ausfall.** Kommt `absence_seconds` lang kein Paket, gilt die Ressource als ausgefallen: Geräte darauf sind nicht verfügbar, eine Meldung bei Ausfall kann sie nennen, und Geräte darauf melden sich wieder, sobald Pakete eintreffen. Schweigt nur eines von mehreren Geräten, bleibt die Ressource in Betrieb; die Meldung bei Ausfall nennt dann dieses Gerät. Eine VM ohne Netzwerkbrücke, eine andere Schnittstelle oder ein ausgeschalteter Multicast am Gerät zeigen sich so.
+
 ## Mehrere Verbindungen
 
-`connections` (Vorgabe 1, höchstens 16) legt fest, wie viele Anfragen die Plattform gleichzeitig an dieselbe Ressource schickt. Die Vorgabe 1 ist für die meisten Geräte richtig: Eingebaute Webserver und WLAN-Module vertragen oft nur eine Verbindung, und parallele Anfragen führen zu Fehlern. Mehr Verbindungen sind für `tcp` (Modbus TCP direkt am Gerät) und `http` erlaubt; für `serial`, `serial_stream`, `mqtt` und einen seriellen Bus hinter einem Netzwerkadapter (`tcp` mit `serial_bus: true` oder `adapter: modbus_rtu`) ist `connections` größer 1 der Konfigurationsfehler `connections_not_allowed`.
+`connections` (Vorgabe 1, höchstens 16) legt fest, wie viele Anfragen die Plattform gleichzeitig an dieselbe Ressource schickt. Die Vorgabe 1 ist für die meisten Geräte richtig: Eingebaute Webserver und WLAN-Module vertragen oft nur eine Verbindung, und parallele Anfragen führen zu Fehlern. Mehr Verbindungen sind für `tcp` (Modbus TCP direkt am Gerät) und `http` erlaubt; für `serial`, `serial_stream`, `multicast`, `mqtt` und einen seriellen Bus hinter einem Netzwerkadapter (`tcp` mit `serial_bus: true` oder `adapter: modbus_rtu`) ist `connections` größer 1 der Konfigurationsfehler `connections_not_allowed`.
 
 - Jede Verbindung hat ihren eigenen Zustand. Bei `http` meldet sich deshalb **jede Verbindung selbst an**: Ein Cookie oder eine Nonce der ersten Verbindung gilt nicht für die zweite.
 - `min_pause_seconds` und die Sperre je Gerät gelten je Gerät über alle Verbindungen.
@@ -238,13 +270,14 @@ integrations:
 | Feld | Vorgabe | Bedeutung |
 | --- | --- | --- |
 | `resource` | leer | Kennung einer Ressource unter `resources`. Ohne Angabe hat die Integration keine Verbindung; verlangt sie dennoch `context.connection()`, scheitert das mit `no_connection` |
-| `address` | leer | Adresse des Geräts an dieser Ressource, Zahl oder Text. Beim Modbus-Adapter ist es die Einheitenkennung 1 bis 247; ohne Angabe lehnt er jede Transaktion mit `invalid_address` ab. Bei `http` ist keine Adresse nötig (`connection: {resource: dev1}`); mehrere Integrationen ohne `address` an derselben Ressource meldet die Prüfung als `duplicate_address`. Mehrere Integrationen an einem HTTP-Gerät bekommen je eine eigene Textadresse (etwa `address: pv` und `address: zaehler`); der Adapter `http` wertet sie nicht aus. Die Sperre nach wiederholten Fehlern und `min_pause_seconds` gelten dann für jede Integration einzeln. An einer `mqtt`-Ressource ist keine Adresse nötig, und mehrere Integrationen dürfen ohne Adresse daneben liegen |
+| `address` | leer | Adresse des Geräts an dieser Ressource, Zahl oder Text. Beim Modbus-Adapter ist es die Einheitenkennung 1 bis 247; ohne Angabe lehnt er jede Transaktion mit `invalid_address` ab. Bei `http` ist keine Adresse nötig (`connection: {resource: dev1}`); mehrere Integrationen ohne `address` an derselben Ressource meldet die Prüfung als `duplicate_address`. Mehrere Integrationen an einem HTTP-Gerät bekommen je eine eigene Textadresse (etwa `address: pv` und `address: zaehler`); der Adapter `http` wertet sie nicht aus. Die Sperre nach wiederholten Fehlern und `min_pause_seconds` gelten dann für jede Integration einzeln. An einer `multicast`-Ressource ist es die Kennung, an der das Plugin seine Pakete erkennt (beim SMA Energy Meter die Seriennummer, als Text in Anführungszeichen). An einer `mqtt`-Ressource ist keine Adresse nötig, und mehrere Integrationen dürfen ohne Adresse daneben liegen |
 | `response_timeout_seconds` | die der Ressource | Eigene Antwortfrist für dieses Gerät, wenn es langsamer ist als der Rest am Bus (0,01 bis 60) |
 | `min_pause_seconds` | leer | Mindestabstand zwischen dem Ende einer Transaktion dieses Geräts und dem Beginn der nächsten (0 bis 60); für Geräte, die nach einer Anfrage Zeit brauchen. Leer heißt: die Pause aus dem Profil der Variante (zum Beispiel 0,85 s beim Growatt), sonst 0; eine Zahl im Eintrag, auch 0, gilt vor dem Profil |
 
 Die Konfigurationsprüfung (`confluxius --check-config`) meldet:
 
-- `required_for_kind`: `device` bei `serial` und `serial_stream`, `host` bei `tcp`, `http` und `mqtt`, `adapter` bei `serial`, `tcp`, `http` und `mqtt` fehlt;
+- `required_for_kind`: `device` bei `serial` und `serial_stream`, `host` bei `tcp`, `http` und `mqtt`, `adapter` bei `serial`, `tcp`, `http` und `mqtt`, `group` und `port` bei `multicast` fehlt;
+- `not_multicast_group`: `group` ist keine IPv4-Adresse aus 224.0.0.0/4; `not_ipv4_address`: `interface` ist keine IPv4-Adresse einer Schnittstelle; `not_applicable`: `host` oder `device` steht an einer `multicast`-Ressource;
 - `duplicate_id`: eine Kennung kommt unter `resources` zweimal vor;
 - `duplicate_endpoint`: zwei Einträge zeigen auf denselben Anschluss;
 - `unknown_resource`: `connection.resource` nennt keine eingerichtete Ressource;
@@ -270,13 +303,13 @@ Der Adapter einer Ressource muss zu den Adaptern passen, die das Manifest des Pl
 
 **Verspätete Antworten.** Nach einer Zeitüberschreitung oder einem abgebrochenen Telegramm verwirft die Plattform alles, was noch auf der Leitung ankommt, bevor das nächste Telegramm gesendet wird. Die späte Antwort eines Geräts landet so nie als Wert beim nächsten.
 
-**Datenstrom (`serial_stream`).** Eine Ressource dieser Art gehört einem Gerät, das ohne Anfrage sendet (etwa ein Zähler mit Schnittstelle nach IEC 62056). Es gibt keine Warteschlange und keine Transaktion; genau ein Plugin liest den Datenstrom, ein zweites erhält `stream_busy`. Liest das Plugin zu langsam, hält die Plattform bis zu 64 Blöcke vor und verwirft danach den ältesten. Kommt `absence_seconds` lang kein Byte, wechselt die Erreichbarkeit zu `offline` (mit Ereignis und Warnung im Log), mit dem nächsten Byte wieder zu `online`. Fällt die Ressource selbst aus (Öffnen scheitert, Schnittstelle verschwindet), meldet sie das Gerät sofort `offline`. Ob ein Telegramm *gültig* ist, prüft das Plugin des Zählers, nicht die Ressource.
+**Datenstrom (`serial_stream`).** Eine Ressource dieser Art gehört einem Gerät, das ohne Anfrage sendet (etwa ein Zähler mit Schnittstelle nach IEC 62056). Es gibt keine Warteschlange und keine Transaktion; genau ein Plugin liest den Datenstrom, ein zweites erhält `stream_busy`. Liest das Plugin zu langsam, hält die Plattform bis zu 64 Blöcke vor und verwirft danach den ältesten. Kommt `absence_seconds` lang kein Byte, wechselt die Erreichbarkeit zu `offline` (mit Ereignis und Warnung im Log), mit dem nächsten Byte wieder zu `online`. Fällt die Ressource selbst aus (Öffnen scheitert, Schnittstelle verschwindet), meldet sie das Gerät sofort `offline`. Ob ein Telegramm *gültig* ist, prüft das Plugin des Zählers, nicht die Ressource. Eine `multicast`-Ressource verhält sich ebenso, nur dürfen mehrere Plugins zugleich lesen: Jedes bekommt jedes Paket und hat eine eigene Warteschlange von 64 Paketen.
 
 **Stoppen.** Beim Stoppen der Plattform lehnt die Ressource neue Transaktionen ab (`closed`); ein laufendes Telegramm darf noch enden, dann schließt die Schnittstelle. Eine lange serielle Lesung wird abgebrochen, sodass die Plattform innerhalb der Stoppfrist endet. Der Ressourcenmanager bekommt dafür die Stoppfrist abzüglich der halben Reserve, damit die Datenbank auch bei einem hängenden Zugang noch sauber schließt.
 
 ## Messwerte der Kommunikation
 
-Gibt es Ressourcen, enthält `metrics.json` zusätzlich `bus_transactions` (Zahl der abgeschlossenen Transaktionen aller Ressourcen seit dem Start) und `resources`, je Ressource `id`, `status` (`closed`, `open`, `failed`), `waiting` (Zahl der Wartenden), `dropped_overdue`, `transactions` (abgeschlossene Transaktionen dieser Ressource seit dem Start), `connections` (Zahl der Verbindungen), `messages` (bei `mqtt` die empfangenen Nachrichten seit dem Start, jede einmal gezählt, auch wenn mehrere Integrationen sie bekommen; bei `serial_stream` die an den Leser übergebenen Blöcke; sonst 0), `sent` (bei `mqtt` die gesendeten Veröffentlichungen: QoS 0 nach dem Schreiben, QoS 1 nach der Bestätigung; sonst 0) und `dropped` (bei `mqtt` die wegen voller Warteschlangen verworfenen und die überlesenen übergroßen Nachrichten; bei `serial_stream` die verworfenen Blöcke).
+Gibt es Ressourcen, enthält `metrics.json` zusätzlich `bus_transactions` (Zahl der abgeschlossenen Transaktionen aller Ressourcen seit dem Start) und `resources`, je Ressource `id`, `status` (`closed`, `open`, `failed`), `waiting` (Zahl der Wartenden), `dropped_overdue`, `transactions` (abgeschlossene Transaktionen dieser Ressource seit dem Start), `connections` (Zahl der Verbindungen), `messages` (bei `mqtt` die empfangenen Nachrichten seit dem Start, jede einmal gezählt, auch wenn mehrere Integrationen sie bekommen; bei `serial_stream` die an den Leser übergebenen Blöcke; bei `multicast` die empfangenen Pakete, jedes einmal gezählt; sonst 0), `sent` (bei `mqtt` die gesendeten Veröffentlichungen: QoS 0 nach dem Schreiben, QoS 1 nach der Bestätigung; sonst 0) und `dropped` (bei `mqtt` die wegen voller Warteschlangen verworfenen und die überlesenen übergroßen Nachrichten; bei `serial_stream` die verworfenen Blöcke; bei `multicast` die Pakete, die ein zu langsamer Empfänger verloren hat).
 
 ## Weiter
 
