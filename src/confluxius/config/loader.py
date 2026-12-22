@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+from yaml.reader import ReaderError
 
 Path_ = tuple[str | int, ...]
 
@@ -92,22 +93,34 @@ def load_yaml(path: Path, *, quote_problem: bool = True) -> LoadedYaml:
         return LoadedYaml()
     except (OSError, UnicodeDecodeError) as error:
         raise YamlProblem("unreadable_file", None, {}) from error
-    loaded = LoadedYaml()
     try:
-        loader = _Loader(text)
-        node = loader.get_single_node()
-        if node is not None:
-            loaded.data = _build(loader, node, (), loaded.lines, set())
+        return _parse(text)
     except yaml.YAMLError as error:
-        mark = getattr(error, "problem_mark", None)
-        problem = getattr(error, "problem", None) or "invalid document"
-        line = mark.line + 1 if mark is not None else None
+        problem, line = _described(error, text)
         if not quote_problem:
             raise YamlProblem("secrets_yaml_syntax", line, {}) from error
         raise YamlProblem("yaml_syntax", line, {"problem": problem}) from error
+
+
+def _parse(text: str) -> LoadedYaml:
+    loader = _Loader(text)  # raises by itself for a character YAML does not allow
+    loaded = LoadedYaml()
+    try:
+        node = loader.get_single_node()
+        if node is not None:
+            loaded.data = _build(loader, node, (), loaded.lines, set())
     finally:
         loader.dispose()
     return loaded
+
+
+def _described(error: yaml.YAMLError, text: str) -> tuple[str, int | None]:
+    """What the parser says is wrong, and the line."""
+    if isinstance(error, ReaderError):  # it knows the position in the text only
+        return error.reason, text.count("\n", 0, error.position) + 1
+    mark = getattr(error, "problem_mark", None)
+    line = mark.line + 1 if mark is not None else None
+    return getattr(error, "problem", None) or "invalid document", line
 
 
 def _build(

@@ -66,6 +66,14 @@ def test_yaml_syntax_error_reports_the_line(tmp_path):
     assert "problem" in result.issues[0].params
 
 
+@pytest.mark.parametrize("sign", ["\x07", "\x00"])
+def test_a_control_character_is_a_yaml_error_with_its_line(tmp_path, sign):
+    path = write(tmp_path, f'language: de\nname: "x{sign}y"\n')
+    issues = load_config(path).issues
+    assert [(i.code, i.line) for i in issues] == [("yaml_syntax", 2)]
+    assert issues[0].params == {"problem": "special characters are not allowed"}
+
+
 def test_a_directory_instead_of_the_config_file_is_an_unreadable_file(tmp_path):
     path = tmp_path / "confluxius.yaml"
     path.mkdir()
@@ -210,6 +218,13 @@ def test_syntax_error_in_secrets_does_not_quote_the_file(tmp_path):
     result = load_config(config, secrets)
     assert [(i.file, i.code) for i in result.issues] == [("secrets.yaml", "secrets_yaml_syntax")]
     assert "hunter2" not in repr(result.issues)
+
+
+def test_a_control_character_in_secrets_does_not_quote_the_file(tmp_path):
+    config = write(tmp_path, "language: en\n")
+    secrets = write(tmp_path, "a: b\ntoken: hunter2\x07\n", name="secrets.yaml")
+    issues = load_config(config, secrets).issues
+    assert issues == [ConfigIssue("secrets.yaml", (), 2, "secrets_yaml_syntax", {})]
 
 
 def test_secrets_file_that_is_not_a_mapping_is_reported(tmp_path):

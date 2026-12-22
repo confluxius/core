@@ -1311,7 +1311,7 @@
   "control.off": "Off",
   "control.on": "On",
   "control.help": "Switches the sending of commands to devices on or off. Off takes effect at once, also for waiting commands; a moving roller shutter does not stop because of it.",
-  "control.security": "The interface has no protection against repeated login attempts. Switch only in a network you trust.",
+  "control.security": "Wrong login attempts are slowed down, but no account is ever locked. Switch only in a network you trust.",
   "control.viewer": "Only an operator can switch control.",
   "control.yaml": "It is set in the configuration file under control. Change it there and restart confluxius.",
   "control.unsaved_off": "Control is off, but that is not saved. A restart may switch it on again.",

@@ -1311,7 +1311,7 @@
   "control.off": "Aus",
   "control.on": "Ein",
   "control.help": "Schaltet das Senden von Befehlen an Geräte ein oder aus. Aus wirkt sofort, auch auf wartende Befehle; ein fahrender Rollladen hält dadurch nicht an.",
-  "control.security": "Die Oberfläche hat keine Sperre gegen wiederholte Anmeldeversuche. Schalten nur in einem Netz, dem Sie vertrauen.",
+  "control.security": "Falsche Anmeldeversuche werden gebremst, aber kein Konto wird gesperrt. Schalten nur in einem Netz, dem Sie vertrauen.",
   "control.viewer": "Nur ein Operator kann die Steuerung umschalten.",
   "control.yaml": "Steht in der Konfigurationsdatei unter control. Dort ändern und confluxius neu starten.",
   "control.unsaved_off": "Die Steuerung ist aus, das ist aber nicht gespeichert. Ein Neustart kann sie wieder einschalten.",

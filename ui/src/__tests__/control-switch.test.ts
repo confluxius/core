@@ -56,7 +56,7 @@ describe("master switch for control", () => {
     expect(pressed(wrapper, "off")).toBe("true");
     expect(pressed(wrapper, "on")).toBe("false");
     expect(wrapper.text()).toContain("ein fahrender Rollladen hält dadurch nicht an");
-    expect(wrapper.text()).toContain("keine Sperre gegen wiederholte Anmeldeversuche");
+    expect(wrapper.text()).toContain("Falsche Anmeldeversuche werden gebremst");
     // the interface runs over HTTPS in the home network
     expect(wrapper.text()).not.toContain("TLS");
     await wrapper.get("[data-test=control-on]").trigger("click");

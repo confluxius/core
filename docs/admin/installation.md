@@ -34,7 +34,7 @@ Das Skript richtet das Programm unter `/opt/confluxius` ein, legt ein eigenes Di
   sudo systemctl restart confluxius
   ```
 
-Die Verbindung ist verschlüsselt (ein selbst erzeugtes Zertifikat), aber es gibt keine Sperre gegen wiederholte Anmeldeversuche. Betreiben Sie sie nur in einem Heimnetz, dem Sie vertrauen, und legen Sie den Port nicht ins Internet.
+Die Verbindung ist verschlüsselt (ein selbst erzeugtes Zertifikat), und falsche Anmeldeversuche werden gebremst (nach zehn von einer Adresse nur noch einer alle 30 Sekunden); ein Konto wird aber nie gesperrt. Betreiben Sie sie nur in einem Heimnetz, dem Sie vertrauen, und legen Sie den Port nicht ins Internet.
 
 **Aktualisieren:** Ein Update installiert sich nie von selbst. Die Oberfläche zeigt die laufende Version neben dem Namen im Menü. Auf der Übersicht steht unter der Einleitung, ob sie aktuell ist und wann das geprüft wurde, ob noch kein Ergebnis vorliegt oder ob die Prüfung abgeschaltet ist; ist auf GitHub eine neuere Fassung erschienen, steht dort stattdessen ein Hinweis. Der Hinweis installiert nichts. Spielen Sie das Update selbst ein:
 

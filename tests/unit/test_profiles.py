@@ -120,6 +120,11 @@ def test_broken_yaml_is_a_problem_not_an_exception(tmp_path):
     assert problems[0].path == () and problems[0].params == {}
 
 
+def test_a_control_character_is_a_problem_not_an_exception(tmp_path):
+    _, problems = load(tmp_path, "manufacturer: x\nmodel: a\x07\n")
+    assert [(p.code, p.line) for p in problems] == [("yaml_syntax", 2)]
+
+
 def test_yaml_syntax_error_has_line(tmp_path):
     _, problems = load(tmp_path, "manufacturer: x\nmodel: [unclosed\n")
     # PyYAML reports the unclosed flow sequence at the end of the input (line 3)

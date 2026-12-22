@@ -27,3 +27,6 @@ tools/growatt/work/
 
 # manufacturer documents: copyrighted, never published
 /herstellerdoku/
+
+# Pyright for entwicklung/typpruefung
+entwicklung/typpruefung/node_modules/
