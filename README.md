@@ -88,21 +88,27 @@ sudo ./install.sh
 
 Das Skript fragt nach Benutzername und Passwort, richtet confluxius als Dienst ein und nennt am Ende die Adresse.
 
+### Docker (NAS, Server, Proxmox)
+
+Für amd64 und arm64 gibt es das Image `ghcr.io/confluxius/core`, mit einer Vorlage für Docker Compose und einer Anleitung für den Container Manager der Synology: [confluxius mit Docker](docs/admin/docker.md).
+
 ### Windows (64 Bit)
+
+Windows ist abgekündigt: Mit der nächsten Version gibt es kein Windows-Zip mehr. Für den Dauerbetrieb nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker, etwa auf einem NAS.
 
 Zip entpacken und `start.bat` starten. Python ist enthalten.
 
 ### Erste Schritte
 
-1. Die Oberfläche öffnen: unter Linux `https://<Adresse des Geräts>:8470/`, unter Windows `http://127.0.0.1:8470/` (öffnet sich von selbst).
-2. Anmelden und unter „Stammdaten“ den Standort eintragen. Unter Windows legen Sie beim ersten Mal den Benutzer an; den Einmalcode dafür finden Sie in `data\setup-code.txt`.
+1. Die Oberfläche öffnen: unter Linux und mit Docker `https://<Adresse des Geräts>:8470/`, unter Windows `http://127.0.0.1:8470/` (öffnet sich von selbst).
+2. Anmelden und unter „Stammdaten“ den Standort eintragen. Unter Windows und mit Docker legen Sie beim ersten Mal den Benutzer an; den Einmalcode dafür finden Sie in `data\setup-code.txt`, mit Docker auch im Protokoll des Containers.
 3. Unter „Geräte“ das erste Gerät einrichten.
 
 Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Ersteinrichtung ohne Bildschirm und Deinstallation: [Installation](docs/admin/installation.md).
 
 ## Grenzen, die Sie kennen sollten
 
-- **Nur für ein Heimnetz, dem Sie vertrauen.** Es gibt keine Sperre gegen wiederholte Anmeldeversuche. Legen Sie den Port nicht ins Internet.
+- **Nur für ein Heimnetz, dem Sie vertrauen.** Nach zehn falschen Passwörtern bremst confluxius weitere Versuche von derselben Adresse, eine Sperre des Kontos gibt es nicht. Legen Sie den Port nicht ins Internet.
 - Das Zertifikat für HTTPS erzeugt confluxius selbst; der Browser warnt beim ersten Aufruf.
 - Benachrichtigungen melden den Ausfall eines Geräts und eine fehlgeschlagene Sicherung, nicht den Ausfall von confluxius selbst, des Raspberry Pi oder des Internets.
 - Die Oberfläche zeigt aktuelle Werte, aber keine Verlaufsdiagramme. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
@@ -116,7 +122,7 @@ Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal 
 
 | Thema | Seite |
 | --- | --- |
-| Installieren, aktualisieren, entfernen | [Installation](docs/admin/installation.md) |
+| Installieren, aktualisieren, entfernen | [Installation](docs/admin/installation.md), [Docker](docs/admin/docker.md) |
 | Bedienung im Browser | [Weboberfläche](docs/admin/oberflaeche.md) |
 | Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
 | Regeln | [Automationen](docs/admin/automationen.md) |
@@ -136,7 +142,7 @@ Die Plattform ist in Python (asyncio) geschrieben, die Oberfläche mit Vue 3.
 | `src/confluxius/integrations/` | mitgelieferte Plugins |
 | `ui/` | Weboberfläche |
 | `tests/` | Tests |
-| `packaging/` | Installationsskripte für Linux und Windows |
+| `packaging/` | Installationsskripte für Linux und Windows, Docker-Image |
 
 ```
 pip install -e ".[dev]"

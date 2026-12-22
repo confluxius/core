@@ -64,3 +64,28 @@ jobs:
       - run: python -m build --wheel
       - name: The wheel contains the built UI
         run: python -c "import glob, zipfile; w = glob.glob('dist/*.whl')[0]; n = zipfile.ZipFile(w).namelist(); assert 'confluxius/web/ui_dist/index.html' in n, n"
+
+  image:
+    # the Docker image as the release builds it, started twice with empty folders; the amd64 image
+    # stays a week as an artifact, to try it on a NAS before a release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci --ignore-scripts
+      - run: python tools/build_release.py --only wheel --out dist
+      - run: docker build -t confluxius:smoke -f packaging/docker/Dockerfile .
+      - run: bash tools/docker_smoke.sh confluxius:smoke
+      - run: docker save confluxius:smoke | gzip > confluxius-image-amd64.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-amd64
+          path: confluxius-image-amd64.tar.gz
+          retention-days: 7

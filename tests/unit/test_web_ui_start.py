@@ -64,6 +64,7 @@ def test_start_has_exactly_these_keys(translator):
         "setup_local": True,
         "version": "0.0.0",
         "restart_available": False,
+        "install_kind": "other",
     }
 
 

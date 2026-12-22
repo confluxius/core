@@ -1,5 +1,8 @@
 confluxius für Windows (64 Bit)
 
+Windows ist abgekündigt: Mit der nächsten Version gibt es kein Windows-Zip mehr. Für den
+Dauerbetrieb nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker, etwa auf einem NAS.
+
 Starten:
   1. Entpacken Sie den gesamten Ordner an einen festen Ort, zum Beispiel C:\confluxius.
   2. Doppelklicken Sie auf start.bat. Der Browser öffnet die Oberfläche (http://127.0.0.1:8470/).

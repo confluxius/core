@@ -34,7 +34,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, tzinfo
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from confluxius import __version__
 from confluxius.auth import SETUP_CODE_FILE, AuthService
@@ -285,11 +285,27 @@ def entity_namer(
     return name
 
 
+def running_in_container(env: Mapping[str, str] = os.environ) -> bool:
+    """The Docker image sets CONFLUXIUS_CONTAINER=1; no other value counts."""
+    return env.get("CONFLUXIUS_CONTAINER") == "1"
+
+
+def install_kind(env: Mapping[str, str] = os.environ) -> Literal["service", "container", "other"]:
+    """How this platform was installed, so that the UI can name the right way to update."""
+    if running_in_container(env):
+        return "container"
+    if env.get("INVOCATION_ID"):
+        return "service"
+    return "other"
+
+
 def running_as_service() -> bool:
     """A service manager starts the platform again after a clean stop: systemd sets
-    INVOCATION_ID for every unit it runs (`Restart=always` in the shipped unit). Started from the
-    sources or a shell, a stop would only end the platform, so no restart button then."""
-    return bool(os.environ.get("INVOCATION_ID"))
+    INVOCATION_ID for every unit it runs (`Restart=always` in the shipped unit), and the Docker
+    image runs with `restart: unless-stopped`, which starts it again after any end it did not ask
+    for. Started from the sources or a shell, a stop would only end the platform, so no restart
+    button then."""
+    return bool(os.environ.get("INVOCATION_ID")) or running_in_container()
 
 
 class _AppHooks:
@@ -1054,6 +1070,7 @@ class App:
                 editor=self._editor_service(),
                 restart=self.request_stop,
                 restart_available=running_as_service,
+                install_kind=install_kind,
                 series=self.series,
                 config=self._master_data(),
                 backups=self._backup_admin(),
@@ -1478,6 +1495,8 @@ class App:
             self.clock,
             session_hours=settings.session_hours,
             data_dir=self.platform.data_dir,
+            log_code=running_in_container(),
+            web_port=int(self.settings["web"]["port"]),
         )
         if self.backup_keeper is not None:
             self.auth.password_seen = self.backup_keeper.password_seen

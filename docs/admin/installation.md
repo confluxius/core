@@ -1,6 +1,6 @@
 # confluxius installieren
 
-Diese Anleitung ist für Sie, wenn Sie confluxius auf einem Raspberry Pi oder einem anderen Linux-Rechner oder auf einem Windows-Rechner einrichten möchten, ohne Entwicklerwerkzeuge. Sie bekommen dafür ein fertiges Archiv. Wer confluxius aus dem Quellcode betreiben möchte, liest [Betrieb aus den Quellen](betrieb-aus-quellen.md).
+Diese Anleitung ist für Sie, wenn Sie confluxius auf einem Raspberry Pi oder einem anderen Linux-Rechner oder auf einem Windows-Rechner einrichten möchten, ohne Entwicklerwerkzeuge. Sie bekommen dafür ein fertiges Archiv. Für ein NAS (etwa Synology), einen Server oder Proxmox gibt es ein Docker-Image: [confluxius mit Docker](docker.md). Wer confluxius aus dem Quellcode betreiben möchte, liest [Betrieb aus den Quellen](betrieb-aus-quellen.md).
 
 ## Linux (zum Beispiel Raspberry Pi)
 
@@ -64,6 +64,8 @@ sudo ./uninstall.sh --purge    # entfernt auch diese und das Dienstkonto
 ```
 
 ## Windows (64 Bit)
+
+Windows ist abgekündigt: Mit der nächsten Version gibt es kein Windows-Zip mehr. Für den Dauerbetrieb nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker, etwa auf einem NAS.
 
 **Was Sie brauchen:** Das Archiv `confluxius-<Version>-windows.zip`. Python ist darin enthalten, Sie müssen nichts weiter installieren.
 

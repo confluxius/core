@@ -66,8 +66,19 @@ def _parse(text: str) -> datetime:
 
 class AuthService:
     def __init__(
-        self, database: Database | None, clock: Clock, *, session_hours: float, data_dir: Path
+        self,
+        database: Database | None,
+        clock: Clock,
+        *,
+        session_hours: float,
+        data_dir: Path,
+        log_code: bool = False,
+        web_port: int = 8470,
     ) -> None:
+        # in the container the log is where the owner looks (Container Manager): the code itself
+        # goes there, not only the path of its file
+        self._log_code = log_code
+        self._web_port = web_port
         self._db = database
         self._clock = clock
         self._session = timedelta(hours=session_hours)
@@ -111,6 +122,13 @@ class AuthService:
         if self._users == 0:
             self._code = self._read_code_file() or new_setup_code()
             self._write_code_file()
+            if self._log_code:
+                log.warning(
+                    "no user yet: open https://<address of this device>:%d/ and enter the"
+                    " one-time setup code %s",
+                    self._web_port,
+                    self._code,
+                )
         else:
             self._remove_code_file()
 

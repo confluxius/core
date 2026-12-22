@@ -8,6 +8,7 @@ import { useDevices } from "../stores/devices";
 import { statusOf } from "../stores/exportSelection";
 import { useExports } from "../stores/exports";
 import { useNotifications } from "../stores/notifications";
+import { useSession } from "../stores/session";
 import { useSystem } from "../stores/system";
 import { language, t } from "../text";
 
@@ -16,6 +17,7 @@ const devices = useDevices();
 const exports = useExports();
 const automations = useAutomations();
 const notifications = useNotifications();
+const session = useSession();
 
 onMounted(() => {
   system.start();
@@ -175,10 +177,14 @@ const updateStatus = computed<string | null>(() => {
   return t("overview.update_current", { version: update.current, time: time.format(new Date(update.checked_at)) });
 });
 
-const UPDATE_COMMAND = "sudo confluxius-update";
+/** In the container the image is replaced; the platform never changes itself there. */
+const inContainer = computed(() => session.start?.install_kind === "container");
+const updateCommand = computed(() =>
+  inContainer.value ? "docker compose pull && docker compose up -d" : "sudo confluxius-update",
+);
 const copied = ref<"" | "yes" | "no">("");
 async function copyCommand(): Promise<void> {
-  copied.value = (await copyText(UPDATE_COMMAND)) ? "yes" : "no";
+  copied.value = (await copyText(updateCommand.value)) ? "yes" : "no";
 }
 
 const deviceRows = computed(() => devices.groups.flatMap((g) => g.devices));
@@ -206,11 +212,12 @@ const DOT = { ok: "ok", problem: "bad", unknown: "warn" } as const;
     </p>
 
     <div v-if="system.update?.newer && system.update.latest !== null" class="note update" role="status" data-test="update-notice">
-      <span>{{ t("overview.update_available", { version: system.update.latest }) }}</span>
-      <code data-test="update-command">{{ UPDATE_COMMAND }}</code>
+      <span>{{ t(inContainer ? "overview.update_available_container" : "overview.update_available", { version: system.update.latest }) }}</span>
+      <code data-test="update-command">{{ updateCommand }}</code>
       <button class="btn small" type="button" data-test="update-copy" @click="copyCommand()">{{ t("overview.update_copy") }}</button>
       <span v-if="copied === 'yes'" data-test="update-copied">{{ t("overview.update_copied") }}</span>
       <span v-if="copied === 'no'" role="alert" data-test="update-copy-failed">{{ t("overview.update_copy_failed") }}</span>
+      <span v-if="inContainer" class="hint" data-test="update-container-hint">{{ t("overview.update_container_hint") }}</span>
     </div>
 
     <p v-if="updateStatus !== null" class="update-status" data-test="update-status">{{ updateStatus }}</p>

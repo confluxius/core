@@ -1710,6 +1710,8 @@
   "overview.at": "{time}",
   "nav.version": "v{version}",
   "overview.update_available": "Version {version} is available. To update, run on the device:",
+  "overview.update_available_container": "Version {version} is available. To update, load the new image:",
+  "overview.update_container_hint": "In Synology Container Manager: select the project → Action → Build. Your data is kept.",
   "overview.update_current": "Version {version} is current · checked on {time}",
   "overview.update_unchecked": "Not yet checked for new versions",
   "overview.update_off": "The check for new versions is switched off",

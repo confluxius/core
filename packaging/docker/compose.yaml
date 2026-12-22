@@ -1,0 +1,22 @@
+# Vorlage für confluxius mit Docker Compose oder im Container Manager der Synology.
+# Anleitung: docs/admin/docker.md
+services:
+  confluxius:
+    image: ghcr.io/confluxius/core:latest
+    container_name: confluxius
+    # startet confluxius nach einem Neustart aus der Oberfläche oder des Rechners wieder
+    restart: unless-stopped
+    # nötig für den SMA Energy Meter (Multicast) und die Suche nach Geräten im Heimnetz
+    network_mode: host
+    # Der Container startet kurz als root, übergibt die drei Ordner an confluxius (UID 1000)
+    # und läuft dann ohne root-Rechte weiter. Mit "user:" lässt sich das abschalten; die
+    # Ordner müssen dann diesem Benutzer gehören.
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./config:/config
+      - ./data:/data
+      - ./backups:/backups
+    # USB-Adapter (RS485, Modbus RTU), nur wenn einer angeschlossen ist:
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0

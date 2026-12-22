@@ -95,3 +95,35 @@ def test_the_stop_is_asked_for_in_the_event_loop_thread(translator):
     )
     assert post(app).status_code == 202
     assert seen == [threading.get_ident()]
+
+
+def test_a_container_counts_as_a_service(monkeypatch):
+    from confluxius.app import running_as_service
+
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    monkeypatch.setenv("CONFLUXIUS_CONTAINER", "1")
+    assert running_as_service() is True
+
+
+def test_only_the_value_1_means_container():
+    from confluxius.app import running_in_container
+
+    assert running_in_container({"CONFLUXIUS_CONTAINER": "1"}) is True
+    assert running_in_container({"CONFLUXIUS_CONTAINER": "0"}) is False
+    assert running_in_container({"CONFLUXIUS_CONTAINER": "yes"}) is False
+    assert running_in_container({}) is False
+
+
+def test_the_kind_of_installation():
+    from confluxius.app import install_kind
+
+    assert install_kind({"CONFLUXIUS_CONTAINER": "1", "INVOCATION_ID": "x"}) == "container"
+    assert install_kind({"INVOCATION_ID": "x"}) == "service"
+    assert install_kind({}) == "other"
+
+
+def test_the_ui_start_point_names_the_kind_of_installation(translator):
+    app = create_app(FakeProvider(), translator, auth=FakeGate(), install_kind=lambda: "container")
+    assert asyncio.run(request(app, "/api/v1/ui/start")).json()["install_kind"] == "container"
+    app = create_app(FakeProvider(), translator, auth=FakeGate())
+    assert asyncio.run(request(app, "/api/v1/ui/start")).json()["install_kind"] == "other"

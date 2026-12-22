@@ -28,7 +28,7 @@ class Rig:
         )
         self.service: AuthService | None = None
 
-    async def open(self, *, session_hours=12.0, available=True) -> AuthService:
+    async def open(self, *, session_hours=12.0, available=True, **options) -> AuthService:
         if available:
             await self.database.open(START)
         self.service = AuthService(
@@ -36,6 +36,7 @@ class Rig:
             self.clock,
             session_hours=session_hours,
             data_dir=self.tmp_path,
+            **options,
         )
         await self.service.start()
         return self.service
@@ -674,4 +675,37 @@ def test_no_new_user_while_a_restore_is_confirmed(rig):
         await service.setup(code, "admin", PASSWORD)
         assert done == [True]
 
+    run(rig, scenario)
+
+
+def test_the_container_logs_the_setup_code(rig, caplog):
+    async def scenario(rig):
+        await rig.open(log_code=True, web_port=8471)
+        assert code_of(rig) in caplog.text
+        assert "https://<address of this device>:8471/" in caplog.text
+
+    caplog.set_level("INFO", logger="confluxius.auth")
+    run(rig, scenario)
+
+
+def test_outside_the_container_only_the_path_is_logged(rig, caplog):
+    async def scenario(rig):
+        await rig.open()
+        assert code_of(rig) not in caplog.text
+        assert str(rig.code_file) in caplog.text
+
+    caplog.set_level("INFO", logger="confluxius.auth")
+    run(rig, scenario)
+
+
+def test_no_code_is_logged_once_a_user_exists(rig, caplog):
+    async def scenario(rig):
+        await first_operator(rig)
+        await rig.database.close()
+        caplog.clear()
+        await rig.open(log_code=True)
+        assert "setup code" not in caplog.text
+        assert ":8470/" not in caplog.text
+
+    caplog.set_level("INFO", logger="confluxius.auth")
     run(rig, scenario)

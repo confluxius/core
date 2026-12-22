@@ -1710,6 +1710,8 @@
   "overview.at": "{time} Uhr",
   "nav.version": "v{version}",
   "overview.update_available": "Version {version} ist verfügbar. Zum Aktualisieren auf dem Gerät ausführen:",
+  "overview.update_available_container": "Version {version} ist verfügbar. Zum Aktualisieren das neue Image laden:",
+  "overview.update_container_hint": "Im Container Manager der Synology: Projekt auswählen → Aktion → Erstellen. Die Daten bleiben erhalten.",
   "overview.update_current": "Version {version} ist aktuell · geprüft am {time} Uhr",
   "overview.update_unchecked": "Noch nicht auf neue Versionen geprüft",
   "overview.update_off": "Die Prüfung auf neue Versionen ist abgeschaltet",

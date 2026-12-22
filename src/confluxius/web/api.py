@@ -702,6 +702,7 @@ def create_app(
     notifications: NotificationsApi | None = None,
     restart: Callable[[], None] | None = None,
     restart_available: Callable[[], bool] = lambda: False,
+    install_kind: Callable[[], str] = lambda: "other",
     metrics: MetricsApi | None = None,
     geocoder: GeocodeApi | None = None,
     updates: UpdateApi | None = None,
@@ -773,6 +774,7 @@ def create_app(
             lambda: restart is not None and restart_available(),
             None if restore is None else restore.setup_summary,
             None if config is None else (lambda: _language_explicit(config)),
+            install_kind,
         ),
     ]
     middleware = [

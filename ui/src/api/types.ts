@@ -7,6 +7,8 @@ export interface UiStart {
   version: string;
   /** The platform runs as a service and starts again after a stop. */
   restart_available: boolean;
+  /** How the platform was installed: the way to update differs (missing from older platforms). */
+  install_kind?: "service" | "container" | "other";
   /** Only while the setup is pending and the page is opened on the device itself. */
   restore?: { confirmed: boolean; failed: string | null; applied?: boolean };
 }

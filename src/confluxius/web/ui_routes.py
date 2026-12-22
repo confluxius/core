@@ -40,6 +40,7 @@ def build_ui_start_route(
     restart_available: Callable[[], bool] = lambda: False,
     restore: Callable[[], dict[str, object]] | None = None,
     language_explicit: Callable[[], Awaitable[bool]] | None = None,
+    install_kind: Callable[[], str] = lambda: "other",
 ) -> list[Route]:
     async def start(request: Request) -> JSONResponse:
         pending = setup_pending()
@@ -52,6 +53,8 @@ def build_ui_start_route(
             "setup_local": local,
             "version": version(),
             "restart_available": restart_available(),
+            # service, container or other: the UI names the matching way to update
+            "install_kind": install_kind(),
         }
         if pending and local and restore is not None:
             body["restore"] = restore()  # two words: confirmed, and why the last one failed

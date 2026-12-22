@@ -28,6 +28,7 @@ Der Menüpunkt „Sicherung“ (System) zeigt die letzte und die nächste Sicher
 | System | Ordner |
 | --- | --- |
 | Linux als Dienst | `/var/backups/confluxius` |
+| Docker | der Ordner, der als `/backups` eingehängt ist |
 | Windows (Archiv) | `data-backups` neben dem Ordner `data` |
 | Aus den Quellen | neben dem Datenverzeichnis, mit dem Zusatz `-backups` |
 
@@ -84,7 +85,7 @@ Ist das Netzlaufwerk zur Zeit der Sicherung nicht erreichbar, schreibt confluxiu
 
 Statt oder zusätzlich zum Netzlaufwerk kann confluxius jede Sicherung per SFTP auf einen anderen Rechner kopieren: einen NAS mit SSH (Synology, QNAP), einen Linux-Server, einen zweiten Raspberry Pi oder einen gemieteten Speicher mit SFTP-Zugang (etwa eine Storage Box). Die Datei bleibt verschlüsselt. Auf dem Server gilt dieselbe Regel wie hier: Von jedem Tag bleibt die neueste Datei, so viele Tage wie unter „Aufheben (Tage)“ eingestellt.
 
-Die Kopie gibt es zunächst nur unter Linux (also auch auf dem Raspberry Pi); sie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Unter Windows zeigt die Seite einen Hinweis.
+Die Kopie gibt es zunächst nur unter Linux (also auch auf dem Raspberry Pi und mit Docker); sie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Unter Windows zeigt die Seite einen Hinweis.
 
 1. **Benutzer auf dem Server.** Legen Sie dort am besten einen eigenen Benutzer an, etwa `sicherung`, und erlauben Sie ihm die Anmeldung per SSH-Schlüssel. Bei einem Synology-NAS: „Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren“ und „Benutzer → Erweitert → Home-Dienst aktivieren“.
 2. **Seite „Sicherung“ → „Kopie auf einen anderen Server (SFTP)“.** Tragen Sie Server, Port (meist 22), Benutzer und, wenn gewünscht, einen Ordner ein. Leer bedeutet das Home-Verzeichnis des Benutzers. Der Ordner darf keine Zeichen `* ? [ ]` enthalten. confluxius legt darin selbst einen Ordner für dieses Gerät an, aus dem Gerätenamen und einer kurzen Kennung des Geräts, etwa `confluxius-raspi4-1a2b3c4d`; so kommen sich zwei Geräte am selben Ziel nicht ins Gehege.

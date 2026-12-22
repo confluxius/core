@@ -72,7 +72,7 @@ function notifications(extra: Partial<NotificationsDoc> = {}): NotificationsDoc 
 
 let asViewer = false;
 
-async function open(routes: Routes = {}) {
+async function open(routes: Routes = {}, installKind?: "service" | "container" | "other") {
   const api = mockApi({
     ...exportWorld([
       exportTarget({ id: "keller", title: "MQTT im Keller" }),
@@ -90,6 +90,12 @@ async function open(routes: Routes = {}) {
   setActivePinia(pinia);
   useSession().token = "tok";
   if (asViewer) useSession().role = "viewer";
+  if (installKind !== undefined) {
+    useSession().start = {
+      language: "de", setup_pending: false, setup_local: false, version: "0.1.0",
+      restart_available: true, install_kind: installKind,
+    };
+  }
   const router = createAppRouter(createMemoryHistory());
   await router.push("/uebersicht");
   await router.isReady();
@@ -280,6 +286,27 @@ describe("the overview", () => {
     await wrapper.get("[data-test=update-copy]").trigger("click");
     await flushPromises();
     expect(writeText).toHaveBeenCalledWith("sudo confluxius-update");
+  });
+
+  it("in a container the notice names the new image instead of confluxius-update", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { wrapper } = await open({}, "container");
+    const notice = wrapper.get("[data-test=update-notice]");
+    expect(notice.text()).toContain("Version 0.2.0 ist verfügbar");
+    expect(notice.text()).toContain("docker compose pull && docker compose up -d");
+    expect(notice.text()).not.toContain("sudo confluxius-update");
+    expect(notice.text()).toContain("Container Manager");
+    expect(wrapper.find("[data-test=update-container-hint]").exists()).toBe(true);
+    await wrapper.get("[data-test=update-copy]").trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith("docker compose pull && docker compose up -d");
+  });
+
+  it("as a service the notice keeps the confluxius-update command", async () => {
+    const { wrapper } = await open({}, "service");
+    expect(wrapper.get("[data-test=update-notice]").text()).toContain("sudo confluxius-update");
+    expect(wrapper.find("[data-test=update-container-hint]").exists()).toBe(false);
   });
 
   it("no newer release shows no notice", async () => {
