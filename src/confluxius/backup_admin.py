@@ -60,7 +60,7 @@ class BackupAdmin:
         """The state of the page. Paths only for an operator."""
         status = self._service.status()
         versions = self._versions
-        editable = versions is not None and "storage" not in self._yaml_sections()
+        editable = versions is not None and not self._in_file()
         shown, remote = await self._shown(editable)
         if not operator:
             shown["target"] = ""
@@ -90,6 +90,10 @@ class BackupAdmin:
             "revision": None if versions is None else versions.active_revision,
             "restart_required": False if versions is None else versions.restart_required,
         }
+
+    def _in_file(self) -> bool:
+        """Whether the settings of the backup stand in confluxius.yaml."""
+        return not self._yaml_sections().isdisjoint({"storage", "storage.backup"})
 
     async def _shown(self, editable: bool) -> tuple[dict[str, object], dict[str, object]]:
         """The settings of the page and of the copy: those of the active version where the
@@ -207,7 +211,7 @@ class BackupAdmin:
         versions = self._versions
         if versions is None:
             return WriteResult(False, "config_unavailable")
-        if "storage" in self._yaml_sections():
+        if self._in_file():
             return WriteResult(False, "section_owned_by_yaml")
         wanted = dict(values)
         content = await self._content(base_revision)

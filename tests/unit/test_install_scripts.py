@@ -275,6 +275,18 @@ def test_the_unit_asks_systemd_for_the_same_modes():
     assert "StateDirectoryMode=0750" in unit
 
 
+def test_the_unit_limits_the_service_but_leaves_what_it_needs():
+    text = (SCRIPTS.parent / "systemd" / "confluxius.service").read_text(encoding="utf-8")
+    lines = {line for line in text.splitlines() if not line.startswith("#")}
+    assert {"NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=full"} <= lines
+    assert "ReadWritePaths=/etc/confluxius" in lines  # profiles, secrets, a restore
+    # psutil lists the network addresses over netlink; sd_notify is a unix socket
+    assert "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK" in lines
+    # the serial ports, a backup folder anywhere and the look at the clock would be gone
+    barred = ("PrivateDevices", "ProtectClock", "DevicePolicy", "ProtectHome", "SystemCallFilter")
+    assert not [line for line in lines if line.startswith(barred)]
+
+
 def test_the_service_is_enabled_on_the_first_run_only(tmp_path):
     rig = service_rig(tmp_path, restart_ok=True, active=True)
     log = tmp_path / "systemctl.log"

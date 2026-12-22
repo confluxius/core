@@ -119,6 +119,17 @@ Der äußere systemd-Wächter ergänzt den inneren Wächter der Plattform; zwei 
 Erkennt der innere Wächter eine Blockade, hält er sie zuerst in `watchdog.json` fest, schreibt dann die Meldung und die Aufrufstapel ins Log und beendet den Prozess mit dem Rückgabewert 70. Hängt dabei das Log selbst (etwa weil der Datenträger nicht antwortet), endet der Prozess spätestens 5 Sekunden nach dem Erkennen trotzdem; die Blockade ist dann schon gezählt.
 - `TimeoutStopSec` muss größer sein als `lifecycle.stop_timeout_seconds` (Vorgabe 20 Sekunden; die Unit setzt 30), sonst beendet systemd die Plattform mitten im geordneten Stoppen.
 
+### Was der Dienst nicht darf
+
+Die Unit schränkt den Dienst ein, damit eine Lücke in confluxius oder in einem Plugin möglichst wenig anrichten kann: keine zusätzlichen Rechte, Systemordner (`/usr`, `/boot`, `/etc`) nur lesend, ein eigenes `/tmp`. Schreiben darf er in `/etc/confluxius`, `/var/lib/confluxius` und überall sonst, wo das Dienstkonto Schreibrechte hat, zum Beispiel in den Ordner für die Sicherungen auf einem USB-Stick oder Netzlaufwerk. `/tmp` taugt nicht als Ziel für Sicherungen.
+
+Braucht ein eigenes Plugin mehr, zum Beispiel Bluetooth oder CAN, ändern Sie nicht die Unit selbst, denn ein Update überschreibt sie. Legen Sie mit `sudo systemctl edit confluxius` eine Ergänzung an und starten Sie den Dienst neu:
+
+```
+[Service]
+RestrictAddressFamilies=AF_BLUETOOTH AF_CAN
+```
+
 ## Diagnosemodus
 
 Die Plattform startet im Diagnosemodus, wenn

@@ -3,7 +3,12 @@ from pathlib import Path
 
 from confluxius.config import CORE_CROSS_CHECKS, load_config
 from confluxius.config.loader import SecretRef
-from confluxius.config.merge import VersionDocument, from_json_secrets, version_source
+from confluxius.config.merge import (
+    VersionDocument,
+    from_json_secrets,
+    owned_sections,
+    version_source,
+)
 from confluxius.plugin_api import Secret
 
 LOCALES = Path(__file__).parents[2] / "src" / "confluxius" / "i18n" / "locales"
@@ -117,6 +122,45 @@ def test_section_owned_by_yaml(tmp_path):
             ("section_owned_by_yaml", "version 7", ("location",))
         ]
         assert result.issues[0].params["section"] == "location"
+
+
+def test_storage_is_joined_by_its_parts(tmp_path):
+    # the pace of the history in the file must not lock the page of the backups
+    path = write(tmp_path, "storage:\n  history: {bundle_seconds: 300}\n")
+    result = load(path, doc({"storage": {"backup": {"keep": 3}}}))
+    assert result.ok, result.issues
+    storage = result.config["storage"]
+    assert (storage["history"]["bundle_seconds"], storage["backup"]["keep"]) == (300, 3)
+
+
+def test_a_part_of_storage_in_both_sources_is_an_issue(tmp_path):
+    path = write(tmp_path, "storage:\n  backup: {keep: 5}\n")
+    result = load(path, doc({"storage": {"backup": {"keep": 3}}}))
+    assert [(i.code, i.file, i.path) for i in result.issues] == [
+        ("section_owned_by_yaml", "version 7", ("storage", "backup"))
+    ]
+    assert result.issues[0].params["section"] == "storage.backup"
+
+
+def test_an_empty_storage_section_still_belongs_to_the_file(tmp_path):
+    result = load(write(tmp_path, "storage:\n"), doc({"storage": {"backup": {"keep": 3}}}))
+    assert [i.path for i in result.issues] == [("storage",)]
+
+
+def test_an_issue_in_a_joined_part_of_storage_names_the_version(tmp_path):
+    path = write(tmp_path, "storage:\n  history: {bundle_seconds: 300}\n")
+    issue = load(path, doc({"storage": {"backup": {"keep": 0}}})).issues[0]
+    assert (issue.file, issue.path, issue.line) == (
+        "version 7",
+        ("storage", "backup", "keep"),
+        None,
+    )
+
+
+def test_what_the_file_owns():
+    assert owned_sections({"web": {}, "storage": {"history": {}}}) == {"web", "storage.history"}
+    assert owned_sections({"storage": None}) == {"storage"}
+    assert owned_sections(["no mapping"]) == frozenset()
 
 
 def test_default_section_is_not_owned(tmp_path):

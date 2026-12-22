@@ -21,7 +21,7 @@ Der Menüpunkt „Sicherung“ (System) zeigt die letzte und die nächste Sicher
 
 - **Jetzt sichern** legt sofort eine Datei an. confluxius zeichnet dabei weiter auf.
 - **Herunterladen** (nur Bediener) holt eine Datei auf Ihren Rechner. Bei sehr großen Dateien braucht der Browser entsprechend viel Arbeitsspeicher.
-- Unter **Einstellungen** (nur Bediener) wählen Sie, ob täglich gesichert wird, die Uhrzeit, wie viele **Tage** aufgehoben werden (Vorgabe 7) und bei Bedarf einen anderen Ordner. Änderungen wirken nach einem Neustart. Steht der Abschnitt `storage` in `confluxius.yaml`, zeigt die Seite die Werte nur an.
+- Unter **Einstellungen** (nur Bediener) wählen Sie, ob täglich gesichert wird, die Uhrzeit, wie viele **Tage** aufgehoben werden (Vorgabe 7) und bei Bedarf einen anderen Ordner. Änderungen wirken nach einem Neustart. Steht der Abschnitt `storage.backup` in `confluxius.yaml`, zeigt die Seite die Werte nur an.
 
 ### Wo die Dateien liegen
 

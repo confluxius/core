@@ -166,7 +166,7 @@
   "backup.target_standard": "Standardordner",
   "backup.target_help": "Leer lassen für den Standardordner. Ein anderer Ordner muss schon vorhanden sein.",
   "backup.folder": "Zurzeit: {folder}",
-  "backup.yaml": "Diese Einstellungen stehen in confluxius.yaml im Abschnitt storage und werden dort geändert.",
+  "backup.yaml": "Diese Einstellungen stehen in confluxius.yaml im Abschnitt storage.backup und werden dort geändert.",
   "backup.saved": "Gespeichert. Die Änderung wirkt nach einem Neustart von confluxius.",
   "backup.stale": "Die Konfiguration wurde inzwischen geändert. Die Einstellungen wurden neu geladen.",
   "backup.save": "Speichern",

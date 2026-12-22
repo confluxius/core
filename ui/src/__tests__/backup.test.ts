@@ -243,7 +243,7 @@ describe("backup page, settings", () => {
   it("says where the settings are when the file owns them", async () => {
     const { wrapper } = await open({}, { first: doc({ settings_editable: false }) });
     expect(wrapper.get("[data-test=yaml]").text()).toContain(
-      "Diese Einstellungen stehen in confluxius.yaml im Abschnitt storage und werden dort geändert.",
+      "Diese Einstellungen stehen in confluxius.yaml im Abschnitt storage.backup und werden dort geändert.",
     );
     expect(wrapper.find("[data-test=save]").exists()).toBe(false);
     expect(wrapper.get("#backup-keep").attributes("disabled")).toBeDefined();

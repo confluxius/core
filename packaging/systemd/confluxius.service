@@ -21,5 +21,27 @@ TimeoutStopSec=30
 Restart=always
 RestartSec=5
 
+# What the service cannot do, so that a hole in it or in a plugin stays small. Left out on purpose:
+# ProtectSystem=strict and ProtectHome (the folder of the backups is the user's choice),
+# PrivateDevices and ProtectClock (they take the serial ports away), SystemCallFilter (reading the
+# state of the clock is in no harmless group), MemoryMax (no memory cgroup on Raspberry Pi OS).
+# To change a line: sudo systemctl edit confluxius (docs/admin/betrieb-aus-quellen.md).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=full
+ReadWritePaths=/etc/confluxius
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
 [Install]
 WantedBy=multi-user.target

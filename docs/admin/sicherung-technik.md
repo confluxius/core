@@ -42,7 +42,7 @@ storage:
       host_key: ""     # "<Typ> <Base64>", wie „Server prüfen“ ihn bestätigt
 ```
 
-Steht der Abschnitt `storage` in `confluxius.yaml`, gehört er der Datei; die Oberfläche zeigt die Werte dann nur an. Änderungen wirken nach einem Neustart.
+Steht `backup` im Abschnitt `storage` der `confluxius.yaml`, gehören die Einstellungen der Datei; die Oberfläche zeigt die Werte dann nur an. Andere Teile von `storage`, zum Beispiel `history`, sperren die Seite „Sicherung“ nicht. Änderungen wirken nach einem Neustart.
 
 | System | Standardordner | wird angelegt von |
 | --- | --- | --- |

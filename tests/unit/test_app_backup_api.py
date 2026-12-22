@@ -213,6 +213,27 @@ def test_a_storage_section_in_the_file_is_read_only(tmp_path):
     assert body["settings_editable"] is False and body["settings"]["keep"] == 5
 
 
+def test_another_part_of_storage_in_the_file_leaves_the_backup_editable(tmp_path):
+    extra = yaml.safe_dump({"storage": {"history": {"bundle_seconds": 300}}})
+
+    async def scenario(app, client):
+        token = await signed_in(app, client)
+        before = await state_of(client, token)
+        return before, await save(client, token, {"keep": 3}), await state_of(client, token)
+
+    platform, (before, reply, body) = run(tmp_path, scenario, extra)
+
+    assert before["settings_editable"] is True
+    assert reply.status_code == 200, reply.text
+    assert body["settings"]["keep"] == 3
+
+    async def again(app, client):
+        return app.settings["storage"]
+
+    storage = run(tmp_path, again, extra, platform)[1]  # after a restart both hold
+    assert (storage["history"]["bundle_seconds"], storage["backup"]["keep"]) == (300, 3)
+
+
 def test_a_wrong_time_is_reported_as_an_issue(tmp_path):
     async def scenario(app, client):
         token = await signed_in(app, client)

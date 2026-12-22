@@ -2,7 +2,8 @@
 user interface) into the effective configuration.
 
 `integrations` and `resources` are joined by id; every other top-level section belongs to
-exactly one source. A section counts as set in YAML when its key stands at the top level
+exactly one source, of `storage` every part (`storage.history`, `storage.backup`) by itself:
+the pace of the history in the file must not lock the backups. A section counts as set in YAML when its key stands at the top level
 of the file, even if empty; defaults filled in by the schema do not count.
 """
 
@@ -10,12 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from confluxius.config.loader import SecretRef
+
+if TYPE_CHECKING:
+    from confluxius.config.validation import ConfigIssue
 
 Origins = dict[tuple, tuple[str, tuple]]
 
 JOINED = ("integrations", "resources")  # sections whose lists of YAML and version are joined
+BY_PART = "storage"  # the section whose parts have a source each
 
 
 @dataclass(frozen=True)
@@ -46,6 +52,19 @@ def from_json_secrets(value: object) -> object:
     return value
 
 
+def owned_sections(yaml_data: object) -> frozenset[str]:
+    """What belongs to the YAML file: its top-level keys, and of `storage` the parts that stand
+    there (`storage.backup`). An empty `storage:` belongs to the file as a whole."""
+    if not isinstance(yaml_data, Mapping):
+        return frozenset()
+    owned = {str(key) for key in yaml_data}
+    parts = yaml_data.get(BY_PART)
+    if isinstance(parts, Mapping):
+        owned.discard(BY_PART)
+        owned.update(f"{BY_PART}.{part}" for part in parts)
+    return frozenset(owned)
+
+
 def merge(
     yaml_data: object, version: VersionDocument, yaml_lines: Mapping[tuple, int]
 ) -> MergeResult:
@@ -74,14 +93,36 @@ def merge(
             issues.extend(_same_ids(key, yaml_list, value, source, yaml_lines))
             data[key] = _joined(key, yaml_list, value, source, origins)
             continue
+        if key == BY_PART and isinstance(value, Mapping) and isinstance(yaml_list, Mapping):
+            data[key] = _parts(key, yaml_list, value, source, origins, issues)
+            continue
         if key in yaml_data:
-            issues.append(
-                ConfigIssue(source, (key,), None, "section_owned_by_yaml", {"section": str(key)})
-            )
+            issues.append(_owned(source, (key,)))
             continue
         data[key] = value
         origins[(key,)] = (source, (key,))
     return MergeResult(data, origins, issues)
+
+
+def _owned(source: str, path: tuple) -> ConfigIssue:
+    from confluxius.config.validation import ConfigIssue
+
+    section = ".".join(map(str, path))
+    return ConfigIssue(source, path, None, "section_owned_by_yaml", {"section": section})
+
+
+def _parts(
+    key: str, in_yaml: Mapping, in_version: Mapping, source: str, origins: Origins, issues: list
+) -> dict:
+    """The parts of the YAML section and those of the version, which must not name the same."""
+    joined = dict(in_yaml)
+    for part, value in in_version.items():
+        if part in in_yaml:
+            issues.append(_owned(source, (key, part)))
+            continue
+        joined[part] = value
+        origins[(key, part)] = (source, (key, part))
+    return joined
 
 
 def _joined(key: str, yaml_list: list, value: list, source: str, origins: Origins) -> list:

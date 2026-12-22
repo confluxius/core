@@ -64,6 +64,7 @@ from confluxius.config import (
     profile_checks,
 )
 from confluxius.config.loader import load_yaml
+from confluxius.config.merge import owned_sections
 from confluxius.config.notifications import (
     SECTION as NOTIFICATIONS,
 )
@@ -1345,10 +1346,8 @@ class App:
             data = load_yaml(self.config_file).data
         except Exception:  # noqa: BLE001 - a broken file owns nothing it can show
             return frozenset()
-        if not isinstance(data, dict):
-            return frozenset()
         # the language in the file is only the value to start with
-        return frozenset(str(key) for key in data) - {"language"}
+        return owned_sections(data) - {"language"}
 
     def _backup_admin(self) -> BackupAdmin | None:
         """The service of the backup page; None while there is no backup (diagnose mode)."""
