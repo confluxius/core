@@ -805,7 +805,7 @@
   "devices.action.error.secret_name_invalid": "Der Name des Geräts ist zu lang, um ein Geheimnis dafür abzulegen. Kürzen Sie den Namen oder legen Sie das Gerät mit einem kürzeren Namen neu an. Es wurde nichts geändert.",
   "devices.action.error.stop_failed": "Das Gerät ließ sich nicht anhalten. Die Änderung wurde zurückgenommen.",
   "devices.action.error.restart_needed": "Die Änderung wurde zurückgenommen, aber das Gerät ließ sich nicht wieder starten. Ein Neustart von confluxius behebt das meist.",
-  "restart.slow": "confluxius meldet sich nicht zurück. Prüfen Sie den Dienst (zum Beispiel mit „systemctl status confluxius“) und laden Sie die Seite neu.",
+  "restart.slow": "confluxius meldet sich nicht zurück. Prüfen Sie den Dienst (zum Beispiel mit „systemctl status confluxius“), mit Docker den Container, und laden Sie die Seite neu.",
   "wizard.step.connection": "Anschluss",
   "wizard.step.detect": "Erkennen",
   "wizard.connection.title": "Wie ist das Gerät angeschlossen?",

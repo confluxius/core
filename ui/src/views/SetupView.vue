@@ -22,7 +22,8 @@ const passwordError = ref(false);
 const busy = ref(false);
 /** What was saved in the second step applies only after a restart. */
 const restartNeeded = ref(false);
-const local = computed(() => session.start?.setup_local !== false);
+/** The server closes the setup from the network with the first user; a setup under way goes on. */
+const local = computed(() => session.settingUp || session.start?.setup_local !== false);
 /** A restore under way goes on after a reload. */
 const resumed = session.start?.restore?.confirmed === true || storedSetupCode.read() !== null;
 const mode = ref<"choice" | "new" | "restore">(resumed ? "restore" : "choice");

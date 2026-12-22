@@ -1449,7 +1449,7 @@ class App:
         elif network:
             log.warning(
                 "web_network_binding: the status API listens on %s with login%s; use this only in a"
-                " trusted home network (no brute-force protection)",
+                " trusted home network, never open the port to the internet",
                 host,
                 " and a self-signed certificate" if tls else " (no TLS)",
             )

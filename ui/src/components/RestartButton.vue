@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
       <BusySpinner small /> {{ t("restart.running") }}
     </p>
     <template v-else-if="session.start?.restart_available">
-      <button class="btn" type="button" :disabled="sending" data-test="restart-button" @click="restart">{{ t("restart.button") }}</button>
+      <button class="btn" :class="{ primary: bar }" type="button" :disabled="sending" data-test="restart-button" @click="restart">{{ t("restart.button") }}</button>
       <p v-if="failure" class="note bad" role="alert">{{ failure }}</p>
     </template>
     <p v-else class="help" data-test="restart-hint">{{ t("restart.hint") }}</p>

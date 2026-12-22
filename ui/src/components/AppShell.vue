@@ -278,6 +278,16 @@ async function logout(): Promise<void> {
   align-items: flex-start;
   min-width: 0;
 }
+/* the help beside the page stays below the bar for a waiting restart, which sticks to the top */
+.main {
+  --restart-bar-height: 62px;
+}
+@media (min-width: 901px) {
+  .main:has([data-test="restart-bar"]) :deep(.help-panel) {
+    top: var(--restart-bar-height);
+    max-height: calc(100vh - var(--restart-bar-height));
+  }
+}
 .body > .page {
   flex: 1 1 0;
   min-width: 0;

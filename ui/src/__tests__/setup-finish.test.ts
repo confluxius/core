@@ -85,3 +85,34 @@ describe("the text beside the first-time setup", () => {
     expect(aside(wrapper)).not.toContain("Einmalcode");
   });
 });
+
+describe("the first-time setup from the home network", () => {
+  it("goes on with the master data although the server closes the setup with the first user", async () => {
+    let created = false;
+    mockApi({
+      "GET /api/v1/ui/start": () => reply(200, { ...START, setup_pending: !created, setup_local: !created }),
+      "POST /api/v1/auth/setup": () => {
+        created = true;
+        return reply(201, {});
+      },
+      "POST /api/v1/auth/login": reply(200, { token: "tok", role: "operator" }),
+      "GET /api/v1/auth/me": reply(200, { name: "admin", role: "operator" }),
+      "GET /api/v1/config/master": reply(200, masterDoc()),
+      "GET /api/v1/config/timezones": reply(200, ZONES),
+    });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const router = createAppRouter(createMemoryHistory());
+    await router.push("/einrichtung");
+    await router.isReady();
+    const wrapper = mount(SetupView, { global: { plugins: [pinia, router] } });
+    mounted = wrapper;
+    await flushPromises();
+    await wrapper.get("[data-test=choose-new]").trigger("click");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(useSession().start?.setup_local).toBe(false);
+    expect(wrapper.text()).not.toContain("setup-code.txt");
+    expect(wrapper.get("li[aria-current=step]").text()).toContain("Stammdaten");
+  });
+});

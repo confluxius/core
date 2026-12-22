@@ -805,7 +805,7 @@
   "devices.action.error.secret_name_invalid": "The name of the device is too long to store a secret for it. Shorten the name or set the device up again with a shorter name. Nothing was changed.",
   "devices.action.error.stop_failed": "The device could not be stopped. The change was undone.",
   "devices.action.error.restart_needed": "The change was undone, but the device could not be started again. A restart of confluxius usually fixes that.",
-  "restart.slow": "confluxius does not answer again. Check the service (for example with “systemctl status confluxius”) and reload the page.",
+  "restart.slow": "confluxius does not answer again. Check the service (for example with “systemctl status confluxius”) or, with Docker, the container, and reload the page.",
   "wizard.step.connection": "Connection",
   "wizard.step.detect": "Detect",
   "wizard.connection.title": "How is the device connected?",

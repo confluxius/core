@@ -34,7 +34,7 @@ services:
 - **`network_mode: host`**: Die Oberfläche ist unter Port 8470 des Rechners erreichbar. Ist der Port belegt, stellen Sie in `config/confluxius.yaml` unter `web:` einen anderen `port` ein. Der Gesundheitscheck des Containers fragt allerdings immer Port 8470 ab und meldet den Container dann als „unhealthy“, obwohl confluxius läuft.
 - **Ordner**: Die Pfade links vom Doppelpunkt sind die Ordner auf dem Rechner, relativ zum Ordner der `compose.yaml`. Legen Sie sie vor dem ersten Start an.
 - **`TZ`** ist nur für die Uhrzeit im Protokoll des Containers. Die Zeitzone für Sonnenauf- und -untergang tragen Sie in der Oberfläche unter „Stammdaten“ ein.
-- **USB-Adapter**: Tragen Sie jeden Adapter unter `devices:` ein. Der Container nimmt confluxius in die Gruppe des Geräts auf. Diese Gruppe muss das Gerät lesen und schreiben dürfen, sonst steht eine Warnung mit dem Namen des Geräts im Protokoll. Unter `/dev/serial/by-id/…` hat ein Adapter einen festen Namen, der sich auch nach einem Umstecken nicht ändert. Diesen Pfad können Sie links vom Doppelpunkt eintragen.
+- **USB-Adapter**: Tragen Sie jeden Adapter unter `devices:` ein. Der Container nimmt confluxius in die Gruppe des Geräts auf. Diese Gruppe muss das Gerät lesen und schreiben dürfen, sonst steht eine Warnung mit dem Namen des Geräts im Protokoll. Unter `/dev/serial/by-id/…` hat ein Adapter einen festen Namen, der sich auch nach einem Umstecken nicht ändert. Diesen Pfad können Sie links vom Doppelpunkt eintragen. Ein eingetragener Adapter muss stecken, sonst startet der Container nicht.
 - **Ohne root-Start**: Wer den Container mit `user: "1234:1234"` startet, überspringt die Übergabe der Ordner. Die drei Ordner müssen dann diesem Benutzer gehören, und für USB-Adapter braucht er zusätzlich `group_add` mit der Gruppe des Geräts.
 
 ## Erster Start
@@ -48,7 +48,7 @@ Bis der erste Benutzer angelegt ist, bedient confluxius im Netz nur diese Einric
 
 ## Synology (DSM 7.2)
 
-Das braucht ein Synology-NAS mit dem Paket **Container Manager**, also die Plus-Modelle und andere mit Intel/AMD- oder 64-Bit-ARM-Prozessor. Sie brauchen weder SSH noch die Kommandozeile.
+Das braucht ein Synology-NAS mit dem Paket **Container Manager**, also die Plus-Modelle und andere mit Intel/AMD- oder 64-Bit-ARM-Prozessor. Sie brauchen weder SSH noch die Kommandozeile. Erprobt ist es auf einer DS218+ mit DSM 7.2.
 
 1. **Ordner anlegen.** In der File Station im freigegebenen Ordner `docker` einen Ordner `confluxius` anlegen, darin die Ordner `config`, `data` und `backups`.
 2. **Projekt anlegen.** Container Manager → „Projekt“ → „Erstellen“:
@@ -64,7 +64,7 @@ Die Dateien in `config`, `data` und `backups` gehören danach dem Konto mit der 
 **Firewall:** Ist die Firewall der Synology eingeschaltet, geben Sie dort den TCP-Port 8470 frei, für den SMA Energy Meter auch UDP-Port 9522.
 
 **USB-Adapter an der Synology:**
-- DSM bringt die Treiber für Adapter mit FTDI-Chip (`ftdi_sio`) und für CDC-ACM-Geräte mit, lädt sie aber nicht immer von selbst.
+- DSM bringt die Treiber für Adapter mit FTDI-Chip (`ftdi_sio`) und für CDC-ACM-Geräte mit, lädt sie aber nicht immer von selbst. An der DS218+ erschien ein Adapter mit FT232R nach dem Einstecken als `/dev/ttyUSB0`.
 - Erscheint der Adapter nicht als `/dev/ttyUSB0`: Systemsteuerung → „Aufgabenplaner“ → „Erstellen“ → „Ausgelöste Aufgabe“ → „Benutzerdefiniertes Skript“. Benutzer `root`, Ereignis „Hochfahren“, Skript:
 
   ```

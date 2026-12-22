@@ -64,7 +64,8 @@ describe("the bar for a waiting restart", () => {
     await useHealth().poll();
     await flushPromises();
     expect(bar.get("[data-test=restart-bar]").text()).toContain("Eine Änderung wirkt erst nach einem Neustart.");
-    expect(bar.find("[data-test=restart-button]").exists()).toBe(true);
+    // the way on is the main button here, not one of many
+    expect(bar.get("[data-test=restart-button]").classes()).toContain("primary");
   });
 
   it("appears after a change without waiting for the next poll", async () => {

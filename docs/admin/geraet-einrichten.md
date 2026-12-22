@@ -851,6 +851,8 @@ sudo -u confluxius nano /etc/confluxius/device-profiles/device-<Kennung>.yaml
 sudo systemctl restart confluxius
 ```
 
+Mit Docker liegt die Datei im Ordner `config/device-profiles/` auf dem Rechner und gehört der UID 1000. Starten Sie nach dem Bearbeiten den Container neu (`docker restart confluxius` oder im Container Manager).
+
 Die Geräteliste nennt die Datei am Gerät. Sie ist eine Kopie des Profils aus dem Plugin, mit dem Block `origin` davor, den Sie nicht ändern. **Von da an liest confluxius das Gerät nur noch nach dieser Datei.** Ein Update des Programms ändert sie nie; gibt es im Plugin einen neueren Stand, weist die Geräteliste darauf hin. Nur neu angelegte Geräte bekommen ihn. Profildateien gibt es bei allen Geräten mit Herstellerprofil: Carlo Gavazzi, Daly, Eastron, Emlog, GoodWe, Growatt, Huawei, Kostal, MPP Solar, Peacefair, Schüco-Wechselrichter, SMA, SolarEdge, Sungrow und Victron. Andere Geräte (zum Beispiel Shelly, Tasmota, Fronius, Stromzähler am Infrarotkopf), Internetdienste, berechnete Werte und Exportziele haben keine.
 
 ### Ein weiteres Register und eine Korrektur
@@ -933,7 +935,7 @@ sudo -u confluxius CONFLUXIUS_CONFIG_DIR=/etc/confluxius CONFLUXIUS_DATA_DIR=/va
     /opt/confluxius/venv/bin/confluxius capture <Anschluss> …
 ```
 
-Aus den Quellen: `confluxius capture <Anschluss> …`.
+Aus den Quellen: `confluxius capture <Anschluss> …`. Mit Docker nehmen Sie den Weg über die Oberfläche.
 
 Jeder Aufruf für eine neue Datei braucht `--manufacturer` und `--model`.
 

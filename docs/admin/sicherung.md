@@ -76,6 +76,8 @@ Damit eine Sicherung den Verlust der Speicherkarte übersteht, legen Sie den Ord
    Meldet der Befehl „Permission denied“ oder „Host is down“, stimmen Benutzer, Passwort oder Adresse in den Schritten 3 und 4 nicht.
 6. **In confluxius eintragen:** Seite „Sicherung“ → „Einstellungen“ → Ordner, zum Beispiel `/mnt/nas/confluxius-raspi4`, speichern und confluxius neu starten. Danach „Jetzt sichern“. Die Seite sagt nun „Der Ordner liegt auf einem Netzlaufwerk“.
 
+**Mit Docker** binden Sie die Freigabe auf dem Rechner ein, auf dem der Container läuft (Schritte 2 bis 5, in `/etc/fstab` mit `uid=1000,gid=1000`, den Ordner legen Sie mit `sudo mkdir` an). Statt Schritt 6 tragen Sie den Ordner in der `compose.yaml` links von `:/backups` ein, zum Beispiel `/mnt/nas/confluxius-server:/backups`, und führen `docker compose up -d` aus. In confluxius bleibt das Feld für den Ordner leer.
+
 Ist das Netzlaufwerk zur Zeit der Sicherung nicht erreichbar, schreibt confluxius nicht ersatzweise auf die Speicherkarte: Die Sicherung schlägt fehl, die Seite „Sicherung“ zeigt das, und mit eingerichteten Benachrichtigungen kommt eine Nachricht. Antwortet das Netzlaufwerk nicht, wartet jede Prüfung höchstens zwei Sekunden; danach gilt es eine halbe Minute lang ohne neues Warten als nicht erreichbar. So hält ein ausgeschaltetes Netzlaufwerk confluxius nur einmal kurz auf.
 
 ### Zusätzlich auf einen anderen Server kopieren (SFTP)
@@ -120,10 +122,10 @@ Vorher beachten:
 
 ### Weg 1: In der Ersteinrichtung (neues Gerät)
 
-Dieser Weg steht offen, solange es auf dem Gerät **noch keinen Benutzer** gibt. Er geht nur **vom Gerät selbst** aus.
+Dieser Weg steht offen, solange es auf dem Gerät **noch keinen Benutzer** gibt. Er geht nur **vom Gerät selbst** aus, **mit Docker** auch von einem anderen Rechner im Heimnetz.
 
-1. Installieren Sie confluxius wie in der [Installationsanleitung](installation.md) beschrieben. Unter Linux fragt das Skript nach dem ersten Benutzer: **Geben Sie dort `-` ein**, sonst steht dieser Weg nicht offen.
-2. Öffnen Sie die Oberfläche auf dem Gerät selbst: `http://127.0.0.1:8470/`.
+1. Installieren Sie confluxius wie in der [Installationsanleitung](installation.md) oder unter [confluxius mit Docker](docker.md) beschrieben. Das Installationsskript für Linux fragt das Skript nach dem ersten Benutzer: **Geben Sie dort `-` ein**, sonst steht dieser Weg nicht offen.
+2. Öffnen Sie die Oberfläche auf dem Gerät selbst: `http://127.0.0.1:8470/`. **Mit Docker** öffnen Sie im Heimnetz `https://<Adresse des Rechners>:8470/` und brauchen keinen Tunnel.
    Hat das Gerät keinen Bildschirm, bauen Sie von Ihrem Rechner aus einen SSH-Tunnel und öffnen dieselbe Adresse in Ihrem Browser:
 
    ```
@@ -132,7 +134,7 @@ Dieser Weg steht offen, solange es auf dem Gerät **noch keinen Benutzer** gibt.
 
    Läuft auf Ihrem Rechner selbst confluxius, nehmen Sie links einen anderen Port, etwa `-L 8471:127.0.0.1:8470`.
 3. Wählen Sie **Aus einer Sicherung wiederherstellen**.
-4. Geben Sie den **Einmalcode** ein. Er steht in der Datei `setup-code.txt` im Datenverzeichnis, unter Linux: `sudo cat /var/lib/confluxius/setup-code.txt`.
+4. Geben Sie den **Einmalcode** ein. Er steht in der Datei `setup-code.txt` im Datenverzeichnis, unter Linux: `sudo cat /var/lib/confluxius/setup-code.txt`. Mit Docker steht er auch im Protokoll des Containers.
 5. Wählen Sie die Datei (bis 4 GB), geben Sie das Passwort ein, das beim Erstellen der Datei galt, und klicken Sie auf **Hochladen und prüfen**. Die Datei wird zuerst nur geprüft. Bei großen Sicherungen dauert das einige Minuten.
 6. Sehen Sie sich die Zusammenfassung an (Zeitpunkt, Fassung, Bediener, Inhalt) und klicken Sie auf **Jetzt wiederherstellen**.
 7. Eingespielt wird beim nächsten Start: Als Dienst und mit Docker startet confluxius selbst neu, aus den Quellen beenden Sie confluxius und starten es neu. Bis dahin können Sie auf der Seite noch **Wiederherstellung abbrechen**.
@@ -144,9 +146,9 @@ Bis zum Neustart liegen die ausgepackten Daten unverschlüsselt im Ordner `resto
 
 ### Weg 2: Auf der Kommandozeile (auch auf einem eingerichteten Gerät)
 
-Beenden Sie confluxius vorher.
+**Mit Docker** geht es ohne Kommandozeile: Halten Sie den Container an, benennen Sie die Ordner `config` und `data` um (etwa in `config-alt` und `data-alt`), legen Sie beide leer neu an und starten Sie den Container. Danach gilt Weg 1. Der alte Stand bleibt in den umbenannten Ordnern.
 
-**Linux:**
+**Linux:** Beenden Sie confluxius vorher.
 
 ```
 sudo systemctl stop confluxius
