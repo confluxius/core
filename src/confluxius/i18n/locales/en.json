@@ -255,6 +255,8 @@
   "api.error.already_set_up": "Login is already set up.",
   "api.error.auth_unavailable": "Login is not available right now.",
   "api.error.busy": "Login is busy, please try again in a moment.",
+  "api.error.body_too_large": "The request is too large.",
+  "api.error.too_many_attempts": "Too many failed attempts from this address. Try again in {seconds} seconds.",
   "api.error.setup_not_local": "The first setup works only directly on the computer (not over the network or a proxy).",
   "api.error.setup_only": "As long as no user exists, only the first setup can be reached.",
   "api.error.host_not_allowed": "Requests are only accepted for this computer (localhost).",

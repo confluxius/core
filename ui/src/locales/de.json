@@ -35,6 +35,8 @@
   "error.user_exists": "Diesen Benutzernamen gibt es schon.",
   "error.password_too_short": "Das Passwort ist zu kurz.",
   "error.busy": "confluxius ist gerade beschäftigt. Versuchen Sie es gleich noch einmal.",
+  "error.body_too_large": "Die Anfrage ist zu groß.",
+  "error.too_many_attempts": "Zu viele Fehlversuche von dieser Adresse. Versuchen Sie es in {seconds} Sekunden wieder.",
   "error.auth_unavailable": "Die Anmeldung ist gerade nicht verfügbar.",
   "setup.master_lead": "Zeitzone, Standort und Sprache der Anlage. Sie können sie später ändern.",
   "setup.devices_title": "Einrichtung abgeschlossen",

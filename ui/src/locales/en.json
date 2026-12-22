@@ -35,6 +35,8 @@
   "error.user_exists": "That username already exists.",
   "error.password_too_short": "The password is too short.",
   "error.busy": "confluxius is busy. Try again in a moment.",
+  "error.body_too_large": "The request is too large.",
+  "error.too_many_attempts": "Too many failed attempts from this address. Try again in {seconds} seconds.",
   "error.auth_unavailable": "Sign-in is not available right now.",
   "setup.master_lead": "Time zone, location and language of the plant. You can change them later.",
   "setup.devices_title": "Setup finished",

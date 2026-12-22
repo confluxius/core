@@ -3,8 +3,8 @@
 Every request is checked against an in-memory copy of the live tokens (`authenticate`), so
 the check costs a dictionary lookup, never a database access, and a revoked token fails at
 once. Password derivation (scrypt) runs in a thread, one at a time; a second login waits
-`BUSY_WAIT_SECONDS` and then answers `busy`. Nothing here slows down a wrong password: the
-decision of the owner is no brute-force protection beyond that.
+`BUSY_WAIT_SECONDS` and then answers `busy`. Wrong passwords are slowed down in front of the
+routes, per client address (`web/limits.py`), not here.
 """
 
 from __future__ import annotations

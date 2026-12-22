@@ -75,6 +75,8 @@ Jeder Fehler hat dieselbe Form:
 | 4xx | `http_error` | `status` | jede andere Ablehnung durch den Server; der Antwortstatus ist der ursprüngliche Status (400 bis 499) |
 | 405 | `method_not_allowed` | – | Methode ist weder `GET` noch `HEAD` |
 | 422 | `invalid_parameter` | `name` | ein Anfrageparameter fehlt im erlaubten Bereich oder ist nicht lesbar |
+| 413 | `body_too_large` | – | der Körper der Anfrage ist größer als 1 MiB (ausgenommen `PUT /api/v1/restore/file`) |
+| 429 | `too_many_attempts` | `seconds` | zu viele Fehlversuche mit Passwort oder Einmalcode von dieser Adresse (Login, Ersteinrichtung, eigenes Passwort, Wiederherstellung); zehn auf einmal, danach einer alle 30 Sekunden, gelungene zählen nicht; Kopf `Retry-After` |
 | 500 | `internal_error` | – | unbehandelter Fehler im Server; Einzelheiten stehen im Log (nur der Typ der Ausnahme) |
 | 503 | `too_many_streams` | `limit` | es sind schon `web.max_streams` Ereignisströme offen |
 

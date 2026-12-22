@@ -35,6 +35,7 @@ from confluxius.web.control_routes import (
     build_control_routes,
 )
 from confluxius.web.export_routes import build_export_routes
+from confluxius.web.limits import AttemptMiddleware, BodyLimitMiddleware
 from confluxius.web.notification_routes import NotificationsApi, build_notification_routes
 from confluxius.web.provider import StatusProvider
 from confluxius.web.resolution import (
@@ -782,6 +783,8 @@ def create_app(
             allowed_hosts=allowed_hosts,
         )
     ]
+    middleware.append(Middleware(BodyLimitMiddleware, translator=translator))
+    middleware.append(Middleware(AttemptMiddleware, translator=translator))
     middleware.append(Middleware(UiLanguageMiddleware))
     if auth is not None:
         if setup_mode:

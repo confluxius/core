@@ -186,10 +186,11 @@ async def request(
     method: str = "GET",
     headers: dict[str, str] | None = None,
     json: object = None,
+    content: bytes | None = None,
     client: tuple[str, int] = ("127.0.0.1", 50000),
 ) -> httpx.Response:
     transport = httpx.ASGITransport(app=app, client=client)
     async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8470") as client_:
         return await client_.request(
-            method, path, headers={"Host": host, **(headers or {})}, json=json
+            method, path, headers={"Host": host, **(headers or {})}, json=json, content=content
         )

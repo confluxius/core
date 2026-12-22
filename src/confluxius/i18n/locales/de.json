@@ -255,6 +255,8 @@
   "api.error.already_set_up": "Die Anmeldung ist schon eingerichtet.",
   "api.error.auth_unavailable": "Die Anmeldung ist gerade nicht verfügbar.",
   "api.error.busy": "Die Anmeldung ist gerade ausgelastet, bitte gleich noch einmal versuchen.",
+  "api.error.body_too_large": "Die Anfrage ist zu groß.",
+  "api.error.too_many_attempts": "Zu viele Fehlversuche von dieser Adresse. Versuchen Sie es in {seconds} Sekunden wieder.",
   "api.error.setup_not_local": "Die Ersteinrichtung geht nur direkt am Rechner (nicht über Netz oder Proxy).",
   "api.error.setup_only": "Solange kein Benutzer angelegt ist, ist nur die Ersteinrichtung erreichbar.",
   "api.error.host_not_allowed": "Anfragen werden nur für diesen Rechner (localhost) angenommen.",
