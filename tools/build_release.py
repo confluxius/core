@@ -98,7 +98,7 @@ def build_linux(root: Path, out_dir: Path, wheel: Path) -> Path:
         "install.sh": (packaging / "linux" / "install.sh", 0o755),
         "uninstall.sh": (packaging / "linux" / "uninstall.sh", 0o755),
         "confluxius-update": (packaging / "linux" / "confluxius-update", 0o755),
-        "constraints.txt": (packaging / "linux" / "constraints.txt", 0o644),
+        "requirements.txt": (packaging / "linux" / "requirements.txt", 0o644),
         "confluxius.service": (packaging / "systemd" / "confluxius.service", 0o644),
         "LIESMICH.txt": (packaging / "linux" / "LIESMICH.txt", 0o644),
         "INSTALLATION.md": (root / "docs" / "admin" / "installation.md", 0o644),

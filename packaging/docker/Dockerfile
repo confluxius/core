@@ -20,10 +20,13 @@ RUN apt-get update \
     && command -v setpriv \
     && useradd --system --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin confluxius
 
-COPY packaging/linux/constraints.txt dist/*.whl /tmp/install/
+COPY packaging/linux/requirements.txt dist/*.whl /tmp/install/
 RUN python -m venv /opt/confluxius/venv \
     && /opt/confluxius/venv/bin/pip install --no-cache-dir --disable-pip-version-check \
-       --constraint /tmp/install/constraints.txt /tmp/install/*.whl \
+       --require-hashes --requirement /tmp/install/requirements.txt \
+    && /opt/confluxius/venv/bin/pip install --no-cache-dir --disable-pip-version-check \
+       --no-deps /tmp/install/*.whl \
+    && /opt/confluxius/venv/bin/pip check \
     && rm -rf /tmp/install \
     && mkdir -p /config /data /backups \
     && chown confluxius:confluxius /config /data /backups \

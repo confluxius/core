@@ -144,7 +144,9 @@ def test_the_image_brings_setpriv_and_the_ssh_client():
 def test_the_build_context_holds_only_what_the_image_needs():
     ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
     assert ignored[0] == "*"
-    assert {"!dist/*.whl", "!packaging/linux/constraints.txt", "!packaging/docker/"} <= set(ignored)
+    assert {"!dist/*.whl", "!packaging/linux/requirements.txt", "!packaging/docker/"} <= set(
+        ignored
+    )
 
 
 @linux_user

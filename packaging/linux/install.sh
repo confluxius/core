@@ -52,7 +52,7 @@ check() {
     die "Das Python-Paket für virtuelle Umgebungen fehlt. Installieren Sie es mit: ${AS_ROOT}apt install python3-venv"
   WHEEL=$(ls "$HERE"/confluxius-*.whl 2> /dev/null | head -n 1 || true)
   [ -n "$WHEEL" ] || die "Die Programmdatei confluxius-*.whl liegt nicht neben diesem Skript."
-  [ -f "$HERE/constraints.txt" ] || die "Die Datei constraints.txt liegt nicht neben diesem Skript."
+  [ -f "$HERE/requirements.txt" ] || die "Die Datei requirements.txt liegt nicht neben diesem Skript."
 }
 
 check
@@ -229,10 +229,11 @@ EXTRA=""
 case "$(uname -m)" in
   armv6l | armv7l) EXTRA="--extra-index-url https://www.piwheels.org/simple" ;;
 esac
+# the libraries, only as the files whose SHA-256 the release names: with a second index pip would
+# otherwise take whatever either of them serves
 # shellcheck disable=SC2086
-run_pip install $EXTRA -c "$HERE/constraints.txt" "$WHEEL"
-# a rebuilt wheel of the same version must replace the installed one
-# shellcheck disable=SC2086
+run_pip install $EXTRA --require-hashes -r "$HERE/requirements.txt"
+# the program itself; a rebuilt wheel of the same version must replace the installed one
 run_pip install --force-reinstall --no-deps "$WHEEL"
 
 if [ "$SKIP" != 1 ] && ! id confluxius > /dev/null 2>&1; then

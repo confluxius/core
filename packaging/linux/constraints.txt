@@ -1,6 +1,7 @@
 # The versions install.sh installs, so that every installation of one release runs the same
 # libraries. The Linux jobs of the CI test with them. To move on, check that each version has a
-# wheel on PyPI (x86_64, aarch64) and on piwheels.org (armv6l, armv7l) and replace.
+# wheel on PyPI (x86_64, aarch64) and on piwheels.org (armv6l, armv7l), replace
+# and run tools/pin_hashes.py: it writes requirements.txt, which install.sh uses.
 anyio==4.16.0
 cffi==2.1.1
 click==8.5.1

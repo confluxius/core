@@ -1,4 +1,4 @@
 *
 !dist/*.whl
-!packaging/linux/constraints.txt
+!packaging/linux/requirements.txt
 !packaging/docker/

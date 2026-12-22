@@ -42,7 +42,7 @@ Die Verbindung ist verschlüsselt (ein selbst erzeugtes Zertifikat), aber es gib
 sudo confluxius-update
 ```
 
-Der Befehl lädt das Archiv der neuesten Fassung und die Datei `SHA256SUMS` aus dem Release auf GitHub (`github.com/confluxius/core`), prüft die Prüfsumme (SHA256) und ob das Archiv zur Fassung gehört, entpackt es und führt `install.sh` daraus aus. Stimmt etwas nicht, bricht er ab, bevor irgendetwas verändert wird. Weitere Aufrufe:
+Der Befehl lädt das Archiv der neuesten Fassung und die Datei `SHA256SUMS` aus dem Release auf GitHub (`github.com/confluxius/core`), prüft die Prüfsumme (SHA256) und ob das Archiv zur Fassung gehört, entpackt es und führt `install.sh` daraus aus. Stimmt etwas nicht, bricht er ab, bevor irgendetwas verändert wird. Die Python-Pakete, die `install.sh` nachlädt, nimmt es nur mit den Prüfsummen, die im Archiv stehen (`requirements.txt`). Weitere Aufrufe:
 
 - `confluxius-update --check` meldet nur, ob es eine neuere Fassung gibt, und braucht kein `sudo`. Rückgabewert 0: Sie sind auf dem neuesten Stand; 10: eine neuere Fassung ist verfügbar; 1: Fehler.
 - `sudo confluxius-update --version <Version>` installiert eine bestimmte Fassung. Eine ältere als die installierte lehnt der Befehl ab.

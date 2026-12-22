@@ -19,6 +19,7 @@ from tools.build_release import (
     read_version,
     write_checksums,
 )
+from tools.pin_hashes import read_pins, usable
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -83,6 +84,33 @@ def test_every_dependency_of_the_program_has_a_pin_for_linux():
     assert names <= pinned, names - pinned
 
 
+def test_every_pinned_version_has_its_hashes():
+    # after a change of constraints.txt: python tools/pin_hashes.py
+    folder = ROOT / "packaging/linux"
+    pins = read_pins((folder / "constraints.txt").read_text(encoding="utf-8"))
+    text = (folder / "requirements.txt").read_text(encoding="utf-8")
+    entries = re.sub(r"^#.*\n", "", text, flags=re.MULTILINE).replace("\\\n", "").splitlines()
+    assert read_pins("\n".join(entry.split()[0] for entry in entries)) == pins
+    for entry in entries:
+        assert re.fullmatch(r"\S+==\S+(\s+--hash=sha256:[0-9a-f]{64})+", entry), entry
+
+
+@pytest.mark.parametrize(
+    ("filename", "wanted"),
+    [
+        ("click-8.5.1-py3-none-any.whl", True),
+        ("cffi-2.1.1-cp313-cp313-linux_armv7l.whl", True),
+        ("psutil-6.0.0-cp36-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", True),
+        ("cffi-2.1.1-cp310-cp310-manylinux_2_17_x86_64.whl", False),  # Python too old
+        ("cffi-2.1.1-cp313-cp313-musllinux_1_2_x86_64.whl", False),
+        ("cffi-2.1.1-cp313-cp313-win_amd64.whl", False),
+        ("cffi-2.1.1-cp313-cp313-macosx_11_0_arm64.whl", False),
+    ],
+)
+def test_only_files_for_a_linux_installation_get_a_hash(filename, wanted):
+    assert usable(filename) is wanted
+
+
 def test_check_wheel_rejects_plugin_tests(tmp_path):
     names = [*complete_names(), "confluxius/integrations/meter/tests/test_x.py"]
     with pytest.raises(ReleaseError) as caught:
@@ -113,7 +141,7 @@ def test_the_linux_archive_holds_the_wheel_scripts_and_unit(tmp_path):
             "install.sh",
             "uninstall.sh",
             "confluxius-update",
-            "constraints.txt",
+            "requirements.txt",
             "confluxius.service",
             "LIESMICH.txt",
             "INSTALLATION.md",

@@ -43,9 +43,12 @@ code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8470/)
 [ "$code" = 200 ] || fail "the UI answers $code"
 sudo grep -q 'setup_from_network: true' "$work/config/confluxius.yaml" ||
   fail "no start configuration"
-docker logs "$name" 2>&1 | grep -Eq 'setup code [A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}' ||
+# read whole first: `grep -q` ends at the first match, and with pipefail the broken pipe of
+# `docker logs` would count as a failure
+logs=$(docker logs "$name" 2>&1)
+grep -Eq 'setup code [A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}' <<< "$logs" ||
   fail "the setup code is not in the log"
-docker logs "$name" 2>&1 | grep -q ':8470/' || fail "the address is not in the log"
+grep -q ':8470/' <<< "$logs" || fail "the address is not in the log"
 uids=$(docker top "$name" -eo pid,uid,args | awk '/confluxius/ && !/entrypoint/ {print $2}' | sort -u)
 [ "$uids" = 1000 ] || fail "confluxius runs with UID '$uids', not 1000"
 foreign=$(sudo find "$work/config" "$work/data" "$work/backups" ! -uid 1000 | head -5)

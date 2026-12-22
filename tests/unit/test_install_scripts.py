@@ -49,7 +49,7 @@ class Rig:
             target = self.package / name
             shutil.copyfile(SCRIPTS / name, target)
         (self.package / "confluxius-0.1.0-py3-none-any.whl").write_bytes(b"wheel")
-        (self.package / "constraints.txt").write_text("psutil==6.0.0\n", encoding="utf-8")
+        (self.package / "requirements.txt").write_text("psutil==6.0.0\n", encoding="utf-8")
         (self.package / "confluxius.service").write_text("[Unit]\n", encoding="utf-8")
         self.prefix = tmp_path / "opt"
         self.etc = tmp_path / "etc"
@@ -110,18 +110,20 @@ def test_install_check_needs_the_wheel(tmp_path):
 
 def test_install_check_needs_the_pinned_versions(tmp_path):
     rig = Rig(tmp_path)
-    (rig.package / "constraints.txt").unlink()
+    (rig.package / "requirements.txt").unlink()
     result = rig.run("install.sh", "--check")
     assert result.returncode == 1
-    assert "constraints.txt" in result.stderr
+    assert "requirements.txt" in result.stderr
 
 
-def test_the_libraries_are_installed_in_the_pinned_versions(tmp_path):
+def test_the_libraries_are_installed_only_with_known_hashes(tmp_path):
     rig = Rig(tmp_path)
     assert rig.run("install.sh").returncode == 0
     log = (rig.prefix / "venv" / "pip.log").read_text(encoding="utf-8")
-    first = log.splitlines()[0].split()  # the call that resolves the libraries
-    assert first[first.index("-c") + 1].endswith("/constraints.txt")
+    libraries, program = (line.split() for line in log.splitlines())
+    assert "--require-hashes" in libraries
+    assert libraries[libraries.index("-r") + 1].endswith("/requirements.txt")
+    assert "--no-deps" in program and program[-1].endswith(".whl")
 
 
 def test_install_creates_environment_directories_and_start_config(tmp_path):

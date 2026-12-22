@@ -77,7 +77,7 @@ describe("buildHelp", () => {
   it("ignores non-markdown files", () => {
     mkdirSync(join(dir, "sub"));
     writeFileSync(join(dir, "notes.txt"), "x");
-    expect(Object.keys(withA("text").pages).sort()).toEqual(["a", "b"]);
+    expect(Object.keys(withA("text").pages).sort((a, b) => a.localeCompare(b))).toEqual(["a", "b"]);
   });
 });
 
