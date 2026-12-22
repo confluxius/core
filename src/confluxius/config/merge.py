@@ -81,10 +81,7 @@ def merge(
     if not isinstance(yaml_data, dict):
         return MergeResult(yaml_data)  # the YAML error is reported by validate
 
-    data = dict(yaml_data)
-    for name in JOINED:
-        if name in data and data[name] is None:
-            data[name] = []  # `integrations:` without entries is an empty list
+    data = _with_empty_lists(yaml_data)
     origins: Origins = {}
     issues = []
     for key, value in content.items():
@@ -102,6 +99,13 @@ def merge(
         data[key] = value
         origins[(key,)] = (source, (key,))
     return MergeResult(data, origins, issues)
+
+
+def _with_empty_lists(yaml_data: dict) -> dict:
+    """A copy of the YAML data where `integrations:` without entries is an empty list."""
+    return {
+        key: [] if key in JOINED and value is None else value for key, value in yaml_data.items()
+    }
 
 
 def _owned(source: str, path: tuple) -> ConfigIssue:
