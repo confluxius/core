@@ -48,12 +48,21 @@ class TimeWatch:
         synced: Callable[[], bool] = system_time_synced,
         period: float = 10.0,
         threshold: float = 2.0,
+        container: bool = False,
     ) -> None:
         self._clock = clock
         self._grace = grace_seconds
         self._synced = synced
         self._period = period
         self._threshold = threshold
+        # a container has the clock of its host, and some hosts (a Synology) set the time without
+        # telling the kernel, which is all that can be asked from inside
+        self._hint = (
+            "; the host does not report it to the container, harmless if the clock of the host is"
+            " right"
+            if container
+            else ""
+        )
         self._callbacks: list[Callable[[float], None]] = []
         self._started = clock.monotonic()
         self._offset = self._current_offset()
@@ -89,7 +98,7 @@ class TimeWatch:
             self._notify(0.0)
         elif self.state == "waiting" and self._clock.monotonic() - self._started >= self._grace:
             self.state = "grace_expired"
-            log.warning("time not synchronized after %d s", self._grace)
+            log.warning("time not synchronized after %d s%s", self._grace, self._hint)
             self._notify(0.0)
 
     def _current_offset(self) -> float:

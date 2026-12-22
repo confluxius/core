@@ -783,11 +783,11 @@ def create_app(
             translator=translator,
             network_bind=network_bind,
             allowed_hosts=allowed_hosts,
-        )
+        ),
+        Middleware(BodyLimitMiddleware, translator=translator),
+        Middleware(AttemptMiddleware, translator=translator),
+        Middleware(UiLanguageMiddleware),
     ]
-    middleware.append(Middleware(BodyLimitMiddleware, translator=translator))
-    middleware.append(Middleware(AttemptMiddleware, translator=translator))
-    middleware.append(Middleware(UiLanguageMiddleware))
     if auth is not None:
         if setup_mode:
             middleware.append(Middleware(SetupOnlyMiddleware, gate=auth, translator=translator))

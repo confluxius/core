@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import sqlite3
 from datetime import UTC, datetime
 
@@ -60,6 +61,34 @@ def test_migrates_from_every_older_version(tmp_path, start):
     assert result.version == 3
     assert columns == ["x", "y"]
     assert rows == [("v3",)]
+
+
+def test_a_new_file_is_logged_once_as_created(tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    asyncio.run(open_close(tmp_path / "n.db", STEPS))
+    assert caplog.messages == ["database n.db created"]
+
+
+def test_an_older_file_is_logged_once_with_both_versions(tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    asyncio.run(open_close(tmp_path / "o.db", STEPS[:1]))
+    caplog.clear()  # its creation
+    asyncio.run(open_close(tmp_path / "o.db", STEPS))
+    assert caplog.messages == ["database o.db updated from schema version 1 to 3"]
+    caplog.clear()
+    asyncio.run(open_close(tmp_path / "o.db", STEPS))
+    assert caplog.messages == []  # up to date: nothing to say
+
+
+def test_a_throwaway_database_is_not_logged(tmp_path, caplog):
+    async def scenario():
+        db = Database(tmp_path / "t.db", migrations=STEPS, throwaway=True)
+        await db.open(NOW)
+        await db.close()
+
+    caplog.set_level(logging.INFO)
+    asyncio.run(scenario())
+    assert caplog.messages == []
 
 
 def test_failed_migration_rolls_back_tables_and_version(tmp_path):

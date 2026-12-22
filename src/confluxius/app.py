@@ -1579,7 +1579,9 @@ class App:
         self._resource_entries = {entry["id"]: entry for entry in resources}
         self.load_monitor = LoadMonitor(self._resource_info)
         self.time_watch = TimeWatch(
-            self.clock, grace_seconds=config["scheduler"]["time_sync_grace_seconds"]
+            self.clock,
+            grace_seconds=config["scheduler"]["time_sync_grace_seconds"],
+            container=running_in_container(),
         )
         self.scheduler = Scheduler(
             self.clock,
@@ -2617,6 +2619,7 @@ class App:
             migrations=SERIES_MIGRATIONS,
             thread_name="confluxius-series-db",
             recover=False,
+            throwaway=directory is not None,
         )
         try:
             await database.open(self.clock.utc_now())

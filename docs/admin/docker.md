@@ -84,6 +84,11 @@ Ein neues Image ändert nur das Programm. Konfiguration, Daten und Sicherungen b
 
 Ein älteres Image auf neue Daten zu setzen, geht nicht in jedem Fall: Hat eine neue Version die Datenbank umgestellt, startet eine ältere nicht mehr. Wollen Sie zurück, spielen Sie eine [Sicherung](sicherung.md) aus der Zeit vor dem Update ein.
 
+## Meldungen im Protokoll
+
+- **`database … created`:** Beim ersten Start legt confluxius seine Datenbanken an, jede meldet sich einmal. Nach einem Update kann stattdessen `database … updated from schema version …` erscheinen. Beides ist normal.
+- **`time not synchronized after 300 s`:** Der Container übernimmt die Uhr des Rechners, auf dem er läuft. Nicht jedes System meldet dem Container, dass diese Uhr gestellt ist; an einer Synology kam die Meldung trotz eingetragenem Zeitserver. Stimmt die Uhrzeit des Rechners, können Sie die Meldung ignorieren. Bis sie erscheint, warten Zeitpläne mit fester Uhrzeit.
+
 ## Sicherung
 
 Die tägliche Sicherung landet im Ordner `backups`. Liegt er auf derselben Platte wie `data`, weist die Seite „Sicherung“ darauf hin: Eine Sicherung auf demselben Gerät schützt nicht vor dessen Verlust. Laden Sie dann gelegentlich eine Datei herunter oder richten Sie die [Kopie per SFTP](sicherung.md#zusätzlich-auf-einen-anderen-server-kopieren-sftp) auf einen anderen Rechner ein. Die nötigen Programme bringt das Image mit.

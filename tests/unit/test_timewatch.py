@@ -84,6 +84,22 @@ def test_grace_expires(caplog):
     caplog.set_level(logging.WARNING)
     asyncio.run(scenario())
     assert "time not synchronized after 300 s" in caplog.text
+    assert "host" not in caplog.text
+
+
+def test_in_a_container_the_grace_warning_names_the_host(caplog):
+    async def scenario():
+        clock = FakeClock(START)
+        _watch, _seen, task = watching(
+            clock, grace_seconds=300, synced=lambda: False, container=True
+        )
+        await clock.advance(300)
+        await stop(task)
+
+    caplog.set_level(logging.WARNING)
+    asyncio.run(scenario())
+    assert "time not synchronized after 300 s" in caplog.text
+    assert "harmless if the clock of the host is right" in caplog.text
 
 
 def test_synced_at_start_is_trusted_at_once():

@@ -103,11 +103,13 @@ class Database:
         thread_name: str = "confluxius-db",
         recover: bool = True,
         synchronous: str = "NORMAL",
+        throwaway: bool = False,
     ) -> None:
         if synchronous not in ("NORMAL", "FULL"):
             raise ValueError(f"synchronous must be NORMAL or FULL, not {synchronous!r}")
         self.path = path
         self._synchronous = synchronous  # FULL for files that are an audit trail
+        self._throwaway = throwaway  # of a connection test: its creation is no news
         self.thread_name = thread_name
         self.lock_timeout = lock_timeout
         self._recover = recover  # False: a damaged file raises and stays where it is
@@ -347,8 +349,20 @@ class Database:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
                 raise
-            log.info("database schema migrated to version %d", target)
+        self._log_schema(version)
         return OpenResult(len(self._migrations), recovered)
+
+    def _log_schema(self, before: int) -> None:
+        """One line when opening created the file or raised its schema."""
+        current = len(self._migrations)
+        if before == current or self._throwaway:
+            return
+        if before == 0:
+            log.info("database %s created", self.path.name)
+        else:
+            log.info(
+                "database %s updated from schema version %d to %d", self.path.name, before, current
+            )
 
     def _connect(self) -> sqlite3.Connection:
         """Open and check the file without writing to it. Raises sqlite3.DatabaseError if damaged."""
