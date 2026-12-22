@@ -86,3 +86,25 @@ def test_the_ci_builds_and_checks_the_image():
     )
     assert upload["with"]["name"] == "image-amd64"
     assert upload["with"]["retention-days"] == 7
+
+
+def test_the_release_holds_the_linux_archive_and_the_checksums_only():
+    steps = _load("release.yml")["jobs"]["release"]["steps"]
+    create = next(s for s in steps if s.get("name") == "Create the release")
+    assert "dist/confluxius-*-linux.tar.gz" in create["run"]
+    assert "dist/SHA256SUMS" in create["run"]
+    assert "windows" not in create["run"]
+
+
+def test_no_ci_runs_on_windows_any_more():
+    for root in (WORKFLOWS, WORKFLOWS.parents[1] / ".forgejo" / "workflows"):
+        for workflow in root.glob("*.yml"):
+            assert "windows" not in workflow.read_text(encoding="utf-8").lower(), workflow
+
+
+def test_no_example_plugin_names_a_windows_platform():
+    root = WORKFLOWS.parents[1] / "examples" / "plugins"
+    manifests = sorted(root.glob("*/manifest.yaml"))
+    assert manifests
+    for manifest in manifests:
+        assert "windows" not in manifest.read_text(encoding="utf-8"), manifest

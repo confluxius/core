@@ -1,6 +1,6 @@
 # confluxius installieren
 
-Diese Anleitung ist für Sie, wenn Sie confluxius auf einem Raspberry Pi oder einem anderen Linux-Rechner oder auf einem Windows-Rechner einrichten möchten, ohne Entwicklerwerkzeuge. Sie bekommen dafür ein fertiges Archiv. Für ein NAS (etwa Synology), einen Server oder Proxmox gibt es ein Docker-Image: [confluxius mit Docker](docker.md). Wer confluxius aus dem Quellcode betreiben möchte, liest [Betrieb aus den Quellen](betrieb-aus-quellen.md).
+Diese Anleitung ist für Sie, wenn Sie confluxius auf einem Raspberry Pi oder einem anderen Linux-Rechner einrichten möchten, ohne Entwicklerwerkzeuge. Sie bekommen dafür ein fertiges Archiv. Für ein NAS (etwa Synology), einen Server oder Proxmox gibt es ein Docker-Image: [confluxius mit Docker](docker.md). Wer confluxius aus dem Quellcode betreiben möchte, liest [Betrieb aus den Quellen](betrieb-aus-quellen.md).
 
 ## Linux (zum Beispiel Raspberry Pi)
 
@@ -63,30 +63,13 @@ sudo ./uninstall.sh            # entfernt Dienst und Programm, behält Konfigura
 sudo ./uninstall.sh --purge    # entfernt auch diese und das Dienstkonto
 ```
 
-## Windows (64 Bit)
-
-Windows ist abgekündigt: Mit der nächsten Version gibt es kein Windows-Zip mehr. Für den Dauerbetrieb nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker, etwa auf einem NAS.
-
-**Was Sie brauchen:** Das Archiv `confluxius-<Version>-windows.zip`. Python ist darin enthalten, Sie müssen nichts weiter installieren.
-
-**Starten:**
-1. Entpacken Sie das Zip an einen festen Ort, zum Beispiel `C:\confluxius`. Der Ordner darf Leerzeichen enthalten.
-2. Doppelklicken Sie auf `start.bat`. Ein schwarzes Fenster erscheint, nach wenigen Sekunden öffnet sich der Browser mit der Oberfläche (`http://127.0.0.1:8470/`).
-3. Die Ersteinrichtung verlangt einen Einmalcode. Sie finden ihn in `data\setup-code.txt` im entpackten Ordner.
-
-**Beenden:** Drücken Sie Strg+C im schwarzen Fenster oder schließen Sie es. Solange das Fenster offen ist, läuft confluxius.
-
-**Automatisch beim Anmelden starten (optional):** Öffnen Sie die „Aufgabenplanung“ von Windows, wählen Sie „Aufgabe erstellen“, als Trigger „Bei Anmeldung“ und als Aktion „Programm starten“ mit `start.bat` aus dem entpackten Ordner. Tragen Sie bei „Starten in“ den entpackten Ordner ein.
-
-**Aktualisieren:** Unter Windows bleibt das Update Handarbeit; `confluxius-update` gibt es nur unter Linux. Entpacken Sie die neue Fassung in einen neuen Ordner, kopieren Sie die Ordner `config`, `data` und `data-backups` aus dem alten hinein und starten Sie `start.bat` dort.
-
 ## Sicherung und Wiederherstellung
 
 Eine ausführliche Anleitung mit allen Schritten finden Sie unter [Sicherung und Wiederherstellung](sicherung.md); hier das Nötigste.
 
-confluxius sichert täglich in eine verschlüsselte Datei, die sich mit dem Passwort des ersten Bedieners öffnet, sobald dieser sich einmal angemeldet hat. Sie laden die Dateien auf der Seite „Sicherung“ der Oberfläche herunter. Bewahren Sie Passwort und Datei auf: Ohne das Passwort ist die Datei nicht lesbar. Unter Windows liegt der Ordner `data-backups` neben den Daten und geht verloren, wenn Sie den Programmordner löschen.
+confluxius sichert täglich in eine verschlüsselte Datei, die sich mit dem Passwort des ersten Bedieners öffnet, sobald dieser sich einmal angemeldet hat. Sie laden die Dateien auf der Seite „Sicherung“ der Oberfläche herunter. Bewahren Sie Passwort und Datei auf: Ohne das Passwort ist die Datei nicht lesbar.
 
-**Wiederherstellen in der Ersteinrichtung:** Auf einem frisch installierten Gerät, auf dem es noch keinen Benutzer gibt (unter Linux geben Sie dafür bei der Frage nach dem Benutzernamen `-` ein), wählen Sie in der Oberfläche **auf dem Gerät selbst** „Aus einer Sicherung wiederherstellen“. Sie brauchen den Einmalcode, die Datei (bis 4 GB) und das Passwort, das beim Erstellen der Datei galt. Die Datei wird zuerst nur geprüft; nach Ihrer Bestätigung wird sie beim nächsten Start eingespielt. Als Dienst unter Linux startet confluxius dafür selbst neu, unter Windows beenden Sie confluxius und starten es von Hand neu; bis dahin lässt sich die Wiederherstellung auf der Seite noch abbrechen. Konnte der Start sie nicht einspielen, nennt die Seite den Grund. Eingespielt wird alles, auch `confluxius.yaml` und `secrets.yaml`; die Oberfläche kann danach unter einer anderen Adresse oder einem anderen Port erreichbar sein.
+**Wiederherstellen in der Ersteinrichtung:** Auf einem frisch installierten Gerät, auf dem es noch keinen Benutzer gibt (unter Linux geben Sie dafür bei der Frage nach dem Benutzernamen `-` ein), wählen Sie in der Oberfläche **auf dem Gerät selbst** „Aus einer Sicherung wiederherstellen“. Sie brauchen den Einmalcode, die Datei (bis 4 GB) und das Passwort, das beim Erstellen der Datei galt. Die Datei wird zuerst nur geprüft; nach Ihrer Bestätigung wird sie beim nächsten Start eingespielt. Als Dienst startet confluxius dafür selbst neu; bis dahin lässt sich die Wiederherstellung auf der Seite noch abbrechen. Konnte der Start sie nicht einspielen, nennt die Seite den Grund. Eingespielt wird alles, auch `confluxius.yaml` und `secrets.yaml`; die Oberfläche kann danach unter einer anderen Adresse oder einem anderen Port erreichbar sein.
 
 Ein Gerät ohne Bildschirm erreichen Sie dafür von Ihrem Rechner aus durch einen SSH-Tunnel. Lassen Sie den folgenden Befehl laufen, öffnen Sie `http://127.0.0.1:8470/` und lesen Sie den Einmalcode auf dem Gerät mit `sudo cat /var/lib/confluxius/setup-code.txt`:
 
@@ -108,14 +91,6 @@ sudo systemctl start confluxius
 
 Der Befehl fragt nach dem Passwort der Sicherung. Danach melden Sie sich mit den Benutzern aus der Sicherung an. Prüfen Sie die Steuerung: Freigaben und Hauptschalter sind die der Sicherung, und läuft das alte Gerät noch, können beide dieselben Geräte schalten.
 
-**Auf der Kommandozeile unter Windows:** Beenden Sie confluxius, öffnen Sie eine Eingabeaufforderung im entpackten Ordner und rufen Sie auf:
-
-```
-set CONFLUXIUS_CONFIG_DIR=%cd%\config
-set CONFLUXIUS_DATA_DIR=%cd%\data
-python\python.exe -m confluxius restore C:\Pfad\confluxius-backup-<Zeit>.cfxbackup --with-config
-```
-
 Mehr dazu, auch zu den Grenzen: [Sicherung und Wiederherstellung](sicherung.md) und [die technischen Einzelheiten](sicherung-technik.md).
 
 ## Wenn etwas nicht klappt
@@ -129,7 +104,5 @@ Mehr dazu, auch zu den Grenzen: [Sicherung und Wiederherstellung](sicherung.md) 
 | Der Browser meldet „Verbindung nicht sicher“ | Das Zertifikat hat confluxius selbst erzeugt. Vergleichen Sie den Fingerabdruck (`confluxius tls`) und nehmen Sie `/etc/confluxius/tls/server.crt` als vertrauenswürdig auf, oder bringen Sie ein eigenes Zertifikat mit (`web.tls_cert`, `web.tls_key`). |
 | `https://` geht nicht, `http://` soll bleiben | Mit `tls: false` unter `web:` schaltet man HTTPS ab, zum Beispiel hinter einem Proxy. |
 | Ein Gerät am USB-Anschluss wird nicht gefunden | Der Dienst bekommt die Gruppe `dialout` von selbst. Prüfen Sie, ob das Gerät unter `/dev/ttyUSB0` erscheint (`ls /dev/ttyUSB*`). |
-| Windows: Der Browser zeigt „Seite nicht erreichbar“ | Warten Sie einige Sekunden und laden Sie die Seite neu. Läuft das schwarze Fenster nicht mehr, starten Sie `start.bat` erneut und lesen Sie die letzte Meldung. |
-| Windows: Die Oberfläche soll auch von anderen Rechnern erreichbar sein | Ab Werk ist sie nur auf diesem Rechner erreichbar. Legen Sie zuerst einen Benutzer an, tragen Sie dann in `config\confluxius.yaml` die Zeilen `web:` und darunter `  host: 0.0.0.0` ein, starten Sie `start.bat` neu und erlauben Sie bei der Frage der Windows-Firewall den Zugriff im privaten Netzwerk. Danach spricht die Oberfläche HTTPS: Rufen Sie sie unter `https://<Adresse des Rechners>:8470/` auf (auch auf dem Rechner selbst unter `https://127.0.0.1:8470/`; der Browser, den `start.bat` öffnet, zeigt `http://` und damit nichts an) und bestätigen Sie einmal die Warnung zum selbst erzeugten Zertifikat. Beachten Sie, dass Passwörter in `config\secrets.yaml` unter Windows nicht vor anderen Benutzern des Rechners geschützt sind. |
 
 Wie es weitergeht (Geräte einrichten, Automationen, Sicherung): [Weboberfläche](oberflaeche.md) und [Betrieb aus den Quellen](betrieb-aus-quellen.md).

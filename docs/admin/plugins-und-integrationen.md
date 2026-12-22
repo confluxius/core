@@ -86,7 +86,7 @@ location:
 ```
 
 - `latitude` und `longitude` gehören zusammen: Nur eine der beiden Angaben ergibt `location_incomplete`.
-- `timezone` ist ein IANA-Name aus Region und Ort (`Europe/Berlin`, nicht nur `Europe`). Ein unbekannter Name ergibt `timezone_unknown`. Die Zeitzonen kommen aus dem Paket `tzdata`, nicht vom Betriebssystem; unter Windows und Linux gelten dieselben Regeln.
+- `timezone` ist ein IANA-Name aus Region und Ort (`Europe/Berlin`, nicht nur `Europe`). Ein unbekannter Name ergibt `timezone_unknown`. Die Zeitzonen kommen aus dem Paket `tzdata`, nicht vom Betriebssystem; auf jedem Gerät gelten dieselben Regeln.
 - Ohne Standort läuft die Plattform wie bisher; er ist nur nötig, wo er gebraucht wird (siehe `availability`).
 
 **Definition von Auf- und Untergang.** Gerechnet wird nach dem Verfahren der NOAA. Die Sonne gilt als aufgegangen, wenn ihr Mittelpunkt 0,833 Grad unter dem geometrischen Horizont steht (Sonnenradius plus mittlere Strahlenbrechung). Bei `elevation` über 0 liegt der Horizont tiefer; die Grenze sinkt zusätzlich um `2,076 * Wurzel(Höhe in m) / 60` Grad. In der Polarnacht und am Polartag gibt es weder Aufgang noch Untergang; dann ist es durchgehend dunkel beziehungsweise hell.

@@ -1,5 +1,4 @@
 import json
-import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -49,8 +48,7 @@ def test_the_file_there_and_back(tmp_path):
     assert load_device_key(tmp_path) == key
     assert PASSWORD.encode() not in (tmp_path / KEY_FILE).read_bytes()
     assert [p.name for p in tmp_path.iterdir()] == [KEY_FILE]
-    if sys.platform != "win32":
-        assert (tmp_path / KEY_FILE).stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / KEY_FILE).stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize("name, value", [("n", 2**20), ("n", 3000), ("r", 64), ("p", 40)])

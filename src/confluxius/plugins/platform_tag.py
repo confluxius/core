@@ -20,12 +20,7 @@ def platform_tag(
     os_name = sys.platform if os_name is None else os_name
     machine = (platform.machine() if machine is None else machine).lower()
     bits = struct.calcsize("P") * 8 if pointer_bits is None else pointer_bits
-    if os_name.startswith("linux"):
-        system = "linux"
-    elif os_name == "win32":
-        system = "windows"
-    else:
-        system = os_name
+    system = "linux" if os_name.startswith("linux") else os_name
     if machine in _X86:
         return f"{system}-{'x86_64' if bits == 64 else 'x86'}"
     if machine in _ARM:

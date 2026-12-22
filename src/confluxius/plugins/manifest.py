@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,12 +14,14 @@ from packaging.version import InvalidVersion, Version
 
 from confluxius.config.loader import YamlProblem, load_yaml
 from confluxius.plugin_api.contracts import PluginKind
-from confluxius.plugin_api.manifest import MANIFEST_SCHEMA, Manifest
+from confluxius.plugin_api.manifest import MANIFEST_SCHEMA, RETIRED_PLATFORMS, Manifest
 from confluxius.plugin_api.schema import validate
 from confluxius.plugin_api.vocabulary import EntityType
 from confluxius.plugins.problems import PluginProblem
 
 _ENTRY = re.compile(r"[a-z_][a-z0-9_]*:[A-Za-z_]\w*", re.ASCII)
+log = logging.getLogger(__name__)
+
 _TUPLE_FIELDS = ("platforms", "requires", "adapters", "provides_adapters", "controls")
 
 
@@ -26,6 +29,7 @@ _TUPLE_FIELDS = ("platforms", "requires", "adapters", "provides_adapters", "cont
 class ManifestResult:
     manifest: Manifest | None
     problems: tuple[PluginProblem, ...]
+    retired: tuple[str, ...] = ()  # platform tags the manifest names that are left out
 
 
 def read_manifest(directory: Path) -> ManifestResult:
@@ -54,10 +58,18 @@ def read_manifest(directory: Path) -> ManifestResult:
     values = {
         key: tuple(value or ()) if key in _TUPLE_FIELDS else value for key, value in data.items()
     }
+    retired = [p for p in values["platforms"] if p in RETIRED_PLATFORMS]
+    if retired:
+        log.warning(
+            "plugin %s: the platforms %s are no longer supported and are left out",
+            name,
+            ", ".join(retired),
+        )
+        values["platforms"] = tuple(p for p in values["platforms"] if p not in RETIRED_PLATFORMS)
     values["entity_types"] = tuple(EntityType(t) for t in data["entity_types"] or ())
     values["kind"] = PluginKind(data["kind"])
     values["category"] = data["category"] or ""
-    return ManifestResult(Manifest(**values), ())
+    return ManifestResult(Manifest(**values), (), tuple(retired))
 
 
 def _unparsable(text: str, parse: Callable[[str], object], error: type[Exception]) -> bool:

@@ -106,13 +106,29 @@ def test_incomplete_language_is_hint(tmp_path):
 
 def test_fewer_platforms_is_hint(tmp_path):
     directory = make_plugin(
-        tmp_path, "alpha", manifest_changes={"platforms": ["linux-x86_64", "windows-x86_64"]}
+        tmp_path, "alpha", manifest_changes={"platforms": ["linux-x86_64", "linux-aarch64"]}
     )
     findings = check_plugin(directory)
     assert [(f.severity, f.code) for f in findings] == [
         ("hint", "missing_language"),
         ("hint", "platforms"),
     ]
+
+
+def test_retired_platforms_are_a_hint(tmp_path):
+    directory = make_plugin(
+        tmp_path,
+        "alpha",
+        manifest_changes={
+            "platforms": ["linux-armv7", "linux-aarch64", "linux-x86_64", "windows-x86"]
+        },
+    )
+    findings = [(f.severity, f.code, f.detail) for f in check_plugin(directory)]
+    assert (
+        "hint",
+        "platforms_retired",
+        "manifest.yaml names windows-x86, which is no longer supported; remove it",
+    ) in findings
 
 
 def test_manifest_problem_is_reported_and_stops(tmp_path):

@@ -48,7 +48,7 @@ Steht der Abschnitt `storage` in `confluxius.yaml`, gehört er der Datei; die Ob
 | --- | --- | --- |
 | Linux als Dienst | `/var/backups/confluxius` | `install.sh` (nicht von der Plattform) |
 | Docker | `/backups` im Container (`CONFLUXIUS_BACKUP_DIR`), ein Ordner des Rechners | dem Image (Startskript) |
-| Aus den Quellen, Windows | neben dem Datenverzeichnis, mit dem Zusatz `-backups` (`data-backups`) | der Plattform |
+| Aus den Quellen | neben dem Datenverzeichnis, mit dem Zusatz `-backups` (`data-backups`) | der Plattform |
 
 Die Umgebungsvariable `CONFLUXIUS_BACKUP_DIR` legt einen anderen Standardordner fest. Ein eigener Ordner unter `target` muss außerhalb des Datenverzeichnisses liegen und **vorhanden** sein (ein nicht eingehängter USB-Stick wird nicht stillschweigend zu einem Verzeichnis auf der Systemplatte); unter Linux muss das Dienstkonto darin schreiben dürfen. Ob der Ordner auf einem Netzlaufwerk liegt (cifs, smb3, nfs, nfs4, sshfs, davfs und ähnliche), auf einem anderen oder demselben Datenträger, liest die Plattform aus `/proc/self/mountinfo` (Feld `target_kind` der Schnittstelle). Jeder Blick auf den Ordner läuft in einem eigenen Thread und wird höchstens zwei Sekunden abgewartet; antwortet er nicht, gilt der Ordner eine halbe Minute lang ohne neues Warten als nicht erreichbar (`target_unreachable`). Liegt der Ordner auf demselben Datenträger wie die Daten, warnt die Plattform beim Start und auf der Seite: Eine Sicherung auf demselben Gerät schützt nicht vor dem Verlust des Geräts. Laden Sie dann gelegentlich eine Datei herunter oder legen Sie `target` auf einen anderen Datenträger.
 

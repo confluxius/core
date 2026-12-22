@@ -97,7 +97,6 @@ def test_system_time_synced_never_raises(monkeypatch):
 
     monkeypatch.setattr(Path, "exists", broken)
     monkeypatch.setattr(ctypes, "CDLL", broken)
-    monkeypatch.setattr("confluxius.core.timewatch.sys.platform", "linux")
     assert system_time_synced() is False
 
 

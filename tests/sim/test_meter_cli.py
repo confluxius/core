@@ -8,8 +8,6 @@ import threading
 import time
 from pathlib import Path
 
-import pytest
-
 from confluxius.integrations.meter.d0 import D0Framer, parse_d0
 from confluxius.integrations.meter.sml import SmlFramer, parse_sml
 
@@ -32,7 +30,6 @@ def _read_for(path: str, seconds: float) -> bytes:
     return data
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pseudo terminals are POSIX")
 def test_meter_simulator_sends_a_valid_telegram_on_every_port():
     source = str(Path(__file__).resolve().parents[2] / "src")
     process = subprocess.Popen(

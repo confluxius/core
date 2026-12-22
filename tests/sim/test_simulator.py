@@ -212,7 +212,6 @@ def test_meter_sender_writes_telegrams_in_its_interval():
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pseudo terminals are POSIX")
 def test_pty_simulator_answers_through_the_serial_transport():
     async def scenario():
         from confluxius.simulator.pty import serve_pty
@@ -232,7 +231,6 @@ def test_pty_simulator_answers_through_the_serial_transport():
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pseudo terminals are POSIX")
 def test_pty_simulator_paces_a_long_answer_at_2400_baud():
     async def scenario():
         from confluxius.simulator.pty import serve_pty

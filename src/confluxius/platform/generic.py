@@ -56,11 +56,7 @@ class GenericPlatform(PlatformServices):
         install_signal_stop(loop, callback)
 
     def protect_secret_file(self, path: Path) -> None:
-        # Owner-only on POSIX. On Windows chmod can only toggle read-only, so the
-        # development platform leaves the file as it is; the service platform for
-        # Windows sets an access control list instead.
-        if os.name == "posix":
-            os.chmod(path, 0o600)
+        os.chmod(path, 0o600)  # owner only
 
     def time_is_synchronized(self) -> bool | None:
         return None

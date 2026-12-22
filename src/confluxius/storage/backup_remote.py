@@ -194,9 +194,8 @@ def device_folder(machine_id: Path = MACHINE_ID) -> str:
 
 
 def available() -> bool:
-    """Whether the system has the programs. Windows is left out: OpenSSH there wants rights
-    on the key file that the platform does not set."""
-    return os.name == "posix" and all(shutil.which(p) for p in ("sftp", "ssh-keyscan"))
+    """Whether the system has the programs."""
+    return all(shutil.which(p) for p in ("sftp", "ssh-keyscan"))
 
 
 def public_key(data_dir: Path) -> str:

@@ -5,4 +5,4 @@ category: service
 entry: plugin:ForecastSolar
 api: ">=0.33,<0.34"
 adapters: [http]
-platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
+platforms: [linux-armv7, linux-aarch64, linux-x86_64]

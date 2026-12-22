@@ -7,8 +7,7 @@ Dieses Kapitel beschreibt, wie die Plattform aus den Quellen gestartet und betri
 - Python 3.11 oder neuer
 - Raspberry Pi 2: Raspberry Pi OS 32-Bit; Pakete kommen von piwheels
 - Raspberry Pi 4: 64-Bit-System (geprüft mit Debian 13); Pakete kommen von PyPI
-- Windows mit 32-Bit-Python: Für `cryptography` gibt es dort in den neuesten Fassungen kein fertiges Paket mehr; installieren Sie mit `pip install --only-binary=cryptography …`, dann nimmt pip die neueste Fassung, die eines hat (das fertige Windows-Archiv ist 64-Bit und nicht betroffen)
-- Laufzeitabhängigkeiten: PyYAML, `packaging`, Starlette, uvicorn, h11 (HTTP-Client der Ressourcenart `http`) pyserial (diese reines Python), psutil (für die Systemwerte der Übersicht) und `cryptography` (für die verschlüsselte Sicherung); die beiden letzten sind kompilierte Erweiterungen, für die es auf Windows, Linux und beim Pi 2 über piwheels fertige Pakete gibt. `pip install` richtet alles ein. Starlette und uvicorn bringen ihrerseits `anyio`, `idna`, `typing_extensions` und `click` mit (unter Windows zusätzlich `colorama`), ebenfalls reines Python und in derselben Umgebung wie die Plugins
+- Laufzeitabhängigkeiten: PyYAML, `packaging`, Starlette, uvicorn, h11 (HTTP-Client der Ressourcenart `http`) pyserial (diese reines Python), psutil (für die Systemwerte der Übersicht) und `cryptography` (für die verschlüsselte Sicherung); die beiden letzten sind kompilierte Erweiterungen, für die es unter Linux und beim Pi 2 über piwheels fertige Pakete gibt. `pip install` richtet alles ein. Starlette und uvicorn bringen ihrerseits `anyio`, `idna`, `typing_extensions` und `click` mit, ebenfalls reines Python und in derselben Umgebung wie die Plugins
 
 ## Einrichten
 
@@ -49,7 +48,7 @@ watchdog:
   stall_seconds: 30
 ```
 
-Zugangsdaten stehen nie in `confluxius.yaml`, sondern in `secrets.yaml` im selben Verzeichnis und werden mit `!secret name` eingebunden. Unter Linux beschränkt die Plattform die Rechte dieser Datei beim Start auf das Dienstkonto; unter Windows setzt die Plattform diese Rechte nicht, schützen Sie das Verzeichnis dort selbst.
+Zugangsdaten stehen nie in `confluxius.yaml`, sondern in `secrets.yaml` im selben Verzeichnis und werden mit `!secret name` eingebunden. Die Plattform beschränkt die Rechte dieser Datei beim Start auf das Dienstkonto.
 
 Legt der Einrichtungsassistent ein Gerät mit Passwort an (zum Beispiel einen Shelly), schreibt er das Passwort als Zeile `<kennung>_password: "…"` in diese Datei und trägt in der Konfiguration nur den Verweis darauf ein; scheitert das Anlegen, entfernt er die Zeile wieder. Andere Zeilen und Kommentare der Datei bleiben unberührt.
 
@@ -71,7 +70,7 @@ Jede Meldung nennt Datei, Zeile, Pfad der Einstellung und einen Korrekturhinweis
 confluxius
 ```
 
-Das Startskript `confluxius` entsteht bei der Installation im Verzeichnis `bin` der virtuellen Umgebung (unter Windows in `Scripts`); `python -m confluxius` bewirkt dasselbe.
+Das Startskript `confluxius` entsteht bei der Installation im Verzeichnis `bin` der virtuellen Umgebung; `python -m confluxius` bewirkt dasselbe.
 
 Gestoppt wird mit Strg+C oder dem Signal SIGTERM. Die Plattform beendet laufende Aufgaben innerhalb von `stop_timeout_seconds`.
 

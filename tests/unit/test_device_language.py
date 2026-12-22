@@ -40,16 +40,7 @@ def test_a_language_in_the_yaml_file_is_ignored(tmp_path, caplog):
     assert "language" in caplog.text
 
 
-@pytest.mark.parametrize(
-    ("name", "expected"), [("de-DE", "de"), ("de-AT", "de"), ("en-US", "en"), ("", "en")]
-)
-def test_without_variables_the_real_environment_asks_windows(monkeypatch, name, expected):
+def test_without_variables_the_real_environment_is_english(monkeypatch):
     for variable in ("LC_ALL", "LC_MESSAGES", "LANG"):
         monkeypatch.delenv(variable, raising=False)
-    monkeypatch.setattr("confluxius.config.validation._windows_locale", lambda: name)
-    assert device_language() == expected
-
-
-def test_a_given_environment_never_asks_windows(monkeypatch):
-    monkeypatch.setattr("confluxius.config.validation._windows_locale", lambda: "de-DE")
-    assert device_language({}) == "en"
+    assert device_language() == "en"

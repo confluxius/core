@@ -3,10 +3,8 @@ borrows the running connection (one TCP connection at the device), and nothing i
 a wrong unit ID, disturbs the running device."""
 
 import asyncio
-import sys
 
 import httpx
-import pytest
 from test_eastron_reading import EastronSlave, meter
 from test_reading_end_to_end import QuietPlatform, free_port, wait_until
 from test_victron_reading import EXAMPLE, MPPT, SHUNT
@@ -220,7 +218,6 @@ def test_a_second_meter_on_an_rtu_bus_is_tested_over_the_running_gateway(tmp_pat
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pseudo terminals are POSIX")
 def test_a_second_meter_on_a_serial_port_is_tested_over_the_running_port(tmp_path):
     from confluxius.simulator.pty import serve_pty
 

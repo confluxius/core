@@ -265,8 +265,7 @@ def _default_port_factory(
     port.write_timeout = (
         _WRITE_FRAME_BYTES * byte_seconds(baudrate, bytesize, parity, stopbits) + _WRITE_MARGIN
     )
-    if sys.platform != "win32":
-        port.exclusive = True  # pyserial takes flock(LOCK_EX | LOCK_NB)
+    port.exclusive = True  # pyserial takes flock(LOCK_EX | LOCK_NB)
     return port
 
 
@@ -281,15 +280,8 @@ class SerialTransport:
         stopbits: int = 1,
         hardware_id: str = "",
         port_factory: Callable[[], SerialPortLike] | None = None,
-        windows: bool | None = None,
     ) -> None:
-        if windows is None:
-            windows = sys.platform == "win32"
-        keys = {
-            serial_key(device, windows=True)
-            if windows
-            else serial_key(os.path.realpath(device), windows=False)
-        }
+        keys = {serial_key(os.path.realpath(device))}
         if hardware_id:
             keys.add(hardware_key(hardware_id))
         self._keys = frozenset(keys)
@@ -323,7 +315,7 @@ class SerialTransport:
                 port = _default_port_factory(*self._serial_args)
         except Exception as exc:  # noqa: BLE001 - text dropped
             raise _clean(exc) from None
-        run = _Run(port, locking=not injected and sys.platform != "win32")
+        run = _Run(port, locking=not injected)
         self._run = run
         self._closing = None
         run.thread = threading.Thread(

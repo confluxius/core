@@ -1,9 +1,8 @@
 """Multicast transport: receives whole UDP datagrams of one group on a shared port; never sends.
 
 Several receivers (and other programs on the host) may listen on the same port: the socket sets
-`SO_REUSEADDR` and, where available, `SO_REUSEPORT`. Linux binds to the group address, so no
-unicast datagram and no other group reaches the socket; Windows cannot bind to a multicast
-address and binds to the wildcard address."""
+`SO_REUSEADDR` and, where available, `SO_REUSEPORT`. It binds to the group address, so no
+unicast datagram and no other group reaches the socket."""
 
 from __future__ import annotations
 
@@ -12,11 +11,10 @@ import contextlib
 import errno
 import socket
 import struct
-import sys
 
 from confluxius.core.endpoints import multicast_key
 
-# the largest datagram there is: Windows reports one that does not fit as an error
+# the largest datagram there is
 _BUFFER = 65535
 
 
@@ -26,13 +24,10 @@ class MulticastTransport:
         group: str,
         port: int,
         interface: str = "",
-        *,
-        windows: bool = sys.platform == "win32",
     ) -> None:
         self._group = group
         self._port = port
         self._interface = interface
-        self._windows = windows
         self._keys = frozenset({multicast_key(group, port, interface)})
         self._sock: socket.socket | None = None
         self._pending: asyncio.Future[bytes] | None = None
@@ -49,7 +44,7 @@ class MulticastTransport:
             if hasattr(socket, "SO_REUSEPORT"):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
             sock.setblocking(False)
-            sock.bind(("" if self._windows else self._group, self._port))
+            sock.bind((self._group, self._port))
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, self._membership())
         except OSError as exc:
             sock.close()

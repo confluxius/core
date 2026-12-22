@@ -204,25 +204,17 @@ def test_long_read_at_2400_baud_keeps_the_loop_responsive():
     asyncio.run(scenario())
 
 
-def test_keys_for_the_windows_and_the_posix_style_on_every_system():
+def test_keys_of_the_resolved_path_and_the_hardware_id():
     async def scenario():
-        windows = SerialTransport(
-            r"\\.\com3", hardware_id="FTDI-1", port_factory=FakePort, windows=True
-        )
-        posix = SerialTransport(
-            "/dev/ttyS9", hardware_id="FTDI-1", port_factory=FakePort, windows=False
-        )
+        transport = SerialTransport("/dev/ttyS9", hardware_id="FTDI-1", port_factory=FakePort)
         try:
-            assert windows.keys == {"serial:COM3", "hwid:ftdi-1"}
-            assert posix.keys == {f"serial:{os.path.realpath('/dev/ttyS9')}", "hwid:ftdi-1"}
+            assert transport.keys == {f"serial:{os.path.realpath('/dev/ttyS9')}", "hwid:ftdi-1"}
         finally:
-            await windows.close(timeout=1.0)  # never opened: nothing to end
-            await posix.close(timeout=1.0)
+            await transport.close(timeout=1.0)  # never opened: nothing to end
 
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths")
 def test_symlinked_device_has_the_same_key(tmp_path):
     target = tmp_path / "ttyS9"
     target.write_text("")
@@ -231,7 +223,6 @@ def test_symlinked_device_has_the_same_key(tmp_path):
     assert SerialTransport(str(link)).keys == SerialTransport(str(target)).keys
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pseudo terminals and flock are POSIX")
 def test_real_pty_is_locked_against_a_second_opener():
     async def scenario():
         master, slave = os.openpty()
@@ -262,7 +253,7 @@ def test_real_pty_is_locked_against_a_second_opener():
 
 def test_open_of_a_missing_port_is_an_oserror_without_text_and_ends_the_thread():
     async def scenario():
-        device = "COM250" if sys.platform == "win32" else "/dev/confluxius-no-such-port"
+        device = "/dev/confluxius-no-such-port"
         transport = SerialTransport(device)
         with pytest.raises(OSError) as raised:
             await transport.open()
@@ -499,5 +490,5 @@ def test_line_errors_are_unknown_where_the_driver_has_no_counters(monkeypatch):
 
     monkeypatch.setattr(module.sys, "platform", "linux")
     assert module._line_counts(Port()) is None
-    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(module.sys, "platform", "darwin")
     assert module._line_counts(Port()) is None

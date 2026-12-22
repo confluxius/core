@@ -10,14 +10,9 @@ from confluxius.core.endpoints import (
 )
 
 
-def test_serial_key_on_windows_ignores_case_and_device_prefix():
-    assert (
-        serial_key(r"\\.\com3", windows=True) == serial_key("COM3", windows=True) == "serial:COM3"
-    )
-
-
-def test_serial_key_on_posix_keeps_the_path():
-    assert serial_key("/dev/serial/by-id/usb-x", windows=False) == "serial:/dev/serial/by-id/usb-x"
+def test_serial_key_keeps_the_path():
+    assert serial_key("/dev/serial/by-id/usb-x") == "serial:/dev/serial/by-id/usb-x"
+    assert serial_key("/dev/ttyUSB0") != serial_key("/dev/ttyusb0")
 
 
 def test_tcp_and_hardware_keys_ignore_case():

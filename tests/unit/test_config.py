@@ -378,13 +378,15 @@ def test_kind_specific_fields_are_required(tmp_path):
     assert (("resources", 1, "host"), "required_for_kind") in found
 
 
-def test_duplicate_endpoint_ignores_case_of_com_names(tmp_path):
+def test_duplicate_endpoint_compares_the_device_path_exactly(tmp_path):
     text = (
         "resources:\n"
-        "  - {id: a, kind: serial, device: COM3, adapter: m}\n"
-        "  - {id: b, kind: serial_stream, device: com3}\n"
+        "  - {id: a, kind: serial, device: /dev/ttyUSB0, adapter: m}\n"
+        "  - {id: b, kind: serial_stream, device: /dev/ttyUSB0}\n"
+        "  - {id: c, kind: serial_stream, device: /dev/ttyusb0}\n"
     )
     result = load_config(write(tmp_path, text), cross_checks=CORE_CROSS_CHECKS)
+    # Linux paths differ by case: only the second entry repeats the first
     assert [(i.path, i.code) for i in result.issues] == [
         (("resources", 1, "device"), "duplicate_endpoint")
     ]
@@ -393,8 +395,8 @@ def test_duplicate_endpoint_ignores_case_of_com_names(tmp_path):
 def test_duplicate_hardware_id_is_rejected_case_insensitively(tmp_path):
     text = (
         "resources:\n"
-        "  - {id: a, kind: serial, device: COM3, adapter: m, hardware_id: FTDI-1}\n"
-        "  - {id: b, kind: serial, device: COM4, adapter: m, hardware_id: ftdi-1}\n"
+        "  - {id: a, kind: serial, device: /dev/ttyUSB0, adapter: m, hardware_id: FTDI-1}\n"
+        "  - {id: b, kind: serial, device: /dev/ttyUSB1, adapter: m, hardware_id: ftdi-1}\n"
     )
     result = load_config(write(tmp_path, text), cross_checks=CORE_CROSS_CHECKS)
     assert [(i.path, i.code) for i in result.issues] == [

@@ -190,9 +190,6 @@ async def _run_mqtt(args: argparse.Namespace) -> None:
 
 
 def _run_pty(args: argparse.Namespace) -> int:
-    if sys.platform == "win32":
-        print("the pty mode needs a POSIX system", file=sys.stderr)
-        return 2
     from confluxius.simulator.pty import serve_pty
 
     path, stop = serve_pty(_slaves(args), baudrate=args.baud)
@@ -205,9 +202,6 @@ def _run_pty(args: argparse.Namespace) -> int:
 
 
 def _run_meter(args: argparse.Namespace) -> int:
-    if sys.platform == "win32":
-        print("the meter mode needs a POSIX system", file=sys.stderr)
-        return 2
     from confluxius.simulator.meter import rising_telegrams, serve_meter_ptys
 
     if args.interval <= 0:
@@ -276,9 +270,6 @@ def _run_schueco(args: argparse.Namespace) -> int:
     if args.tcp:
         asyncio.run(_run_schueco_tcp(args))
         return 0
-    if sys.platform == "win32":
-        print("the pty mode needs a POSIX system", file=sys.stderr)
-        return 2
     from confluxius.simulator.pty import serve_pty
 
     bus = _schueco_bus(args)

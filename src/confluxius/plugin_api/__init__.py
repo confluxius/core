@@ -123,7 +123,7 @@ from confluxius.plugin_api.vocabulary import (
     Quality,
 )
 
-API_VERSION = "0.33.0"
+API_VERSION = "0.33.1"
 
 __all__ = [
     "ADDRESSING",

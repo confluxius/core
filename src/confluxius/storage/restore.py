@@ -169,16 +169,13 @@ def platform_running(data_dir: Path) -> bool:
 
 def sync_file(path: Path) -> None:
     """The content of a file on the disk, not only in memory."""
-    # Windows flushes only a handle open for writing; elsewhere reading is enough, and a
-    # file of the configuration need not be writable
-    with path.open("rb+" if os.name == "nt" else "rb") as handle:
+    # reading is enough, so a file of the configuration need not be writable
+    with path.open("rb") as handle:
         os.fsync(handle.fileno())
 
 
 def sync_dir(path: Path) -> None:
-    """The names in a folder on the disk. Windows has no such thing."""
-    if os.name == "nt":
-        return
+    """The names in a folder on the disk."""
     handle = os.open(path, os.O_RDONLY)
     try:
         os.fsync(handle)

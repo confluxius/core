@@ -119,6 +119,14 @@ def check_plugin(directory: Path, *, catalog: Catalog | None = None) -> list[Fin
     manifest = result.manifest
 
     findings = _manifest_findings(manifest)
+    findings += [
+        Finding(
+            "hint",
+            "platforms_retired",
+            f"manifest.yaml names {tag}, which is no longer supported; remove it",
+        )
+        for tag in result.retired
+    ]
     findings += _import_findings(directory, manifest)
     findings += [Finding("error", "forbidden_exit", line) for line in exit_calls(directory)]
     plugin_class, load_findings = _load(directory, manifest, catalog)

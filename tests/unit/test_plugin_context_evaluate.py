@@ -178,7 +178,7 @@ def test_describe_default_empty():
 
 
 def test_api_version():
-    assert API_VERSION == "0.33.0"
+    assert API_VERSION == "0.33.1"
     assert dataclasses.is_dataclass(PointResult)
 
 

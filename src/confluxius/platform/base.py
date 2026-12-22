@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import signal
-import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from pathlib import Path
@@ -64,10 +63,6 @@ class PlatformServices(ABC):
 
 
 def install_signal_stop(loop: asyncio.AbstractEventLoop, callback: Callable[[], None]) -> None:
-    """Stop on SIGINT/SIGTERM (POSIX) or Ctrl+C/Ctrl+Break (Windows console)."""
-    if sys.platform == "win32":
-        for number in (signal.SIGINT, signal.SIGBREAK):
-            signal.signal(number, lambda *_: loop.call_soon_threadsafe(callback))
-    else:
-        for number in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(number, callback)
+    """Stop on SIGINT and SIGTERM."""
+    for number in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(number, callback)

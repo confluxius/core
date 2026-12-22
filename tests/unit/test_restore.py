@@ -612,7 +612,6 @@ def test_one_thing_that_cannot_be_put_back_does_not_keep_the_rest_aside(
     assert (config / "secrets.yaml").read_text(encoding="utf-8") == "password: alt\n"
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
 def test_a_file_without_write_permission_can_be_forced_onto_the_disk(tmp_path):
     path = tmp_path / "confluxius.yaml"
     path.write_text("a: 1\n", encoding="utf-8")

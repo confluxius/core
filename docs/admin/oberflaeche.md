@@ -27,7 +27,7 @@ Haben Sie unter Linux den ersten Benutzer schon bei der Installation angelegt, m
 1. Geben Sie den Einmalcode, die Sicherungsdatei (`.cfxbackup`, bis 4 GB) und das Passwort an, das beim Erstellen der Datei galt.
 2. Die Datei wird hochgeladen und vollständig geprüft; bei großen Sicherungen auf kleinen Geräten dauert das einige Minuten. Bei falschem Passwort fragt die Seite nur das Passwort noch einmal.
 3. Die Zusammenfassung zeigt Zeitpunkt, Programmversion, Bediener und enthaltene Teile. Hauptschalter und Ausgangsfreigaben kommen auf dem Stand der Sicherung zurück: Läuft das alte Gerät noch, können beide dieselben Geräte schalten.
-4. „Jetzt wiederherstellen“: Als Dienst startet confluxius selbst neu, sonst (Windows) beenden Sie confluxius und starten es neu. Danach melden Sie sich mit einem Benutzer aus der Sicherung an. Die Konfiguration der Sicherung gilt mit, auch Adresse und Port der Oberfläche.
+4. „Jetzt wiederherstellen“: Als Dienst und mit Docker startet confluxius selbst neu, aus den Quellen beenden Sie confluxius und starten es neu. Danach melden Sie sich mit einem Benutzer aus der Sicherung an. Die Konfiguration der Sicherung gilt mit, auch Adresse und Port der Oberfläche.
 
 Scheitert das Einspielen, läuft die Plattform wie zuvor, und die Ersteinrichtung nennt den Grund. Während der Prüfung braucht das Datenverzeichnis Platz für die Datei und das Doppelte ihres Inhalts, dazu 256 MB, die für die laufende Plattform frei bleiben.
 
@@ -160,7 +160,7 @@ Unter **Vorhandene Sicherungen** stehen die Dateien mit Zeit und Größe; Bedien
 
 Unter **Einstellungen** wählen Bediener, ob täglich gesichert wird, die Uhrzeit, wie viele Tage aufgehoben werden und bei Bedarf einen anderen Ordner (er muss vorhanden sein). Gespeicherte Änderungen wirken nach einem Neustart. Steht der Abschnitt `storage` in `confluxius.yaml`, werden die Werte nur angezeigt. Betrachter sehen Zustand und Liste, ändern und laden nichts.
 
-Unter **Kopie auf einen anderen Server (SFTP)** richten Bediener ein, dass jede Sicherung zusätzlich auf einen anderen Rechner geht: Server, Port, Benutzer, Ordner, der öffentliche Schlüssel dieses Geräts mit „Schlüssel kopieren“, „Server prüfen“ mit Bestätigen des Fingerabdrucks, „Verbindung testen“, „Jetzt kopieren“ und „Kopie speichern“. Die Einstellung gilt sofort. Darüber steht, wann zuletzt kopiert wurde oder warum es nicht geklappt hat. Betrachter sehen nur diesen Stand, nicht wohin kopiert wird. Ohne OpenSSH (etwa unter Windows) zeigt der Bereich nur einen Hinweis. Schritt für Schritt: [Sicherung und Wiederherstellung](sicherung.md).
+Unter **Kopie auf einen anderen Server (SFTP)** richten Bediener ein, dass jede Sicherung zusätzlich auf einen anderen Rechner geht: Server, Port, Benutzer, Ordner, der öffentliche Schlüssel dieses Geräts mit „Schlüssel kopieren“, „Server prüfen“ mit Bestätigen des Fingerabdrucks, „Verbindung testen“, „Jetzt kopieren“ und „Kopie speichern“. Die Einstellung gilt sofort. Darüber steht, wann zuletzt kopiert wurde oder warum es nicht geklappt hat. Betrachter sehen nur diesen Stand, nicht wohin kopiert wird. Ohne OpenSSH zeigt der Bereich nur einen Hinweis. Schritt für Schritt: [Sicherung und Wiederherstellung](sicherung.md).
 
 Wiederhergestellt wird in der Ersteinrichtung eines Geräts ohne Benutzer (siehe oben) oder auf der Kommandozeile (Schritt für Schritt: [Sicherung und Wiederherstellung](sicherung.md)).
 

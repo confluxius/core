@@ -92,16 +92,12 @@ Das Skript fragt nach Benutzername und Passwort, richtet confluxius als Dienst e
 
 Für amd64 und arm64 gibt es das Image `ghcr.io/confluxius/core`, mit einer Vorlage für Docker Compose und einer Anleitung für den Container Manager der Synology: [confluxius mit Docker](docs/admin/docker.md).
 
-### Windows (64 Bit)
-
-Windows ist abgekündigt: Mit der nächsten Version gibt es kein Windows-Zip mehr. Für den Dauerbetrieb nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker, etwa auf einem NAS.
-
-Zip entpacken und `start.bat` starten. Python ist enthalten.
+Windows wird nicht mehr unterstützt; nehmen Sie einen Raspberry Pi, einen Linux-Rechner oder Docker.
 
 ### Erste Schritte
 
-1. Die Oberfläche öffnen: unter Linux und mit Docker `https://<Adresse des Geräts>:8470/`, unter Windows `http://127.0.0.1:8470/` (öffnet sich von selbst).
-2. Anmelden und unter „Stammdaten“ den Standort eintragen. Unter Windows und mit Docker legen Sie beim ersten Mal den Benutzer an; den Einmalcode dafür finden Sie in `data\setup-code.txt`, mit Docker auch im Protokoll des Containers.
+1. Die Oberfläche öffnen: `https://<Adresse des Geräts>:8470/`.
+2. Anmelden und unter „Stammdaten“ den Standort eintragen. Mit Docker legen Sie beim ersten Mal den Benutzer an; den Einmalcode dafür finden Sie im Protokoll des Containers.
 3. Unter „Geräte“ das erste Gerät einrichten.
 
 Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Ersteinrichtung ohne Bildschirm und Deinstallation: [Installation](docs/admin/installation.md).
@@ -142,7 +138,7 @@ Die Plattform ist in Python (asyncio) geschrieben, die Oberfläche mit Vue 3.
 | `src/confluxius/integrations/` | mitgelieferte Plugins |
 | `ui/` | Weboberfläche |
 | `tests/` | Tests |
-| `packaging/` | Installationsskripte für Linux und Windows, Docker-Image |
+| `packaging/` | Installationsskripte für Linux, Docker-Image |
 
 ```
 pip install -e ".[dev]"

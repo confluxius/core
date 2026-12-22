@@ -42,7 +42,6 @@ def test_contract_every_platform_behaves_the_same_way(factory, tmp_path):
 
 
 @pytest.mark.parametrize("factory", FACTORIES)
-@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
 def test_contract_secret_file_becomes_owner_only(factory, tmp_path):
     secret = tmp_path / "secrets.yaml"
     secret.write_text("token: x\n", encoding="utf-8")

@@ -14,7 +14,6 @@ from confluxius.platform.ports import (
     SerialPort,
     configured_resource,
     list_ports,
-    list_ports_windows,
 )
 from confluxius.transports import create_transports
 from confluxius.transports.resolver import Resolver
@@ -141,118 +140,6 @@ def test_missing_sysfs_gives_no_ports(tmp_path):
     assert list_ports(tmp_path / "none", tmp_path / "dev", proc=tmp_path / "proc") == []
 
 
-class Key:
-    def __init__(self, node):
-        self.node = node
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _device(port, friendly=None):
-    node = {"Device Parameters": {"@PortName": port}}
-    if friendly:
-        node["@FriendlyName"] = friendly
-    return node
-
-
-class FakeWinreg:
-    """A registry as nested dicts; values start with "@"."""
-
-    def __init__(self):
-        enum = {
-            "USB": {
-                "VID_0403&PID_6001": {
-                    "A1B2": _device("COM3", "USB Serial Port (COM3)"),
-                    "5&2a&0&1": _device("COM4"),
-                },
-                "VID_10C4&PID_EA70&MI_00": {"7&1b&0&0000": _device("COM10")},
-                "ROOT_HUB": {},
-            },
-            "FTDIBUS": {"VID_0403+PID_6015+DN0ABCDEA": {"0000": _device("COM5")}},
-            "BTHENUM": {"Dev_001122334455": {"1&2&3": _device("COM6")}},
-        }
-        self.HKEY_LOCAL_MACHINE = Key(self)
-        self.root = {
-            "HARDWARE\\DEVICEMAP\\SERIALCOMM": {
-                "@Serial0": "COM3",
-                "@Serial1": "COM4",
-                "@VCP0": "COM10",
-                "@FTDI": "COM5",
-                "@BT": "COM6",
-                "@Other": "COM7",
-            },
-            **{f"SYSTEM\\CurrentControlSet\\Enum\\{k}": v for k, v in enum.items()},
-        }
-
-    def OpenKey(self, parent, name):
-        node = self.root if parent.node is self else parent.node
-        if name not in node:
-            raise FileNotFoundError(name)
-        return Key(node[name])
-
-    def EnumValue(self, key, index):
-        items = [(k[1:], v) for k, v in key.node.items() if k.startswith("@")]
-        if index >= len(items):
-            raise OSError
-        return (items[index][0], items[index][1], 1)
-
-    def EnumKey(self, key, index):
-        names = [k for k in key.node if not k.startswith("@")]
-        if index >= len(names):
-            raise OSError
-        return names[index]
-
-    def QueryValueEx(self, key, name):
-        if "@" + name not in key.node:
-            raise FileNotFoundError(name)
-        return (key.node["@" + name], 1)
-
-
-def test_windows_registry():
-    opened = []
-
-    def is_busy(name):
-        opened.append(name)
-        return name == "COM10"
-
-    found = list_ports_windows({"\\\\.\\com3": "zaehler"}, winreg=FakeWinreg(), is_busy=is_busy)
-    assert found == [
-        SerialPort(
-            "COM3", "COM3", "0403", "6001", "A1B2", "USB Serial Port (COM3)", "resource:zaehler"
-        ),
-        SerialPort("COM4", "COM4", "0403", "6001", None, None, None),
-        SerialPort("COM5", "COM5", "0403", "6015", "DN0ABCDE", None, None),
-        SerialPort("COM6", "COM6", None, None, None, None, None),
-        SerialPort("COM7", "COM7", None, None, None, None, None),
-        # a composite device (CP2105 and the like): VID and PID without the MI_ part
-        SerialPort("COM10", "COM10", "10c4", "ea70", None, None, "process"),
-    ]
-    # a configured port and a Bluetooth port are not opened
-    assert opened == ["COM4", "COM5", "COM7", "COM10"]
-
-
-def test_windows_bluetooth_by_description_is_not_opened():
-    registry = FakeWinreg()
-    usb = registry.root["SYSTEM\\CurrentControlSet\\Enum\\USB"]
-    usb["VID_0403&PID_6001"]["5&2a&0&1"]["@FriendlyName"] = "Bluetooth Link (COM4)"
-    opened = []
-    found = list_ports_windows(winreg=registry, is_busy=lambda n: opened.append(n) or False)
-    assert "COM4" not in opened and "COM6" not in opened
-    assert next(p for p in found if p.path == "COM4").busy is None
-
-
-def test_windows_without_serialcomm_key():
-    class Empty(FakeWinreg):
-        def OpenKey(self, parent, name):
-            raise FileNotFoundError(name)
-
-    assert list_ports_windows(winreg=Empty(), is_busy=lambda n: False) == []
-
-
 def test_by_path_counts_as_stable_and_warning_names_it(caplog):
     entry = {
         "id": "bus",
@@ -328,9 +215,9 @@ def test_cli_broken_config_exits_1(tmp_path, monkeypatch, capsys):
 
 
 def test_configured_resource_is_public_and_matches_names():
-    assert configured_resource("COM3", {"\\\\.\\com3": "z"}, windows=True) == "z"
-    assert configured_resource("/dev/a", {"/dev/b": "z"}, also=("/dev/b",), windows=False) == "z"
-    assert configured_resource("/dev/a", {"/dev/b": "z"}, windows=False) is None
+    assert configured_resource("/dev/a", {"/dev/b": "z"}, also=("/dev/b",)) == "z"
+    assert configured_resource("/dev/a", {"/dev/a": "z"}) == "z"
+    assert configured_resource("/dev/a", {"/dev/b": "z"}) is None
 
 
 def test_an_own_name_in_dev_comes_first_and_is_the_stable_name(tree):

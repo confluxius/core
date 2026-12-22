@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ctypes
 import logging
-import sys
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -25,8 +24,6 @@ TIMEX_SIZE = 512  # larger than struct timex on every Linux architecture
 
 def system_time_synced() -> bool:
     """Whether the operating system reports a synchronized clock. Never raises."""
-    if sys.platform == "win32":
-        return True  # Windows keeps its own time service; nothing to wait for
     try:
         if SYNC_MARKER.exists():
             return True

@@ -107,6 +107,7 @@ def test_entrypoint_groups_follow_the_devices(rig):
     assert rig.device_groups() == ""
     for name in ("ttyUSB0", "ttyUSB1", "ttyACM0"):
         (rig.devices / name).write_text("", encoding="utf-8")
+        (rig.devices / name).chmod(0o660)  # a serial device: its group may read and write
     # all three files have the group of this user: it is named once
     assert rig.device_groups() == str(os.getgid())
 

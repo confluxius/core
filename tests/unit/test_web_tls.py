@@ -1,4 +1,3 @@
-import os
 import socket
 import stat
 from datetime import UTC, datetime, timedelta
@@ -31,7 +30,6 @@ def test_the_first_call_makes_a_certificate_for_every_name(tmp_path):
     assert made.not_after > NOW + timedelta(days=3000)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="no POSIX modes")
 def test_the_key_is_for_the_service_account_only(tmp_path):
     made = tls.ensure_certificate(tmp_path / "tls", NAMES, NOW)
     assert stat.S_IMODE(made.key.stat().st_mode) == 0o600
@@ -137,7 +135,6 @@ def test_names_with_umlauts_are_written_as_certificates_need_them(tmp_path):
     assert again.generated is False and again.fingerprint == first.fingerprint
 
 
-@pytest.mark.skipif(os.name == "nt", reason="no POSIX modes")
 def test_a_file_left_behind_by_a_crash_does_not_open_the_key(tmp_path):
     directory = tmp_path / "tls"
     directory.mkdir()

@@ -63,7 +63,7 @@ class DeviceProfileResult:
 
 
 def device_file(config_dir: Path, instance_id: str) -> Path:
-    # the prefix keeps ids such as "con" from being a reserved name on Windows
+    # the prefix stays: the device files written so far carry it
     return config_dir / PROFILE_DIR / f"device-{instance_id}.yaml"
 
 

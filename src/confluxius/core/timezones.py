@@ -1,5 +1,5 @@
-"""Time zones from the bundled `tzdata` package only, so that Windows and Linux (and a Pi with
-a stale system database) give the same answers."""
+"""Time zones from the bundled `tzdata` package only, so that every system (also a Pi with a
+stale system database) gives the same answers."""
 
 from __future__ import annotations
 

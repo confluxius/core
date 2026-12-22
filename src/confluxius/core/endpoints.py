@@ -10,15 +10,11 @@ from collections.abc import Mapping
 from typing import Any
 
 _UNSTABLE_SERIAL = re.compile(r"/dev/tty(USB|ACM)\d+")
-_WINDOWS_PREFIX = "\\\\.\\"
 
 
-def serial_key(device: str, *, windows: bool) -> str:
-    """Return the key of a serial device; on Windows ignore case and the device prefix."""
-    if not windows:
-        return "serial:" + device
-    device = device.removeprefix(_WINDOWS_PREFIX)
-    return "serial:" + device.upper()
+def serial_key(device: str) -> str:
+    """Return the key of a serial device: its path, exactly as Linux tells paths apart."""
+    return "serial:" + device
 
 
 def tcp_key(host: str, port: int) -> str:

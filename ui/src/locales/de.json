@@ -123,7 +123,7 @@
   "backup.target_kind.other_device": "Der Ordner liegt auf einem anderen Datenträger als die Daten, zum Beispiel einem USB-Stick.",
   "backup.copy.title": "Kopie auf einen anderen Server (SFTP)",
   "backup.copy.lead": "Nach jeder Sicherung kopiert confluxius die Datei per SFTP auf einen anderen Rechner, etwa einen NAS, einen Linux-Server oder einen gemieteten Speicher. So übersteht die Sicherung auch den Verlust dieses Geräts. Die Datei ist verschlüsselt; auf dem Server bleibt wie hier von jedem Tag die neueste.",
-  "backup.copy.unavailable": "Auf diesem Gerät fehlt OpenSSH (sftp und ssh-keyscan). Auf einem Raspberry Pi installieren Sie es mit: sudo apt install openssh-client. Unter Windows gibt es die Kopie noch nicht.",
+  "backup.copy.unavailable": "Auf diesem Gerät fehlt OpenSSH (sftp und ssh-keyscan). Auf einem Raspberry Pi installieren Sie es mit: sudo apt install openssh-client.",
   "backup.copy.running": "Die Sicherung wird gerade kopiert …",
   "backup.copy.failed": "Die letzte Kopie hat nicht geklappt: {reason}",
   "backup.copy.last": "Zuletzt kopiert: {date}",

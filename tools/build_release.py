@@ -1,9 +1,9 @@
 """Build the release archives of confluxius.
 
-Usage: python tools/build_release.py [--out DIR] [--only wheel|linux|windows] [--skip-ui]
+Usage: python tools/build_release.py [--out DIR] [--only wheel|linux] [--skip-ui]
 
 Builds the web UI (needs Node, only here), a wheel that carries it, checks the wheel and packs
-the Linux archive and the Windows zip and lists their SHA256 in SHA256SUMS.
+the Linux archive and lists its SHA256 in SHA256SUMS.
 Nothing of this runs on the target device.
 """
 
@@ -16,11 +16,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
-import urllib.request
 import zipfile
 from collections.abc import Sequence
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,13 +30,6 @@ REQUIRED = (
     "confluxius/integrations/meter/manifest.yaml",
     "confluxius/integrations/tasmota/manifest.yaml",
 )
-
-
-# the embeddable Python of the Windows zip; the checksum is that of the file as downloaded from
-# python.org on 2026-11-30 (python.org publishes only MD5 for it)
-EMBED_NAME = "python-3.13.5-embed-amd64.zip"
-EMBED_URL = f"https://www.python.org/ftp/python/3.13.5/{EMBED_NAME}"
-EMBED_SHA256 = "7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9"
 
 
 class ReleaseError(Exception):
@@ -60,8 +51,7 @@ def _run(command: Sequence[str], cwd: Path) -> None:
 
 
 def build_ui(root: Path = ROOT) -> None:
-    npm = "npm.cmd" if sys.platform == "win32" else "npm"
-    _run([npm, "--prefix", "ui", "run", "build"], root)
+    _run(["npm", "--prefix", "ui", "run", "build"], root)
 
 
 def build_wheel(root: Path, out_dir: Path) -> Path:
@@ -126,80 +116,6 @@ def build_linux(root: Path, out_dir: Path, wheel: Path) -> Path:
     return archive
 
 
-def fetch_embedded_python(cache_dir: Path) -> Path:
-    """The embeddable Python from the cache, downloaded once; the checksum must match."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    path = cache_dir / EMBED_NAME
-    if not path.exists():
-        with urllib.request.urlopen(EMBED_URL, timeout=60) as response:
-            path.write_bytes(response.read())
-    if hashlib.sha256(path.read_bytes()).hexdigest() != EMBED_SHA256:
-        path.unlink()
-        raise ReleaseError(f"{EMBED_NAME}: the checksum does not match; the file was removed")
-    return path
-
-
-WINDOWS_CONSTRAINTS = ROOT / "packaging" / "windows" / "constraints.txt"
-
-
-def fetch_dependencies(wheel: Path, target: Path, constraints: Path = WINDOWS_CONSTRAINTS) -> None:
-    """Install the wheel and its dependencies for Windows 64 bit and Python 3.13 into `target`.
-
-    The versions are those of `constraints`, so that a rebuild does not pick up newer libraries.
-    """
-    _run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--target",
-            str(target),
-            "--platform",
-            "win_amd64",
-            "--python-version",
-            "3.13",
-            "--implementation",
-            "cp",
-            "--only-binary=:all:",
-            "--constraint",
-            str(constraints.resolve()),
-            str(wheel.resolve()),
-        ],
-        wheel.parent,
-    )
-
-
-def build_windows(root: Path, out_dir: Path, wheel: Path, cache_dir: Path) -> Path:
-    """The Windows zip: embeddable Python with the program and its dependencies, start.bat."""
-    folder = f"confluxius-{read_version(root)}"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    archive = out_dir / f"{folder}-windows.zip"
-    embedded = fetch_embedded_python(cache_dir)
-    with tempfile.TemporaryDirectory() as staging_name:
-        staging = Path(staging_name) / folder
-        python = staging / "python"
-        with zipfile.ZipFile(embedded) as source:
-            source.extractall(python)
-        site = python / "Lib" / "site-packages"
-        site.mkdir(parents=True)
-        fetch_dependencies(wheel, site)
-        for pth in python.glob("python*._pth"):
-            lines = pth.read_text(encoding="utf-8").splitlines()
-            lines.append(str(PureWindowsPath("Lib", "site-packages")))
-            pth.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8", newline="")
-        for name in ("start.bat", "LIESMICH.txt"):
-            shutil.copyfile(root / "packaging" / "windows" / name, staging / name)
-        shutil.copyfile(root / "docs" / "admin" / "installation.md", staging / "INSTALLATION.md")
-        for name in ("LICENSE", "COPYING"):
-            shutil.copyfile(root / name, staging / name)
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as target:
-            for path in sorted(staging.rglob("*")):
-                if path.is_file():
-                    target.write(path, f"{folder}/{path.relative_to(staging).as_posix()}")
-    return archive
-
-
 def write_checksums(out_dir: Path, archives: Sequence[Path]) -> Path:
     """`SHA256SUMS` next to the archives, in the format of `sha256sum` (hash, two spaces, name)."""
     lines = [
@@ -214,7 +130,7 @@ def write_checksums(out_dir: Path, archives: Sequence[Path]) -> Path:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the release archives of confluxius.")
     parser.add_argument("--out", type=Path, default=Path("dist"))
-    parser.add_argument("--only", choices=("wheel", "linux", "windows"))
+    parser.add_argument("--only", choices=("wheel", "linux"))
     parser.add_argument("--skip-ui", action="store_true", help="use the UI that is already built")
     args = parser.parse_args(argv)
     try:
@@ -226,9 +142,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         archives = []
         if args.only in (None, "linux"):
             archives.append(build_linux(ROOT, args.out, wheel))
-            print(archives[-1])
-        if args.only in (None, "windows"):
-            archives.append(build_windows(ROOT, args.out, wheel, args.out / "cache"))
             print(archives[-1])
         if archives:
             print(write_checksums(args.out, archives))

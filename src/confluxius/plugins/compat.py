@@ -24,8 +24,6 @@ _MARKERS = {
     "linux-armv7": ("linux", "Linux", "armv7l"),
     "linux-aarch64": ("linux", "Linux", "aarch64"),
     "linux-x86_64": ("linux", "Linux", "x86_64"),
-    "windows-x86": ("win32", "Windows", "x86"),
-    "windows-x86_64": ("win32", "Windows", "AMD64"),
 }
 
 
@@ -63,7 +61,7 @@ class Environment:
             "sys_platform": sys_platform,
             "platform_system": system,
             "platform_machine": machine,
-            "os_name": "nt" if sys_platform == "win32" else "posix",
+            "os_name": "posix",
         }
 
 
@@ -99,7 +97,7 @@ def check_manifest(manifest: Manifest, env: Environment) -> list[PluginProblem]:
         add(
             "platform_unsupported",
             platform=env.platform,
-            supported=", ".join(manifest.platforms),
+            supported=", ".join(manifest.platforms) or "—",
         )
     for adapter in manifest.adapters:
         if adapter not in env.adapters:

@@ -4,7 +4,6 @@ import os
 import shutil
 import sqlite3
 import stat
-import sys
 import threading
 from pathlib import Path
 
@@ -407,7 +406,6 @@ def test_unpacking_leaves_room_for_the_running_platform(tmp_path, package, monke
         check(data)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows knows no file modes")
 def test_what_waits_in_the_stage_is_for_the_owner_only(tmp_path, package):
     data, _ = uploaded(tmp_path, package)
 

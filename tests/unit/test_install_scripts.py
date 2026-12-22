@@ -170,8 +170,7 @@ def test_install_creates_the_backup_folder_and_leaves_its_files(tmp_path):
     rig = Rig(tmp_path)
     assert rig.run("install.sh").returncode == 0
     assert rig.backups.is_dir()
-    if os.name != "nt":
-        assert oct(rig.backups.stat().st_mode & 0o777) == "0o750"
+    assert oct(rig.backups.stat().st_mode & 0o777) == "0o750"
     (rig.backups / "a.cfxbackup").write_bytes(b"x")
     assert rig.run("install.sh").returncode == 0
     assert (rig.backups / "a.cfxbackup").read_bytes() == b"x"
@@ -261,8 +260,6 @@ def test_install_refuses_arguments_it_does_not_know(tmp_path, arguments):
 
 
 def test_the_folders_of_config_and_data_are_for_the_service_only(tmp_path):
-    if os.name == "nt":
-        pytest.skip("file modes do not exist on Windows")
     rig = Rig(tmp_path)
     assert rig.run("install.sh").returncode == 0
     assert oct(rig.etc.stat().st_mode & 0o777) == "0o750"
@@ -495,8 +492,7 @@ def test_update_backups_are_root_only_and_not_in_the_service_backup_folder(tmp_p
     assert rig.run("install.sh").returncode == 0
     assert not list(rig.backups.glob("pre-update-*"))
     assert list(rig.update_backups.glob("pre-update-0.1.0-*"))
-    if os.name != "nt":
-        assert oct(rig.update_backups.stat().st_mode & 0o777) == "0o700"
+    assert oct(rig.update_backups.stat().st_mode & 0o777) == "0o700"
 
 
 def test_an_existing_backup_entry_with_the_same_name_aborts_before_any_change(tmp_path):

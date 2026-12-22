@@ -29,7 +29,7 @@ def problems(setup, form=None, kind=PluginKind.DEVICE):
 
 
 def test_the_api_version_follows_the_new_attribute():
-    assert API_VERSION == "0.33.0"
+    assert API_VERSION == "0.33.1"
     assert (
         Plugin.wizard is None
     )  # `setup` is the plugin's coroutine, so the declaration is `wizard`

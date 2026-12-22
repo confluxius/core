@@ -10,7 +10,7 @@ kind: service
 entry: plugin:ExampleService
 api: ">=0.33,<0.34"
 python: ">=3.11"
-platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]
+platforms: [linux-armv7, linux-aarch64, linux-x86_64]
 requires: []
 entity_types: [sensor]
 """
@@ -35,12 +35,12 @@ def test_reads_valid_manifest(tmp_path):
 
 
 def test_missing_required_field_and_bad_platform(tmp_path):
-    text = VALID.replace("entry: plugin:ExampleService\n", "").replace("windows-x86_64", "amiga")
+    text = VALID.replace("entry: plugin:ExampleService\n", "").replace("linux-x86_64", "amiga")
     result = read_manifest(write(tmp_path, text))
     assert result.manifest is None
     assert fields(result) == {
         ("manifest_invalid", "entry"),
-        ("manifest_invalid", "platforms.4"),
+        ("manifest_invalid", "platforms.2"),
     }
     assert {p.plugin for p in result.problems} == {tmp_path.name}
 
@@ -81,7 +81,7 @@ def test_version_must_be_pep440(tmp_path):
 
 def test_empty_platforms(tmp_path):
     text = VALID.replace(
-        "platforms: [linux-armv7, linux-aarch64, linux-x86_64, windows-x86, windows-x86_64]",
+        "platforms: [linux-armv7, linux-aarch64, linux-x86_64]",
         "platforms: []",
     )
     result = read_manifest(write(tmp_path, text))
@@ -126,3 +126,49 @@ def test_reads_history_is_only_for_export_plugins(tmp_path):
     allowed = read_manifest(write(tmp_path, declared.replace("kind: service", "kind: export")))
     assert allowed.problems == ()
     assert allowed.manifest.reads_history is True
+
+
+def test_retired_platforms_are_dropped_with_a_warning(tmp_path, caplog):
+    text = VALID.replace(
+        "platforms: [linux-armv7, linux-aarch64, linux-x86_64]",
+        "platforms: [linux-x86_64, windows-x86, windows-x86_64]",
+    )
+    caplog.set_level("WARNING", logger="confluxius.plugins.manifest")
+    result = read_manifest(write(tmp_path, text))
+    assert result.problems == ()
+    assert result.manifest.platforms == ("linux-x86_64",)
+    assert "windows-x86" in caplog.text and tmp_path.name in caplog.text
+
+
+def test_only_retired_platforms_load_but_name_no_platform(tmp_path):
+    text = VALID.replace(
+        "platforms: [linux-armv7, linux-aarch64, linux-x86_64]", "platforms: [windows-x86_64]"
+    )
+    result = read_manifest(write(tmp_path, text))
+    assert result.problems == ()
+    assert result.manifest.platforms == ()
+
+
+def test_only_retired_platforms_are_unsupported_on_every_system(tmp_path):
+    from confluxius.plugins.compat import Environment, check_manifest
+
+    text = VALID.replace(
+        "platforms: [linux-armv7, linux-aarch64, linux-x86_64]", "platforms: [windows-x86_64]"
+    )
+    manifest = read_manifest(write(tmp_path, text)).manifest
+    found = [
+        p
+        for p in check_manifest(manifest, Environment.current())
+        if p.code == "platform_unsupported"
+    ]
+    assert len(found) == 1
+    assert found[0].params["supported"] == "—"
+
+
+def test_the_result_names_the_retired_platforms(tmp_path):
+    text = VALID.replace(
+        "platforms: [linux-armv7, linux-aarch64, linux-x86_64]",
+        "platforms: [linux-x86_64, windows-x86, windows-x86_64]",
+    )
+    assert read_manifest(write(tmp_path, text)).retired == ("windows-x86", "windows-x86_64")
+    assert read_manifest(write(tmp_path, VALID)).retired == ()

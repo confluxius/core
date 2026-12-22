@@ -11,7 +11,6 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
-import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -234,33 +233,14 @@ BACKUP_SCHEMA = Field(
 log = logging.getLogger(__name__)
 
 
-def _windows_locale() -> str:
-    """The locale name of the Windows user (`de-DE`), empty where it is unknown."""
-    if sys.platform != "win32":
-        return ""
-    try:
-        import ctypes
-
-        buffer = ctypes.create_unicode_buffer(85)
-        if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, len(buffer)):
-            return buffer.value
-    except (AttributeError, OSError):
-        pass
-    return ""
-
-
 def device_language(env: Mapping[str, str] | None = None) -> str:
     """The language the device is set to (`de` or `en`); `en` where it is another or none.
-    The platform starts with it until a person picks one in the master data. Windows sets no
-    locale variables, so the real environment falls back to the locale of the Windows user."""
-    real = env is None
+    The platform starts with it until a person picks one in the master data."""
     env = os.environ if env is None else env
     for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(name, "")
         if value:
             return "de" if value.lower().startswith("de") else "en"
-    if real and _windows_locale().lower().startswith("de"):
-        return "de"
     return "en"
 
 
@@ -634,9 +614,8 @@ class _ResourceScan:
             self.add(index, "adapter", "required_for_kind", {"kind": kind})
 
     def _serial_endpoint(self, index: int, entry: dict, kind: str) -> None:
-        # compared as on Windows under every system: the file may move between systems
         if kind in ("serial", "serial_stream") and entry["device"]:
-            key = serial_key(entry["device"], windows=True)
+            key = serial_key(entry["device"])
             if key in self.endpoints:
                 self.add(index, "device", "duplicate_endpoint")
             self.endpoints.add(key)

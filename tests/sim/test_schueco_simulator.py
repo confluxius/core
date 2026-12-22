@@ -240,7 +240,6 @@ def test_cli_needs_exactly_one_of_tcp_and_pty():
     assert result.returncode == 2
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="pty needs POSIX")
 def test_cli_pty_answers():
     import termios
     import tty

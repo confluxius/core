@@ -23,8 +23,8 @@ CHANGES = 100
 
 
 def _utf8() -> None:
-    """UTF-8 on both streams: a pipe on Windows otherwise gets the ANSI code page, and a
-    terminal that reads UTF-8 (Git Bash, an AI tool) shows its umlauts broken."""
+    """UTF-8 on both streams: a pipe under LANG=C otherwise gets ASCII, and a terminal that
+    reads UTF-8 (an AI tool) shows its umlauts broken."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:

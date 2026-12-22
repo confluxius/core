@@ -29,10 +29,7 @@ Der Menüpunkt „Sicherung“ (System) zeigt die letzte und die nächste Sicher
 | --- | --- |
 | Linux als Dienst | `/var/backups/confluxius` |
 | Docker | der Ordner, der als `/backups` eingehängt ist |
-| Windows (Archiv) | `data-backups` neben dem Ordner `data` |
 | Aus den Quellen | neben dem Datenverzeichnis, mit dem Zusatz `-backups` |
-
-Unter Windows geht der Ordner `data-backups` verloren, wenn Sie den Programmordner löschen.
 
 Ein eigener Ordner (zum Beispiel auf einem USB-Stick) muss **vorhanden** sein, außerhalb des Datenverzeichnisses liegen und unter Linux für das Dienstkonto `confluxius` beschreibbar sein. Geben Sie jedem Gerät seinen eigenen Ordner, denn alte Dateien werden dort automatisch entfernt.
 
@@ -85,7 +82,7 @@ Ist das Netzlaufwerk zur Zeit der Sicherung nicht erreichbar, schreibt confluxiu
 
 Statt oder zusätzlich zum Netzlaufwerk kann confluxius jede Sicherung per SFTP auf einen anderen Rechner kopieren: einen NAS mit SSH (Synology, QNAP), einen Linux-Server, einen zweiten Raspberry Pi oder einen gemieteten Speicher mit SFTP-Zugang (etwa eine Storage Box). Die Datei bleibt verschlüsselt. Auf dem Server gilt dieselbe Regel wie hier: Von jedem Tag bleibt die neueste Datei, so viele Tage wie unter „Aufheben (Tage)“ eingestellt.
 
-Die Kopie gibt es zunächst nur unter Linux (also auch auf dem Raspberry Pi und mit Docker); sie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Unter Windows zeigt die Seite einen Hinweis.
+Die Kopie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Fehlen sie, zeigt die Seite einen Hinweis.
 
 1. **Benutzer auf dem Server.** Legen Sie dort am besten einen eigenen Benutzer an, etwa `sicherung`, und erlauben Sie ihm die Anmeldung per SSH-Schlüssel. Bei einem Synology-NAS: „Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren“ und „Benutzer → Erweitert → Home-Dienst aktivieren“.
 2. **Seite „Sicherung“ → „Kopie auf einen anderen Server (SFTP)“.** Tragen Sie Server, Port (meist 22), Benutzer und, wenn gewünscht, einen Ordner ein. Leer bedeutet das Home-Verzeichnis des Benutzers. Der Ordner darf keine Zeichen `* ? [ ]` enthalten. confluxius legt darin selbst einen Ordner für dieses Gerät an, aus dem Gerätenamen und einer kurzen Kennung des Geräts, etwa `confluxius-raspi4-1a2b3c4d`; so kommen sich zwei Geräte am selben Ziel nicht ins Gehege.
@@ -138,14 +135,12 @@ Dieser Weg steht offen, solange es auf dem Gerät **noch keinen Benutzer** gibt.
 4. Geben Sie den **Einmalcode** ein. Er steht in der Datei `setup-code.txt` im Datenverzeichnis, unter Linux: `sudo cat /var/lib/confluxius/setup-code.txt`.
 5. Wählen Sie die Datei (bis 4 GB), geben Sie das Passwort ein, das beim Erstellen der Datei galt, und klicken Sie auf **Hochladen und prüfen**. Die Datei wird zuerst nur geprüft. Bei großen Sicherungen dauert das einige Minuten.
 6. Sehen Sie sich die Zusammenfassung an (Zeitpunkt, Fassung, Bediener, Inhalt) und klicken Sie auf **Jetzt wiederherstellen**.
-7. Eingespielt wird beim nächsten Start:
-   - Unter Linux als Dienst startet confluxius selbst neu.
-   - Unter Windows beenden Sie confluxius und starten es von Hand neu. Bis dahin können Sie auf der Seite noch **Wiederherstellung abbrechen**.
+7. Eingespielt wird beim nächsten Start: Als Dienst und mit Docker startet confluxius selbst neu, aus den Quellen beenden Sie confluxius und starten es neu. Bis dahin können Sie auf der Seite noch **Wiederherstellung abbrechen**.
 8. Melden Sie sich mit einem Benutzer **aus der Sicherung** an. Prüfen Sie Hauptschalter und Ausgangsfreigaben.
 
 Enthält die Sicherung keine Benutzer, meldet die Seite das, und Sie legen den ersten Benutzer neu an.
 
-Bis zum Neustart liegen die ausgepackten Daten unverschlüsselt im Ordner `restore-pending` im Datenverzeichnis (unter Linux nur für das Dienstkonto lesbar). Das Passwort wird nicht gespeichert.
+Bis zum Neustart liegen die ausgepackten Daten unverschlüsselt im Ordner `restore-pending` im Datenverzeichnis (nur für das Dienstkonto lesbar). Das Passwort wird nicht gespeichert.
 
 ### Weg 2: Auf der Kommandozeile (auch auf einem eingerichteten Gerät)
 
@@ -159,14 +154,6 @@ sudo install -o confluxius -g confluxius -m 600 confluxius-backup-<Zeit>.cfxback
 sudo -u confluxius CONFLUXIUS_CONFIG_DIR=/etc/confluxius CONFLUXIUS_DATA_DIR=/var/lib/confluxius \
   /opt/confluxius/venv/bin/confluxius restore /var/backups/confluxius/confluxius-backup-<Zeit>.cfxbackup --with-config
 sudo systemctl start confluxius
-```
-
-**Windows** (Eingabeaufforderung im entpackten Ordner):
-
-```
-set CONFLUXIUS_CONFIG_DIR=%cd%\config
-set CONFLUXIUS_DATA_DIR=%cd%\data
-python\python.exe -m confluxius restore C:\Pfad\confluxius-backup-<Zeit>.cfxbackup --with-config
 ```
 
 Der Befehl fragt nach dem Passwort der Sicherung, wenn der Schlüssel des Geräts nicht zur Datei passt. Ohne `--with-config` kommen nur die Daten zurück, die beiden Konfigurationsdateien bleiben, wie sie sind. Die Ausgabe nennt unter `restored` die Datenbanken und unter `configuration` die zurückgespielten Konfigurationsdateien. Der Hinweis zu Hauptschalter und Freigaben am Ende erscheint in der Sprache des Terminals (`LANG`). Alle Anmeldungen der Browser werden beendet.

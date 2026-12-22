@@ -840,7 +840,7 @@ Geräte, die schon vor dieser Funktion eingerichtet waren, bekommen ihre Datei b
 | Installation | Konfigurationsverzeichnis |
 | --- | --- |
 | Linux, mit `install.sh` eingerichtet | `/etc/confluxius` |
-| Windows-Zip | Ordner `config` im entpackten Ordner |
+| Docker | der Ordner, der als `/config` eingehängt ist |
 | aus den Quellen | siehe „Was im Konfigurationsverzeichnis liegt“ in [Betrieb aus den Quellen](betrieb-aus-quellen.md) |
 
 Unter Linux gehört der Ordner dem Dienstkonto. Ansehen und bearbeiten Sie die Datei als dieses Konto, damit Besitzer und Rechte erhalten bleiben, und starten Sie danach neu:
@@ -931,14 +931,6 @@ Unter Linux (mit `install.sh` eingerichtet):
 cd /tmp
 sudo -u confluxius CONFLUXIUS_CONFIG_DIR=/etc/confluxius CONFLUXIUS_DATA_DIR=/var/lib/confluxius \
     /opt/confluxius/venv/bin/confluxius capture <Anschluss> …
-```
-
-Mit dem Windows-Zip, in einer Eingabeaufforderung im entpackten Ordner:
-
-```
-set CONFLUXIUS_CONFIG_DIR=%cd%\config
-set CONFLUXIUS_DATA_DIR=%cd%\data
-python\python.exe -m confluxius capture <Anschluss> …
 ```
 
 Aus den Quellen: `confluxius capture <Anschluss> …`.

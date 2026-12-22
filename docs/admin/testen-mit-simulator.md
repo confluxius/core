@@ -67,7 +67,7 @@ Unter Linux bildet der Modus `pty` eine serielle Schnittstelle als Pseudotermina
 python -m confluxius.simulator pty --baud 2400 --units 1,2,3 --registers 200
 ```
 
-Er schreibt `{"path": "/dev/pts/…"}`; dieser Pfad ist das `device` einer `serial`-Ressource mit derselben `baudrate`. Unter Windows meldet er, dass der Modus ein POSIX-System braucht.
+Er schreibt `{"path": "/dev/pts/…"}`; dieser Pfad ist das `device` einer `serial`-Ressource mit derselben `baudrate`.
 
 Dazu die Konfiguration, die die Plattform an den TCP-Simulator hängt:
 

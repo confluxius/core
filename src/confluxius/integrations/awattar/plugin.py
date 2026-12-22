@@ -117,7 +117,7 @@ def parse_prices(
 @cache
 def _zone() -> tzinfo:
     """The time zone of the exchange (Germany and Austria alike); without a zone database
-    (a bare Windows) the winter time is used."""
+    the winter time is used."""
     try:
         return ZoneInfo("Europe/Berlin")
     except ZoneInfoNotFoundError:

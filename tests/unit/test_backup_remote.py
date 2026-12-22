@@ -2,7 +2,6 @@ import asyncio
 import base64
 import hashlib
 import stat
-import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -85,7 +84,6 @@ def test_the_key_is_made_once(data):
     assert private.read_text().startswith("-----BEGIN OPENSSH PRIVATE KEY-----")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows knows no file modes")
 def test_only_the_platform_may_read_the_key(data):
     public_key(data)
     assert stat.S_IMODE((data / "ssh" / "id_ed25519").stat().st_mode) == 0o600

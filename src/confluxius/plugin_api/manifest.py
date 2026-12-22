@@ -8,7 +8,9 @@ from confluxius.plugin_api.contracts import PluginKind
 from confluxius.plugin_api.schema import Field
 from confluxius.plugin_api.vocabulary import EntityType
 
-PLATFORMS = ("linux-armv7", "linux-aarch64", "linux-x86_64", "windows-x86", "windows-x86_64")
+PLATFORMS = ("linux-armv7", "linux-aarch64", "linux-x86_64")
+# Windows is no longer supported (0.33.1): a manifest may still name these, they are left out
+RETIRED_PLATFORMS = ("windows-x86", "windows-x86_64")
 PLUGIN_ID = r"[a-z][a-z0-9_]{0,63}"
 CATEGORIES = ("inverter", "meter", "switch", "service")
 
@@ -26,7 +28,9 @@ MANIFEST_SCHEMA = Field(
         "entry": Field(kind="string", required=True),
         "api": Field(kind="string", required=True),
         "platforms": Field(
-            kind="list", required=True, item=Field(kind="choice", choices=PLATFORMS)
+            kind="list",
+            required=True,
+            item=Field(kind="choice", choices=PLATFORMS + RETIRED_PLATFORMS),
         ),
         "name_key": Field(kind="string", default="name"),
         "description_key": Field(kind="string", default="description"),

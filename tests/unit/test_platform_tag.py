@@ -7,9 +7,7 @@ from confluxius.plugins.platform_tag import platform_tag
 @pytest.mark.parametrize(
     ("os_name", "machine", "bits", "expected"),
     [
-        ("win32", "AMD64", 64, "windows-x86_64"),
-        ("win32", "AMD64", 32, "windows-x86"),  # 32-bit Python on 64-bit Windows
-        ("win32", "x86", 32, "windows-x86"),
+        ("win32", "AMD64", 64, "win32-x86_64"),  # no tag of its own any more
         ("linux", "x86_64", 64, "linux-x86_64"),
         ("linux", "aarch64", 64, "linux-aarch64"),
         ("linux", "aarch64", 32, "linux-armv7"),  # 32-bit userland on 64-bit Pi kernel

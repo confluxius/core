@@ -60,10 +60,10 @@ def test_rejects_python():
 
 
 def test_rejects_platform():
-    problems = check_manifest(manifest(platforms=("windows-x86_64",)), env())
+    problems = check_manifest(manifest(platforms=("linux-armv7",)), env())
     assert rendered(problems) == [
         (
-            "example: Does not support this system (linux-aarch64); supported: windows-x86_64. "
+            "example: Does not support this system (linux-aarch64); supported: linux-armv7. "
             "Use a plugin that declares this system."
         )
     ]
@@ -99,12 +99,12 @@ def test_invalid_installed_version_is_a_conflict():
 
 
 def test_markers_use_the_checked_environment():
-    e = env(platform="windows-x86_64", python="3.12.1", installed=lambda name: None)
+    e = env(platform="linux-armv7", python="3.12.1", installed=lambda name: None)
     m = manifest(
         requires=('winonly; sys_platform == "win32"', 'pionly; platform_machine == "armv7l"')
     )
     assert [p.params["requirement"] for p in check_manifest(m, e)] == [
-        'winonly; sys_platform == "win32"'
+        'pionly; platform_machine == "armv7l"'
     ]
 
 
@@ -118,7 +118,7 @@ def test_marker_environment_values():
         "platform_machine": "armv7l",
         "os_name": "posix",
     }
-    assert env(platform="windows-x86_64").marker_environment()["os_name"] == "nt"
+    assert env(platform="windows-x86_64").marker_environment()["sys_platform"] == ""
 
 
 def test_reports_all_problems_not_only_the_first():
