@@ -35,7 +35,10 @@ STATUS = {
     "backup_remote_host_key_invalid": 422,
     "backup_remote_port_invalid": 422,
     "backup_remote_incomplete": 422,
+    "backup_remote_password_invalid": 422,
+    "backup_remote_password_needed": 422,
     "config_unavailable": 503,
+    "secret_store_unavailable": 503,
 }
 
 

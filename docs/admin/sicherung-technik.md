@@ -39,7 +39,9 @@ storage:
       port: 22
       user: ""
       folder: ""       # leer: Home-Verzeichnis des Benutzers
-      host_key: ""     # "<Typ> <Base64>", wie „Server prüfen“ ihn bestätigt
+      host_key: ""     # "<Typ> <Base64>", wie bei „Verbindung testen“ bestätigt
+      auth: key        # oder password
+      # password: !secret backup_sftp   # nur bei auth: password
 ```
 
 Steht `backup` im Abschnitt `storage` der `confluxius.yaml`, gehören die Einstellungen der Datei; die Oberfläche zeigt die Werte dann nur an. Andere Teile von `storage`, zum Beispiel `history`, sperren die Seite „Sicherung“ nicht. Änderungen wirken nach einem Neustart.
@@ -64,8 +66,9 @@ Fehler stehen als `backup failed: <Art>` im Log (je Art einmal); `GET /api/v1/he
 
 Ist `remote.enabled` gesetzt und sind `host`, `user` und `host_key` vollständig, kopiert die Plattform nach jeder geschriebenen Sicherung die Datei auf den Server. Die Einstellung gilt sofort, wenn die Seite sie speichert; aus `confluxius.yaml` nach einem Neustart. Nur unter Linux: Die Plattform ruft das OpenSSH des Systems (`sftp`, `ssh-keyscan` aus `openssh-client`).
 
+- **Anmeldung:** `auth: key` (Vorgabe) oder `auth: password`. Ein auf der Seite eingegebenes Passwort steht in `secrets.yaml` unter `backup_copy_password_<Kennung>` (jedes Mal ein neuer Name), die Konfiguration nennt nur den Verweis; `secrets.yaml` ist Teil jeder verschlüsselten Sicherung. OpenSSH fragt das Passwort über ein kurzlebiges Hilfsskript ab (`SSH_ASKPASS`, ab OpenSSH 8.4), das es aus der Umgebung dieses einen Prozesses liest; es steht in keiner Kommandozeile, keinem Protokoll und nicht im Skript. Je Verbindung gibt es genau einen Versuch, auch wenn der Server mehrere Arten der Passwort-Anmeldung anbietet. Fehlt der Eintrag in `secrets.yaml`, etwa nach `restore` ohne `--with-config`, startet die Plattform normal, nur die Kopie steht still, bis das Passwort neu eingegeben ist. Ohne Passwort gilt die Kopie als unvollständig (`backup_remote_password_needed`).
 - **Schlüssel:** ed25519, beim ersten Öffnen der Seite durch einen Bediener erzeugt, in `<Datenverzeichnis>/ssh/id_ed25519` (Ordner 0700, Datei 0600) mit `id_ed25519.pub`. Er ist nicht Teil der Sicherung und bleibt bei einer Wiederherstellung auf demselben Gerät erhalten; ein neues Gerät erzeugt einen neuen, der auf dem Server einzutragen ist.
-- **Vertrauen:** Nur der Schlüssel in `host_key` gilt. OpenSSH läuft mit `-F /dev/null`, ohne Agent, mit einer eigenen known_hosts-Datei nur für diesen Lauf, `StrictHostKeyChecking=yes` und `BatchMode=yes`. Server, Port und Benutzer gehen als `-o`-Werte an einen festen Aliasnamen; `host` und `user` werden gegen strenge Muster geprüft, `folder` darf weder `"`, `\`, `* ? [ ]` noch Steuerzeichen enthalten und nicht mit `-` beginnen.
+- **Vertrauen:** Nur der Schlüssel in `host_key` gilt. OpenSSH läuft mit `-F /dev/null`, ohne Agent, mit einer eigenen known_hosts-Datei nur für diesen Lauf, `StrictHostKeyChecking=yes` und, bei der Anmeldung mit Schlüssel, `BatchMode=yes`. Server, Port und Benutzer gehen als `-o`-Werte an einen festen Aliasnamen; `host` und `user` werden gegen strenge Muster geprüft, `folder` darf weder `"`, `\`, `* ? [ ]` noch Steuerzeichen enthalten und nicht mit `-` beginnen.
 - **Ablauf:** Unter `folder` legt die Plattform den Ordner des Geräts an, `confluxius-<Rechnername>-<8 Zeichen aus /etc/machine-id>`. Die Datei geht als `<Name>.part` hinüber und wird danach umbenannt; dann entfernt die Plattform dort nach derselben Tage-Regel wie lokal (`keep`) ältere Sicherungen und alte `.part`-Reste. Andere Dateien im Ordner bleiben unangetastet.
 - **Fehler:** `copy_auth_failed`, `copy_host_key_changed`, `copy_unreachable`, `copy_folder_missing`, `copy_no_space`, `copy_failed`; im Log als `copy of the backup failed: <Art>`, nie mit dem Text von OpenSSH. Eine fehlgeschlagene Kopie lässt die Sicherung gültig. Mit eingeschalteten Benachrichtigungen kommt je Fehlerserie eine Meldung, beim nächsten Erfolg „läuft wieder“.
 - **Zeitgrenzen:** Verbindungsaufbau 15 s, Abbruch nach etwa einer Minute ohne Antwort des Servers, eine Kopie höchstens vier Stunden. Beim Anhalten der Plattform wird eine laufende Kopie beendet.

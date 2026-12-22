@@ -1,11 +1,15 @@
 import asyncio
 import base64
 import hashlib
+import os
 import stat
+import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from confluxius.plugin_api import Secret
 from confluxius.storage import backup_remote
 from confluxius.storage.backup_remote import (
     ALIAS,
@@ -24,6 +28,7 @@ from confluxius.storage.backup_remote import (
 BLOB = base64.b64encode(b"\x00\x00\x00\x0bssh-ed25519" + bytes(36)).decode()
 HOST_KEY = f"ssh-ed25519 {BLOB}"
 NAME = "confluxius-backup-20261217T023000Z.cfxbackup"
+PASSWORD = ' ä$"\\% x '
 
 
 def settings(**changes):
@@ -44,6 +49,17 @@ def _read(path):
         return handle.read()
 
 
+def _ask(env):
+    """What OpenSSH would be given as the password."""
+    asked = subprocess.run(
+        [env["SSH_ASKPASS"], "Password:"],
+        env={**os.environ, **env},
+        capture_output=True,
+        check=True,
+    )
+    return asked.stdout.decode("utf-8")
+
+
 class Runner:
     """OpenSSH as the tests want it: records each call and answers from a list."""
 
@@ -51,7 +67,7 @@ class Runner:
         self.calls = []
         self.answers = list(answers)
 
-    async def __call__(self, args, given, cwd):
+    async def __call__(self, args, given, cwd, env=None):
         known = next(
             (a.split("=", 1)[1] for a in args if a.startswith("-oUserKnownHostsFile=")), None
         )
@@ -61,6 +77,8 @@ class Runner:
                 "batch": given.decode().splitlines(),
                 "cwd": cwd,
                 "known": None if known is None else _read(known),
+                "env": env,
+                "askpass_output": None if env is None else _ask(env),
             }
         )
         return self.answers.pop(0) if self.answers else (0, b"", b"")
@@ -128,6 +146,88 @@ def test_switched_on_it_needs_server_user_and_key():
         "backup_remote_host_key_invalid",
     )
     assert settings_problem(settings()) is None
+
+
+def test_a_password_goes_through_the_environment_only(tmp_path, data):
+    runner = Runner()
+    asyncio.run(copier(tmp_path, runner).test(settings(auth="password", password=PASSWORD)))
+    call = runner.calls[0]
+    assert not any(PASSWORD.strip() in arg for arg in call["args"])
+    # sftp -b sets BatchMode=yes by itself, and the first value counts
+    assert call["args"].index("-oBatchMode=no") < call["args"].index("-b")
+    assert "-oPubkeyAuthentication=no" in call["args"] and "-i" not in call["args"]
+    assert "-oNumberOfPasswordPrompts=1" in call["args"]
+    assert "-oPreferredAuthentications=password,keyboard-interactive" in call["args"]
+    assert "-oStrictHostKeyChecking=yes" in call["args"]
+    assert call["env"]["SSH_ASKPASS_REQUIRE"] == "force"
+    assert call["askpass_output"] == PASSWORD + "\n"
+    assert not Path(call["env"]["SSH_ASKPASS"]).exists()  # gone after the run
+
+
+def test_the_password_is_given_once_per_run(tmp_path, data):
+    """A server may offer two ways to type a password; an empty second answer would count there as
+    one more wrong password, so the program is ended instead."""
+    ended = []
+
+    def asked_twice(env):
+        script = env["SSH_ASKPASS"]
+        return subprocess.run(
+            ["sh", "-c", f'"{script}"; "{script}"; echo still here'],
+            env={**os.environ, **env},
+            capture_output=True,
+            check=False,
+        )
+
+    async def twice(args, given, cwd, env=None):
+        found = asked_twice(env)
+        ended.append((found.returncode, found.stdout))
+        return 255, b"", b"Connection closed"
+
+    remote = RemoteCopy(tmp_path / "data", runner=twice)
+    with pytest.raises(RemoteError) as refused:
+        asyncio.run(remote.test(settings(auth="password", password="x")))
+    assert refused.value.code == "copy_auth_failed"
+    assert ended == [(-15, b"x\n")]
+
+
+def test_a_password_login_makes_no_key(tmp_path, data):
+    asyncio.run(copier(tmp_path, Runner()).test(settings(auth="password", password="x")))
+    assert list((data / "ssh").iterdir()) == []
+    assert stat.S_IMODE((data / "ssh").stat().st_mode) == 0o700
+
+
+def test_the_key_login_is_unchanged(tmp_path, data):
+    runner = Runner()
+    asyncio.run(copier(tmp_path, runner).test(settings()))
+    call = runner.calls[0]
+    assert "-oBatchMode=yes" in call["args"] and "-oPasswordAuthentication=no" in call["args"]
+    assert call["env"] is None
+
+
+def test_the_process_gets_the_environment(tmp_path):
+    ran = backup_remote.run_process(
+        ["sh", "-c", 'printf %s "$CFX_T:$PATH"'], b"", None, {"CFX_T": "x"}
+    )
+    assert asyncio.run(ran) == (0, f"x:{os.environ['PATH']}".encode(), b"")
+
+
+def test_the_password_never_shows():
+    assert "geheim" not in repr(settings(auth="password", password="geheim"))
+
+
+def test_a_password_login_needs_a_password():
+    needed = ("password", "backup_remote_password_needed")
+    invalid = ("password", "backup_remote_password_invalid")
+    assert settings_problem(settings(auth="password")) == needed
+    assert settings_problem(settings(enabled=False, auth="password")) is None
+    assert settings_problem(settings(auth="password", password="a\nb")) == invalid
+    assert settings_problem(settings(auth="password", password="a" * 257)) == invalid
+    assert settings_problem(settings(auth="password", password=PASSWORD)) is None
+
+
+def test_a_configuration_without_auth_uses_the_key():
+    assert RemoteSettings.from_settings({"host": "nas"}).auth == "key"
+    assert RemoteSettings.from_settings({"password": Secret(" x ")}).password == " x "
 
 
 def test_the_scan_takes_the_strongest_key(tmp_path):
@@ -267,7 +367,7 @@ def test_a_program_that_hangs_is_killed_and_told_as_unreachable(tmp_path, data):
     async def body():
         started = []
 
-        async def slow(args, given, cwd):
+        async def slow(args, given, cwd, env=None):
             started.append(1)
             return await backup_remote.run_process(["sleep", "30"], given, cwd)
 

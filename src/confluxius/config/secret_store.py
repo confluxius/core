@@ -22,11 +22,21 @@ _NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _DEL = chr(127)
 
 
+def _escaped(char: str) -> str:
+    if ord(char) > 0xFFFF:
+        return f"\\U{ord(char):08x}"
+    return json.dumps(char, ensure_ascii=True)[1:-1].replace(_DEL, "\\u007f")
+
+
 class SecretStore:
     def __init__(self, path: Path, protect: Callable[[Path], None]) -> None:
         self._path = path
         self._protect = protect
         self._lock = asyncio.Lock()
+
+    @property
+    def path(self) -> Path:
+        return self._path
 
     async def put(self, name: str, value: str) -> None:
         """Create or replace the entry `name`."""
@@ -73,8 +83,11 @@ class SecretStore:
     @staticmethod
     def _line(name: str, value: str) -> str:
         # ASCII only: no character of the value may be taken for a line break (U+2028, U+0085 ...)
-        # by a reader; DEL is no YAML text character either
+        # by a reader; DEL is no YAML text character either, and YAML does not join the two
+        # halves JSON writes for a character above U+FFFF
         text = json.dumps(value, ensure_ascii=True).replace(_DEL, "\\u007f")
+        if any(ord(char) > 0xFFFF for char in value):
+            text = '"' + "".join(_escaped(char) for char in value) + '"'
         return f"{name}: {text}"
 
     @staticmethod

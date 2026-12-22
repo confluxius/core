@@ -86,9 +86,11 @@ Statt oder zusätzlich zum Netzlaufwerk kann confluxius jede Sicherung per SFTP 
 
 Die Kopie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-client`, das auf Raspberry Pi OS schon installiert ist. Fehlen sie, zeigt die Seite einen Hinweis.
 
-1. **Benutzer auf dem Server.** Legen Sie dort am besten einen eigenen Benutzer an, etwa `sicherung`, und erlauben Sie ihm die Anmeldung per SSH-Schlüssel. Bei einem Synology-NAS: „Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren“ und „Benutzer → Erweitert → Home-Dienst aktivieren“.
+1. **Benutzer auf dem Server.** Legen Sie dort am besten einen eigenen Benutzer an, etwa `sicherung`, der nur für die Sicherungen da ist und sonst nichts darf. Bei einem Synology-NAS: „Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren“ und „Benutzer → Erweitert → Home-Dienst aktivieren“.
 2. **Seite „Sicherung“ → „Kopie auf einen anderen Server (SFTP)“.** Tragen Sie Server, Port (meist 22), Benutzer und, wenn gewünscht, einen Ordner ein. Leer bedeutet das Home-Verzeichnis des Benutzers. Der Ordner darf keine Zeichen `* ? [ ]` enthalten. confluxius legt darin selbst einen Ordner für dieses Gerät an, aus dem Gerätenamen und einer kurzen Kennung des Geräts, etwa `confluxius-raspi4-1a2b3c4d`; so kommen sich zwei Geräte am selben Ziel nicht ins Gehege.
-3. **Schlüssel eintragen.** Die Seite zeigt den öffentlichen Schlüssel dieses Geräts. Kopieren Sie ihn mit „Schlüssel kopieren“ und hängen Sie ihn auf dem Server an die Datei `~/.ssh/authorized_keys` des Benutzers an, zum Beispiel:
+3. **Anmeldung wählen.** Am einfachsten ist **„Passwort“**: Tragen Sie das Passwort des Benutzers auf dem Server ein, fertig. confluxius speichert es in der Datei `secrets.yaml` auf diesem Gerät, die nur für das Konto von confluxius lesbar ist, und zeigt es nie wieder an. Lassen Sie das Feld später leer, bleibt es, wie es ist. Ändern Sie Server, Port oder Benutzer, müssen Sie es neu eingeben: Ein gespeichertes Passwort geht nie an einen anderen Server.
+
+   Mit **„SSH-Schlüssel“** liegt kein Passwort auf dem Gerät, dafür müssen Sie den Schlüssel einmal auf dem Server hinterlegen, und der Server muss das zulassen (bei manchem gemieteten Speicher geht es nicht). Die Seite zeigt den öffentlichen Schlüssel dieses Geräts. Kopieren Sie ihn mit „Schlüssel kopieren“ und hängen Sie ihn auf dem Server an die Datei `~/.ssh/authorized_keys` des Benutzers an, zum Beispiel:
 
    ```
    mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -96,14 +98,13 @@ Die Kopie braucht die Programme `sftp` und `ssh-keyscan` aus dem Paket `openssh-
    chmod 600 ~/.ssh/authorized_keys
    ```
 
-   Ein Passwort braucht confluxius nicht und speichert auch keines. Der geheime Teil des Schlüssels liegt im Datenverzeichnis unter `ssh/` und ist nur für das Konto von confluxius lesbar.
-4. **„Server prüfen“.** confluxius fragt den Server nach seinem Schlüssel und zeigt dessen Fingerabdruck (`SHA256:…`). Vergleichen Sie ihn mit dem, was der Server selbst sagt (auf einem Linux-Server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), und klicken Sie nur bei Übereinstimmung auf „Fingerabdruck bestätigen“. Meldet sich der Server später mit einem anderen Schlüssel, kopiert confluxius nicht mehr und meldet das.
-5. **„Verbindung testen“** schreibt eine kleine Probedatei in den Ordner und löscht sie wieder.
-6. **Haken „Jede Sicherung auf den Server kopieren“ setzen und „Kopie speichern“.** Die Einstellung gilt sofort, ohne Neustart. Mit „Jetzt kopieren“ geht die neueste Sicherung gleich hinüber.
+   Der geheime Teil des Schlüssels liegt im Datenverzeichnis unter `ssh/` und ist nur für das Konto von confluxius lesbar.
+4. **„Verbindung testen“.** Beim ersten Mal zeigt confluxius den Fingerabdruck des Servers (`SHA256:…`) und fragt, ob das Ihr Server ist; vorher geht kein Passwort hinaus. Vergleichen Sie ihn mit dem, was der Server selbst sagt (auf einem Linux-Server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), und klicken Sie bei Übereinstimmung auf „Ja, vertrauen und weiter“. Der Test läuft dann von selbst weiter: Er schreibt eine kleine Probedatei in den Ordner und löscht sie wieder. Gefragt wird erst wieder, wenn Sie Server oder Port ändern. Meldet sich der Server später mit einem anderen Schlüssel, kopiert confluxius nicht mehr und meldet das; „Verbindung testen“ zeigt dann den neuen Fingerabdruck mit einer Warnung.
+5. **Haken „Jede Sicherung auf den Server kopieren“ setzen und „Einstellungen speichern“.** Die Einstellung gilt sofort, ohne Neustart. Mit „Jetzt kopieren“ geht die neueste Sicherung gleich hinüber.
 
 Die Seite zeigt, wann zuletzt kopiert wurde, und bei einem Fehler den Grund, etwa „Der Server hat die Anmeldung abgelehnt“. Mit eingerichteten [Benachrichtigungen](benachrichtigungen.md) kommt eine Nachricht, wenn die Kopie fehlschlägt und wenn sie wieder klappt. Schlägt die Kopie fehl, bleibt die Sicherung hier trotzdem gültig.
 
-**Wiederherstellen aus der Kopie:** Laden Sie die Datei vom Server herunter (etwa mit WinSCP, FileZilla oder `sftp`) und spielen Sie sie wie unten beschrieben ein. Ein neues Gerät hat einen neuen Schlüssel: Tragen Sie danach dessen öffentlichen Schlüssel auf dem Server ein; Server, Benutzer, Ordner und Fingerabdruck kommen mit der Sicherung zurück.
+**Wiederherstellen aus der Kopie:** Laden Sie die Datei vom Server herunter (etwa mit WinSCP, FileZilla oder `sftp`) und spielen Sie sie wie unten beschrieben ein. Server, Benutzer, Ordner, Fingerabdruck und ein gespeichertes Passwort kommen mit der Sicherung zurück, die Kopie läuft dann weiter. Nur bei der Anmeldung mit SSH-Schlüssel ist noch etwas zu tun: Ein neues Gerät hat einen neuen Schlüssel, tragen Sie dessen öffentlichen Schlüssel auf dem Server ein.
 
 ### Passwort wechseln
 

@@ -33,6 +33,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, tzinfo
 from enum import Enum
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -1155,15 +1156,20 @@ class App:
             self._integrations = self._new_integration_service(versions)
         return self._integrations
 
+    @cached_property
+    def _secret_store(self) -> SecretStore:
+        """One for all who write secrets: its lock keeps their changes apart."""
+        return SecretStore(
+            self.config_file.parent / SECRETS_FILE, self.platform.protect_secret_file
+        )
+
     def _new_integration_service(self, versions: ConfigVersions) -> IntegrationService:
         service = IntegrationService(
             versions,
             hooks=self.live_hooks(),
             settings=lambda: self.settings,
             translator=self.translator,
-            secrets=SecretStore(
-                self.config_file.parent / SECRETS_FILE, self.platform.protect_secret_file
-            ),
+            secrets=self._secret_store,
             secret_settings=self._secret_settings,
             settings_schema=self._settings_schema,
             reviewer=self._review_settings,
@@ -1359,6 +1365,7 @@ class App:
             copier=self.backup_copier,
             keeper=self.backup_keeper,
             versions=self.config_versions,
+            secrets=self._secret_store,
             data_dir=self.platform.data_dir,
             settings=lambda: self.settings,
             yaml_sections=self._yaml_sections,

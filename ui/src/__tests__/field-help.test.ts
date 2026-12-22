@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryHistory } from "vue-router";
 import { buildHelp } from "../../build/helpPages";
+import type { BackupRemote } from "../api/types";
 import BackupCopy from "../components/BackupCopy.vue";
 import MasterEditor from "../components/MasterEditor.vue";
 import StepAddress from "../components/wizard/StepAddress.vue";
@@ -78,11 +79,12 @@ describe("field help links to the manual", () => {
   it("the key help of the backup copy opens the backup section", async () => {
     mockApi({});
     const p = pinia();
-    const remote = {
+    const remote: BackupRemote = {
       available: true,
-      settings: { enabled: false, host: "", port: 22, user: "", folder: "", host_key: "" },
+      settings: { enabled: false, host: "", port: 22, user: "", folder: "", host_key: "", auth: "key" },
       fingerprint: null,
       public_key: "ssh-ed25519 AAAA x",
+      password_set: false,
       device_folder: "x",
       active: false,
       running: false,
@@ -90,6 +92,7 @@ describe("field help links to the manual", () => {
       last_error: null,
     };
     const wrapper = mount(BackupCopy, { props: { remote, canEdit: true, readOnly: false }, global: { plugins: [p] } });
+    await wrapper.get("[data-test=copy-auth-key]").setValue(true);
     await wrapper.get(`[data-test=copy-key] ~ .help ${LINK}`).trigger("click");
     expect(useHelp().topic).toEqual(FIELD_HELP.backup);
   });
@@ -97,11 +100,12 @@ describe("field help links to the manual", () => {
   it("the fingerprint help links the SFTP section", async () => {
     mockApi({ "POST /api/v1/backups/remote/scan": reply(200, { host_key: "ssh-ed25519 AAAA", fingerprint: "SHA256:abc" }) });
     const p = pinia();
-    const remote = {
+    const remote: BackupRemote = {
       available: true,
-      settings: { enabled: false, host: "nas", port: 22, user: "u", folder: "", host_key: "" },
+      settings: { enabled: false, host: "nas", port: 22, user: "u", folder: "", host_key: "", auth: "key" },
       fingerprint: null,
       public_key: "ssh-ed25519 AAAA x",
+      password_set: false,
       device_folder: "x",
       active: false,
       running: false,
@@ -109,7 +113,7 @@ describe("field help links to the manual", () => {
       last_error: null,
     };
     const wrapper = mount(BackupCopy, { props: { remote, canEdit: true, readOnly: false }, global: { plugins: [p] } });
-    await wrapper.get("[data-test=copy-scan]").trigger("click");
+    await wrapper.get("[data-test=copy-test]").trigger("click");
     await flushPromises();
     await wrapper.get(`[data-test=copy-scanned] ${LINK}`).trigger("click");
     expect(useHelp().topic).toEqual(FIELD_HELP.backupFingerprint);

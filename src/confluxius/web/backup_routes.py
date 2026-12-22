@@ -27,7 +27,10 @@ _REMOTE = {
     "user": (str, 64),
     "folder": (str, 512),
     "host_key": (str, 4096),
+    "auth": (str, 8),
+    "password": (str, 1024),  # its own limit is told in words
 }
+_LOGINS = ("key", "password")
 
 
 class BackupApi(Protocol):
@@ -87,6 +90,8 @@ def _fits(name: str, value: object) -> bool:
         return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
     if kind is bool:
         return isinstance(value, bool)
+    if name == "auth":
+        return value in _LOGINS
     return isinstance(value, str) and len(value) <= longest
 
 

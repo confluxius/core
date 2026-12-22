@@ -224,6 +224,8 @@ BACKUP_SCHEMA = Field(
                 "user": Field(kind="string", maximum=64, default=""),
                 "folder": Field(kind="string", maximum=512, default=""),
                 "host_key": Field(kind="string", maximum=4096, default=""),
+                "auth": Field(kind="choice", choices=("key", "password"), default="key"),
+                "password": Field(kind="string", secret=True, maximum=256, default=""),
             },
         ),
     },
@@ -1063,7 +1065,8 @@ def load_config(
     raw: object = yaml_data
     origins: Origins = {}
     if version is not None:
-        converted = VersionDocument(version.revision, from_json_secrets(version.content))
+        content = _without_lost_password(from_json_secrets(version.content), secrets)
+        converted = VersionDocument(version.revision, content)
         merged = merge(yaml_data, converted, loaded.lines)
         # clear text is reported whatever else the merge finds: a draft with other issues
         # is stored, and its secrets must never reach config.db
@@ -1087,6 +1090,21 @@ def load_config(
         result.config = None
         result.issues = [result.locate(issue) for issue in issues]
     return result
+
+
+def _without_lost_password(content: object, secrets: Mapping) -> object:
+    """A version whose password for the copy of the backups is not in the secrets file (after a
+    restore of the data alone, for example), without it: the copy then stands still, but the
+    platform runs. Any other missing secret stays an error."""
+    storage = content.get("storage") if isinstance(content, Mapping) else None
+    backup = storage.get("backup") if isinstance(storage, Mapping) else None
+    remote = backup.get("remote") if isinstance(backup, Mapping) else None
+    password = remote.get("password") if isinstance(remote, Mapping) else None
+    if not isinstance(password, SecretRef) or password.name in secrets:
+        return content
+    log.warning("the password for the copy of the backups is missing in the secrets file")
+    remote = {key: value for key, value in remote.items() if key != "password"}
+    return {**content, "storage": {**storage, "backup": {**backup, "remote": remote}}}
 
 
 def _without_language(path: Path, schema: Field, data: object) -> object:

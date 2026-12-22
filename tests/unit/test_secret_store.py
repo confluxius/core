@@ -36,6 +36,12 @@ def test_remove_keeps_the_other_entries_and_a_valid_file(tmp_path):
     asyncio.run(store.remove("fehlt"))  # no entry, no file problem
 
 
+@pytest.mark.parametrize("value", ["a\U0001f600b", "\U0010ffff", "\\ud83d\\ude00", "ä\u2028\x7f"])
+def test_every_character_comes_back(tmp_path, value):
+    asyncio.run(store_of(tmp_path).put("x", value))
+    assert read(tmp_path) == {"x": value}
+
+
 def test_remove_without_a_file_does_nothing(tmp_path):
     asyncio.run(store_of(tmp_path).remove("x"))
     assert not (tmp_path / "secrets.yaml").exists()

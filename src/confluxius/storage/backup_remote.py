@@ -1,7 +1,9 @@
 """The copy of each backup to another server over SFTP, with the OpenSSH of the system.
 
-The device has a key of its own (ed25519, `ssh/id_ed25519` in the data directory, readable for
-the account of the platform only); its public half is entered on the server. The server is
+The login is a password or a key. The key is the device's own (ed25519, `ssh/id_ed25519` in the
+data directory, readable for the account of the platform only); its public half is entered on the
+server. OpenSSH asks for the password through a small script (SSH_ASKPASS) that prints it from the
+environment of that one process: it is in no argument, no file and no log. The server is
 known by the key it showed when it was checked and the operator confirmed it: any other key
 stops the copy. Nothing of the user's own SSH setup is used (`-F /dev/null`, no agent, no
 known_hosts of the account).
@@ -28,10 +30,11 @@ import shutil
 import socket
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from confluxius.plugin_api import Secret
 from confluxius.storage.backup_package import dated_names, outdated
 
 log = logging.getLogger(__name__)
@@ -42,6 +45,20 @@ ALIAS = "confluxius-backup"
 PROBE = ".confluxius-probe"
 PART = ".part"
 MAX_FOLDER = 512
+MAX_PASSWORD = 256
+PASSWORD_ENV = "CONFLUXIUS_COPY_PASSWORD"  # the name of the variable
+# It answers once per run. A server may offer two ways to type a password, and OpenSSH would send
+# an empty answer for the second, which counts there as one more wrong password: the script ends
+# the program that asks instead.
+ASKPASS = f"""#!/bin/sh
+if mkdir "$0.asked" 2>/dev/null; then
+  printf '%s\\n' "${PASSWORD_ENV}"
+else
+  : > "$0.again"
+  kill "$PPID"
+  exit 1
+fi
+"""
 SCAN_SECONDS = 20.0
 TEST_SECONDS = 90.0
 LIST_SECONDS = 180.0
@@ -105,6 +122,8 @@ class RemoteSettings:
     user: str = ""
     folder: str = ""
     host_key: str = ""  # "<type> <base64>", as confirmed
+    auth: str = "key"  # or "password"
+    password: str = field(default="", repr=False)
 
     @classmethod
     def from_settings(cls, raw: object) -> RemoteSettings:
@@ -117,11 +136,22 @@ class RemoteSettings:
             user=str(raw.get("user", "")).strip(),
             folder=str(raw.get("folder", "")).strip(),
             host_key=str(raw.get("host_key", "")).strip(),
+            auth=str(raw.get("auth", "key")),
+            password=_clear(raw.get("password")),
         )
 
     @property
     def complete(self) -> bool:
         return bool(self.host and self.user and self.host_key)
+
+    @property
+    def login(self) -> tuple[str, int, str]:
+        """Whom a password is for: it is never sent to another server or for another user."""
+        return self.host, self.port, self.user
+
+    @property
+    def by_password(self) -> bool:
+        return self.auth == "password"
 
 
 def host_problem(host: str) -> str | None:
@@ -140,6 +170,12 @@ def folder_problem(folder: str) -> str | None:
         or any(not c.isprintable() or c in '"\\*?[]' for c in folder)
     )
     return "backup_remote_folder_invalid" if bad else None
+
+
+def password_problem(password: str) -> str | None:
+    """A line break would end the answer to OpenSSH, no system takes control characters."""
+    bad = len(password) > MAX_PASSWORD or not password.isprintable()
+    return "backup_remote_password_invalid" if bad else None
 
 
 def key_problem(host_key: str) -> str | None:
@@ -163,6 +199,7 @@ def settings_problem(settings: RemoteSettings) -> tuple[str, str] | None:
         ("user", settings.user, user_problem),
         ("folder", settings.folder, folder_problem),
         ("host_key", settings.host_key, key_problem),
+        ("password", settings.password, password_problem),
     )
     for name, value, check in checks:
         if value or name == "folder":
@@ -173,6 +210,8 @@ def settings_problem(settings: RemoteSettings) -> tuple[str, str] | None:
         return "port", "backup_remote_port_invalid"
     if settings.enabled and not settings.complete:
         return "host_key" if settings.host and settings.user else "host", "backup_remote_incomplete"
+    if settings.enabled and settings.by_password and not settings.password:
+        return "password", "backup_remote_password_needed"
     return None
 
 
@@ -207,12 +246,23 @@ def public_key(data_dir: Path) -> str:
     return public.read_text(encoding="ascii").strip()
 
 
+def _clear(password: object) -> str:
+    """The text of a password; nothing for a reference that is not filled in."""
+    if isinstance(password, Secret):
+        return password.reveal()
+    return password if isinstance(password, str) else ""
+
+
+def _own_folder(folder: Path) -> None:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+
+
 def _make_key(folder: Path, private: Path, public: Path) -> None:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(folder, 0o700)
+    _own_folder(folder)
     key = Ed25519PrivateKey.generate()
     secret = key.private_bytes(
         serialization.Encoding.PEM,
@@ -236,12 +286,16 @@ def _make_key(folder: Path, private: Path, public: Path) -> None:
 
 # --- running OpenSSH ---
 
-Runner = Callable[[list[str], bytes, Path | None], Awaitable[tuple[int, bytes, bytes]]]
+Runner = Callable[
+    [list[str], bytes, Path | None, Mapping[str, str] | None], Awaitable[tuple[int, bytes, bytes]]
+]
 TIMED_OUT = (-1, b"", b"Timeout, server")  # what a program that took too long is told as
 
 
-async def run_process(args: list[str], given: bytes, cwd: Path | None) -> tuple[int, bytes, bytes]:
-    """(exit code, out, err) of a program; cancelled (also by a timeout around it), the
+async def run_process(
+    args: list[str], given: bytes, cwd: Path | None, env: Mapping[str, str] | None = None
+) -> tuple[int, bytes, bytes]:
+    """(exit code, out, err) of a program, with `env` on top of the environment; cancelled (also by a timeout around it), the
     program is killed."""
     process = await asyncio.create_subprocess_exec(
         *args,
@@ -249,6 +303,7 @@ async def run_process(args: list[str], given: bytes, cwd: Path | None) -> tuple[
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         cwd=cwd,
+        env=None if env is None else {**os.environ, **env},
         start_new_session=True,
     )
     try:
@@ -288,6 +343,33 @@ def _remote_folder(settings: RemoteSettings, device: str) -> str:
 
 def _algorithms(key_type: str) -> str:
     return "rsa-sha2-512,rsa-sha2-256,ssh-rsa" if key_type == "ssh-rsa" else key_type
+
+
+def _key_login(key: Path) -> list[str]:
+    return [
+        "-i",
+        str(key),
+        "-oIdentitiesOnly=yes",
+        "-oBatchMode=yes",
+        "-oPasswordAuthentication=no",
+        "-oKbdInteractiveAuthentication=no",
+    ]
+
+
+# One try only (see also ASKPASS): a server may lock the account after a few wrong passwords.
+# BatchMode stands before
+# `-b`, which sets it to yes: OpenSSH keeps the first value it reads.
+_PASSWORD_LOGIN = (
+    "-oBatchMode=no",
+    "-oPubkeyAuthentication=no",
+    "-oPreferredAuthentications=password,keyboard-interactive",
+    "-oNumberOfPasswordPrompts=1",
+)
+
+
+def _asked_again(run: str) -> bool:
+    """Whether the server wanted a password a second time (see ASKPASS)."""
+    return Path(run, "askpass.again").exists()
 
 
 class RemoteCopy:
@@ -331,49 +413,67 @@ class RemoteCopy:
         raise RemoteError("copy_unreachable" if code != 0 or not out else "copy_failed")
 
     async def _call(
-        self, args: list[str], given: bytes, cwd: Path | None, seconds: float
+        self,
+        args: list[str],
+        given: bytes,
+        cwd: Path | None,
+        seconds: float,
+        env: Mapping[str, str] | None = None,
     ) -> tuple[int, bytes, bytes]:
         try:
             async with asyncio.timeout(seconds):
-                return await self._run(args, given, cwd)
+                return await self._run(args, given, cwd, env)
         except TimeoutError:
             return TIMED_OUT
 
-    def _known_hosts(self, host_key: str) -> str:
-        """A known_hosts file for one run that knows only the confirmed key; its path."""
-        public_key(self._data_dir)  # the key is there before the first connection
-        handle, known = tempfile.mkstemp(prefix="known_hosts-", dir=self._data_dir / KEY_DIR)
-        with os.fdopen(handle, "w", encoding="ascii") as out:
-            out.write(f"{ALIAS} {host_key}\n")
-        return known
+    def _prepare(self, settings: RemoteSettings) -> Path:
+        """The folder for the files of a run; with the key login, the key is there after it."""
+        folder = self._data_dir / KEY_DIR
+        if settings.by_password:
+            _own_folder(folder)
+        else:
+            public_key(self._data_dir)
+        return folder
+
+    def _run_files(self, settings: RemoteSettings, folder: Path) -> dict[str, str] | None:
+        """Into `folder` of one run: a known_hosts file that knows only the confirmed key and,
+        for a password, the script OpenSSH asks; the environment the program needs."""
+        (folder / "known_hosts").write_text(f"{ALIAS} {settings.host_key}\n", encoding="ascii")
+        if not settings.by_password:
+            return None
+        script = folder / "askpass"
+        script.write_text(ASKPASS, encoding="ascii")
+        script.chmod(0o700)
+        return {
+            "SSH_ASKPASS": str(script),
+            "SSH_ASKPASS_REQUIRE": "force",
+            PASSWORD_ENV: settings.password,
+        }
 
     async def _sftp(
         self, settings: RemoteSettings, batch: list[str], seconds: float, cwd: Path | None = None
     ) -> str:
         """Run a batch of sftp commands; its output. A line with a leading `-` may fail."""
         key_type = settings.host_key.split()[0]
-        known = await asyncio.to_thread(self._known_hosts, settings.host_key)
-        try:
+        folder = await asyncio.to_thread(self._prepare, settings)
+        with tempfile.TemporaryDirectory(prefix="run-", dir=folder) as run:
+            env = await asyncio.to_thread(self._run_files, settings, Path(run))
             args = [
                 "sftp",
+                *(_PASSWORD_LOGIN if settings.by_password else ()),
                 "-b",
                 "-",
                 "-F",
                 "/dev/null",
-                "-i",
-                str(self._key),
+                *(() if settings.by_password else _key_login(self._key)),
                 *(
                     f"-o{option}"
                     for option in (
                         f"HostName={settings.host}",
                         f"Port={settings.port}",
                         f"User={settings.user}",
-                        "IdentitiesOnly=yes",
                         "IdentityAgent=none",
-                        "BatchMode=yes",
-                        "PasswordAuthentication=no",
-                        "KbdInteractiveAuthentication=no",
-                        f"UserKnownHostsFile={known}",
+                        f"UserKnownHostsFile={run}/known_hosts",
                         "GlobalKnownHostsFile=/dev/null",
                         f"HostKeyAlias={ALIAS}",
                         f"HostKeyAlgorithms={_algorithms(key_type)}",
@@ -387,10 +487,10 @@ class RemoteCopy:
                 ALIAS,
             ]
             given = "".join(f"{line}\n" for line in batch).encode("utf-8")
-            code, out, err = await self._call(args, given, cwd, seconds)
-        finally:
-            with contextlib.suppress(OSError):
-                os.unlink(known)
+            code, out, err = await self._call(args, given, cwd, seconds, env)
+            again = _asked_again(run)
+        if code != 0 and again:  # the password was refused
+            raise RemoteError("copy_auth_failed")
         if code != 0:
             raise RemoteError(kind_of(err))
         return out.decode("utf-8", "replace")
@@ -399,8 +499,8 @@ class RemoteCopy:
         """Log in, make the folder of the device, write a small file there and remove it."""
         folder = self.folder(settings)
         probe = f"{folder}/{PROBE}"
-        public_key(self._data_dir)
-        with tempfile.TemporaryDirectory(dir=self._data_dir / KEY_DIR) as work:
+        own = await asyncio.to_thread(self._prepare, settings)
+        with tempfile.TemporaryDirectory(dir=own) as work:
             await asyncio.to_thread(Path(work, PROBE).write_text, "confluxius\n", "ascii")
             await self._sftp(
                 settings,

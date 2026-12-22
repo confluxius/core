@@ -771,6 +771,7 @@ export interface BackupRemoteSettings {
   folder: string;
   /** "<type> <base64>", as confirmed; empty while none is. */
   host_key: string;
+  auth: "key" | "password";
 }
 
 /** What the page shows of the copy; host, user, folder, key and paths are empty or null for a
@@ -781,6 +782,8 @@ export interface BackupRemote {
   settings: BackupRemoteSettings;
   fingerprint: string | null;
   public_key: string | null;
+  /** A password is stored; it is never sent to the page. */
+  password_set: boolean;
   /** Where the files go on the server, with the folder of this device. */
   device_folder: string | null;
   /** Switched on and complete: a copy follows every backup. */
@@ -793,7 +796,7 @@ export interface BackupRemote {
 /** A change of the backup settings as typed: a keep that is no number goes as text, and the
  * platform says what is wrong with it. */
 export type BackupSettingsChange = Partial<
-  Omit<BackupSettingsValues, "keep"> & { keep: number | string; remote: Partial<BackupRemoteSettings> }
+  Omit<BackupSettingsValues, "keep"> & { keep: number | string; remote: Partial<BackupRemoteSettings & { password: string }> }
 >;
 
 export interface BackupFile {
