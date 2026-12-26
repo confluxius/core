@@ -79,10 +79,16 @@ function nameText(p: RawPoint, known: readonly string[]): string {
   return `${p.point} = ${valueText(p, known)}${reason}`;
 }
 
+/** A number stays whole: its decimal places are no serial number. */
+function decodedText(decoded: unknown, known: readonly string[]): string {
+  const text = String(decoded);
+  return NUMBER.test(text) ? text : scrub(text, true, known);
+}
+
 function pointLine(p: RawPoint, addressing: string, known: readonly string[]): string {
   if (p.role === "computed") return `${nameText(p, known)} · berechnet aus ${p.refs.join(", ")}`;
   const parts = [nameText(p, known), placeText(p, addressing, known), rawText(p, addressing, known)];
-  if (BINARY.has(p.raw_kind) && p.decoded !== null) parts.push(`dekodiert ${scrub(String(p.decoded), true, known)}`);
+  if (BINARY.has(p.raw_kind) && p.decoded !== null) parts.push(`dekodiert ${decodedText(p.decoded, known)}`);
   if (p.role === "postprocess") parts.push("vom Plugin nachbearbeitet");
   return parts.filter((part) => part !== null).join(" · ");
 }

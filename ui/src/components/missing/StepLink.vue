@@ -12,6 +12,7 @@ import {
 import { t } from "../../text";
 import BusySpinner from "../BusySpinner.vue";
 import ConfirmDialog from "../ConfirmDialog.vue";
+import LineFields from "../LineFields.vue";
 
 const store = useSubmission();
 const choices = ["serial_listen", "serial_request", "pi_query", "modbus_tcp", "modbus_rtu", "http", "other", "unknown"] as const;
@@ -135,10 +136,13 @@ function change(): void {
       </div>
     </fieldset>
 
-    <div v-if="piSerial" class="field">
-      <label for="missing-pi-baudrate">{{ t("missing.link.baudrate") }}</label>
-      <input id="missing-pi-baudrate" v-model="store.params.piBaudrate" class="data" inputmode="numeric" data-test="pi-baudrate" />
-    </div>
+    <fieldset v-if="piSerial" class="group">
+      <legend>{{ t("line.title") }}</legend>
+      <div class="field">
+        <label for="missing-pi-baudrate">{{ t("line.baudrate") }}</label>
+        <input id="missing-pi-baudrate" v-model="store.params.piBaudrate" class="data" inputmode="numeric" data-test="pi-baudrate" />
+      </div>
+    </fieldset>
     <template v-if="piNetwork">
       <div class="field">
         <label for="missing-pi-host">{{ t("missing.link.pi_host") }}</label>
@@ -161,34 +165,14 @@ function change(): void {
       </div>
     </template>
 
-    <div v-if="store.connection === 'modbus_rtu' || store.connection === 'serial_request'" class="row">
-      <div class="field">
-        <label for="missing-baudrate">{{ t("missing.link.baudrate") }}</label>
-        <input id="missing-baudrate" v-model="store.params.baudrate" class="data" inputmode="numeric" data-test="baudrate" />
-      </div>
-      <div class="field">
-        <label for="missing-bytesize">{{ t("missing.link.bytesize") }}</label>
-        <select id="missing-bytesize" v-model="store.params.bytesize" data-test="bytesize">
-          <option :value="7">7</option>
-          <option :value="8">8</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="missing-parity">{{ t("missing.link.parity") }}</label>
-        <select id="missing-parity" v-model="store.params.parity" data-test="parity">
-          <option value="N">N</option>
-          <option value="E">E</option>
-          <option value="O">O</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="missing-stopbits">{{ t("missing.link.stopbits") }}</label>
-        <select id="missing-stopbits" v-model="store.params.stopbits" data-test="stopbits">
-          <option :value="1">1</option>
-          <option :value="2">2</option>
-        </select>
-      </div>
-    </div>
+    <LineFields
+      v-if="store.connection === 'modbus_rtu' || store.connection === 'serial_request'"
+      v-model:baudrate="store.params.baudrate"
+      v-model:bytesize="store.params.bytesize"
+      v-model:parity="store.params.parity"
+      v-model:stopbits="store.params.stopbits"
+      id-prefix="missing"
+    />
 
     <template v-if="modbus">
       <div class="field">

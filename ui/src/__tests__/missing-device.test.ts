@@ -482,7 +482,9 @@ describe("the check when leaving the connection step", () => {
     expect(help).toContain("Ein anderes Gerät");
     expect(help).toContain("Weiß ich nicht");
     expect(wrapper.find("[data-test=listen-help]").exists()).toBe(false);
-    for (const test of ["baudrate", "bytesize", "parity", "stopbits"]) expect(wrapper.find(`[data-test=${test}]`).exists()).toBe(true);
+    for (const test of ["baudrate", "bytesize", "parity", "stopbits"]) {
+      expect(wrapper.get(`[data-test=${test}]`).element.closest("fieldset")?.querySelector("legend")?.textContent).toBe("Einstellungen der Leitung");
+    }
     expect(wrapper.find("[data-test=sole-master]").exists()).toBe(false);
   });
 
@@ -645,6 +647,7 @@ describe("a device with a PI protocol", () => {
     await wrapper.get("[data-test=connection-pi_query]").setValue(true);
     expect(wrapper.get("[data-test=pi-help]").text()).toContain("stellt nichts ein");
     expect(instance(wrapper.get("[data-test=pi-baudrate]").element, HTMLInputElement).value).toBe("2400");
+    expect(wrapper.get("[data-test=pi-baudrate]").element.closest("fieldset")?.querySelector("legend")?.textContent).toBe("Einstellungen der Leitung");
     expect(wrapper.find("[data-test=parity]").exists()).toBe(false);
     expect(next(wrapper).element.disabled).toBe(true);
     expect(wrapper.get("[data-test=link-problem]").text()).toBeTruthy();

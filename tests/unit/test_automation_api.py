@@ -10,7 +10,7 @@ from web_fakes import FakeProvider, request
 from confluxius.automation_service import AutomationService
 from confluxius.core.automation import RuleStatus
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import ChangeResult
+from confluxius.version_changes import ChangeResult
 from confluxius.web.api import create_app
 
 URL = "/api/v1/automations"

@@ -55,7 +55,7 @@ Unter „Stammdaten“ stellen Sie Name der Anlage (Pflichtfeld), Sprache der Pl
 
 ## Übersicht
 
-Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.8.0 ist aktuell · geprüft am 19.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
+Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.9.0 ist aktuell · geprüft am 19.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
 
 - **Prozessorlast**, **Taktrate**, **Arbeitsspeicher**, **Auslagerungsspeicher** („nicht eingerichtet“, wenn das System keinen hat), **Speicherplatz** des Datenverzeichnisses und **Datenbank** (Größe, bei gesetzter Grenze „von“ der Grenze). Wo es einen Anteil gibt, zeigt ein Balken ihn.
 - **Sonnenaufgang** und **Sonnenuntergang** von heute als Uhrzeit („08:03 Uhr“) am Standort der Anlage, in der Ortszeit des Standorts und nicht der des Browsers. Ohne Standort in den Stammdaten oder in Polartag und Polarnacht steht dort „nicht verfügbar“.
@@ -66,7 +66,19 @@ Ganz oben steht, wenn es etwas zu melden gibt, ein gemeldeter Ausfall eines übe
 
 ## Geräte
 
-Die Liste gruppiert nach Art (Stromzähler, Wechselrichter, Shelly …). Jede Zeile zeigt Name und Typ, den Anschluss (Instanz und Plugin), den Hauptwert (die erste Leistungsgröße in W oder kW) und den Zustand als Text mit Punkt. Werte laufen live über den Ereignisstrom; bricht die Verbindung ab, zeigt die Seite einen Hinweis und liest nach dem Wiederverbinden alles neu. „Probleme“ filtert auf Geräte, deren Instanz nicht läuft. Neue Geräte legt der Assistent „+ Gerät einrichten“ an, ohne Neustart (`docs/admin/geraet-einrichten.md`); Jedes im Assistenten angelegte Gerät hat „Bearbeiten“ (Adresse, Rollen) und „Entfernen“ (die Daten bleiben), beides ohne Neustart (`docs/admin/geraet-aendern-entfernen.md`); Geräte aus der YAML-Datei zeigen „Gesperrt“. Entfernte Geräte stehen nicht mehr in der Liste. Wartet eine Änderung auf einen Neustart, sagt das die Leiste oben (siehe „Stammdaten“).
+Die Liste gruppiert nach Art (Stromzähler, Wechselrichter, Shelly …). Jede Zeile zeigt Name und Typ, den Anschluss (Instanz und Plugin), den Hauptwert (die erste Leistungsgröße in W oder kW) und den Zustand als Text mit Punkt. Werte laufen live über den Ereignisstrom; bricht die Verbindung ab, zeigt die Seite einen Hinweis und liest nach dem Wiederverbinden alles neu. „Probleme“ filtert auf Geräte, deren Instanz nicht läuft. Neue Geräte legt der Assistent „+ Gerät einrichten“ an, ohne Neustart (`docs/admin/geraet-einrichten.md`). Jedes im Assistenten angelegte Gerät hat „Bearbeiten“ (Adresse, Rollen) und „Entfernen“ (die Daten bleiben), beides ohne Neustart (`docs/admin/geraet-aendern-entfernen.md`); Geräte aus der YAML-Datei zeigen „Gesperrt“. Entfernte Geräte stehen nicht mehr in der Liste. Wartet eine Änderung auf einen Neustart, sagt das die Leiste oben (siehe „Stammdaten“).
+
+**Reihenfolge ändern.** Mit dem Knopf „Reihenfolge ändern“ über der Liste legen Sie fest, welche Gerätearten oben stehen. Die Pfeile schieben eine Art nach oben oder unten; nach dem Speichern gilt die Reihenfolge sofort und für alle Benutzer, auch auf der Übersicht und bei der Geräteauswahl der Exporte. Kommt später eine neue Geräteart dazu, steht sie am Ende. „Zurücksetzen“ und danach „Speichern“ stellt die ursprüngliche Reihenfolge wieder her. Den Knopf sehen nur Benutzer, die etwas ändern dürfen, und erst ab zwei Gerätearten. Steht `device_order` in `confluxius.yaml`, lässt sich die Reihenfolge nur dort ändern.
+
+Der Zustand sagt, ob das Gerät gerade Werte liefert, nicht nur, ob es eingerichtet ist:
+
+- **Verbunden:** Es kommen gültige Werte an.
+- **Nicht erreichbar:** Das Gerät ist eingerichtet, antwortet aber nicht; kein Wert ist verfügbar. Das gilt auch für einen Wechselrichter, der nachts abschaltet.
+- **Werte nicht aktuell:** Es gibt Werte, aber die Leistung ist veraltet, oder kein Wert ist gültig.
+- **Wartet auf Werte:** Es ist noch kein Wert angekommen.
+- **Hat noch nicht geantwortet:** Das Gerät ist eingerichtet, hat sich aber noch nie gemeldet.
+
+Läuft die Einrichtung selbst nicht, steht dort der Grund, zum Beispiel „Einstellungen ungültig“ oder „Angehalten“.
 
 Der Anschluss zeigt Instanz und Plugin, weil die API Port oder Adresse nicht herausgibt.
 

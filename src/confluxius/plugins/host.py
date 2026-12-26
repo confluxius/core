@@ -18,6 +18,7 @@ from confluxius.core.bus import EventBus
 from confluxius.core.clock import CANCEL_GRACE, Clock, abandon, wait_tasks, within
 from confluxius.core.diagnostics import frames_text
 from confluxius.core.display import EffectiveDisplay, effective_display
+from confluxius.core.draftload import is_number
 from confluxius.core.events import PluginStateChanged
 from confluxius.core.export_selection import ExportSelection
 from confluxius.core.history import HistoryExportAccess
@@ -31,7 +32,7 @@ from confluxius.core.registry import (
     device_uid,
 )
 from confluxius.core.schedule import ScheduleSet
-from confluxius.core.scheduler import LastRun, NightMode, ReadJob, Scheduler, run_once
+from confluxius.core.scheduler import NightMode, ReadJob, Scheduler
 from confluxius.core.series import SeriesAccess
 from confluxius.core.sources import SourceSelector
 from confluxius.core.state import StateManager
@@ -43,29 +44,18 @@ from confluxius.plugin_api import (
     Discovery,
     Plugin,
     PluginError,
-    Priority,
     ProfileVariant,
-    ReadGroup,
     SiteLocation,
     WritePoint,
-    firmware_numbers,
     writes,
 )
 from confluxius.plugin_api.contracts import PluginKind
+from confluxius.plugin_api.profile_device import INTERVAL
 from confluxius.plugin_api.schema import Issue, validate
 from confluxius.plugins.context import HostContext, RoleFinding, RoleOverrides
+from confluxius.plugins.device_identity import DeviceIdentity, identity_job
 from confluxius.plugins.discovery import BUILTIN_ROOT, Candidate
-from confluxius.plugins.identity import (
-    UNKNOWN,
-    Identity,
-    IdentityReport,
-    firmware_excluded,
-    identification_points,
-    identity_from_run,
-    merge,
-    report_for,
-    restrict_discovery,
-)
+from confluxius.plugins.identity import IdentityReport
 from confluxius.plugins.problems import CONFIGURATION_CODES, PluginProblem
 from confluxius.plugins.profile_check import (
     STATE_MODIFIED,
@@ -81,13 +71,6 @@ from confluxius.plugins.source_watch import SourceGraph
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
-
-IDENTIFY_GROUP = "identify"
-IDENTIFY_FIRST_RETRY = 30.0  # seconds until the first new try if the start could not read it
-IDENTIFY_RETRY = 600.0  # between tries while the identification is unread
-IDENTIFY_REREAD = 86_400.0  # between reads once it is known
-IDENTIFY_SKIP_RETRY = 60.0  # between looks while a due read is held back by the night
-IDENTIFY_READ_BUDGET = 5.0  # at most this long (and a third of the setup budget)
 
 
 class InstanceState(StrEnum):
@@ -160,6 +143,13 @@ class InstanceStatus:
     next_retry_in: float | None
     entry_issues: tuple[Issue, ...] = ()  # paths from the configuration root
     counters: Mapping[str, int] = field(default_factory=dict)  # of the running plugin
+    title: str = ""  # the name the person gave the device
+    expects_device: bool = False  # a device or service: it registers one once it has answered
+
+
+def _expects_device(candidate: Candidate | None) -> bool:
+    manifest = None if candidate is None else candidate.manifest
+    return manifest is not None and manifest.kind in (PluginKind.DEVICE, PluginKind.SERVICE)
 
 
 def _first_time(inst: _Instance, question: str) -> int:
@@ -185,13 +175,7 @@ class _Instance:
     context: HostContext | None = None
     group: SupervisedGroup | None = None
     task: asyncio.Task[None] | None = None
-    # identification (profiles with `identify`): the discovery before the firmware filter, what
-    # was learned, the job that reads it (never handed to the scheduler) and the re-reading task
-    discovery_raw: Discovery | None = None
-    identity_report: IdentityReport | None = None
-    identity_job: ReadJob | None = None
-    identity_task: asyncio.Task[None] | None = None
-    firmware_confirmed: bool = False  # the firmware text came from the device, not the registry
+    identity: DeviceIdentity | None = None  # who the device is (profiles with `identify`)
     uses_location: bool = False  # it read the site location: a change starts it again
     leaving: bool = False  # it is being removed: nothing starts it again
     # one at a time ends a run: a restart for a new location, or the removal
@@ -246,39 +230,6 @@ def _chosen_profile(
     return profile, None
 
 
-def _no_publish(*_: object) -> bool:
-    return False
-
-
-def _reads_firmware(job: ReadJob) -> bool:
-    identify = job.profile.identify
-    return identify is not None and identify.firmware_point in job.group.points
-
-
-def _identify_delay(
-    identity: Identity, inst: _Instance, job: ReadJob, *, first: bool, skipped: bool, failed: bool
-) -> float:
-    """How long to wait before the next look at the identification."""
-    if skipped:
-        return IDENTIFY_SKIP_RETRY  # look again soon: the night may be over
-    if not identity.read:
-        return IDENTIFY_FIRST_RETRY if first else IDENTIFY_RETRY
-    if failed or (not inst.firmware_confirmed and _reads_firmware(job)):
-        return IDENTIFY_RETRY  # a new plan failed, or the firmware is not confirmed yet
-    return IDENTIFY_REREAD
-
-
-def _offline_expected(job: ReadJob) -> bool:
-    """Is the device expected to be silent now? The rule is not ours: a failing one counts as no."""
-    check = job.offline_expected
-    if check is None:
-        return False
-    try:
-        return bool(check())
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _frames(error: BaseException) -> str:
     # file, line and function only: source lines and messages can carry values
     return frames_text(error.__traceback__)
@@ -313,6 +264,16 @@ async def _passed(lock: asyncio.Lock) -> None:
     """Return once whoever holds the lock now has let go of it."""
     async with lock:
         pass  # holding it once is all: whoever had it before is done
+
+
+def _interval_setting(plugin: Plugin, context: HostContext) -> float | None:
+    """The plugin setting `interval_seconds` in effect; None for a plugin without it."""
+    schema = getattr(plugin, "settings_schema", None)
+    field = None if schema is None else (schema.fields or {}).get(INTERVAL)
+    if field is None:
+        return None
+    value = context.settings.get(INTERVAL, field.default)
+    return float(value) if is_number(value) else None
 
 
 class PluginHost:
@@ -548,7 +509,7 @@ class PluginHost:
         """What the host learned about the device of an instance (identification read, checks
         against its profile, suggestions); None if the instance has no identification."""
         inst = self._instances.get(instance_id)
-        return None if inst is None else inst.identity_report
+        return None if inst is None or inst.identity is None else inst.identity.report
 
     def profile_check_record(self, instance_id: str) -> dict[str, object] | None:
         """The confirmation stored with an instance, in the form of its configuration entry;
@@ -569,7 +530,8 @@ class PluginHost:
         profile, variant = _chosen_profile(inst.config, profiles)
         if profile is None or variant is None:
             return None
-        identity = None if inst.identity_report is None else inst.identity_report.identity
+        report = None if inst.identity is None else inst.identity.report
+        identity = None if report is None else report.identity
         return {
             "profile": profile.key,
             "variant": variant.name,
@@ -647,7 +609,7 @@ class PluginHost:
             return STATE_NOT_REQUIRED
         if inst.config.profile_modified:
             return STATE_MODIFIED
-        report = inst.identity_report
+        report = None if inst.identity is None else inst.identity.report
         return check_state(
             profile,
             variant,
@@ -674,6 +636,8 @@ class PluginHost:
                     next_retry_in=retry_in,
                     entry_issues=inst.config.entry_issues,
                     counters=self._counters(inst),
+                    title=inst.config.title,
+                    expects_device=_expects_device(inst.candidate),
                 )
             )
         return result
@@ -994,7 +958,7 @@ class PluginHost:
             history_exports=self._history_exports,
         )
         inst.plugin, inst.context, inst.group = None, context, None
-        inst.discovery_raw, inst.identity_report, inst.identity_job = None, None, None
+        inst.identity = None
         if inst not in self._started:
             self._started.append(inst)
         self._set(inst, InstanceState.STARTING)
@@ -1021,11 +985,7 @@ class PluginHost:
         inst.running_since = self._clock.monotonic()
         self._set(inst, InstanceState.RUNNING)
         self._warn_unknown_devices(inst, plugin, context)
-        if inst.identity_job is not None and inst.identity_report is not None:
-            inst.identity_task = asyncio.create_task(
-                self._reread_identity(inst, plugin, context, inst.identity_job),
-                name=f"identity:{inst.config.id}",
-            )
+        self._watch_identity(inst, plugin, context)
         final = await group.wait()
         error_name = group.error if final is GroupState.FAILED and group.error else "ExitedEarly"
         log.warning("plugin instance %s ended unexpectedly: %s", inst.config.id, error_name)
@@ -1205,6 +1165,7 @@ class PluginHost:
             resource=getattr(connection, "resource", None),
             min_pause=float(getattr(connection, "min_pause", 0.0)),
             read_groups=tuple(discovery.read_groups),
+            interval_setting=_interval_setting(plugin, context),
         )
 
     # --- identification -------------------------------------------------------------------
@@ -1215,32 +1176,16 @@ class PluginHost:
         """Register the device and plan its reading. A profile with `identify` is first asked
         who the device is: points the firmware does not have are left out of both."""
         profile, variant = context.profile, context.variant
-        if profile is None or profile.identify is None:
-            context.register_device(discovery)
-            self._renew_plan(inst, plugin, context, discovery, profile, variant, initial=True)
-            self._report_outputs(inst, discovery, profile)
-            return
-        assert inst.candidate is not None
-        job = self._identity_job(inst, plugin, context, discovery, profile, variant)
-        identity = UNKNOWN if job is None else await self._read_identity(inst, job, profile)
-        inst.firmware_confirmed = identity.firmware is not None
-        if identity.firmware is None:  # unread or only in part: the stored firmware still holds
-            identity = merge(self._stored_identity(context, discovery, profile), identity)
-        restricted = restrict_discovery(
-            discovery, firmware_excluded(profile, identity.numbers), identity
-        )
-        inst.discovery_raw = discovery
-        inst.identity_job = job
-        inst.identity_report = report_for(
-            profile,
-            instance_profiles(inst.config.device_profile, inst.candidate.profiles),
-            identity,
-        )
-        context.register_device(restricted)
-        self._renew_plan(inst, plugin, context, restricted, profile, variant, initial=True)
+        found = discovery
+        if profile is not None and profile.identify is not None:
+            identity = self._identity_of(inst, plugin, context, discovery, profile, variant)
+            found = await identity.read_first()
+            inst.identity = identity
+        context.register_device(found)
+        self._renew_plan(inst, plugin, context, found, profile, variant, initial=True)
         self._report_outputs(inst, discovery, profile)
 
-    def _identity_job(
+    def _identity_of(
         self,
         inst: _Instance,
         plugin: Plugin,
@@ -1248,172 +1193,42 @@ class PluginHost:
         discovery: Discovery,
         profile: DeviceProfile,
         variant: ProfileVariant | None,
-    ) -> ReadJob | None:
-        """The job that reads the identification points, or None if there is nothing to read
-        with (no variant, no reader, no point the variant addresses)."""
+    ) -> DeviceIdentity:
+        """What asks the device of this run who it is; without a job (no variant, no reader,
+        nothing to read) only the registry is asked."""
+        assert inst.candidate is not None
         reader = self._reader(inst)
-        if variant is None or reader is None:
-            return None
-        points = tuple(
-            p
-            for p in identification_points(profile)
-            if p in variant.points and p not in variant.unsupported
-        )
-        if not points:
-            return None
-        try:
-            (group,) = plan_groups(
+        job = None
+        if variant is not None and reader is not None:
+            job = identity_job(
+                inst.config.id,
                 profile,
                 variant,
-                [ReadGroup(name=IDENTIFY_GROUP, points=points)],
-                default_interval=IDENTIFY_REREAD,
-                instance=inst.config.id,
+                lambda group: self._job(
+                    inst, plugin, context, discovery, profile, variant, group, reader
+                ),
             )
-            job = self._job(inst, plugin, context, discovery, profile, variant, group, reader)
-        except Exception as error:  # noqa: BLE001 - identification is never a reason to fail
-            log.warning(
-                "plugin instance %s: identification not planned: %s",
-                inst.config.id,
-                type(error).__name__,
-            )
-            return None
-        # nothing is published: the points are helpers
-        return replace(job, group=replace(group, publish=frozenset()), publish=_no_publish)
-
-    async def _read_run(self, job: ReadJob) -> LastRun:
-        """One run of the identification job, within its time budget. Raises TimeoutError."""
-        budget = min(IDENTIFY_READ_BUDGET, self._settings.setup_timeout / 3)
-        return await within(
-            self._clock, run_once(job, priority=Priority.SCHEDULED, clock=self._clock), budget
-        )
-
-    async def _read_identity(
-        self, inst: _Instance, job: ReadJob, profile: DeviceProfile
-    ) -> Identity:
-        """The first read of the identification; UNKNOWN if it fails or takes too long. Failed
-        reads count in the availability of the device like any read job."""
-        try:
-            run = await self._read_run(job)
-        except TimeoutError:
-            log.warning("plugin instance %s: identification timed out", inst.config.id)
-            return UNKNOWN
-        except Exception as error:  # noqa: BLE001 - never a reason to fail the start
-            log.warning(
-                "plugin instance %s: identification failed: %s",
-                inst.config.id,
-                type(error).__name__,
-            )
-            return UNKNOWN
-        if run.error is not None:
-            log.warning(
-                "plugin instance %s: identification not read: %s", inst.config.id, run.error
-            )
-        return identity_from_run(profile, run)
-
-    def _stored_identity(
-        self, context: HostContext, discovery: Discovery, profile: DeviceProfile
-    ) -> Identity:
-        """What the registry remembers of the firmware of the device, as an unread identity."""
-        assert profile.identify is not None
-        uid = device_uid(context.plugin_id, discovery.device_key)
-        try:
-            text = self._registry.device(uid).firmware
-        except RegistryError:
-            return UNKNOWN
-        if not text:
-            return UNKNOWN
-        numbers = firmware_numbers(text, profile.identify.firmware_pattern)
-        return Identity(None, text, None, numbers, False)
-
-    async def _try_reread(
-        self, inst: _Instance, plugin: Plugin, context: HostContext, job: ReadJob
-    ) -> bool | None:
-        """One guarded re-read: True if it did not succeed, None when the context is closed."""
-        try:
-            return await self._reread_once(inst, plugin, context, job)
-        except PluginError as error:
-            if error.code == "closed":
-                return None
-            log.warning("plugin instance %s: identification: %s", inst.config.id, error.code)
-        except Exception as error:  # noqa: BLE001 - the re-reading must not end by itself
-            log.warning(
-                "plugin instance %s: identification failed: %s",
-                inst.config.id,
-                type(error).__name__,
-            )
-        return True
-
-    async def _reread_identity(
-        self, inst: _Instance, plugin: Plugin, context: HostContext, job: ReadJob
-    ) -> None:
-        """Read the identification again: soon and often while it is unknown, daily when known.
-        A new firmware renews the read plan. Ends silently when the context is closed."""
-        first = True
-        skipped = False  # the last turn was skipped because the device is expected to be silent
-        failed = False  # the last attempt did not succeed (no answer, or no new read plan)
-        while True:
-            report = inst.identity_report
-            if report is None:
-                return
-            delay = _identify_delay(
-                report.identity, inst, job, first=first, skipped=skipped, failed=failed
-            )
-            first = False
-            await self._clock.sleep(delay)
-            skipped = _offline_expected(job)
-            if skipped:
-                continue
-            outcome = await self._try_reread(inst, plugin, context, job)
-            if outcome is None:
-                return
-            failed = outcome
-
-    async def _reread_once(
-        self, inst: _Instance, plugin: Plugin, context: HostContext, job: ReadJob
-    ) -> bool:
-        """One re-read. True if it did not succeed: no answer, or a new read plan that could
-        not be made."""
-        report, raw = inst.identity_report, inst.discovery_raw
-        if report is None or raw is None or inst.candidate is None:
-            return False
-        try:
-            run = await self._read_run(job)
-        except TimeoutError:
-            return True
-        found = identity_from_run(job.profile, run)
-        if not found.read:
-            return True
-        old = report.identity
-        identity = merge(old, found)
-        if identity == old:
-            inst.firmware_confirmed = inst.firmware_confirmed or found.firmware is not None
-            return False
-        excluded = firmware_excluded(job.profile, identity.numbers)
-        restricted = restrict_discovery(raw, excluded, identity)
-        replan = identity.numbers != old.numbers and self._scheduler is not None
-        # plan first: if that fails nothing changes and the next try may succeed
-        if replan and not self._renew_plan(
-            inst, plugin, context, restricted, job.profile, job.variant
-        ):
-            log.error("instance %s: read plan not renewed after a firmware change", inst.config.id)
-            return True
-        inst.firmware_confirmed = inst.firmware_confirmed or found.firmware is not None
-        inst.identity_report = report_for(
-            job.profile,
+        return DeviceIdentity(
+            inst.config.id,
+            discovery,
+            profile,
             instance_profiles(inst.config.device_profile, inst.candidate.profiles),
-            identity,
+            job,
+            clock=self._clock,
+            registry=self._registry,
+            device_uid=device_uid(context.plugin_id, discovery.device_key),
+            read_budget=self._settings.setup_timeout / 3,
         )
-        context.register_device(restricted)
-        if replan:
-            log.info("instance %s: firmware changed, read plan renewed", inst.config.id)
-        return False
 
-    async def _cancel_identity(self, inst: _Instance) -> None:
-        identity_task, inst.identity_task = inst.identity_task, None
-        if identity_task is not None:
-            identity_task.cancel()
-            for hung in await wait_tasks(self._clock, [identity_task], CANCEL_GRACE):
-                abandon(hung, "identification task")
+    def _watch_identity(self, inst: _Instance, plugin: Plugin, context: HostContext) -> None:
+        """Keep asking the device who it is; a new firmware renews the read plan."""
+        if inst.identity is None:
+            return
+
+        def renew(found: Discovery) -> bool:
+            return self._renew_plan(inst, plugin, context, found, context.profile, context.variant)
+
+        inst.identity.watch(context.register_device, None if self._scheduler is None else renew)
 
     async def _stop_plugin_code(
         self, inst: _Instance, plugin: Plugin, stop_timeout: float, until: float | None
@@ -1454,7 +1269,8 @@ class PluginHost:
         for a budget of `stop_timeout` for each step. Each resource is taken from the instance
         only when its step starts, and the context is closed even if this is cancelled, so a
         later release by stop() finishes what was left."""
-        await self._cancel_identity(inst)
+        if inst.identity is not None:
+            await inst.identity.cancel()
         plugin, inst.plugin = inst.plugin, None
         inst.profile_writers.clear()
         inst.write_points.clear()  # nothing can be written to a device whose instance ends

@@ -39,6 +39,8 @@ class FakeProvider:
     plugin_infos: list[PluginInfo] = field(default_factory=list)
     integration_infos: list[IntegrationInfo] = field(default_factory=list)
     device_instance_map: dict[str, str] = field(default_factory=dict)
+    removed_devices: list[str] = field(default_factory=list)
+    order: list[str] = field(default_factory=list)
     log_entries: list[dict[str, str | int]] = field(default_factory=list)
     diagnostics_by_device: dict[str, list[GroupDiagnostics]] = field(default_factory=dict)
     raw_values_by_device: dict[str, dict] = field(default_factory=dict)
@@ -73,6 +75,9 @@ class FakeProvider:
     def devices(self) -> list[DeviceRecord]:
         return list(self.device_records)
 
+    def device_order(self) -> list[str]:
+        return list(self.order)
+
     def device(self, uid: str) -> DeviceRecord | None:
         return next((d for d in self.device_records if d.uid == uid), None)
 
@@ -104,6 +109,9 @@ class FakeProvider:
 
     def device_instance(self, uid: str) -> str | None:
         return self.device_instance_map.get(uid)
+
+    def remove_device(self, uid: str) -> None:
+        self.removed_devices.append(uid)
 
     def integrations(self) -> list[IntegrationInfo]:
         return list(self.integration_infos)

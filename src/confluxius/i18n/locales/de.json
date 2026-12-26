@@ -168,6 +168,7 @@
   "config.hint.profile_without_variant": "Setzen Sie variant auf den Anschlussweg dieses Geräts.",
   "api.error.not_found": "Die angeforderte Ressource existiert nicht.",
   "api.error.method_not_allowed": "Diese Methode ist für die angeforderte Ressource nicht erlaubt.",
+  "api.error.device_has_setup": "Das Gerät {uid} gehört zur Einrichtung „{instance}“. Entfernen Sie diese.",
   "api.error.unknown_device": "Es gibt kein Gerät mit der ID {uid}.",
   "api.error.unknown_entity": "Es gibt keine Entität mit der ID {entity_id}.",
   "api.error.invalid_parameter": "Der Anfrageparameter {name} ist ungültig.",

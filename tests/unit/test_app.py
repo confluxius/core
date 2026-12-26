@@ -948,12 +948,6 @@ def test_web_disabled_starts_no_server(tmp_path):
     assert code == 0 and app.web is None and "web" not in app.groups
 
 
-def test_web_stop_budget_has_a_floor_a_cap_and_stays_below_half_the_window():
-    from confluxius.app import web_stop_budget
-
-    assert [web_stop_budget(w) for w in (1, 5, 10, 30)] == [0.5, 0.5, 1.0, 2.0]
-
-
 def bus_config(
     platform,
     port,
@@ -1077,7 +1071,9 @@ def test_unknown_adapter_leaves_the_integration_without_connection(tmp_path):
 
 
 def test_metrics_report_bus_transactions(tmp_path, monkeypatch):
-    monkeypatch.setattr("confluxius.app.METRICS_INTERVAL", 0.2)  # the file is rewritten this often
+    monkeypatch.setattr(
+        "confluxius.runtime_metrics.METRICS_INTERVAL", 0.2
+    )  # the file is rewritten this often
     platform = RecordingPlatform(tmp_path)
     port = free_port()
     bus_config(platform, port)
@@ -1149,9 +1145,9 @@ def test_generated_client_id_has_23_lowercase_alphanumerics_and_stays():
     import dataclasses
     import re
 
-    from confluxius.app import broker_factory
     from confluxius.core.resources import ResourceKind, ResourceSpec
     from confluxius.core.session import SessionLimits
+    from confluxius.platform_connections import broker_factory
     from confluxius.plugin_api import BrokerSettings
 
     seen: list[BrokerSettings] = []
@@ -1225,9 +1221,9 @@ def test_a_variant_the_adapter_can_read_is_accepted(tmp_path):
 def test_broker_factory_sets_the_will_from_the_status():
     import dataclasses
 
-    from confluxius.app import broker_factory
     from confluxius.core.resources import ResourceKind, ResourceSpec
     from confluxius.core.session import SessionLimits
+    from confluxius.platform_connections import broker_factory
     from confluxius.plugin_api import Message
 
     seen = []

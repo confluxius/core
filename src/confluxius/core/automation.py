@@ -15,9 +15,9 @@ import logging
 import secrets
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from decimal import Decimal
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from confluxius.core.automation_eval import evaluate
 from confluxius.core.automation_rules import (
@@ -35,7 +35,7 @@ from confluxius.core.automation_rules import (
     ValueTrigger,
     needs_control,
 )
-from confluxius.core.automation_text import fill, shown
+from confluxius.core.automation_text import fill, plain, shown
 from confluxius.core.automation_triggers import ValueTracker, next_occurrence
 from confluxius.core.bus import EventBus, SubscriptionClosed
 from confluxius.core.clock import Clock
@@ -43,11 +43,17 @@ from confluxius.core.commands import CommandState
 from confluxius.core.events import StateChanged
 from confluxius.core.suncalendar import SunCalendar
 
+if TYPE_CHECKING:
+    from confluxius.core.scheduler import TimeSource
+
 log = logging.getLogger(__name__)
 
 MAX_SLEEP = 30.0  # seconds; the wall clock may jump, so the timers are looked at again
 LATE_GRACE = 120.0  # seconds; a time missed by more (a clock jump) is dropped, not made up
 MESSAGE_GAP = 60.0  # seconds; a rule sends at most one message to a person in this time
+
+
+LAST_RUN_SLACK = timedelta(hours=12)  # a clock set back beyond this forgets the last run
 
 
 class Readings(Protocol):
@@ -111,6 +117,15 @@ class _Stats:
         self.running = False
 
 
+@dataclass(slots=True)
+class _Timer:
+    """A time or sun trigger of a rule, in UTC."""
+
+    trigger: TimeTrigger | SunTrigger
+    due: datetime | None
+    last: datetime | None = None  # the time it fired for: not repeated after a small step back
+
+
 class _State:
     """What the engine keeps of one rule."""
 
@@ -118,7 +133,12 @@ class _State:
         self.rule = rule
         self.stats = stats or _Stats()
         self.trackers: list[ValueTracker] = []
-        self.timers: list[list] = []  # [trigger, next time in UTC or None]
+        self.timers: list[_Timer] = []
+
+
+def _in_time(due: datetime, now: datetime) -> bool:
+    """Whether a time that is due is not yet missed."""
+    return 0 <= (now - due).total_seconds() <= LATE_GRACE
 
 
 def _entities(node: object | None) -> list[str]:
@@ -163,6 +183,7 @@ class AutomationEngine:
         night: Callable[[], bool | None],
         run_id: str | None = None,
         messenger: Messenger | None = None,
+        time: TimeSource | None = None,
     ) -> None:
         self._clock = clock
         self._bus = bus
@@ -184,6 +205,9 @@ class AutomationEngine:
         # so they carry a mark of this engine and a number no rule of it repeats
         self._run_id = run_id if run_id is not None else secrets.token_hex(4)
         self._firings = 0
+        self._time = time
+        if time is not None:
+            time.subscribe(self._time_changed)
 
     # -- the rules --------------------------------------------------------------------
 
@@ -209,7 +233,7 @@ class AutomationEngine:
                     state.trackers.append(tracker)
                     self._by_entity.setdefault(trigger.entity, []).append((state, tracker))
                 else:
-                    state.timers.append([trigger, self._next(trigger)])
+                    state.timers.append(_Timer(trigger, self._next(trigger)))
         self._changed.set()
 
     def replan(self) -> None:
@@ -233,9 +257,30 @@ class AutomationEngine:
         except Exception as error:  # noqa: BLE001 - one bad reading must not stop the load
             log.warning("automation: reading failed at load: %s", type(error).__name__)
 
-    def _next(self, trigger: TimeTrigger | SunTrigger) -> datetime | None:
+    @property
+    def _time_trusted(self) -> bool:
+        return self._time is None or self._time.trusted
+
+    def _time_changed(self, _delta: float) -> None:
+        """The wall clock jumped or became trusted: work out every timer again. One that has
+        just become due stays, `_tick` fires it."""
+        now = self._clock.utc_now()
+        for state in self._states.values():
+            for timer in state.timers:
+                if timer.last is not None and timer.last > now + LAST_RUN_SLACK:
+                    timer.last = None
+                if timer.due is None or not _in_time(timer.due, now):
+                    timer.due = self._next(timer.trigger, timer.last)
+        self._changed.set()
+
+    def _next(
+        self, trigger: TimeTrigger | SunTrigger, last: datetime | None = None
+    ) -> datetime | None:
+        """The next time of a trigger after now and after `last`."""
         try:
-            return next_occurrence(trigger, self._clock.utc_now(), self._zone(), self._calendar())
+            now = self._clock.utc_now()
+            after = now if last is None else max(now, last)
+            return next_occurrence(trigger, after, self._zone(), self._calendar())
         except Exception as error:  # noqa: BLE001
             log.warning("automation: next time failed: %s", type(error).__name__)
             return None
@@ -344,24 +389,26 @@ class AutomationEngine:
 
     def _tick_timers(self, state: _State, utc: datetime) -> None:
         """Fire the timers of one rule that are due; a time missed by more than the grace is
-        skipped."""
-        for entry in state.timers:
-            trigger, due = entry
-            if due is None:
-                entry[1] = self._next(trigger)
-            elif due <= utc:
-                entry[1] = self._next(trigger)
-                if (utc - due).total_seconds() <= LATE_GRACE:
-                    self._spawn(state)
+        skipped. Without a trusted clock none fires: it may be days off."""
+        if not self._time_trusted:
+            return
+        for timer in state.timers:
+            due = timer.due
+            if due is not None and due > utc:
+                continue
+            if due is not None and _in_time(due, utc):
+                timer.last = due
+                self._spawn(state)
+            timer.due = self._next(timer.trigger, timer.last)
 
     def _seconds_to_next(self) -> float:
         utc = self._clock.utc_now()
         mono = self._clock.monotonic()
         wait = MAX_SLEEP
         for state in self._states.values():
-            for _trigger, due in state.timers:
-                if due is not None:
-                    wait = min(wait, (due - utc).total_seconds())
+            for timer in state.timers if self._time_trusted else ():
+                if timer.due is not None:
+                    wait = min(wait, (timer.due - utc).total_seconds())
             for tracker in state.trackers:
                 deadline = tracker.deadline()
                 if deadline is not None:
@@ -457,7 +504,7 @@ class AutomationEngine:
             if found is None:
                 return None
             unit = self._messenger.unit(entity_id) if units and self._messenger else ""
-            return shown(found, unit) if units else str(found)
+            return shown(found, unit) if units else plain(found)
 
         now = self._clock.utc_now().astimezone(self._zone())
         return fill(template, rule=rule.name, now=now, value=value, missing="–" if units else "")

@@ -13,6 +13,7 @@ from test_app_backup_api import run, save, signed_in, state_of, viewer
 from test_backup_remote import HOST_KEY
 
 from confluxius import app as app_module
+from confluxius import platform_backup
 from confluxius.storage import backup_remote
 
 REMOTE = {
@@ -50,7 +51,7 @@ class Ssh:
 def ssh(monkeypatch):
     fake = Ssh()
     monkeypatch.setattr(backup_remote, "run_process", fake)
-    monkeypatch.setattr(app_module, "remote_available", lambda: True)
+    monkeypatch.setattr(platform_backup, "remote_available", lambda: True)
     return fake
 
 

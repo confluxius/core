@@ -43,8 +43,9 @@ from confluxius.core.credentials import Principal, Role
 from confluxius.core.draftload import DraftLoad
 from confluxius.core.loadcheck import LoadFinding
 from confluxius.core.outputs import ControlState
-from confluxius.integration_service import ChangeResult, LiveStartError
+from confluxius.integration_service import LiveStartError
 from confluxius.storage.commands import command_events
+from confluxius.version_changes import ChangeResult
 from confluxius.web.access import POLICY
 from confluxius.web.api import create_app
 from confluxius.web.control_routes import build_control_routes
@@ -59,8 +60,13 @@ def with_control(versions, **options):
     return control
 
 
+def switch_of(service):
+    """What the routes get: the releases of the real service, or a fake as it is."""
+    return getattr(service, "releases", service)
+
+
 def operator_app(service):
-    return create_app(FakeProvider(), translator(), auth=FakeGate(), control=service)
+    return create_app(FakeProvider(), translator(), auth=FakeGate(), control=switch_of(service))
 
 
 async def call(app, method="GET", token=OPERATOR, body=None, *, content=None):
@@ -125,7 +131,7 @@ def test_switching_keeps_the_rest_of_the_version_and_of_its_section(tmp_path):
         await activate_version(versions, {"control": {"active": False, "keep_days": 100}})
         service = service_of(versions, FakeHooks(), control=control)
 
-        result = await service.set_control_active(1, True)
+        result = await service.releases.set_control_active(1, True)
 
         assert result.ok, result
         assert await content_of(versions, 2) == {"control": {"active": True, "keep_days": 100}}
@@ -160,7 +166,7 @@ def test_a_waiting_change_stays_waiting(tmp_path):
         await a_change_that_waits(versions, 1)  # revision 2 waits for a restart
         applied = list(hooks.applied)
 
-        result = await service.set_control_active(2, True)
+        result = await service.releases.set_control_active(2, True)
 
         assert (result.ok, result.revision, result.restart_required) == (True, 3, True)
         assert control.active is True  # the switch applies at once all the same
@@ -173,7 +179,7 @@ def test_a_waiting_change_stays_waiting(tmp_path):
 def test_master_data_written_later_keeps_the_switch(tmp_path):
     async def body(versions):
         service, _hooks, control = await one_device(versions)
-        assert (await service.set_control_active(1, True)).ok
+        assert (await service.releases.set_control_active(1, True)).ok
         master = MasterDataService(
             versions,
             settings=lambda: {"language": "en"},
@@ -213,7 +219,8 @@ def test_of_two_ons_on_the_same_base_only_one_counts(tmp_path):
         service, _hooks, _control = await one_device(versions)
 
         first, second = await asyncio.gather(
-            service.set_control_active(1, True), service.set_control_active(1, True)
+            service.releases.set_control_active(1, True),
+            service.releases.set_control_active(1, True),
         )
 
         assert (first.ok, second.ok, second.code) == (True, False, "stale_revision")
@@ -231,16 +238,16 @@ def test_an_off_arriving_while_an_on_is_saved_ends_off(tmp_path):
         # the on holds the lock until the off has queued up: without the gate it can be done
         # before the test has looked (where one poll of `until` takes longer than the save)
         gate = asyncio.Event()
-        save = service._save_switch
+        save = service.releases._save_switch
 
         async def held(base_revision, active):
             await gate.wait()
             return await save(base_revision, active)
 
-        service._save_switch = held
-        on = asyncio.ensure_future(service.set_control_active(1, True))
+        service.releases._save_switch = held
+        on = asyncio.ensure_future(service.releases.set_control_active(1, True))
         await until(service._lock.locked)
-        off = asyncio.ensure_future(service.set_control_active(1, False))
+        off = asyncio.ensure_future(service.releases.set_control_active(1, False))
         await until(lambda: len(service._lock._waiters or ()) == 1)
         gate.set()
         first, second = await asyncio.gather(on, off)
@@ -259,16 +266,16 @@ def test_an_off_that_fails_behind_a_running_on_keeps_control_off(tmp_path):
         # the on holds the lock until the test lets it go: without the gate it can be done
         # before the off has queued up (on a fast machine it is, within one poll of `until`)
         gate = asyncio.Event()
-        save = service._save_switch
+        save = service.releases._save_switch
 
         async def held(base_revision, active):
             await gate.wait()
             return await save(base_revision, active)
 
-        service._save_switch = held
-        on = asyncio.ensure_future(service.set_control_active(1, True))
+        service.releases._save_switch = held
+        on = asyncio.ensure_future(service.releases.set_control_active(1, True))
         await until(service._lock.locked)
-        off = asyncio.ensure_future(service.set_control_active(1, False))
+        off = asyncio.ensure_future(service.releases.set_control_active(1, False))
         await until(lambda: len(service._lock._waiters or ()) == 1)
         off.cancel()  # while it waits for the lock
         gate.set()
@@ -277,7 +284,7 @@ def test_an_off_that_fails_behind_a_running_on_keeps_control_off(tmp_path):
         assert on.result().ok
         assert (await content_of(versions, 2))["control"] == {"active": True}
         assert control.active is False
-        assert (await service.control_info())["unsaved_off"] is True
+        assert (await service.releases.control_info())["unsaved_off"] is True
 
     scenario(tmp_path, body)
 
@@ -287,7 +294,7 @@ def test_the_switch_waits_for_the_lock_of_the_other_changes(tmp_path):
         service, _hooks, _control = await one_device(versions)
 
         async with service._lock:
-            task = asyncio.ensure_future(service.set_control_active(1, True))
+            task = asyncio.ensure_future(service.releases.set_control_active(1, True))
             await until(lambda: len(service._lock._waiters or ()) == 1)
             assert not task.done() and versions.active_revision == 1
         assert (await task).ok
@@ -337,7 +344,7 @@ def test_a_service_without_the_state_switches_nothing(tmp_path):
     async def body(versions):
         service = service_of(versions, FakeHooks())
 
-        result = await service.set_control_active(None, True)
+        result = await service.releases.set_control_active(None, True)
 
         assert (result.ok, result.code) == (False, "control_not_available")
         assert await versions.list() == []
@@ -348,7 +355,7 @@ def test_a_service_without_the_state_switches_nothing(tmp_path):
 def test_a_refused_off_is_answered_and_control_is_off_all_the_same(tmp_path):
     async def body(versions):
         service, _hooks, control = await one_device(versions)
-        assert (await service.set_control_active(1, True)).ok
+        assert (await service.releases.set_control_active(1, True)).ok
         # the file got a section of its own after the start: it now clashes with the version
         (tmp_path / "confluxius.yaml").write_text("control: {keep_days: 400}\n", encoding="utf-8")
 
@@ -358,7 +365,7 @@ def test_a_refused_off_is_answered_and_control_is_off_all_the_same(tmp_path):
         assert [issue["code"] for issue in reply.json()["issues"]] == ["section_owned_by_yaml"]
         assert reply.json()["control_off_unsaved"] is True
         assert versions.active_revision == 2 and control.active is False
-        assert (await service.control_info())["unsaved_off"] is True
+        assert (await service.releases.control_info())["unsaved_off"] is True
         assert [v.state for v in await versions.list() if v.state == "draft"] == []
 
     scenario(tmp_path, body)
@@ -369,7 +376,7 @@ def test_a_refused_off_is_answered_and_control_is_off_all_the_same(tmp_path):
 
 async def switched_on(versions):
     service, hooks, control = await one_device(versions)
-    assert (await service.set_control_active(1, True)).ok  # revision 2
+    assert (await service.releases.set_control_active(1, True)).ok  # revision 2
     return service, hooks, control
 
 
@@ -419,7 +426,7 @@ def test_off_takes_effect_during_a_running_add_and_is_stored_afterwards(tmp_path
         assert last == versions.active_revision
         assert (await content_of(versions, last))["control"] == {"active": False}
         assert control.active is False and control.blocked_off is False
-        assert (await service.control_info())["unsaved_off"] is False
+        assert (await service.releases.control_info())["unsaved_off"] is False
 
     scenario(tmp_path, body)
 
@@ -478,8 +485,13 @@ def test_an_off_tries_three_times_against_writes_in_between(tmp_path, times):
 
 
 class Overbooked:
+    """Every look finds a run longer than before: a change always seems to add to the load."""
+
+    seconds = 9.0
+
     def estimate(self, config):
-        finding = LoadFinding("interval_shorter_than_run", "ir", "netz/a", 9.0)
+        self.seconds -= 1.0  # the draft is looked at first, then what is active
+        finding = LoadFinding("interval_shorter_than_run", "ir", "netz/a", self.seconds)
         return DraftLoad((finding,), ())
 
 
@@ -550,7 +562,7 @@ def test_a_cancelled_off_keeps_control_off(tmp_path):
     async def body(versions):
         service, _hooks, control = await switched_on(versions)
         async with service._lock:
-            off = asyncio.ensure_future(service.set_control_active(2, False))
+            off = asyncio.ensure_future(service.releases.set_control_active(2, False))
             await until(lambda: len(service._lock._waiters or ()) == 1)
             off.cancel()
             await asyncio.gather(off, return_exceptions=True)
@@ -558,7 +570,7 @@ def test_a_cancelled_off_keeps_control_off(tmp_path):
         assert off.cancelled() and versions.active_revision == 2
         assert (await master_of(versions).write(2, {"name": "Haus"})).ok
         assert control.active is False
-        assert (await service.control_info())["unsaved_off"] is True
+        assert (await service.releases.control_info())["unsaved_off"] is True
 
     scenario(tmp_path, body)
 
@@ -569,7 +581,7 @@ def test_the_stored_content_that_cannot_be_read_counts_as_not_saying_off(tmp_pat
         repair = broken_database(versions, None, tmp_path)
         assert (await switch(operator_app(service), 2, False)).status_code == 500
 
-        shown = await service.control_info()
+        shown = await service.releases.control_info()
 
         assert shown == {
             "active": False,
@@ -580,7 +592,7 @@ def test_the_stored_content_that_cannot_be_read_counts_as_not_saying_off(tmp_pat
         }
         control.lift_block(control.off_ticket)
         with pytest.raises(sqlite3.OperationalError):
-            await service.control_info()  # without a block there is nothing safe to say
+            await service.releases.control_info()  # without a block there is nothing safe to say
         repair()
 
     scenario(tmp_path, body)
@@ -592,7 +604,7 @@ def test_a_successful_on_lifts_the_block(tmp_path, stored_says_on):
         service, _hooks, control = await one_device(versions)
         base = 1
         if stored_says_on:
-            assert (await service.set_control_active(1, True)).ok
+            assert (await service.releases.set_control_active(1, True)).ok
             base = 2
         control.block_off()  # what a failed off leaves behind
         app = operator_app(service)
@@ -673,7 +685,11 @@ def test_a_refused_login_blocks_nothing(tmp_path, token, status):
     async def body(versions):
         service, _hooks, control = await switched_on(versions)
         app = create_app(
-            FakeProvider(), translator(), auth=FakeGate(), control=service, control_state=control
+            FakeProvider(),
+            translator(),
+            auth=FakeGate(),
+            control=switch_of(service),
+            control_state=control,
         )
 
         assert (await switch(app, 2, False, token)).status_code == status
@@ -730,7 +746,7 @@ def test_the_switch_tells_where_it_comes_from(tmp_path):
         app = operator_app(service)
 
         before = (await call(app)).json()
-        await service.set_control_active(1, True)
+        await service.releases.set_control_active(1, True)
         after = (await call(app)).json()
 
         shown = {"editable": True, "unsaved_off": False}
@@ -745,10 +761,10 @@ def test_the_shown_state_is_the_one_that_applies_now(tmp_path):
 
     async def body(versions):
         service, _hooks, control = await one_device(versions)
-        await service.set_control_active(1, True)
+        await service.releases.set_control_active(1, True)
         control.close()
 
-        shown = await service.control_info()
+        shown = await service.releases.control_info()
 
         assert (shown["active"], shown["source"], shown["revision"]) == (False, "version", 2)
 
@@ -810,7 +826,7 @@ def test_the_switch_without_any_user_needs_a_login(tmp_path):
     async def body(versions):
         service, _hooks, control = await one_device(versions)
         app = create_app(
-            FakeProvider(), translator(), auth=FakeGate(enforcing=False), control=service
+            FakeProvider(), translator(), auth=FakeGate(enforcing=False), control=switch_of(service)
         )
 
         # without a user the gate looks at no token: even a good one logs nobody in

@@ -3,6 +3,8 @@ import json
 import logging
 from datetime import UTC, datetime
 
+import pytest
+
 from confluxius.config.versions import ConfigVersions
 from confluxius.core.clock import FakeClock
 from confluxius.core.draftload import DraftLoad
@@ -25,6 +27,20 @@ class FixedEstimator:
 
     def estimate(self, config):
         return self.load
+
+
+class LoadByName:
+    """The load of a configuration follows from its `name`; without one there is none."""
+
+    def __init__(self, **loads):
+        self.loads = loads
+
+    def estimate(self, config):
+        return self.loads.get(config.get("name"), DraftLoad((), ()))
+
+
+def booked(value, *unknown, code="bus_overbooked", group=None):
+    return DraftLoad((LoadFinding(code, "bus1", group, value),), unknown)
 
 
 def scenario(tmp_path, body, *, loaded_revision=None, estimator=None, yaml=YAML, restore=None):
@@ -155,17 +171,17 @@ def test_issues_name_the_revision_of_the_draft(tmp_path):
 
 
 def test_overbooked_draft_stays_draft(tmp_path):
-    estimator = FixedEstimator(DraftLoad((LoadFinding("bus_overbooked", "bus1", None, 1.2),), ()))
+    estimator = LoadByName(voll=booked(1.2))
 
     async def body(versions):
-        saved = await versions.save_draft(integration("b"), None, origin="test")
+        full = {"name": "voll", **integration("b")}
+        saved = await versions.save_draft(full, None, origin="test")
         result = await versions.activate(saved.revision, None)
         assert (result.ok, result.code) == (False, "load_not_feasible")
         assert result.load == (LoadFinding("bus_overbooked", "bus1", None, 1.2),)
         info, _ = await versions.get(saved.revision)
         assert (info.state, info.has_findings) == ("draft", True)
 
-        estimator.load = DraftLoad((), ())
         second = await versions.save_draft(integration("b", enabled=True), None, origin="test")
         assert (await versions.activate(second.revision, None)).ok
 
@@ -173,14 +189,48 @@ def test_overbooked_draft_stays_draft(tmp_path):
 
 
 def test_interval_shorter_than_run_blocks_too(tmp_path):
-    finding = LoadFinding("interval_shorter_than_run", "bus1", "a/main", 12.0)
-    estimator = FixedEstimator(DraftLoad((finding,), ()))
+    estimator = LoadByName(voll=booked(12.0, code="interval_shorter_than_run", group="a/main"))
 
     async def body(versions):
-        saved = await versions.save_draft(integration("b"), None, origin="test")
+        full = {"name": "voll", **integration("b")}
+        saved = await versions.save_draft(full, None, origin="test")
         assert (await versions.activate(saved.revision, None)).code == "load_not_feasible"
 
     scenario(tmp_path, body, estimator=estimator)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "accepted"),
+    [
+        (booked(0.9), booked(0.9), True),  # the change has nothing to do with the bus
+        (booked(1.5), booked(0.9), True),  # still too much, but less
+        (booked(0.9), booked(1.0), False),
+        (booked(0.9), booked(0.9, "neu"), False),  # a new device comes on top, unmeasured
+        (booked(0.9, "neu"), booked(0.9, "neu"), True),  # it was there before
+    ],
+)
+def test_an_overbooked_bus_refuses_only_what_adds_to_it(tmp_path, before, after, accepted):
+    entry = {"id": "neu", "plugin": "y", "connection": {"resource": "bus1"}}
+    bus = {"id": "bus1", "kind": "tcp", "host": "192.0.2.1", "port": 502, "adapter": "modbus_tcp"}
+    estimator = LoadByName(vorher=DraftLoad((), ()), nachher=after)
+
+    async def body(versions):
+        content = {"resources": [bus], "integrations": [entry]}
+        first = await active(versions, {"name": "vorher", **content})
+        estimator.loads["vorher"] = before  # the bus became slow while the platform runs
+        saved = await versions.save_draft({"name": "nachher", **content}, first, origin="test")
+        result = await versions.activate(saved.revision, first)
+        assert (result.ok, result.code) == (accepted, None if accepted else "load_not_feasible")
+
+    scenario(tmp_path, body, estimator=estimator)
+
+
+def test_a_bus_overbooked_by_the_file_does_not_refuse_the_first_version(tmp_path):
+    async def body(versions):
+        saved = await versions.save_draft(integration("b"), None, origin="test")
+        assert (await versions.activate(saved.revision, None)).ok
+
+    scenario(tmp_path, body, estimator=FixedEstimator(booked(0.9)))
 
 
 def test_unknown_load_does_not_block(tmp_path):

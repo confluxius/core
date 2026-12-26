@@ -84,12 +84,61 @@ describe("change and remove devices", () => {
     expect(wrapper.find("[data-device='meter:c']").exists()).toBe(false); // orphaned: hidden
   });
 
-  it("offers no action for a device whose instance is not known yet (never another instance)", async () => {
+  it("offers only the removal for a device without a known instance (never another instance)", async () => {
     const { wrapper } = await open();
     expect(wrapper.find("[data-device='meter:d']").exists()).toBe(true);
     expect(wrapper.find("[data-test='edit-meter:d']").exists()).toBe(false);
-    expect(wrapper.find("[data-test='remove-meter:d']").exists()).toBe(false);
     expect(wrapper.find("[data-test='unknown-meter:d']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='remove-meter:d']").exists()).toBe(true);
+  });
+
+  it("removes a device without an instance by itself, after the question", async () => {
+    const { wrapper, api } = await open({ "DELETE /api/v1/devices/meter%3Ad": reply(200, { ok: true }) });
+    await wrapper.get("[data-test='remove-meter:d']").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=remove-confirm]").text()).toContain(de["devices.remove.text_alone"]);
+    expect(count(api, "DELETE /api/v1/devices/meter%3Ad")).toBe(0);
+    await wrapper.get("[data-test=confirm-remove]").trigger("click");
+    await flushPromises();
+    expect(count(api, "DELETE /api/v1/devices/meter%3Ad")).toBe(1);
+    expect(count(api, "GET /api/v1/devices")).toBe(2);
+    expect(wrapper.find("[data-test=remove-confirm]").exists()).toBe(false);
+  });
+
+  describe("a setup whose device has never answered", () => {
+    const silent = { id: "dose", plugin: "tasmota", state: "running", editable: true, title: "Teststeckdose", expects_device: true };
+    const withSetups = (...more: object[]) => ({ "GET /api/v1/integrations": reply(200, { items: [...INTEGRATIONS.items, ...more] }) });
+
+    it("has a row with its name, says so, and can be edited and removed", async () => {
+      const { wrapper, api } = await open({
+        ...withSetups(silent),
+        "GET /api/v1/integrations/dose": reply(200, { id: "dose", revision: 9, plugin: "tasmota", address: null, entities: {} }),
+        "DELETE /api/v1/integrations/dose": reply(200, { ok: true, revision: 10, restart_required: false }),
+      });
+      const row = wrapper.get("[data-device='setup:dose']").text();
+      expect(row).toContain("Teststeckdose");
+      expect(row).toContain(de["devices.state.silent"]);
+      expect(wrapper.find("[data-test='edit-setup:dose']").exists()).toBe(true);
+      await wrapper.get("[data-test='remove-setup:dose']").trigger("click");
+      await flushPromises();
+      await wrapper.get("[data-test=confirm-remove]").trigger("click");
+      await flushPromises();
+      expect(defined(api.calls.find((c) => c.key === "DELETE /api/v1/integrations/dose")).body).toEqual({ base_revision: 9 });
+    });
+
+    it("shows why it does not run, and its id without a name", async () => {
+      const { wrapper } = await open(withSetups({ ...silent, title: "", state: "failed" }));
+      const row = wrapper.get("[data-device='setup:dose']").text();
+      expect(row).toContain("dose");
+      expect(row).toContain(de["devices.state.failed"]);
+    });
+
+    it("has no row for an export, for a setup with a device, or from an older platform", async () => {
+      const { wrapper } = await open(
+        withSetups({ ...silent, expects_device: false }, { ...silent, id: "alt", expects_device: undefined }, { ...silent, id: "zaehler_iskra" }),
+      );
+      expect(wrapper.findAll("[data-device^='setup:']")).toHaveLength(0);
+    });
   });
 
   it("sends a role change for a point the version does not list yet", async () => {

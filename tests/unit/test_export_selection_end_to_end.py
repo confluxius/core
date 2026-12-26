@@ -7,6 +7,7 @@ from net import wait_until
 from test_computed_end_to_end import SOURCE, SUM, computed_line, doubled, entry, run_platform, valid
 
 from confluxius import app as app_module
+from confluxius import platform_checks
 from confluxius.core.registry import device_uid, entity_uid
 
 CALC = device_uid("computed", "calc")
@@ -143,7 +144,7 @@ def test_the_lists_of_the_file_narrow_a_selection_further(tmp_path):
 
 
 def test_a_device_id_that_matches_no_device_is_named_in_the_log(tmp_path, monkeypatch, caplog):
-    monkeypatch.setattr(app_module, "SELECTION_CHECK_SECONDS", 0.05)
+    monkeypatch.setattr(platform_checks, "SELECTION_CHECK_SECONDS", 0.05)
     typo = device_uid("computed", "calk")
     selection = json.dumps({"new_devices": True, "devices": {CALC: "none", typo: "none"}})
     target = (
@@ -163,7 +164,7 @@ def test_a_device_id_that_matches_no_device_is_named_in_the_log(tmp_path, monkey
         # which ids it names, once every device is there: a second check from the start
         # (the first one may have looked before the devices of the file registered)
         caplog.clear()
-        check = asyncio.create_task(app._check_export_selections_periodically())
+        check = asyncio.create_task(app.checks.export_selections())
         await asyncio.sleep(0.3)
         check.cancel()
         [message] = warned()
@@ -176,7 +177,7 @@ def test_a_failing_check_does_not_end_its_task_group(tmp_path, monkeypatch, capl
     # the check shares its group with the state processing: if it raised, that would stop too
     from test_app import RecordingPlatform
 
-    monkeypatch.setattr(app_module, "SELECTION_CHECK_SECONDS", 0.01)
+    monkeypatch.setattr(platform_checks, "SELECTION_CHECK_SECONDS", 0.01)
     app = app_module.App(RecordingPlatform(tmp_path))
     calls = []
 
@@ -189,7 +190,7 @@ def test_a_failing_check_does_not_end_its_task_group(tmp_path, monkeypatch, capl
     monkeypatch.setattr(app.registry, "devices", devices)
 
     async def scenario():
-        check = asyncio.create_task(app._check_export_selections_periodically())
+        check = asyncio.create_task(app.checks.export_selections())
         await wait_until(lambda: len(calls) >= 3 or check.done(), timeout=5)
         assert not check.done()
         check.cancel()

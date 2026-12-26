@@ -91,6 +91,8 @@ describe("rawSection", () => {
         reason: "out_of_range",
       }),
     ).toBe("grid_frequency = 5002 Hz (out_of_range) · holding 30803 ×2 (u32) · Rohwert 0x0000 0x138A · dekodiert 5002");
+    // many decimal places are no serial number
+    expect(line({ raw: [0x3e97, 0xe169], decode: "f32", decoded: "0.29664162", value: "0.29664162", unit: "A" })).toContain("dekodiert 0.29664162");
     expect(
       line({
         point: "ac_power_sf",

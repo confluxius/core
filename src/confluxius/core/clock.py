@@ -172,12 +172,16 @@ async def within(
     timer = asyncio.ensure_future(clock.sleep(seconds))
     try:
         await asyncio.wait({work, timer}, return_when=asyncio.FIRST_COMPLETED)
+        in_time = work.done()
+        if in_time:
+            await _end_timer(timer)
     except BaseException:
-        await _end_timer(timer)
+        # both are cancelled before the first await: another cancellation may interrupt that
+        timer.cancel()
         await _cancel_and_wait(clock, [work], grace, "awaitable")
+        await _end_timer(timer)
         raise
-    await _end_timer(timer)
-    if work.done():
+    if in_time:
         return work.result()
     await _cancel_and_wait(clock, [work], grace, "awaitable")
     raise TimeoutError

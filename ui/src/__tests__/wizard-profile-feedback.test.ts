@@ -65,6 +65,7 @@ function tested(profile_check?: ProfileCheckBlock, ok = true): TestResult {
     identity: { model: "SGI 3502", firmware: "1.2", serial: null },
     entities: [],
     items: [],
+    link: { adapter: "schueco", baudrate: 19200, bytesize: 8, parity: "N", stopbits: 1, address: "2" },
     ...(profile_check ? { profile_check } : {}),
   };
 }
@@ -136,6 +137,7 @@ describe("the feedback in the check step", () => {
     await click(wrapper, "[data-test=question-yes]");
     await click(wrapper, "[data-test=check-feedback]");
     const text = wrapper.get("[data-test=feedback-preview]").text();
+    expect(text).toContain("Schnittstelle: 19200 Baud, 8N1, Adresse 2, schueco");
     expect(text).toContain("Läuft");
     expect(text).not.toContain("Läuft nicht");
     expect(text).toContain("Mit Display oder App verglichen:");

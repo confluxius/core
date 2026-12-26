@@ -86,6 +86,7 @@ from confluxius.plugin_api.profile import (
     VariantSetup,
     Verification,
 )
+from confluxius.plugin_api.profile_device import ProfileDevice, interval_field
 from confluxius.plugin_api.reading import (
     PointAddress,
     PointReader,
@@ -105,6 +106,8 @@ from confluxius.plugin_api.series import (
     latest,
 )
 from confluxius.plugin_api.setup import (
+    MODBUS_TCP,
+    RTU_OVER_TCP,
     TARGET_PROBLEMS,
     Attachment,
     Heard,
@@ -123,7 +126,7 @@ from confluxius.plugin_api.vocabulary import (
     Quality,
 )
 
-API_VERSION = "0.33.1"
+API_VERSION = "0.33.2"
 
 __all__ = [
     "ADDRESSING",
@@ -134,7 +137,9 @@ __all__ = [
     "CRC16_X25",
     "CRC16_XMODEM",
     "DEFAULT_RESOLUTION",
+    "MODBUS_TCP",
     "NONE",
+    "RTU_OVER_TCP",
     "STAGES",
     "TARGET_PROBLEMS",
     "Acknowledged",
@@ -187,6 +192,7 @@ __all__ = [
     "Pong",
     "Preset",
     "Priority",
+    "ProfileDevice",
     "ProfileIdentify",
     "ProfilePoint",
     "ProfileTestCase",
@@ -229,6 +235,7 @@ __all__ = [
     "firmware_numbers",
     "from_bcd",
     "from_hex_text",
+    "interval_field",
     "latest",
     "read_until",
     "sum8",

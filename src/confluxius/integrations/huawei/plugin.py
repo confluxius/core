@@ -4,30 +4,26 @@ Everything the plugin knows about a device comes from its profile (one per gener
 only names the device and offers the ways of connecting."""
 
 from confluxius.plugin_api import (
+    MODBUS_TCP,
+    RTU_OVER_TCP,
     Attachment,
-    DeviceIntegration,
-    Discovery,
     Field,
-    PluginContext,
+    ProfileDevice,
     Setup,
-    TcpMode,
-    discovery_from_profile,
+    interval_field,
 )
 
 INTERVAL_SECONDS = 30  # a cycle is a dozen small reads with a pause between them
 MIN_INTERVAL_SECONDS = 15
 
 
-class Huawei(DeviceIntegration):
+class Huawei(ProfileDevice):
     wizard = Setup(
         Attachment(
             kinds=("serial", "tcp"),
             adapter="modbus_rtu",
             shared=True,
-            tcp_modes=(
-                TcpMode("modbus_tcp", "modbus_tcp", False, "mode.modbus_tcp", 502),
-                TcpMode("rtu_over_tcp", "modbus_rtu", True, "mode.rtu_over_tcp", 502),
-            ),
+            tcp_modes=(MODBUS_TCP, RTU_OVER_TCP),
         ),
         ("profile", "connection", "address", "test", "name"),
     )
@@ -35,30 +31,8 @@ class Huawei(DeviceIntegration):
     settings_schema = Field(
         kind="object",
         fields={
-            "interval_seconds": Field(
-                kind="number",
-                minimum=MIN_INTERVAL_SECONDS,
-                maximum=86400,
-                default=INTERVAL_SECONDS,
-                label_key="settings.interval_seconds.label",
-                help_key="settings.interval_seconds.help",
-            ),
+            "interval_seconds": interval_field(
+                minimum=MIN_INTERVAL_SECONDS, default=INTERVAL_SECONDS
+            )
         },
     )
-
-    async def setup(self, context: PluginContext) -> None:
-        self.context = context
-
-    async def discover(self) -> Discovery:
-        # Every instance has exactly one unit id on its connection: the instance is the stable
-        # key of the device (the serial number is read later, as part of the identity).
-        key = self.context.instance_id
-        profile, variant = self.context.profile, self.context.variant
-        if profile is None or variant is None:
-            return Discovery(device_key=key, name=key)
-        return discovery_from_profile(
-            profile,
-            variant,
-            device_key=key,
-            interval_seconds=float(self.context.settings.get("interval_seconds", INTERVAL_SECONDS)),
-        )

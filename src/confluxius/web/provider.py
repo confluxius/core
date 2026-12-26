@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from confluxius.core.balance import Assignment, BalancePeriod, NowBalance, Source
 from confluxius.core.bus import EventBus
@@ -90,6 +90,11 @@ class IntegrationInfo:
     feedback: str | None = None
     # how the device is attached: "serial", "network" or "unknown" (see status.attachment_of)
     attachment: str = "unknown"
+    # protocol, line settings or port, and bus address (core.endpoints.link_facts)
+    link: Mapping[str, Any] | None = None
+    title: str = ""  # the name the person gave the device
+    # a device or service: the device list names it also before its device has ever answered
+    expects_device: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -149,9 +154,19 @@ class StatusProvider(Protocol):
 
     def devices(self) -> list[DeviceRecord]: ...
 
+    def device_order(self) -> list[str]:
+        """The plugin names in the order the user gave the device list; empty without one."""
+        ...
+
     def device(self, uid: str) -> DeviceRecord | None: ...
 
-    def device_instance(self, uid: str) -> str | None: ...
+    def device_instance(self, uid: str) -> str | None:
+        """The setup of a device, also while the device is silent."""
+        ...
+
+    def remove_device(self, uid: str) -> None:
+        """Take a device that belongs to no setup off the list; its data stays."""
+        ...
 
     def device_display(self, uid: str) -> EffectiveDisplay | None:
         """The values the device list shows for a device; None if no instance owns it."""

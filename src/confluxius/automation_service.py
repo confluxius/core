@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from confluxius.core.automation import RuleStatus
 from confluxius.core.automation_rules import parse_rules
-from confluxius.integration_service import ChangeResult
+from confluxius.version_changes import ChangeResult
 
 SECTION = "automations"
 

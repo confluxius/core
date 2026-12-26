@@ -50,6 +50,29 @@ describe("the state of the row", () => {
     });
   });
 
+  // a switched off plug: a relay and a temperature, no power
+  const RELAY = entity("r", null);
+  const TEMPERATURE = entity("t", "°C");
+  const off = states(state("r", null, "unavailable"), state("t", null, "unavailable"));
+
+  it("is not reachable when no value of an attached device is available, whatever the units", () => {
+    const expected = { status: "unknown", stateKey: "devices.state.unreachable" };
+    expect(statusOf([RELAY, TEMPERATURE], off, "running", "network")).toEqual(expected);
+    expect(statusOf([POWER], states(state("p", null, "unavailable")), "running", "serial")).toEqual(expected);
+  });
+
+  it("never says connected without a single valid value", () => {
+    const expected = { status: "unknown", stateKey: "devices.state.quality" };
+    expect(statusOf([RELAY, TEMPERATURE], off, "running")).toEqual(expected); // attached to nothing, as computed values
+    const mixed = states(state("r", 1, "stale"), state("t", null, "unavailable"));
+    expect(statusOf([RELAY, TEMPERATURE], mixed, "running", "network")).toEqual(expected);
+  });
+
+  it("is ok when only some values are missing", () => {
+    const some = states(state("r", 1), state("t", null, "unavailable"));
+    expect(statusOf([RELAY, TEMPERATURE], some, "running", "network").stateKey).toBe("devices.state.running");
+  });
+
   it("waits for the first value", () => {
     expect(statusOf([POWER], {}, "running")).toEqual({ status: "unknown", stateKey: "devices.state.waiting" });
   });
@@ -74,6 +97,7 @@ describe("what the instance says", () => {
       editable: false,
       feedback: null,
       attachment: "unknown",
+      link: null,
       profileCheck: "not_required",
       profileRecord: null,
       profileInUse: null,

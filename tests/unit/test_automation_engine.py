@@ -92,13 +92,14 @@ def make_rule(rule_id="r", triggers=(NOON,), actions=DEFAULT_ACTIONS, condition=
 
 
 class Rig:
-    def __init__(self, *, control=True, readings=None, run_id="t"):
+    def __init__(self, *, control=True, readings=None, run_id="t", time=None):
         self.clock = FakeClock(START)
         self.bus = EventBus()
         self.readings = readings or Readings()
         self.resolver = Resolver()
         self.submitter = Submitter()
         self.control = control
+        self.time = time
         self.engine = AutomationEngine(
             clock=self.clock,
             bus=self.bus,
@@ -110,6 +111,7 @@ class Rig:
             control_active=lambda: self.control,
             night=lambda: None,
             run_id=run_id,
+            time=time,
         )
         self.task = None
 
@@ -561,3 +563,87 @@ def test_replan_works_out_the_timers_for_the_new_place():
 
     early, later = go(scenario)
     assert early == [] and later >= 1
+
+
+# -- the wall clock is corrected, or cannot be trusted yet ----------------------------------
+
+
+class Time:
+    """What the engine sees of the time watch."""
+
+    def __init__(self, trusted=True):
+        self.trusted = trusted
+        self.callbacks = []
+
+    def subscribe(self, callback):
+        self.callbacks.append(callback)
+
+    def notify(self, delta=0.0):
+        for callback in self.callbacks:
+            callback(delta)
+
+
+def timed(trusted=True):
+    return lambda: Rig(time=Time(trusted))
+
+
+def test_a_clock_set_back_does_not_silence_a_daily_time():
+    async def scenario(rig):
+        right = rig.clock.utc_now()
+        rig.clock.set_utc(right + timedelta(days=3))
+        await rig.start(make_rule())
+        rig.clock.set_utc(right)
+        rig.time.notify(-3 * 86400)
+        await rig.clock.advance(31)
+        return len(rig.submitter.calls)
+
+    assert go_with(timed(), scenario) == 1
+
+
+def test_a_small_step_back_does_not_repeat_a_time():
+    async def scenario(rig):
+        await rig.start(make_rule(min_interval_seconds=0))
+        await rig.clock.advance(35)
+        rig.clock.set_utc(rig.clock.utc_now() - timedelta(seconds=20))
+        rig.time.notify(-20)
+        await rig.clock.advance(60)
+        return len(rig.submitter.calls)
+
+    assert go_with(timed(), scenario) == 1
+
+
+def test_a_step_forward_over_a_time_still_runs_it():
+    async def scenario(rig):
+        await rig.start(make_rule())
+        rig.clock.set_utc(rig.clock.utc_now() + timedelta(seconds=60))
+        rig.time.notify(60)
+        await rig.clock.advance(1)
+        return len(rig.submitter.calls)
+
+    assert go_with(timed(), scenario) == 1
+
+
+def test_times_wait_until_the_clock_can_be_trusted():
+    async def scenario(rig):
+        await rig.start(make_rule())
+        await rig.clock.advance(60)
+        before = len(rig.submitter.calls)
+        rig.clock.set_utc(START + timedelta(hours=3))  # the sync: 13:00 is long over
+        rig.time.trusted = True
+        rig.time.notify()
+        await rig.clock.advance(60)
+        late = len(rig.submitter.calls)
+        await rig.clock.advance(86400)
+        return before, late, len(rig.submitter.calls)
+
+    assert go_with(timed(trusted=False), scenario) == (0, 0, 1)
+
+
+def test_value_triggers_run_without_a_trusted_clock():
+    async def scenario(rig):
+        rig.readings.values["soc"] = D(50)
+        await rig.start(make_rule(triggers=(soc_below(),)))
+        await rig.publish("soc", D(10))
+        return len(rig.submitter.calls)
+
+    assert go_with(timed(trusted=False), scenario) == 1

@@ -57,3 +57,23 @@ def is_serial_bus(entry: Mapping[str, Any]) -> bool:
         return False
     serial_bus = entry.get("serial_bus")
     return serial_bus is True or (serial_bus is None and entry["adapter"] == "modbus_rtu")
+
+
+_LINE_SETTINGS = ("baudrate", "bytesize", "parity", "stopbits")
+_BUS_ADDRESS = re.compile(r"\d{1,3}", re.ASCII)
+
+
+def link_facts(entry: Mapping[str, Any], address: object) -> dict[str, Any]:
+    """How a device is reached over the resource `entry`, for a report that leaves the home: the
+    protocol, the settings of a serial line or the port, and the address on the bus. Never what
+    names a place or a device: no host, no device path, and an address only as a short number."""
+    facts: dict[str, Any] = {"adapter": entry.get("adapter") or ""}
+    kind = entry["kind"]
+    if kind in ("serial", "serial_stream"):
+        facts |= {key: entry[key] for key in _LINE_SETTINGS if entry.get(key) is not None}
+    elif kind in ("tcp", "http"):
+        facts["port"] = entry.get("port") or default_port(kind, bool(entry.get("tls")))
+    text = "" if address is None else str(address)
+    if _BUS_ADDRESS.fullmatch(text):
+        facts["address"] = text
+    return facts

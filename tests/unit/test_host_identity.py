@@ -214,6 +214,7 @@ class Setup:
             directory=Path("."), manifest=manifest, problems=[], warnings=[], plugin_class=cls
         )
         candidate.profiles.append(profile)
+        self.candidate = candidate
         config = InstanceConfig(
             id="inst",
             plugin="dev",
@@ -292,6 +293,36 @@ def test_identity_unreadable_at_start_uses_registry_then_rereads(profile):
         assert s.host.identity("inst").identity.read is True
         assert s.scheduler.jobs("inst") == jobs  # the plan is the same
         assert s.registry.device(s.uid).firmware == "2.1"
+        await s.finish()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("stored", "reads_model", "shown"),
+    [
+        ("EX-1000 Pro", True, "EX-1000 Pro"),  # the device told it in an earlier run
+        ("", True, "EX-1000"),
+        ("EX-1000 Pro", False, "EX-1000"),  # this profile can never correct it
+        ("EX-500", True, "EX-1000"),  # the name of another profile: nobody told it
+    ],
+)
+def test_a_silent_device_keeps_the_model_it_told(profile, stored, reads_model, shown):
+    async def scenario():
+        chosen = profile
+        if not reads_model:
+            identify = replace(profile.identify, model_point=None, model_pattern=None)
+            chosen = replace(profile, identify=identify)
+        s = Setup(chosen, known_firmware="2.1")
+        s.registry.update_device(s.uid, model=stored)
+        s.candidate.profiles.append(replace(profile, key="ex_500", model="EX-500"))
+        s.reader.silent = True
+        await s.start(5.5)
+        assert s.registry.device(s.uid).model == shown
+        assert s.host.identity("inst").identity.model is None  # not told in this run
+        s.reader.silent = False
+        await s.clock.advance(30)
+        assert s.registry.device(s.uid).model == "EX-1000"
         await s.finish()
 
     asyncio.run(scenario())

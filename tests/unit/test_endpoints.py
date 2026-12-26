@@ -5,6 +5,7 @@ from confluxius.core.endpoints import (
     fingerprint_bytes,
     hardware_key,
     is_unstable_serial_path,
+    link_facts,
     serial_key,
     tcp_key,
 )
@@ -58,3 +59,23 @@ def test_multicast_key_lowercases_interface():
         multicast_key("239.12.255.254", 9522, "FE80::1") == "multicast:239.12.255.254:9522:fe80::1"
     )
     assert multicast_key("239.12.255.254", 9522, "") == "multicast:239.12.255.254:9522:"
+
+
+def test_the_link_facts_name_the_line_but_no_place():
+    line = {"baudrate": 19200, "bytesize": 8, "parity": "N", "stopbits": 1}
+    serial = {"kind": "serial", "adapter": "modbus_rtu", "device": "/dev/serial/by-id/x-A1", **line}
+    assert link_facts(serial, 1) == {"adapter": "modbus_rtu", **line, "address": "1"}
+    # behind a network adapter the settings of the bus are those of the adapter: not known here
+    tcp = {"kind": "tcp", "adapter": "modbus_rtu", "host": "10.0.0.7", "port": None, **line}
+    assert link_facts(tcp, "247") == {"adapter": "modbus_rtu", "port": 502, "address": "247"}
+    assert link_facts({"kind": "http", "host": "logger.home", "tls": True}, "") == {
+        "adapter": "",
+        "port": 443,
+    }
+
+
+@pytest.mark.parametrize(
+    "address", [None, "", "1901234567", "10.0.0.7", "zaehler/keller", "\u0661"]
+)
+def test_an_address_that_could_name_a_device_stays_out(address):
+    assert "address" not in link_facts({"kind": "mqtt", "adapter": ""}, address)

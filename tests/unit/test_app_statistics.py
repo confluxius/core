@@ -136,12 +136,12 @@ def test_a_damaged_database_starts_with_empty_statistics(tmp_path):
 def test_a_failure_while_loading_falls_back_without_statistics(tmp_path, monkeypatch):
     platform = RecordingPlatform(tmp_path)
     seed(platform)
-    from confluxius import app as app_module
+    from confluxius.storage.states import StateStore
 
     def broken(*args, **kwargs):
         raise ValueError("boom")
 
-    monkeypatch.setattr(app_module.StateStore, "load", broken)
+    monkeypatch.setattr(StateStore, "load", broken)
     seen = {}
 
     async def during(app):
@@ -336,6 +336,36 @@ def test_roles_of_devices_no_integration_registered_are_reported(tmp_path):
     assert "source_not_present" in codes
 
 
+def test_a_removed_device_stays_in_the_balance_of_its_hours(tmp_path):
+    platform = RecordingPlatform(tmp_path)
+    pv, imported, exported = seed_balance(platform)
+    clock = FakeClock(T0)
+
+    async def during(app):
+        app.states.update(pv, Decimal(1000))
+        app.states.update(imported, Decimal(100))
+        app.states.update(exported, Decimal(10))
+        await clock.advance(3599)
+        app.states.update(imported, Decimal("100.5"))
+        app.states.update(exported, Decimal("10.2"))
+        await clock.advance(302)
+        status = AppStatus(app)
+        [before] = await status.balance(T0, T0 + timedelta(hours=1), "hour")
+        app.registry.orphan_device(app.registry.entity(pv).device_uid)
+        [after] = await status.balance(T0, T0 + timedelta(hours=1), "hour")
+        return before, after, status.balance_now()
+
+    seen = {}
+
+    async def keep(app):
+        seen["all"] = await during(app)
+
+    run_app(platform, keep, clock=clock)
+    before, after, now = seen["all"]
+    assert before.complete and after == before
+    assert now.values["pv_production"].status == "not_assigned"
+
+
 def test_the_balance_uses_its_own_sun_calendar(tmp_path, monkeypatch):
     from confluxius import status as module
 
@@ -371,13 +401,13 @@ def test_a_failing_balance_check_does_not_stop_the_recording(tmp_path, caplog):
         raise RuntimeError("boom")
 
     async def during(app):
-        app._balance_findings = broken.__get__(app)
+        app.checks._balance_findings = broken.__get__(app.checks)
         await clock.advance(121)
         app.states.update(uid, Decimal(7))
         await clock.advance(301)
         seen["hours"] = await AppStatus(app).statistics(uid, START, END, "hour")
 
-    with caplog.at_level(logging.ERROR, logger="confluxius.app"):
+    with caplog.at_level(logging.ERROR, logger="confluxius.platform_checks"):
         _app, code, _events, _logs = run_app(platform, during, clock=clock)
     assert code == 0 and seen["hours"]
     assert any("balance check failed" in r.getMessage() for r in caplog.records)

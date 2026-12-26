@@ -210,6 +210,24 @@ def test_orphan_device_marks_all_its_entities_and_nothing_else(registry):
     assert not registry.entity(a.uid).orphaned
 
 
+def test_a_device_without_values_can_be_removed_and_come_back(registry):
+    uid = registry.add_device("sma", "SN 1", name="Silent", instance="one").uid
+    assert not registry.device_removed(uid)
+    registry.orphan_device(uid)
+    assert registry.device_removed(uid)
+    registry.update_device(uid, name="Renamed")  # a new name does not bring it back
+    assert registry.device_removed(uid)
+    registry.update_device(uid, instance="two")  # a setup registers it
+    assert not registry.device_removed(uid) and registry.device(uid).instance == "two"
+
+
+def test_a_device_whose_values_are_all_gone_counts_as_removed(registry):
+    record = registry.add_entity(DEV, power("a"))
+    assert not registry.device_removed(DEV)
+    registry.sync_entities(DEV, [])
+    assert registry.entity(record.uid).orphaned and registry.device_removed(DEV)
+
+
 def test_set_name_keeps_the_rest_of_the_overrides(registry):
     record = registry.add_entity(DEV, power())
     registry.set_overrides(record.uid, EntityOverrides(enabled=False))

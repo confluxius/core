@@ -6,15 +6,15 @@ inverters); the plugin only names the device and offers the ways of connecting."
 from dataclasses import replace
 
 from confluxius.plugin_api import (
+    MODBUS_TCP,
+    RTU_OVER_TCP,
     Attachment,
-    DeviceIntegration,
     Discovery,
     Field,
-    PluginContext,
+    ProfileDevice,
     ReadGroup,
     Setup,
-    TcpMode,
-    discovery_from_profile,
+    interval_field,
 )
 
 # a cycle is two requests with 0.85 s pause and about 100 registers at 9600 baud, near 2 s;
@@ -25,48 +25,26 @@ MIN_INTERVAL_SECONDS = 5
 SETTING_INTERVAL_SECONDS = 60
 
 
-class Growatt(DeviceIntegration):
+class Growatt(ProfileDevice):
     wizard = Setup(
         Attachment(
             kinds=("serial", "tcp"),
             adapter="modbus_rtu",
             shared=True,
-            tcp_modes=(
-                TcpMode("modbus_tcp", "modbus_tcp", False, "mode.modbus_tcp", 502),
-                TcpMode("rtu_over_tcp", "modbus_rtu", True, "mode.rtu_over_tcp", 502),
-            ),
+            tcp_modes=(MODBUS_TCP, RTU_OVER_TCP),
         ),
         ("profile", "connection", "address", "test", "name"),
     )
 
     settings_schema = Field(
-        kind="object",
-        fields={
-            "interval_seconds": Field(
-                kind="number",
-                minimum=MIN_INTERVAL_SECONDS,
-                maximum=86400,
-                default=10,
-                label_key="settings.interval_seconds.label",
-                help_key="settings.interval_seconds.help",
-            ),
-        },
+        kind="object", fields={"interval_seconds": interval_field(minimum=MIN_INTERVAL_SECONDS)}
     )
 
-    async def setup(self, context: PluginContext) -> None:
-        self.context = context
-
     async def discover(self) -> Discovery:
-        # Every instance has exactly one unit id on its connection: the instance is the stable
-        # key of the device (the serial number is read later, as part of the identity).
-        key = self.context.instance_id
-        profile, variant = self.context.profile, self.context.variant
-        if profile is None or variant is None:
-            return Discovery(device_key=key, name=key)
-        interval = float(self.context.settings.get("interval_seconds", 10))
-        found = discovery_from_profile(profile, variant, device_key=key, interval_seconds=interval)
+        found = await super().discover()
         written = frozenset(point.point for point in found.write_points)
-        return replace(found, read_groups=_settings_apart(found.read_groups, written, interval))
+        groups = _settings_apart(found.read_groups, written, self.interval_seconds)
+        return replace(found, read_groups=groups)
 
 
 def _settings_apart(

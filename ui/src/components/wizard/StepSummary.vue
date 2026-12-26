@@ -34,7 +34,7 @@ const rows = computed(() => [
   ],
   [
     t("wizard.summary.line"),
-    wizard.resource?.baudrate
+    wizard.resource?.baudrate && wizard.existingResource === ""
       ? `${wizard.resource.baudrate} ${wizard.resource.bytesize}${wizard.resource.parity}${wizard.resource.stopbits}`
       : "",
   ],

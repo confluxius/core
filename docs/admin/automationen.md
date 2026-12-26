@@ -47,7 +47,7 @@ Höchstens 100 Regeln.
 ## Auslöser
 
 * `sun: {event: sunrise | sunset, offset_minutes: -180..180}` – Sonnenauf- oder -untergang des Standorts, mit Versatz. Ohne Standort (Stammdaten) löst er nie aus.
-* `time: {at: "HH:MM", days: [mo, di, mi, do, fr, sa, so]}` – feste Uhrzeit in der Ortszeit (die Zeitzone steht in den Stammdaten, `location.timezone`; ohne sie rechnet die Plattform in UTC und warnt im Protokoll); `days` ist optional (sonst täglich). Gibt es die Uhrzeit an einem Tag nicht (Umstellung auf Sommerzeit), entfällt der Tag; gibt es sie zweimal, zählt die erste. Springt die Uhr vorwärts (zum Beispiel nach dem Stellen durch NTP), entfallen die Zeiten, die um mehr als zwei Minuten verpasst wurden; sie werden nicht nachgeholt.
+* `time: {at: "HH:MM", days: [mo, di, mi, do, fr, sa, so]}` – feste Uhrzeit in der Ortszeit (die Zeitzone steht in den Stammdaten, `location.timezone`; ohne sie rechnet die Plattform in UTC und warnt im Protokoll); `days` ist optional (sonst täglich). Gibt es die Uhrzeit an einem Tag nicht (Umstellung auf Sommerzeit), entfällt der Tag; gibt es sie zweimal, zählt die erste. Springt die Uhr vorwärts (zum Beispiel nach dem Stellen durch NTP), entfallen die Zeiten, die um mehr als zwei Minuten verpasst wurden; sie werden nicht nachgeholt. Nach jedem Sprung der Uhr rechnet die Plattform die nächsten Zeiten neu; geht die Uhr nur ein Stück zurück, wiederholt sie eine schon ausgelöste Zeit nicht. Solange die Uhr nach dem Start noch nicht als gestellt gilt (höchstens `scheduler.time_sync_grace_seconds`), lösen `time` und `sun` nicht aus; `value` ist davon nicht betroffen.
 * `value: {entity: <Entitäts-ID>, above | below | equals: <Zahl oder Text>, for_minutes: 0..1440}` – ein Wert. `above` und `below` gelten nur für Zahlen und Schalter (aus = 0, an = 1); Texte vergleichen Sie mit `equals`. Er löst **beim Übergang** von „nicht erfüllt“ nach „erfüllt“ aus, nicht dauernd, solange er erfüllt ist. Mit `for_minutes` muss er so lange erfüllt bleiben. Der erste Wert nach dem Start löst nie aus, und ein Wert, der zwischendurch fehlte (Gerät offline), zählt nicht als Übergang.
 
 ## Bedingungen
@@ -76,7 +76,7 @@ In `title`, `text` und `payload` ersetzt die Plattform beim Auslösen:
 |---|---|
 | `{regel}` | Name der Regel |
 | `{zeit}`, `{datum}` | Uhrzeit (`07:05`) und Datum (`18.12.2026`) am Ort der Anlage |
-| `{<Entitäts-Kennung>}`, etwa `{sensor.speicher_soc}` | der aktuelle Wert; in einer Nachricht mit Einheit (`95 %`), in einer MQTT-Nachricht ohne (`95`). Ohne gültigen Wert: `–` in der Nachricht, leer bei MQTT |
+| `{<Entitäts-Kennung>}`, etwa `{sensor.speicher_soc}` | der aktuelle Wert; in einer Nachricht mit Einheit (`95 %`), in einer MQTT-Nachricht ohne (`95`). Zahlen stehen immer ausgeschrieben da (`1000`, nicht `1E+3`): in einer Nachricht auf höchstens drei Nachkommastellen gerundet (unter 1 auf drei Ziffern), in einer MQTT-Nachricht wie im MQTT-Export. Ohne gültigen Wert: `–` in der Nachricht, leer bei MQTT |
 
 Andere geschweifte Klammern bleiben, wie sie sind; ein JSON-Inhalt wie `{"state": "ON"}` lässt sich also direkt schreiben. Die Kennungen der Werte zeigt die Seite „Geräte“ unter „Alle Werte“.
 

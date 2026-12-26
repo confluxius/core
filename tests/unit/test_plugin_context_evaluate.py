@@ -178,7 +178,7 @@ def test_describe_default_empty():
 
 
 def test_api_version():
-    assert API_VERSION == "0.33.1"
+    assert API_VERSION == "0.33.2"
     assert dataclasses.is_dataclass(PointResult)
 
 
@@ -270,3 +270,14 @@ def test_evaluate_failures_are_logged_once_a_minute_with_the_count(monkeypatch, 
         "evaluate failed: RuntimeError count=50",
     ]
     assert "secret" not in caplog.text
+
+
+def test_a_swapped_meter_is_read_again_after_ten_minutes():
+    ctx, _states, _scheduler, _uid = make()
+    ctx.evaluate("SN1", stream_profile(), {"energy": (9000,)})
+    qualities = []
+    for minute in range(12):
+        ctx._clock._move_to(1000.0 + 60 * minute)
+        result = ctx.evaluate("SN1", stream_profile(), {"energy": (minute,)})
+        qualities.append(result["energy"].quality)
+    assert qualities == [Quality.IMPLAUSIBLE] * 11 + [Quality.VALID]

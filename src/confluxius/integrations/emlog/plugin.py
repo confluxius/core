@@ -6,16 +6,14 @@ only names the device and offers the way of connecting. It reads, it never write
 
 from confluxius.plugin_api import (
     Attachment,
-    DeviceIntegration,
-    Discovery,
     Field,
-    PluginContext,
+    ProfileDevice,
     Setup,
-    discovery_from_profile,
+    interval_field,
 )
 
 
-class Emlog(DeviceIntegration):
+class Emlog(ProfileDevice):
     wizard = Setup(
         Attachment(
             kinds=("network",),
@@ -29,31 +27,5 @@ class Emlog(DeviceIntegration):
     )
 
     settings_schema = Field(
-        kind="object",
-        fields={
-            "interval_seconds": Field(
-                kind="number",
-                minimum=5,
-                maximum=86400,
-                default=20,
-                label_key="settings.interval_seconds.label",
-                help_key="settings.interval_seconds.help",
-            ),
-        },
+        kind="object", fields={"interval_seconds": interval_field(minimum=5, default=20)}
     )
-
-    async def setup(self, context: PluginContext) -> None:
-        self.context = context
-
-    async def discover(self) -> Discovery:
-        # one meter of one logger per instance: the instance is the stable key of the device
-        key = self.context.instance_id
-        profile, variant = self.context.profile, self.context.variant
-        if profile is None or variant is None:
-            return Discovery(device_key=key, name=key)
-        return discovery_from_profile(
-            profile,
-            variant,
-            device_key=key,
-            interval_seconds=float(self.context.settings.get("interval_seconds", 20)),
-        )

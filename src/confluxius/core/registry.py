@@ -51,6 +51,8 @@ class DeviceRecord:
     manufacturer: str = ""
     model: str = ""
     firmware: str = ""
+    instance: str = ""  # the setup that registered it last; empty: from before this was kept
+    removed: bool = False  # its setup was removed; registering it again takes this back
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -144,6 +146,7 @@ class Registry:
         manufacturer: str = "",
         model: str = "",
         firmware: str = "",
+        instance: str = "",
     ) -> DeviceRecord:
         uid = device_uid(integration, device_key)
         if uid in self._devices:
@@ -156,6 +159,7 @@ class Registry:
             manufacturer=manufacturer,
             model=model,
             firmware=firmware,
+            instance=instance,
         )
         self._devices[uid] = record
         self._save_device(record)
@@ -169,12 +173,17 @@ class Registry:
         manufacturer: str | None = None,
         model: str | None = None,
         firmware: str | None = None,
+        instance: str | None = None,
     ) -> DeviceRecord:
+        """Change what is given. `instance`: this setup registers the device, so it is no
+        removed one any more."""
         given = {
             "name": name,
             "manufacturer": manufacturer,
             "model": model,
             "firmware": firmware,
+            "instance": instance,
+            "removed": None if instance is None else False,
         }
         changes = {key: value for key, value in given.items() if value is not None}
         record = replace(self.device(uid), **changes)
@@ -240,14 +249,23 @@ class Registry:
         return SyncResult(tuple(added), tuple(updated), tuple(orphaned), tuple(restored))
 
     def orphan_device(self, uid: str) -> tuple[str, ...]:
-        """Mark every entity of a device as orphaned (its instance was removed); the data stays.
+        """Mark a device and all its entities as removed (its instance was); the data stays.
         Returns the uids that were newly orphaned. `sync_entities` restores them later."""
         orphaned: list[str] = []
+        device = self.device(uid)
+        if not device.removed:
+            self._devices[uid] = replace(device, removed=True)
+            self._save_device(self._devices[uid])
         for existing in self.entities(uid):
             if not existing.orphaned:
                 self._store(replace(existing, orphaned=True))
                 orphaned.append(existing.uid)
         return tuple(orphaned)
+
+    def device_removed(self, uid: str) -> bool:
+        """The device was removed, or it has values and none of them is left."""
+        own = self.entities(uid)
+        return self.device(uid).removed or (bool(own) and all(e.orphaned for e in own))
 
     def rename(self, uid: str, entity_id: str) -> EntityRecord:
         record = self.entity(uid)

@@ -334,7 +334,7 @@ class _StatusApi:
     def _shown(self, record) -> dict[str, object]:
         provider = self.provider
         own = provider.entities(record.uid)
-        orphaned = bool(own) and all(e.orphaned for e in own)
+        orphaned = record.removed or (bool(own) and all(e.orphaned for e in own))
         return device_json(
             record,
             provider.device_instance(record.uid),
@@ -343,7 +343,9 @@ class _StatusApi:
         )
 
     async def devices(self, request: Request) -> JSONResponse:
-        return self.items([self._shown(record) for record in self.provider.devices()])
+        provider = self.provider
+        shown = [self._shown(record) for record in provider.devices()]
+        return _json({"items": shown, "group_order": provider.device_order()})
 
     async def device(self, request: Request) -> JSONResponse:
         uid = request.path_params["uid"]
@@ -351,6 +353,17 @@ class _StatusApi:
         if record is None:
             return self.error("unknown_device", 404, uid=uid)
         return _json(self._shown(record))
+
+    async def remove_device(self, request: Request) -> JSONResponse:
+        """Only a device without a setup: any other goes with its setup."""
+        uid = request.path_params["uid"]
+        if self.provider.device(uid) is None:
+            return self.error("unknown_device", 404, uid=uid)
+        instance = self.provider.device_instance(uid)
+        if instance is not None:
+            return self.error("device_has_setup", 409, uid=uid, instance=instance)
+        self.provider.remove_device(uid)
+        return _json({"ok": True})
 
     async def diagnostics(self, request: Request) -> JSONResponse:
         uid = request.path_params["uid"]
@@ -728,6 +741,7 @@ def create_app(
         Route(f"{API_PREFIX}/health", api.health, methods=["GET"]),
         Route(f"{API_PREFIX}/devices", api.devices, methods=["GET"]),
         Route(f"{API_PREFIX}/devices/{{uid}}", api.device, methods=["GET"]),
+        Route(f"{API_PREFIX}/devices/{{uid}}", api.remove_device, methods=["DELETE"]),
         Route(f"{API_PREFIX}/devices/{{uid}}/diagnostics", api.diagnostics, methods=["GET"]),
         Route(f"{API_PREFIX}/devices/{{uid}}/raw-values", api.raw_values, methods=["GET"]),
         Route(f"{API_PREFIX}/entities", api.entities, methods=["GET"]),

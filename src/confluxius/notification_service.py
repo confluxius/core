@@ -26,13 +26,13 @@ from confluxius.config.notifications import (
 from confluxius.core.clock import Clock
 from confluxius.core.outages import OpenOutage
 from confluxius.i18n import Translator
-from confluxius.integration_service import ChangeResult
 from confluxius.notification_runtime import Device
 from confluxius.notify_delivery import DeliveryStatus
 from confluxius.notify_ntfy import SendError
 from confluxius.notify_telegram import Bot, Chat
 from confluxius.notify_text import Message, trial_message
 from confluxius.plugin_api.schema import validate
+from confluxius.version_changes import ChangeResult
 
 log = logging.getLogger(__name__)
 

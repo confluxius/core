@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -291,3 +292,63 @@ def test_a_gap_that_is_filled_later_becomes_version_2_only_for_that_day(tmp_path
         ("2026-03-02", 2, "late_data"),
         ("2026-03-03", 1, "closed"),
     ]
+
+
+def with_second_inverter(*, orphaned=False):
+    found = make_assignment()
+    second = Source(
+        "u:pv2", "sensor.pv2", "dev2", "pv_production", "pv_production", "counter", "kWh", 0,
+        "increase", Decimal(1), orphaned=orphaned,
+    )  # fmt: skip
+    found.sources["pv_production"].append(second)
+    return found
+
+
+def second_rows(day):
+    return [replace(r, entity_uid="u:pv2") for r in day_rows(day, UTC) if r.entity_uid == "u:pv"]
+
+
+def test_adding_a_device_does_not_rewrite_closed_days(tmp_path):
+    async def body(rig):
+        await rig.write(day_rows(date(2026, 2, 27), UTC) + day_rows(date(2026, 2, 28), UTC))
+        await rig.set_time(at(2026, 3, 1, 3))
+        await rig.service.check(recheck=False)
+        rig.assignment = with_second_inverter()
+        await rig.service.check(recheck=True)  # it has no row yet
+        await rig.write(day_rows(date(2026, 3, 1), UTC) + second_rows(date(2026, 3, 1)))
+        await rig.service.check(recheck=True)
+        return await rig.closings()
+
+    rows = run(tmp_path, body)
+    assert summary(rows) == [("2026-02-27", 1, "closed"), ("2026-02-28", 1, "closed")]
+
+
+def test_removing_a_device_does_not_rewrite_closed_days(tmp_path):
+    async def body(rig):
+        day = date(2026, 2, 28)
+        rig.assignment = with_second_inverter()
+        await rig.write(day_rows(day, UTC) + second_rows(day))
+        await rig.set_time(at(2026, 3, 1, 3))
+        await rig.service.check(recheck=False)
+        rig.assignment = with_second_inverter(orphaned=True)
+        await rig.service.check(recheck=True)
+        return await rig.closings()
+
+    [closing] = run(tmp_path, body)
+    assert json.loads(closing.content)["values"]["pv_production"]["energy_kwh"] == "48.000000000"
+    assert json.loads(closing.roles)["pv_production"] == ["sensor.pv2", "sensor.pv_production"]
+
+
+def test_a_day_without_a_required_role_is_not_closed(tmp_path):
+    async def body(rig):
+        rig.assignment.sources["grid_import"][0] = replace(
+            rig.assignment.sources["grid_import"][0], orphaned=True
+        )
+        await rig.write(day_rows(date(2026, 2, 27), UTC))
+        rest = [r for r in day_rows(date(2026, 2, 28), UTC) if r.entity_uid != "u:in"]
+        await rig.write(rest)
+        await rig.set_time(at(2026, 3, 1, 3))
+        await rig.service.check(recheck=False)
+        return await rig.closings()
+
+    assert summary(run(tmp_path, body)) == [("2026-02-27", 1, "closed")]

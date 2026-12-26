@@ -26,6 +26,7 @@ from confluxius.core.export_selection import ExportSelection
 from confluxius.core.history import HistoryExportAccess
 from confluxius.core.outputs import is_value
 from confluxius.core.processing import evaluate_group
+from confluxius.core.processing.levels import LevelWatch
 from confluxius.core.registry import (
     EntityRecord,
     Registry,
@@ -294,6 +295,7 @@ class HostContext:
         self._learns_devices = learns_devices
         self._schedule = schedule
         self._last_valid: dict[tuple[str, str], Value] = {}  # (device_key, point)
+        self._levels: dict[str, LevelWatch] = {}  # per device key
         self._device_keys: set[str] = set()
         self._device_uids: set[str] = set()  # devices this instance registered
         self._profile_device: str | None = None  # device of the last `use_profile`
@@ -329,6 +331,7 @@ class HostContext:
             "manufacturer": discovery.manufacturer,
             "model": discovery.model,
             "firmware": discovery.firmware,
+            "instance": self.instance_id,
         }
         try:
             try:
@@ -594,6 +597,7 @@ class HostContext:
         if variant is None:
             raise PluginError("no_stream_variant")
         memory = _DeviceMemory(self._last_valid, device_key)
+        levels = self._levels.setdefault(device_key, LevelWatch())
         started_at = self._clock.utc_now()
         started = self._clock.monotonic()
         try:
@@ -612,8 +616,9 @@ class HostContext:
         except ValueError:
             raise PluginError("group_conflict") from None
         for name, outcome in outcomes.items():
-            if outcome.quality is Quality.VALID and outcome.value is not None:
-                memory[name] = outcome.value
+            spec = profile.points[name].stages.get("plausible")
+            if levels.learn(memory, name, outcome, spec, started):
+                self.log.warning("new level of %s", name)
         return {
             name: PointResult(outcome.value, outcome.quality, outcome.reason)
             for name, outcome in outcomes.items()

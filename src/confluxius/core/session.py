@@ -304,13 +304,36 @@ class Session:
             if blocked > 0:
                 raise CommunicationError("device_blocked", retry_in=round(blocked, 1))
 
-    async def _pause_before(self, address: str, timing: DeviceTiming) -> None:
-        """Keep the pause the device needs after its last transaction."""
+    def _pause_left(self, address: str, timing: DeviceTiming) -> float:
+        """Seconds left of the pause the device needs after its last transaction."""
         last_end = self._last_end.get(address)
-        if last_end is not None:
-            pause = last_end + timing.min_pause - self._clock.monotonic()
+        if last_end is None:
+            return 0.0
+        return max(0.0, last_end + timing.min_pause - self._clock.monotonic())
+
+    async def _acquire_rested(
+        self,
+        address: str,
+        priority: Priority,
+        respect_health: bool,
+        timing: DeviceTiming,
+        max_wait: float,
+    ) -> Grant:
+        """A slot for a device whose pause is over. The pause passes without a slot: the bus
+        belongs to the other devices meanwhile. `max_wait` limits the time in the queue only."""
+        self._refuse_transaction(address, priority, respect_health)
+        while True:
+            pause = self._pause_left(address, timing)
             if pause > 0:
                 await self._clock.sleep(pause)
+                self._refuse_transaction(address, priority, respect_health)
+            queued = self._clock.monotonic()
+            grant = await self._queue.acquire(address, priority, max_wait)
+            if self._pause_left(address, timing) <= 0:
+                return grant
+            # another transaction of the device has ended while this one was in the queue
+            self._queue.release(grant)
+            max_wait = max(0.0, max_wait - (self._clock.monotonic() - queued))
 
     def _end_transaction(
         self,
@@ -351,9 +374,8 @@ class Session:
     ) -> AsyncIterator[Exchange]:
         """One transaction at `address`. `record_health=False`: its outcome counts toward no
         device's health (a setup test that borrows the session of a running device)."""
-        self._refuse_transaction(address, priority, respect_health)
         epoch = self._epoch
-        grant = await self._queue.acquire(address, priority, max_wait)
+        grant = await self._acquire_rested(address, priority, respect_health, timing, max_wait)
         self._active += 1  # no await between the grant and this line
         self._idle.clear()
         exchange: Exchange | None = None
@@ -363,7 +385,6 @@ class Session:
         try:
             if self._closed:
                 raise CommunicationError("closed")
-            await self._pause_before(address, timing)
             limit = (
                 self._limits.contiguous_max_requests if contiguous else self._limits.max_requests
             )

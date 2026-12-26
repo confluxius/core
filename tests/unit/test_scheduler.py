@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from confluxius.core import scheduler as scheduler_module
 from confluxius.core.bus import EventBus
 from confluxius.core.catalog import default_catalog
 from confluxius.core.clock import CANCEL_GRACE, FakeClock
+from confluxius.core.processing import evaluate_group
 from confluxius.core.readplan import plan_groups
 from confluxius.core.resources import ResourceKind, ResourceManager, ResourceSpec
 from confluxius.core.scheduler import ReadJob, Scheduler, run_once
@@ -225,6 +227,53 @@ def test_points_publish_after_their_request_with_its_time(profile):
         ]
 
     asyncio.run(scenario())
+
+
+def evaluated_per_request(profile, monkeypatch, *requests):
+    """Run once with `requests` (tuples of points); the points each evaluation was given and
+    the values that were published."""
+    evaluated, published = [], []
+
+    def counting(profile, variant, raws, **options):
+        evaluated.append(set(raws))
+        return evaluate_group(profile, variant, raws, **options)
+
+    monkeypatch.setattr(scheduler_module, "evaluate_group", counting)
+
+    async def scenario():
+        clock = FakeClock()
+        planned = [ReadRequest(str(n), points, {}) for n, points in enumerate(requests)]
+        reader = FakeReader(clock, requests=planned)
+        job = make_job(profile, clock, reader, published, points=("ac_power", "charge_limit"))
+        last = await run_once(job, clock=clock)
+        assert last.error is None
+
+    asyncio.run(scenario())
+    return evaluated, {point: value for point, value, _, _ in published}
+
+
+def test_a_request_does_not_evaluate_published_points_again(profile, monkeypatch):
+    evaluated, published = evaluated_per_request(
+        profile, monkeypatch, ("ac_power", "power_scale"), ("charge_limit",)
+    )
+    assert evaluated == [{"ac_power", "power_scale"}, {"charge_limit"}]
+    assert set(published) == {"ac_power", "charge_limit"}
+
+
+def test_a_helper_read_earlier_is_evaluated_again_for_its_dependent(profile, monkeypatch):
+    evaluated, published = evaluated_per_request(
+        profile, monkeypatch, ("power_scale",), ("charge_limit",), ("ac_power",)
+    )
+    assert evaluated == [{"power_scale"}, {"charge_limit"}, {"ac_power", "power_scale"}]
+    assert published["ac_power"] == Decimal(5000)
+
+
+def test_a_point_waits_for_a_helper_read_later(profile, monkeypatch):
+    evaluated, published = evaluated_per_request(
+        profile, monkeypatch, ("ac_power",), ("charge_limit",), ("power_scale",)
+    )
+    assert evaluated[-1] == {"ac_power", "power_scale"}
+    assert published["ac_power"] == Decimal(5000)
 
 
 def test_contiguous_group_reads_all_requests_in_one_transaction(profile):
@@ -721,6 +770,55 @@ def test_an_abort_names_the_request_and_marks_the_rest_not_tried(profile, contig
     assert _results(run) == [("a", "response_timeout"), ("b", "not_tried"), ("c", "not_tried")]
 
 
+def _orders(profile, script, *, runs, contiguous=False, repaired_after=None):
+    """The requests each run of the scheduler tried, in their order."""
+
+    async def scenario():
+        clock = FakeClock()
+        reader = ScriptedReader(clock, script, requests=THREE)
+        points = ("ac_power", "charge_limit")
+        job = make_job(profile, clock, reader, [], points=points, contiguous=contiguous)
+        scheduler, task = serve(clock, job)
+        orders = []
+        for number in range(runs):
+            if number == repaired_after:
+                script.clear()
+            await clock.advance(1 if number == 0 else 10)
+            last = next(iter(scheduler._tasks.values())).last_run
+            orders.append("".join(r.key for r in last.requests if r.result != "not_tried"))
+        await stop(task)
+        return orders
+
+    return asyncio.run(scenario())
+
+
+def test_the_run_after_an_abort_goes_on_behind_the_failed_request(profile):
+    # a request that never works does not keep the others from being read
+    script = {"a": CommunicationError("response_timeout")}
+    assert _orders(profile, script, runs=3) == ["a", "bca", "bca"]
+
+
+def test_a_complete_run_begins_at_the_front_again(profile):
+    script = {"b": CommunicationError("response_timeout")}
+    assert _orders(profile, script, runs=4, repaired_after=1) == ["ab", "cab", "abc", "abc"]
+
+
+def test_a_silent_device_is_asked_for_one_request_a_run(profile):
+    script = dict.fromkeys("abc", CommunicationError("response_timeout"))
+    assert _orders(profile, script, runs=4) == ["a", "b", "c", "a"]
+
+
+def test_a_contiguous_group_always_begins_at_the_front(profile):
+    script = {"b": CommunicationError("response_timeout")}
+    assert _orders(profile, script, runs=3, contiguous=True) == ["ab", "ab", "ab"]
+
+
+def test_a_failed_part_of_a_split_counts_as_its_request(profile):
+    parts = [ReadRequest("a1", ("ac_power",), {}), ReadRequest("a2", ("power_scale",), {})]
+    script = {"a": ReadSplit(parts), "a1": CommunicationError("response_timeout")}
+    assert _orders(profile, script, runs=2) == ["aa1", "bcaa1"]
+
+
 def test_transaction_limit_keeps_what_was_read(profile):
     parts = [ReadRequest("a1", ("power_scale",), {}), ReadRequest("a2", ("ac_power",), {})]
     script = {"a": ReadSplit(parts), "a2": CommunicationError("transaction_limit")}
@@ -786,3 +884,23 @@ def test_two_instances_give_two_entries(profile):
     entries = scheduler.profile_runs_for_device("example_device:SN1")
     assert [entry.instance for entry in entries] == ["one", "two"]
     assert [entry.runs for entry in entries] == [(), ()]
+
+
+def test_a_new_level_is_taken_over_after_ten_minutes(profile):
+    stages = {**profile.points["charge_limit"].stages, "plausible": {"monotonic": True}}
+    point = dataclasses.replace(profile.points["charge_limit"], stages=stages)
+    counting = dataclasses.replace(profile, points={**profile.points, "charge_limit": point})
+
+    async def scenario():
+        clock, published, answers = FakeClock(), [], {"charge_limit": (9000,)}
+        reader = FakeReader(clock, answers=answers)
+        job = make_job(counting, clock, reader, published, points=("charge_limit",), interval=60)
+        _, task = serve(clock, job)
+        await clock.advance(1)
+        answers["charge_limit"] = (5,)  # the meter was swapped
+        await clock.advance(12 * 60)
+        await stop(task)
+        return [quality for _, _, _, quality in published]
+
+    qualities = asyncio.run(scenario())
+    assert qualities == [Quality.VALID] + [Quality.IMPLAUSIBLE] * 11 + [Quality.VALID]

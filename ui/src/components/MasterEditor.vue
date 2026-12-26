@@ -116,7 +116,7 @@ function checkLocation(latitude: number | null, longitude: number | null, elevat
   }
 }
 
-function check(): MasterValues | null {
+function check(): Omit<MasterValues, "device_order"> | null {
   clearErrors();
   const latitude = parseNumber(form.latitude);
   const longitude = parseNumber(form.longitude);

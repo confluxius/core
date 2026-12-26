@@ -20,7 +20,8 @@ from urllib.parse import quote
 
 from confluxius.core.clock import CANCEL_GRACE, Clock, SystemClock, abandon, wait_tasks
 from confluxius.core.loadcheck import GroupLoad, LoadMonitor, run_estimate
-from confluxius.core.processing import Outcome, evaluate_group, width
+from confluxius.core.processing import Outcome, evaluate_group, references, width
+from confluxius.core.processing.levels import LevelWatch
 from confluxius.core.readplan import PlannedGroup, shortest_every
 from confluxius.core.schedule import (
     At,
@@ -59,7 +60,7 @@ SERVE_RETRY = 60.0  # seconds a group pauses after a failure around its run
 
 READER_FAILED = "reader_failed"  # a reader raised something other than CommunicationError
 PROCESSING_FAILED = "processing_failed"  # evaluation or publishing failed (a bug, not a device)
-UNAVAILABLE_AFTER_FAILED_RUNS = 3  # failed runs in a row before the points turn unavailable
+UNAVAILABLE_AFTER_FAILED_RUNS = 3  # in a row without a point before it turns unavailable
 _NOT_A_DEVICE_FAILURE = (READER_FAILED, PROCESSING_FAILED, "transaction_limit")
 _ALLOWED_RESULTS = (Decimal, bool, str)
 
@@ -98,6 +99,13 @@ class ReadJob:
     resource: str | None = None  # the resource the group reads from, for the load check
     min_pause: float = 0.0  # the device's pause between two requests, for the load check
     read_groups: tuple[ReadGroup, ...] = ()  # the groups before planning, for draft estimates
+    # what the plugin setting `interval_seconds` said when they were made; None: it has none
+    interval_setting: float | None = None
+
+
+def run_pause(job: ReadJob, requests: int) -> float:
+    """Seconds the device pauses in one run: once per transaction."""
+    return job.min_pause * (min(requests, 1) if job.group.contiguous else requests)
 
 
 @dataclass(frozen=True)
@@ -230,10 +238,17 @@ class _Failure(Exception):
 class _Run:
     """The state of one run: what was read, what was published, what failed in postprocess."""
 
-    def __init__(self, job: ReadJob, clock: Clock, last_valid: MutableMapping[str, Value]) -> None:
+    def __init__(
+        self,
+        job: ReadJob,
+        clock: Clock,
+        last_valid: MutableMapping[str, Value],
+        levels: LevelWatch,
+    ) -> None:
         self.job = job
         self.clock = clock
         self.last_valid = last_valid
+        self.levels = levels
         self.raws: dict[str, Raw] = {}
         self.bus_seconds = 0.0
         self.points: dict[str, tuple[Raw | None, Outcome]] = {}
@@ -267,6 +282,20 @@ class _Run:
         if self._postprocessed:
             self._evaluate(self._guarded_postprocess, self.clock.utc_now(), True)
 
+    def _unpublished(self) -> dict[str, Raw]:
+        """The raws of the points without an outcome so far and of all they refer to, without
+        those with `postprocess`."""
+        points = self.job.profile.points
+        waiting = [n for n in self.raws if n not in self.points and n not in self._postprocessed]
+        needed: set[str] = set()
+        while waiting:
+            name = waiting.pop()
+            if name not in needed and name in self.raws:
+                needed.add(name)
+                waiting.extend(references(points[name].stages))
+        needed -= self._postprocessed
+        return {name: raw for name, raw in self.raws.items() if name in needed}
+
     def _guarded_postprocess(self, point: str, values: Mapping[str, Value]) -> Value:
         """Plugin code: its exception, SystemExit included, becomes an ordinary failure of this
         point; only the type is kept."""
@@ -289,11 +318,8 @@ class _Run:
         at: datetime,
         include_postprocessed: bool,
     ) -> None:
-        raws = {
-            name: raw
-            for name, raw in self.raws.items()
-            if include_postprocessed or name not in self._postprocessed
-        }
+        # a postprocess sees the values of the whole group, a request only needs its news
+        raws = self.raws if include_postprocessed else self._unpublished()
         outcomes = evaluate_group(
             self.job.profile,
             self.job.variant,
@@ -305,10 +331,14 @@ class _Run:
             if name in self.points:
                 continue  # published by an earlier request
             self.points[name] = (self.raws.get(name), outcome)
-            if outcome.quality is Quality.VALID and outcome.value is not None:
-                self.last_valid[name] = outcome.value
+            self._learn(name, outcome)
             if name in self.job.group.publish:
                 self.job.publish(self.job.device_key, name, outcome.value, at, outcome.quality)
+
+    def _learn(self, name: str, outcome: Outcome) -> None:
+        spec = self.job.profile.points[name].stages.get("plausible")
+        if self.levels.learn(self.last_valid, name, outcome, spec, self.clock.monotonic()):
+            log.warning("read %s/%s: new level of %s", self.job.instance, self.job.group.name, name)
 
 
 async def run_once(
@@ -318,6 +348,7 @@ async def run_once(
     clock: Clock | None = None,
     requests: Sequence[ReadRequest] | None = None,
     last_valid: MutableMapping[str, Value] | None = None,
+    levels: LevelWatch | None = None,
 ) -> LastRun:
     """One complete run of a job, without grid and without counters.
 
@@ -326,7 +357,8 @@ async def run_once(
     request is through, stamped with the time of that request. Points with `postprocess` follow
     after the last request. A reader may answer a request with `ReadSplit`; its follow-up requests
     run in transactions of their own (in the same one for a contiguous group). `requests` are the planned requests (planned here if not given);
-    `last_valid` is the memory of the last valid values (D17), kept by the caller between runs.
+    `last_valid` is the memory of the last valid values (D17) and `levels` what ends one of them,
+    both kept by the caller between runs.
 
     A failure of the run is returned in `LastRun.error`, never raised: a CommunicationError by
     its code, other failures of reader or plugin code as `reader_failed`. Only cancellation and
@@ -335,7 +367,7 @@ async def run_once(
     memory: MutableMapping[str, Value] = {} if last_valid is None else last_valid
     started_at = clock.utc_now()
     started = clock.monotonic()
-    run = _Run(job, clock, memory)
+    run = _Run(job, clock, memory, LevelWatch() if levels is None else levels)
     error: str | None = None
     error_type: str | None = None
     try:
@@ -468,7 +500,8 @@ class _Task:
         self.last_error: str | None = None
         self.last_run: LastRun | None = None
         self.last_valid: dict[str, Value] = {}
-        self.failed_in_a_row = 0
+        self.levels = LevelWatch()
+        self.missed: dict[str, int] = {}  # point -> failed runs in a row that lacked it
         self.logged_errors: set[str] = set()
         self.logged_points: set[str] = set()
         self.serve_failures: set[str] = set()  # types of failures around a run, logged once
@@ -489,6 +522,26 @@ class _Task:
         self.mean_duration: float | None = None  # moving mean of successful runs
         self.awake = False  # night mode: the device answered at night
         self.at_night = False  # night mode: it was night when the group was last planned
+        self.first = 0  # which of `requests` the next run begins with
+
+    def turn(self) -> list[ReadRequest]:
+        """The requests in the order of the next run. A contiguous group is one picture of the
+        device and always read from the front."""
+        if self.job.group.contiguous:
+            return self.requests
+        return self.requests[self.first :] + self.requests[: self.first]
+
+    def pass_turn(self, last: LastRun) -> None:
+        """A run ends at the first request that fails. The next one begins behind it, or on a
+        weak line the last requests would never have their turn; not with the failed one, or one
+        that never works would keep all others away. After a complete run it is the front again."""
+        if last.error is None:
+            self.first = 0
+            return
+        tried = {r.key for r in last.requests if r.result != REQUEST_NOT_TRIED}
+        done = sum(request.key in tried for request in self.requests)
+        if done:
+            self.first = (self.first + done) % len(self.requests)
 
     def _night_state(self) -> str | None:
         if not self.at_night:
@@ -970,8 +1023,9 @@ class Scheduler:
             last = await run_once(
                 job,
                 clock=self._clock,
-                requests=entry.requests,
+                requests=entry.turn(),
                 last_valid=entry.last_valid,
+                levels=entry.levels,
             )
         except (Exception, SystemExit) as error:  # noqa: BLE001 - nothing may end the scheduler
             last = LastRun(
@@ -988,6 +1042,7 @@ class Scheduler:
 
     def _count(self, entry: _Task, last: LastRun) -> None:
         label = f"{entry.job.instance}/{entry.job.group.name}"
+        entry.pass_turn(last)
         entry.last_run = last
         entry.last_duration = last.duration_seconds
         entry.last_error = last.error
@@ -1045,7 +1100,7 @@ class Scheduler:
                 info = self._load.info(job.resource)
                 if info is None:
                     continue  # a kind that is not checked
-                seconds = run_estimate(info, len(entry.requests), job.min_pause)
+                seconds = run_estimate(info, len(entry.requests))
             groups.append(
                 GroupLoad(
                     job.resource,
@@ -1053,6 +1108,7 @@ class Scheduler:
                     job.group.name,
                     shortest_every(self._schedules_by_day(entry)),
                     seconds,
+                    run_pause(job, len(entry.requests)),
                 )
             )
         self._load.update(groups)
@@ -1074,19 +1130,28 @@ class Scheduler:
             return False
 
     def _track_availability(self, entry: _Task, last: LastRun) -> None:
-        """A series of failed runs turns the published points unavailable, once per series."""
+        """A series of failed runs turns the published points they lack unavailable, once per
+        series. A device can answer some requests of a run and not others: a point that was read
+        counts as answered even if its run failed."""
         if last.error is None:
-            entry.failed_in_a_row = 0
+            entry.missed.clear()
             return
+        for point in last.points:
+            entry.missed.pop(point, None)
         if last.error in _NOT_A_DEVICE_FAILURE:
             return  # neither proves nor refutes that the device answers
-        entry.failed_in_a_row += 1
-        if entry.failed_in_a_row != UNAVAILABLE_AFTER_FAILED_RUNS:
-            return
-        job = entry.job
+        lost = []
+        for point in entry.job.group.publish:
+            if point not in last.points:
+                entry.missed[point] = entry.missed.get(point, 0) + 1
+                if entry.missed[point] == UNAVAILABLE_AFTER_FAILED_RUNS:
+                    lost.append(point)
+        self._publish_unavailable(entry.job, lost)
+
+    def _publish_unavailable(self, job: ReadJob, points: Iterable[str]) -> None:
         at = self._clock.utc_now()
         publish = job.publish if self._time_trusted else _uncertain(job.publish)
-        for point in job.group.publish:
+        for point in points:
             try:
                 publish(job.device_key, point, None, at, Quality.UNAVAILABLE)
             except (Exception, SystemExit) as error:  # noqa: BLE001 - publishing is plugin-adjacent

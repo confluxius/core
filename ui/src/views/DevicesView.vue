@@ -8,6 +8,7 @@ import { hasPoint } from "../components/hasPoint";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DeviceActions from "../components/DeviceActions.vue";
+import GroupOrder from "../components/GroupOrder.vue";
 import OutputControls from "../components/OutputControls.vue";
 import MeterFeedback from "../components/MeterFeedback.vue";
 import ValueList from "../components/ValueList.vue";
@@ -37,6 +38,16 @@ const addedText = computed(() => {
   return text === key ? addedState.value : text;
 });
 const filter = ref<string>("all");
+const ordering = ref(false);
+const orderButton = ref<HTMLButtonElement | null>(null);
+/** Only what has a place of its own can be moved, and only with something to move it past. */
+const canOrder = computed(() => !session.readOnly && devices.groups.filter((g) => g.plugin).length > 1);
+/** Closes the box of the order and gives the focus back to its button. */
+async function closeOrder(): Promise<void> {
+  ordering.value = false;
+  await nextTick();
+  orderButton.value?.focus();
+}
 // the device whose feedback dialog is open
 const feedbackFor = ref<string | null>(null);
 /** The devices whose box "All values" is open. */
@@ -97,6 +108,7 @@ function feedbackInput(plugin: string, device: DeviceView): Omit<ProfileReportIn
     pluginVersion: null,
     ...reportedDevice(device, record, used),
     attachment: device.attachment,
+    link: device.link,
     points: devicePoints(
       record?.compared ?? [],
       devices.entities.filter((e) => e.device_uid === device.uid),
@@ -226,7 +238,12 @@ function stateText(device: DeviceView): string {
       <button class="chip" type="button" :aria-pressed="filter === 'problems' ? 'true' : 'false'" data-test="filter-problems" @click="filter = 'problems'">
         {{ t("devices.problems") }}<span class="n">{{ devices.problemCount }}</span>
       </button>
+      <button v-if="canOrder && !ordering" ref="orderButton" class="btn small order" type="button" data-test="order-open" @click="ordering = true">
+        {{ t("devices.order.open") }}
+      </button>
     </div>
+
+    <GroupOrder v-if="ordering" @close="closeOrder" />
 
     <p v-if="devices.loaded && total === 0" class="help">{{ t("devices.empty") }}</p>
     <p v-else-if="!devices.loaded" class="help">{{ t("devices.loading") }}</p>
@@ -384,6 +401,9 @@ function stateText(device: DeviceView): string {
   background: var(--fg);
   color: var(--surface-2);
   border-color: var(--fg);
+}
+.order {
+  margin-left: auto;
 }
 .n {
   font-family: var(--font-data);

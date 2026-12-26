@@ -516,14 +516,18 @@ def test_the_probe_names_the_typed_host_and_stays_out_of_the_platform_resources(
         wanted, _ = validate(plugin.settings_schema, {"version": 1, "database": "db"})
         before = list(app.resources.info())
         # the same address and port as the platform's own resource "db"
-        async with app.probe_server("http", "127.0.0.1", setup.db_port, "influx.lan") as probe:
+        async with app._connections.probe_server(
+            "http", "127.0.0.1", setup.db_port, "influx.lan"
+        ) as probe:
             assert await plugin.check_target(wanted, probe) is None
             assert [r.id for r in app.resources.info()] == [r.id for r in before]
         request = setup.server.requests[-1]
         assert request.headers["host"] == f"influx.lan:{setup.db_port}"
         assert (request.path, request.lines) == ("/write", (b"",))
         await setup.server.stop()
-        async with app.probe_server("http", "127.0.0.1", setup.db_port, "influx.lan") as probe:
+        async with app._connections.probe_server(
+            "http", "127.0.0.1", setup.db_port, "influx.lan"
+        ) as probe:
             assert await plugin.check_target(wanted, probe) == "unreachable"
 
     setup.run(body)
@@ -537,7 +541,7 @@ def test_without_the_http_adapter_there_is_no_probe(tmp_path):
         kept = app.adapters.pop("http")
         try:
             with pytest.raises(ToolError) as caught:
-                async with app.probe_server("http", "127.0.0.1", 1, "x"):
+                async with app._connections.probe_server("http", "127.0.0.1", 1, "x"):
                     raise AssertionError("opened")
             assert caught.value.code == "setup_unavailable"
         finally:

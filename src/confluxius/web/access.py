@@ -81,6 +81,7 @@ POLICY: dict[tuple[str, str], Access] = {
     ("POST", f"{API_PREFIX}/system/listen"): "operator",
     ("POST", f"{API_PREFIX}/system/geocode"): "operator",
     ("POST", f"{API_PREFIX}/system/restart"): "operator",
+    ("DELETE", f"{API_PREFIX}/devices/{{uid}}"): "operator",
     ("POST", f"{API_PREFIX}/integrations"): "operator",
     ("GET", f"{API_PREFIX}/integrations/{{id}}"): "viewer",
     ("DELETE", f"{API_PREFIX}/integrations/{{id}}"): "operator",

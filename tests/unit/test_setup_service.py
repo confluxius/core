@@ -89,7 +89,7 @@ def service_of(loaded, tmp_path, prober, *, listening=lambda: False, local_addre
         prober=prober,
         **extra,
     )
-    service._local_addresses = (
+    service._addresses.local_addresses = (
         local_addresses  # what the machine answers to, for the own-port check
     )
     return service
@@ -1326,7 +1326,7 @@ def test_a_broker_name_is_tried_at_each_of_its_addresses(loaded, tmp_path, monke
     (the test went to the first address only and reported `unreachable`)."""
     import functools
 
-    import confluxius.setup_service as setup_module
+    import confluxius.setup_addresses as setup_module
     from confluxius.core.netguard import check_targets
     from confluxius.simulator.mqtt import MqttBroker
 

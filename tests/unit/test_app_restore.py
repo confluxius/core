@@ -13,6 +13,7 @@ from test_restore import NOW, fill
 from test_restore_pending import KEY, PASSWORD, with_a_user
 
 from confluxius import app as app_module
+from confluxius import platform_backup
 from confluxius.storage.backup_package import create_package
 from confluxius.storage.restore import KNOWN_SCHEMAS
 from confluxius.storage.restore_pending import (
@@ -141,8 +142,8 @@ def test_a_long_apply_asks_for_more_time(tmp_path, monkeypatch):
         time.sleep(0.3)
         return Outcome(True, "")
 
-    monkeypatch.setattr(app_module, "apply_pending", slow)
-    monkeypatch.setattr(app_module, "RESTORE_EXTEND_EVERY", 0.05)
+    monkeypatch.setattr(platform_backup, "apply_pending", slow)
+    monkeypatch.setattr(platform_backup, "RESTORE_EXTEND_EVERY", 0.05)
 
     run_app(platform)
 
@@ -172,8 +173,8 @@ def test_the_configuration_file_in_use_is_the_one_applied_and_backed_up(tmp_path
         seen["backup"] = (kwargs["config_dir"], kwargs["config_name"])
         raise StopIteration  # nothing more of the backup is needed here
 
-    monkeypatch.setattr(app_module, "apply_pending", apply)
-    monkeypatch.setattr(app_module, "BackupService", service)
+    monkeypatch.setattr(platform_backup, "apply_pending", apply)
+    monkeypatch.setattr(platform_backup, "BackupService", service)
     app = app_module.App(platform, config_file=mine, start_web=False)
     asyncio.run(app._apply_restore())
     with pytest.raises(StopIteration):

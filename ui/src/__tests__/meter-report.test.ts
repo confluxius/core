@@ -110,6 +110,12 @@ describe("buildMeterReport", () => {
     expect(text).not.toContain("Rohwert");
   });
 
+  it("puts the note right below the verdict", () => {
+    const lines = buildMeterReport(input({ note: "Zeigt zu wenig" })).split("\n");
+    expect(lines[0]).toContain("Rückmeldung zum Stromzähler");
+    expect(lines.slice(1, 5)).toEqual(["", "Anmerkung:", "Zeigt zu wenig", ""]);
+  });
+
   it("keeps the name of the device out of the note", () => {
     expect(buildMeterReport(input({ note: "Der EMH 12345678 im Keller" }))).not.toContain("EMH 12345678");
   });

@@ -14,7 +14,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable, Coroutine, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal, Protocol, TypeVar
 
@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 T = TypeVar("T")
 
 BLOCKING = frozenset({"bus_overbooked", "interval_shorter_than_run"})
+SAME_LOAD = 1e-6  # a sum in another order is not more load
 # a check runs before the revision is known; its issues are relabelled afterwards
 _UNSAVED = 0
 _LAST_REVISION = 2**63 - 1  # the largest number SQLite can look up
@@ -102,10 +103,25 @@ class _Check:
     issues: tuple[ConfigIssue, ...]
     load: tuple[LoadFinding, ...]
     unknown: tuple[str, ...]
+    # the resource of each unknown integration, by its id
+    unknown_at: Mapping[str, str] = field(default_factory=dict)
 
     @property
-    def blocked(self) -> bool:
-        return any(finding.code in BLOCKING for finding in self.load)
+    def overloads(self) -> tuple[LoadFinding, ...]:
+        return tuple(finding for finding in self.load if finding.code in BLOCKING)
+
+    def adds_load_to(self, before: _Check) -> bool:
+        """Whether a resource that is too busy gets busier than with `before`, or gets a device
+        whose load nobody knows yet. What was too much already refuses no other change: it may
+        have nothing to do with it, or be what helps."""
+        known = {(f.code, f.resource, f.group): f.value for f in before.overloads}
+        if any(
+            f.value > known.get((f.code, f.resource, f.group), 0.0) + SAME_LOAD
+            for f in self.overloads
+        ):
+            return True
+        arriving = {at for name, at in self.unknown_at.items() if name not in before.unknown_at}
+        return any(f.resource in arriving for f in self.overloads)
 
     def findings_json(self) -> str:
         return json.dumps(
@@ -294,10 +310,15 @@ class ConfigVersions:
             return self._result(False, "not_a_draft", revision, active=active)
         if expected_active != active or version.base_revision != active:
             return self._result(False, "stale_revision", revision, active=active)
+        running = None
+        if active is not None:
+            running = await self._db.call(lambda conn: store.get_version(conn, active))
         content = json.loads(version.content)
+        # with no await in between: both see the same measured durations
         check = self._check(content, revision)
+        overloaded = bool(check.overloads) and check.adds_load_to(self._check_of(running))
         findings = check.findings_json()
-        if check.issues or check.blocked:
+        if check.issues or overloaded:
             code = "invalid" if check.issues else "load_not_feasible"
             await self._db.call(
                 transaction(lambda conn: store.set_findings(conn, revision, findings))
@@ -416,21 +437,35 @@ class ConfigVersions:
                     type(error).__name__,
                 )
 
+    def _check_of(self, version: store.StoredVersion | None) -> _Check:
+        """The check of what is active: a version, or without one the file alone."""
+        if version is None:
+            return self._check_document(None)
+        return self._check(json.loads(version.content), version.revision)
+
     def _check(self, content: object, revision: int) -> _Check:
+        return self._check_document(VersionDocument(revision, content))
+
+    def _check_document(self, document: VersionDocument | None) -> _Check:
         result = load_config(
             self._config_file,
             self._config_file.parent / "secrets.yaml",
             cross_checks=CORE_CROSS_CHECKS,
-            version=VersionDocument(revision, content),
+            version=document,
         )
-        if not result.ok:
+        if not result.ok or result.config is None:
             return _Check(tuple(result.issues), (), ())
         load = (
             self._estimator.estimate(result.config)
             if self._estimator is not None
             else DraftLoad((), ("*",))
         )
-        return _Check((), tuple(load.findings), tuple(load.unknown))
+        unknown_at = {
+            entry["id"]: entry["connection"]["resource"]
+            for entry in result.config.get("integrations", [])
+            if entry["id"] in load.unknown and (entry.get("connection") or {}).get("resource")
+        }
+        return _Check((), tuple(load.findings), tuple(load.unknown), unknown_at)
 
     async def _refresh(self) -> None:
         def work(conn: sqlite3.Connection) -> tuple[int | None, str | None, int]:

@@ -1,6 +1,6 @@
 {
   "name": "Eastron-Zähler (SDM)",
-  "description": "Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.",
+  "description": "Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Bisher ist nur der SDM630 an einem Gerät geprüft.",
   "settings.interval_seconds.label": "Takt",
   "settings.interval_seconds.help": "Sekunden zwischen zwei Abfragen des Zählers.",
   "mode.modbus_tcp": "Modbus TCP (Gateway im Modus Modbus TCP)",

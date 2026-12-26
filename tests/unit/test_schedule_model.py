@@ -61,6 +61,68 @@ def test_condition_order_does_not_matter():
         ({"every": 60, "when": "sun"}, "wrong_type", ("when",)),
         ({"every": 60, "colour": "red"}, "condition_invalid", ("colour",)),
         ({"every": 60, "catch_up": True}, "condition_invalid", ("catch_up",)),
+        ({"at": 360}, "time_invalid", ("at",)),  # what YAML makes of an unquoted 6:00
+        ({"at": "06:00", "catch_up": "yes"}, "wrong_type", ("catch_up",)),
+        ({"sun": "sunrise", "offset_minutes": "10"}, "offset_invalid", ("offset_minutes",)),
+        ({"every": 60, "when": ["sun"]}, "condition_invalid", ("when", 0)),
+        ({"every": 60, "when": [{"sun": "noon"}]}, "condition_invalid", ("when", 0, "sun")),
+        (
+            {"every": 60, "when": [{"window": "06:00-22:00"}]},
+            "condition_invalid",
+            ("when", 0, "window"),
+        ),
+        (
+            {"every": 60, "when": [{"window": {"from": "06:00"}}]},
+            "condition_invalid",
+            ("when", 0, "window"),
+        ),
+        (
+            {"every": 60, "when": [{"window": {"from": 360, "to": "22:00"}}]},
+            "time_invalid",
+            ("when", 0, "window", "from"),
+        ),
+        (
+            {"every": 60, "when": [{"window": {"from": "06:00", "to": "24:00"}}]},
+            "time_invalid",
+            ("when", 0, "window", "to"),
+        ),
+        (
+            {"every": 60, "when": [{"entity": "x:y", "is": 1}]},
+            "condition_invalid",
+            ("when", 0, "entity"),
+        ),
+        ({"every": 60, "when": [{"entity": "x:y:z"}]}, "condition_invalid", ("when", 0)),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "is": 1, "in": [1]}]},
+            "condition_invalid",
+            ("when", 0),
+        ),
+        ({"every": 60, "when": [{"entity": "x:y:z", "like": 1}]}, "condition_invalid", ("when", 0)),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "above": True}]},
+            "condition_invalid",
+            ("when", 0, "above"),
+        ),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "is": None}]},
+            "condition_invalid",
+            ("when", 0, "is"),
+        ),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "in": "on"}]},
+            "condition_invalid",
+            ("when", 0, "in"),
+        ),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "in": []}]},
+            "condition_invalid",
+            ("when", 0, "in"),
+        ),
+        (
+            {"every": 60, "when": [{"entity": "x:y:z", "in": ["on", None]}]},
+            "condition_invalid",
+            ("when", 0, "in"),
+        ),
     ],
 )
 def test_hostile_schedules_give_issues_not_exceptions(raw, code, where):

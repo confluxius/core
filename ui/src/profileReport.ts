@@ -1,7 +1,7 @@
 /** The report on an unverified device profile, as text. Pure: the dialog and the entry points
  * only hand over what they know. Nothing that names a device or a place goes in (see `scrub`). */
 
-import type { RawValues } from "./api/types";
+import type { LinkFacts, RawValues } from "./api/types";
 import { hasPoint } from "./components/hasPoint";
 import type { DayStat } from "./dayReport";
 import { rawLines } from "./rawReport";
@@ -28,6 +28,8 @@ export interface ProfileReportInput {
   model: string;
   firmware: string;
   attachment: "serial" | "network" | "unknown";
+  /** Protocol, line settings or port, and bus address; absent from older platforms. */
+  link?: LinkFacts | null;
   /** `compared`: the person compared it with the display or the app of the device. */
   points: { point: string; value: string | null; unit: string | null; verdict: string; compared: boolean }[];
   warnings: string[];
@@ -135,12 +137,27 @@ function head(input: ProfileReportInput): string[] {
   ];
 }
 
+/** `19200 Baud, 8N1, Port 502, Adresse 1, modbus_rtu`, as far as each is known. */
+function linkLine(link: LinkFacts | null | undefined): string[] {
+  if (!link) return [];
+  const parts: string[] = [];
+  if (link.baudrate !== undefined) parts.push(`${link.baudrate} Baud`);
+  if (link.bytesize !== undefined && link.parity && link.stopbits !== undefined) {
+    parts.push(`${link.bytesize}${link.parity}${link.stopbits}`);
+  }
+  if (link.port !== undefined) parts.push(`Port ${link.port}`);
+  if (link.address) parts.push(`Adresse ${link.address}`);
+  if (link.adapter) parts.push(link.adapter);
+  return parts.length ? [`Schnittstelle: ${parts.join(", ")}`] : [];
+}
+
 function device(input: ProfileReportInput): string[] {
   return [
     `Programmversion: ${input.programVersion}`,
     `Modell: ${scrub(input.model, false, input.known) || "–"}`,
     `Firmware: ${scrub(input.firmware, true, input.known) || "–"}`,
     `Anschluss: ${ATTACHMENT_WORD[input.attachment]}`,
+    ...linkLine(input.link),
     `Datum: ${input.date}`,
   ];
 }
@@ -169,6 +186,14 @@ function rawPart(input: ProfileReportInput): string[] {
   return input.rawsMissing ? ["", "Rohwerte: nicht verfügbar"] : [];
 }
 
+/** The lines of a report with the note of the person right below its first line, the verdict:
+ * further down it is easily missed among the values. */
+export function withNote(lines: readonly string[], input: { note: string; known?: string[] }): string[] {
+  const note = scrub(input.note, false, input.known).trim();
+  if (!note) return [...lines];
+  return [...lines.slice(0, 1), "", "Anmerkung:", note, "", ...lines.slice(1)];
+}
+
 /** The report, the same for mail, clipboard and file: nothing is ever cut. What the person
  * checks for anything personal comes first, the long sections last. */
 export function buildReport(input: ProfileReportInput): string {
@@ -183,10 +208,8 @@ export function buildReport(input: ProfileReportInput): string {
   listed("Mit Display oder App verglichen:", compared);
   listed(compared.length ? "Weitere gelesene Werte:" : "Gelesene Werte:", further);
   if (input.warnings.length) lines.push("", `Warnungen der Identitätsprüfung: ${input.warnings.join(", ")}`);
-  const note = scrub(input.note, false, input.known).trim();
-  if (note) lines.push("", "Anmerkung:", note);
   lines.push(...dayLines(input.day), ...rawPart(input));
-  return lines.join("\n");
+  return withNote(lines, input).join("\n");
 }
 
 function encoded(text: string): string | null {

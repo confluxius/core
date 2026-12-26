@@ -1062,3 +1062,103 @@ def test_closed_session_refuses_to_receive(call):
             assert raised.value.code == "closed"
 
     asyncio.run(scenario())
+
+
+# --- the pause of a device leaves the bus to the others -----------------------------------------
+
+
+async def _use(session, clock, address, timing, log, *, seconds=0.0, **options):
+    async with session.transaction(address, Priority.SCHEDULED, timing=timing, **options):
+        log.append((address, clock.monotonic()))
+        await clock.sleep(seconds)
+
+
+async def _used_once(clock, timing):
+    """A session on which device "1" has just ended a transaction, and the time of its end."""
+    session, _peer = setup(clock)
+    async with session.transaction("1", Priority.SCHEDULED, timing=timing):
+        pass
+    return session, clock.monotonic()
+
+
+def test_a_pausing_device_leaves_the_bus_to_the_others():
+    async def scenario():
+        clock, log, timing = FakeClock(), [], DeviceTiming(min_pause=2.0)
+        session, start = await _used_once(clock, timing)
+        pausing = asyncio.create_task(_use(session, clock, "1", timing, log))
+        await clock.advance(0.5)
+        other = asyncio.create_task(_use(session, clock, "2", DeviceTiming(), log))
+        await clock.advance(1.0)
+        assert log == [("2", start + 0.5)]
+        assert session.active == 0  # a pause is no running transaction
+        await clock.advance(0.5)
+        await asyncio.gather(pausing, other)
+        assert log[1] == ("1", pytest.approx(start + 2.0))
+
+    asyncio.run(scenario())
+
+
+def test_the_pause_holds_between_two_waiting_transactions_of_a_device():
+    async def scenario():
+        clock, log, timing = FakeClock(), [], DeviceTiming(min_pause=2.0)
+        session, start = await _used_once(clock, timing)
+        tasks = [
+            asyncio.create_task(_use(session, clock, "1", timing, log, seconds=1.0))
+            for _ in range(3)
+        ]
+        for _ in range(24):
+            await clock.advance(0.5)
+        await asyncio.gather(*tasks)
+        assert [at - start for _, at in log] == pytest.approx([2.0, 5.0, 8.0])
+
+    asyncio.run(scenario())
+
+
+def test_a_pause_longer_than_the_queue_time_is_no_failure():
+    async def scenario():
+        clock, log, timing = FakeClock(), [], DeviceTiming(min_pause=60.0)
+        session, start = await _used_once(clock, timing)
+        task = asyncio.create_task(_use(session, clock, "1", timing, log, max_wait=30.0))
+        await clock.advance(60.0)
+        await task
+        assert log == [("1", pytest.approx(start + 60.0))]
+
+    asyncio.run(scenario())
+
+
+def test_the_queue_time_is_limited_over_all_attempts():
+    async def scenario():
+        clock, log, timing = FakeClock(), [], DeviceTiming(min_pause=1.0)
+        session, _start = await _used_once(clock, timing)
+        tasks = [
+            asyncio.create_task(_use(session, clock, "1", timing, log, seconds=1.5, max_wait=2.0))
+            for _ in range(4)
+        ]
+        for _ in range(60):
+            await clock.advance(0.5)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        # the others wait 1.5 s in the queue in the first round, so 0.5 s are left for the second
+        codes = [getattr(result, "code", "done") for result in results]
+        assert sorted(codes) == ["done", "done", "overdue", "overdue"]
+        assert len(log) == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("end", ["closed", "cancelled"])
+def test_a_pause_that_does_not_come_to_a_transaction_leaves_nothing_behind(end):
+    async def scenario():
+        clock, log, timing = FakeClock(), [], DeviceTiming(min_pause=2.0)
+        session, _start = await _used_once(clock, timing)
+        task = asyncio.create_task(_use(session, clock, "1", timing, log))
+        await clock.advance(1.0)
+        if end == "closed":
+            session.close()
+        else:
+            task.cancel()
+        await clock.advance(1.0)
+        (result,) = await asyncio.gather(task, return_exceptions=True)
+        assert getattr(result, "code", "cancelled") == end
+        assert (log, session.active, session._queue.stats.active) == ([], 0, 0)
+
+    asyncio.run(scenario())

@@ -494,8 +494,8 @@ def test_the_values_of_part_one_stay_editable(tmp_path):
     async def body(app, _broker):
         await wait_until(lambda: valid(app, NOW, "10"), timeout=15)
         before = app._integration_service()
-        reviewer = before._reviewer
-        before._reviewer = lambda *_: None  # as the build of part 1 saved it
+        reviewer = before._checks._reviewer
+        before._checks._reviewer = lambda *_: None  # as the build of part 1 saved it
         added = await before.add(
             app.config_versions.active_revision,
             {
@@ -505,7 +505,8 @@ def test_the_values_of_part_one_stay_editable(tmp_path):
             },
             None,
         )
-        before._reviewer = reviewer  # the service is the one every later change goes through
+        # the service is the one every later change goes through
+        before._checks._reviewer = reviewer
         assert added.ok, added
         await wait_until(lambda: valid(app, uids[0], "21") and valid(app, uids[1], "20"), 10)
         await wait_until(lambda: unavailable(app, entity_uid("computed", "live", "counted")), 10)

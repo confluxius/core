@@ -287,7 +287,7 @@ def test_a_wrong_base_topic_is_reported_at_its_field(tmp_path, typed):
         hooks = TargetHooks()
         service = await prepared(versions, hooks, tmp_path)
         assert (await service.add(1, target("eins"), broker("eins"))).ok
-        service._settings_schema = lambda plugin: MqttExport.settings_schema
+        service._checks._settings_schema = lambda plugin: MqttExport.settings_schema
         before, calls = secrets_text(tmp_path), list(hooks.calls)
         entry = target("zwei", settings={"base_topic": typed})
         result = await service.add(2, entry, broker("zwei"))
@@ -315,7 +315,7 @@ def test_a_status_topic_of_home_assistant_is_never_taken(tmp_path, plugin_class,
     async def body(versions):
         hooks = TargetHooks()
         service = await prepared(versions, hooks, tmp_path)
-        service._settings_schema = lambda plugin: plugin_class.settings_schema
+        service._checks._settings_schema = lambda plugin: plugin_class.settings_schema
         calls = list(hooks.calls)
         result = await service.add(1, target(settings=settings), broker())
         assert (result.ok, result.code) == (False, "invalid"), result
@@ -334,7 +334,7 @@ def test_a_status_topic_of_home_assistant_is_never_taken(tmp_path, plugin_class,
 def test_a_base_topic_beside_those_of_home_assistant_is_fine(tmp_path, base_topic):
     async def body(versions):
         service = await prepared(versions, TargetHooks(), tmp_path)
-        service._settings_schema = lambda plugin: HomeAssistantMqtt.settings_schema
+        service._checks._settings_schema = lambda plugin: HomeAssistantMqtt.settings_schema
         result = await service.add(1, target(settings={"base_topic": base_topic}), broker())
         assert result.ok, result
 

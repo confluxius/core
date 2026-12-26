@@ -1,8 +1,8 @@
 """Load estimate of a configuration draft (R2): would the draft overbook a bus?
 
 The estimate plans the read groups of the draft the way the host would, for the devices
-the running scheduler knows. A group that stays as it is keeps its measured duration;
-a new or changed group gets the estimate of the load check. Integrations without known
+the running scheduler knows. A group that reads the same points keeps its measured duration,
+however often it runs; another one gets the estimate of the load check. Integrations without known
 devices cannot be judged before their first start and are reported as unknown.
 """
 
@@ -10,11 +10,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import TypeGuard
 
 from confluxius.core.loadcheck import GroupLoad, LoadFinding, LoadMonitor, check_load, run_estimate
 from confluxius.core.readplan import PlannedGroup, instance_schedules, plan_groups, shortest_every
 from confluxius.core.schedule import Every, Schedule
-from confluxius.core.scheduler import GroupBasis, ReadJob, Scheduler, plan_requests
+from confluxius.core.scheduler import GroupBasis, ReadJob, Scheduler, plan_requests, run_pause
+from confluxius.plugin_api import ReadGroup
+from confluxius.plugin_api.profile_device import INTERVAL
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,10 @@ class SchedulerLoadEstimator:
                 continue
             schedules = instance_schedules(entry)
             for (_, device_key), jobs in known:
-                groups += self._device(identifier, device_key, jobs, schedules, default)
+                read_groups = _with_interval(jobs[0].job, entry.get("settings"))
+                groups += self._device(
+                    identifier, device_key, jobs, read_groups, schedules, default
+                )
         return groups, tuple(unknown)
 
     def _device(
@@ -68,17 +74,18 @@ class SchedulerLoadEstimator:
         identifier: str,
         device_key: str,
         jobs: list[GroupBasis],
+        read_groups: tuple[ReadGroup, ...],
         schedules: dict,
         default_interval: float,
     ) -> list[GroupLoad]:
         template = jobs[0].job
         info = self._monitor.info(template.resource) if template.resource else None
-        if info is None or not template.read_groups:
+        if info is None or not read_groups:
             return []  # a kind that is not checked, or a job without its groups
         planned = plan_groups(
             template.profile,
             template.variant,
-            template.read_groups,
+            read_groups,
             default_interval=default_interval,
             instance=identifier,
             device=schedules["device_schedules"].get(device_key),
@@ -87,10 +94,11 @@ class SchedulerLoadEstimator:
         )
         found = []
         for group in planned:
+            job: ReadJob = replace(template, group=group)
+            requests = len(plan_requests(job))
             seconds = _measured(jobs, group)
             if seconds is None:
-                job: ReadJob = replace(template, group=group)
-                seconds = run_estimate(info, len(plan_requests(job)), template.min_pause)
+                seconds = run_estimate(info, requests)
             found.append(
                 GroupLoad(
                     template.resource,
@@ -98,20 +106,34 @@ class SchedulerLoadEstimator:
                     group.name,
                     shortest_every(_by_day(group)),
                     seconds,
+                    run_pause(job, requests),
                 )
             )
         return found
 
 
+def is_number(value: object) -> TypeGuard[int | float]:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _with_interval(job: ReadJob, settings: object) -> tuple[ReadGroup, ...]:
+    """The read groups with the interval the draft's settings ask for. The groups that run at the
+    interval set now follow the setting; a plugin gives the others an interval of its own."""
+    wanted = settings.get(INTERVAL) if isinstance(settings, Mapping) else None
+    if job.interval_setting is None or not is_number(wanted):
+        return job.read_groups
+    return tuple(
+        replace(group, interval_seconds=float(wanted))
+        if group.interval_seconds == job.interval_setting
+        else group
+        for group in job.read_groups
+    )
+
+
 def _measured(jobs: list[GroupBasis], group: PlannedGroup) -> float | None:
-    """The measured duration of a running group with the same points and schedules."""
+    """The measured duration of a running group with the same points."""
     for basis in jobs:
-        running = basis.job.group
-        if (
-            basis.mean_duration is not None
-            and running.points == group.points
-            and _by_day(running) == _by_day(group)
-        ):
+        if basis.mean_duration is not None and basis.job.group.points == group.points:
             return basis.mean_duration
     return None
 

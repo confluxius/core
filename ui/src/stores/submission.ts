@@ -12,6 +12,7 @@ import type {
   SubmissionPreview,
 } from "../api/types";
 import { useSession } from "./session";
+import { wholeNumber } from "../wholeNumber";
 
 /** "unknown" is no connection the platform knows; "serial_request" is a listened-to line of a
  * device that only answers: it goes as `serial_listen`, with the settings of the line. */
@@ -104,20 +105,13 @@ function withScheme(link: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : ["https", trimmed].join("://");
 }
 
-function whole(text: string, lowest: number, highest: number): number | null {
-  const trimmed = text.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const value = Number(trimmed);
-  return value >= lowest && value <= highest ? value : null;
-}
-
 /** The register ranges as they are sent; null while a row is only partly filled or wrong. */
 function spans(rows: RangeRow[]): RegisterSpan[] | null {
   const result: RegisterSpan[] = [];
   for (const row of rows) {
     if (!row.start.trim() && !row.count.trim()) continue;
-    const start = whole(row.start, 0, 65535);
-    const count = whole(row.count, 1, 65536);
+    const start = wholeNumber(row.start, 0, 65535);
+    const count = wholeNumber(row.count, 1, 65536);
     if (start === null || count === null || start + count > 65536) return null;
     result.push({ table: row.table, start, count });
   }
@@ -151,7 +145,7 @@ export function linkProblemOf(connection: ConnectionChoice, p: Params): string {
 
 function serialRequestProblem(p: Params): string {
   if (!p.device) return "device";
-  return whole(p.baudrate, 1, 4_000_000) === null ? "baudrate" : "";
+  return wholeNumber(p.baudrate, 1, 4_000_000) === null ? "baudrate" : "";
 }
 
 function httpProblem(p: Params): string {
@@ -162,10 +156,10 @@ function httpProblem(p: Params): string {
 /** What a Modbus connection over TCP or RTU still lacks. */
 function modbusProblem(connection: ConnectionChoice, p: Params): string {
   if (connection === "modbus_tcp" && !p.host.trim()) return "host";
-  if (connection === "modbus_tcp" && whole(p.port, 1, 65535) === null) return "port";
+  if (connection === "modbus_tcp" && wholeNumber(p.port, 1, 65535) === null) return "port";
   if (connection === "modbus_rtu" && !p.device) return "device";
-  if (whole(p.unit, 1, 247) === null) return "unit";
-  if (connection === "modbus_rtu" && whole(p.baudrate, 1, 4_000_000) === null) return "baudrate";
+  if (wholeNumber(p.unit, 1, 247) === null) return "unit";
+  if (connection === "modbus_rtu" && wholeNumber(p.baudrate, 1, 4_000_000) === null) return "baudrate";
   const ranges = rangesProblem(p);
   if (ranges) return ranges;
   return connection === "modbus_rtu" && !p.soleMaster ? "sole_master" : "";
@@ -183,23 +177,23 @@ function rangesProblem(p: Params): string {
 function piProblem(p: Params): string {
   if (p.piVia === "network") {
     if (!p.host.trim()) return "host";
-    return whole(p.piPort, 1, 65535) === null ? "port" : "";
+    return wholeNumber(p.piPort, 1, 65535) === null ? "port" : "";
   }
   if (!p.device) return "device";
-  return whole(p.piBaudrate, 1, 4_000_000) === null ? "baudrate" : "";
+  return wholeNumber(p.piBaudrate, 1, 4_000_000) === null ? "baudrate" : "";
 }
 
 /** The parameters of a PI device; null while something is missing. */
 function piWanted(p: Params): Record<string, unknown> | null {
   if (piProblem(p)) return null;
-  if (p.piVia === "network") return { host: p.host.trim(), port: whole(p.piPort, 1, 65535) };
-  return { device: p.device, baudrate: whole(p.piBaudrate, 1, 4_000_000) };
+  if (p.piVia === "network") return { host: p.host.trim(), port: wholeNumber(p.piPort, 1, 65535) };
+  return { device: p.device, baudrate: wholeNumber(p.piBaudrate, 1, 4_000_000) };
 }
 
 /** The parameters of what the person chose; null while something is missing. */
 function wantedFor(choice: ConnectionChoice, p: Params): Record<string, unknown> | null {
   if (choice === "serial_request") {
-    const baudrate = whole(p.baudrate, 1, 4_000_000);
+    const baudrate = wholeNumber(p.baudrate, 1, 4_000_000);
     if (!p.device || baudrate === null) return null;
     const { bytesize, parity, stopbits } = p;
     return { device: p.device, settings: { baudrate, bytesize, parity, stopbits } };
@@ -225,15 +219,15 @@ function httpWanted(p: Params): Record<string, unknown> | null {
 
 /** The parameters of a Modbus capture over TCP or RTU; null while something is missing. */
 function modbusWanted(connection: SubmissionConnection, p: Params): Record<string, unknown> | null {
-  const unit = whole(p.unit, 1, 247);
+  const unit = wholeNumber(p.unit, 1, 247);
   const ranges = spans(p.ranges);
   if (unit === null || ranges === null || (!ranges.length && !p.sunspec)) return null;
   const read = { unit, ranges, sunspec: p.sunspec };
   if (connection === "modbus_tcp") {
-    const port = whole(p.port, 1, 65535);
+    const port = wholeNumber(p.port, 1, 65535);
     return p.host.trim() && port !== null ? { host: p.host.trim(), port, ...read } : null;
   }
-  const baudrate = whole(p.baudrate, 1, 4_000_000);
+  const baudrate = wholeNumber(p.baudrate, 1, 4_000_000);
   if (!p.device || baudrate === null || !p.soleMaster) return null;
   const { device, bytesize, parity, stopbits } = p;
   return { device, baudrate, bytesize, parity, stopbits, ...read, sole_master: true };

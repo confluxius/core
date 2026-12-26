@@ -1,9 +1,11 @@
 """Load check: whether the read groups of a resource fit into its time.
 
-The load of a resource is the share of time its groups keep it busy: the sum of the duration of
-a run divided by its `every` interval. Before a group has run, its duration is estimated from the
-kind of resource and the number of requests; afterwards the measured mean takes its place. Only
-`every` triggers count: clock and sun triggers run rarely, and the night pace is not planned for.
+The load of a resource is the share of time its groups keep it busy: the sum of the duration of a
+run divided by its `every` interval. Before a group has run, its duration is estimated from the
+kind of resource and the number of requests; afterwards the measured mean takes its place. The
+pause a device needs after a request leaves the resource to the others: it counts only for the
+device itself. Only `every` triggers count: clock and sun triggers run rarely, and the night pace
+is not planned for.
 """
 
 from __future__ import annotations
@@ -36,7 +38,12 @@ class GroupLoad:
     instance: str
     group: str
     every: float | None  # the shortest `every` interval; None: only clock or sun triggers
-    seconds_per_run: float
+    seconds_per_run: float  # on the resource, without the pauses
+    pause_seconds: float = 0.0  # the pauses of the device in one run
+
+    @property
+    def run_seconds(self) -> float:
+        return self.seconds_per_run + self.pause_seconds
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,19 +63,23 @@ def request_estimate(info: ResourceInfo) -> float:
     return TCP_REQUEST
 
 
-def run_estimate(info: ResourceInfo, requests: int, min_pause: float) -> float:
-    """Seconds a run of `requests` requests is expected to take."""
-    return requests * (request_estimate(info) + min_pause)
+def run_estimate(info: ResourceInfo, requests: int) -> float:
+    """Seconds a run of `requests` requests is expected to keep the resource busy."""
+    return requests * request_estimate(info)
 
 
 def utilization(groups: Iterable[GroupLoad]) -> dict[str, float]:
-    """The share of time each resource is busy."""
+    """The share of time each resource is busy, or its busiest device if that is more: a device
+    has to fit its own pauses in as well."""
     shares: dict[str, float] = {}
+    devices: dict[tuple[str, str], float] = {}
     for group in groups:
         if group.every:
-            shares[group.resource] = (
-                shares.get(group.resource, 0.0) + group.seconds_per_run / group.every
-            )
+            resource, device = group.resource, (group.resource, group.instance)
+            shares[resource] = shares.get(resource, 0.0) + group.seconds_per_run / group.every
+            devices[device] = devices.get(device, 0.0) + group.run_seconds / group.every
+    for (resource, _instance), share in devices.items():
+        shares[resource] = max(shares[resource], share)
     return shares
 
 
@@ -85,10 +96,10 @@ def check_load(groups: Iterable[GroupLoad], *, limit: float = LIMIT) -> list[Loa
             "interval_shorter_than_run",
             group.resource,
             f"{group.instance}/{group.group}",
-            group.seconds_per_run,
+            group.run_seconds,
         )
         for group in groups
-        if group.every and group.seconds_per_run > group.every
+        if group.every and group.run_seconds > group.every
     ]
     return findings
 

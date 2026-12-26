@@ -11,11 +11,11 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, timedelta, tzinfo
 from typing import TypeVar
 
-from confluxius.core.balance import Assignment, BalancePeriod, balance_periods
+from confluxius.core.balance import REQUIRED, Assignment, BalancePeriod, Spans, balance_periods
 from confluxius.core.clock import Clock
 from confluxius.core.closings import (
     StoredClosing,
@@ -24,7 +24,6 @@ from confluxius.core.closings import (
     day_bounds,
     day_has_data,
     revision_reason,
-    roles_of,
 )
 from confluxius.core.statistics import StatRow
 from confluxius.core.suncalendar import SunCalendar
@@ -46,6 +45,7 @@ T = TypeVar("T")
 FIRST_DELAY_SECONDS = 60  # devices register after the start
 CHECK_SECONDS = 600
 RECHECK_SECONDS = 3600
+REQUIRED_SET = frozenset(REQUIRED)
 
 
 def _revisions(
@@ -53,22 +53,23 @@ def _revisions(
     items: Mapping[str, BalancePeriod],
     with_data: set[date],
     latest: Mapping[str, StoredClosing],
-    roles: Mapping[str, Sequence[str]],
-) -> list[tuple[date, str, dict[str, object]]]:
-    """The days to write with the reason and content of their next version: those with data
-    whose balance or roles differ from their newest version, or that have none."""
+) -> list[tuple[date, str, dict[str, object], str]]:
+    """The days to write with the reason, content and roles (JSON) of their next version: those
+    with data whose balance or roles differ from their newest version, or that have none. A day
+    on which nothing had one of the required roles is not closed."""
     new = []
     for day in todo:
         item = items.get(day.isoformat())
-        if item is None or day not in with_data:
+        if item is None or day not in with_data or not REQUIRED_SET <= item.entities.keys():
             continue
+        roles = item.entities
         content = balance_item_json(item)
         stored = latest.get(day.isoformat())
         reason = revision_reason(
             None if stored is None else (stored.roles, stored.content), content, roles
         )
         if reason is not None:
-            new.append((day, reason, content))
+            new.append((day, reason, content, canonical(roles)))
     return new
 
 
@@ -122,27 +123,32 @@ class ClosingService:
         end_s = day_bounds(todo[-1] + timedelta(days=1), zone)[1]
         calendar = self._calendar()  # its own: compute runs in the database thread
 
-        def compute(rows: dict[str, list[StatRow]]) -> tuple[dict, set[date]]:
+        def compute(rows: dict[str, list[StatRow]], spans: Spans) -> tuple[dict, set[date]]:
             items = {
                 item.start: item
                 for item in balance_periods(
-                    assignment, rows, start_s, end_s, "day", calendar=calendar, zone=zone
+                    assignment,
+                    rows,
+                    start_s,
+                    end_s,
+                    "day",
+                    calendar=calendar,
+                    zone=zone,
+                    spans=spans,
                 )
             }
             return items, {day for day in todo if day_has_data(rows, day)}
 
         items, with_data = await self._statistics.read_balance(
-            assignment.uids, start_s, end_s, compute
+            assignment.uids, start_s, end_s, compute, siblings=assignment.siblings
         )
-        roles = roles_of(assignment)
         closed_at = self._clock.utc_now().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        new = _revisions(todo, items, with_data, latest, roles)
+        new = _revisions(todo, items, with_data, latest)
         if not new:
             return 0
-        roles_text = canonical(roles)
 
         def write(conn: sqlite3.Connection) -> int:
-            for day, reason, content in new:
+            for day, reason, content, roles in new:
                 start, end = day_bounds(day, zone)
                 insert_closing(
                     conn,
@@ -152,7 +158,7 @@ class ClosingService:
                     zone=name,
                     start_s=start,
                     end_s=end,
-                    roles=roles_text,
+                    roles=roles,
                     content=json.dumps(content, sort_keys=True),
                 )
             return len(new)

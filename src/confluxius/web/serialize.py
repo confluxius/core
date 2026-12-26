@@ -131,8 +131,8 @@ def device_json(
     orphaned: bool = False,
     display: EffectiveDisplay | None = None,
 ) -> dict[str, object]:
-    """`instance`: the configured integration that registered the device (None while it has not
-    reported yet); `orphaned`: its instance was removed, the data stays; `display`: the values
+    """`instance`: the configured integration that registered the device (None: no
+    setup is known for it); `orphaned`: its instance was removed, the data stays; `display`: the values
     its row shows (None: no running instance owns it, the surface applies the basic rule)."""
     return {
         "uid": record.uid,
@@ -263,6 +263,9 @@ def integration_json(
         "profile_check_state": info.profile_check_state,
         "feedback": info.feedback,
         "attachment": info.attachment,
+        "link": None if info.link is None else dict(info.link),
+        "title": info.title,
+        "expects_device": info.expects_device,
         "profile_file": info.profile_file,
         "profile_newer": info.profile_newer,
         "profile_check": None if info.profile_check is None else dict(info.profile_check),

@@ -15,7 +15,7 @@ from secrets import token_hex
 from confluxius.backup_copy import BackupCopier, CopyRefused
 from confluxius.backup_keeper import BackupKeeper
 from confluxius.backup_service import BackupRefused, BackupService
-from confluxius.config.secret_store import SecretStore
+from confluxius.config.secret_store import SECRET, SecretStore, secret_name
 from confluxius.config.validation import resolve_stored
 from confluxius.config.versions import ConfigVersions
 from confluxius.config_service import WriteResult, issue_of
@@ -34,7 +34,6 @@ SETTINGS = ("enabled", "time", "keep", "target")
 REMOTE = "remote"
 # what a viewer sees of the copy: whether it is on, not where it goes
 _REMOTE_HIDDEN = ("host", "user", "folder", "host_key")
-_SECRET = "$secret"
 # Its name in secrets.yaml, `_<random>` behind it: a name is never used again, or an older
 # version of the configuration would find the password of another server under it.
 PASSWORD_ENTRY = "backup_copy_password"
@@ -286,7 +285,7 @@ class BackupAdmin:
             except Exception as error:  # noqa: BLE001 - e.g. the file cannot be written
                 log.error("cannot write a secret: %s", type(error).__name__)
                 return False
-            reference = {_SECRET: name}
+            reference = {SECRET: name}
         wanted[REMOTE] = {**wanted[REMOTE], "password": reference}
         return True
 
@@ -386,9 +385,7 @@ def _remote_of(content: Mapping[str, object]) -> Mapping[str, object]:
 
 def _entry_of(raw: object) -> str | None:
     """The entry in the secrets file the copy settings of a version name."""
-    reference = raw.get("password") if isinstance(raw, Mapping) else None
-    name = reference.get(_SECRET) if isinstance(reference, Mapping) else None
-    return name if isinstance(name, str) else None
+    return secret_name(raw.get("password")) if isinstance(raw, Mapping) else None
 
 
 def _remote_dict(raw: object) -> dict[str, object]:

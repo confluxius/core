@@ -9,7 +9,8 @@ from web_fakes import FakeProvider, request
 
 from confluxius.config_service import Issue
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import AddResult, ChangeResult
+from confluxius.integration_service import AddResult
+from confluxius.version_changes import ChangeResult
 from confluxius.web.api import create_app
 from confluxius.web.provider import IntegrationInfo
 

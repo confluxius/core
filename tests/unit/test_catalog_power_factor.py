@@ -37,4 +37,4 @@ def test_it_takes_no_role():
 
 
 def test_the_api_version():
-    assert API_VERSION == "0.33.1"
+    assert API_VERSION == "0.33.2"

@@ -16,6 +16,7 @@ from confluxius.config import ConfigIssue
 from confluxius.core.balance import (
     BalancePeriod,
     NowBalance,
+    Spans,
     assign,
     balance_now,
     balance_periods,
@@ -179,17 +180,26 @@ class AppStatus:
         store = self._app.statistics_store
         if store is None:
             return None
-        assignment = assign(self._app.registry.entities())
+        assignment = assign(self._app.registry.entities(), history=True)
         start_s, end_s = int(start.timestamp()), int(end.timestamp())
         calendar = self._app.balance_calendar()  # its own: the DB thread uses it
         zone = self._app.user_zone() or UTC
 
-        def compute(rows: dict[str, list[StatRow]]) -> list[BalancePeriod]:
+        def compute(rows: dict[str, list[StatRow]], spans: Spans) -> list[BalancePeriod]:
             return balance_periods(
-                assignment, rows, start_s, end_s, period, calendar=calendar, zone=zone
+                assignment,
+                rows,
+                start_s,
+                end_s,
+                period,
+                calendar=calendar,
+                zone=zone,
+                spans=spans,
             )
 
-        return await store.read_balance(assignment.uids, start_s, end_s, compute)
+        return await store.read_balance(
+            assignment.uids, start_s, end_s, compute, siblings=assignment.siblings
+        )
 
     def balance_now(self) -> NowBalance:
         assignment = assign(self._app.registry.entities())
@@ -315,14 +325,14 @@ class AppStatus:
     def devices(self) -> list[DeviceRecord]:
         return self._app.registry.devices()
 
+    def device_order(self) -> list[str]:
+        return list(self._app.settings["device_order"])
+
     def device_instance(self, uid: str) -> str | None:
-        plugins = self._app.plugins
-        if plugins is None:
-            return None
-        return next(
-            (s.instance_id for s in plugins.status() if uid in plugins.devices_of(s.instance_id)),
-            None,
-        )
+        return self._app.owners.setup_of(uid)
+
+    def remove_device(self, uid: str) -> None:
+        self._app.orphan_devices((uid,))
 
     def device(self, uid: str) -> DeviceRecord | None:
         try:
@@ -412,6 +422,9 @@ class AppStatus:
                 attachment=attachment_of(
                     host.resource(status.instance_id), self._app.resource_kinds
                 ),
+                link=self._app.link_facts(status.instance_id),
+                title=status.title,
+                expects_device=status.expects_device,
             )
             for status in host.status()
         ]

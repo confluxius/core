@@ -17,12 +17,17 @@ function shownTest(entity: TestEntity): string {
 }
 
 const result = computed(() => wizard.testResult);
-/** The text of why the test failed; a tcp device names its unit id where the text has a variant. */
+/** Which variant of the text of a problem fits the connection; "" for the plain one. A silent
+ * device on a new serial line often has other line settings; on a line in use they are right. */
+function problemVariant(problem: string): string {
+  if (wizard.attachmentKind === "tcp" && problem === "not_a_device") return "_unit";
+  if (wizard.attachmentKind !== "serial" || problem !== "timeout") return "";
+  return wizard.existingResource ? "_shared" : "_serial";
+}
+/** The text of why the test failed. */
 const problemText = computed(() => {
   const problem = result.value?.problem;
-  if (!problem) return "";
-  const key = `wizard.test.problem.${problem}`;
-  return wizard.attachmentKind === "tcp" && problem === "not_a_device" ? t(`${key}_unit`) : t(key);
+  return problem ? t(`wizard.test.problem.${problem}${problemVariant(problem)}`) : "";
 });
 /** The devices that use the connection now (the name of the connection may be that of one that
  * was removed since); empty when they are not known. */

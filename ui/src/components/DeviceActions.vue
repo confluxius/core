@@ -313,9 +313,17 @@ async function focusDialog(): Promise<void> {
   dialog.value?.focus();
 }
 
+/** The device belongs to no setup that is known: it can only be taken off the list, by itself. */
+const alone = computed(() => !props.device.instance);
+
 async function askRemove(): Promise<void> {
   emit("opened");
   failure.value = null;
+  if (alone.value) {
+    mode.value = "remove";
+    await focusDialog();
+    return;
+  }
   busy.value = true;
   try {
     details.value = await read(); // the revision the question is asked at
@@ -560,6 +568,10 @@ function placeOutputIssues(caught: unknown): void {
 
 async function remove(): Promise<void> {
   if (busy.value) return;
+  if (alone.value) {
+    await run(() => session.api.send<Reply>("DELETE", `/api/v1/devices/${encodeURIComponent(props.device.uid)}`));
+    return;
+  }
   await run(() =>
     session.api.send<Reply>("DELETE", `/api/v1/integrations/${encodeURIComponent(instance.value)}`, {
       base_revision: details.value?.revision ?? null,
@@ -702,7 +714,7 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
       {{ t("devices.ids.open") }}
     </button>
     <button
-      v-if="device.editable && !session.readOnly"
+      v-if="(device.editable || alone) && !session.readOnly"
       class="btn"
       type="button"
       :disabled="busy"
@@ -775,11 +787,11 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
   >
     <p>
       <b>{{ t("devices.remove.title", { name: device.name }) }}</b><br />
-      {{ t("devices.remove.text") }}
+      {{ t(alone ? "devices.remove.text_alone" : "devices.remove.text") }}
     </p>
     <p v-if="failure" class="note bad" role="alert" data-test="action-error">{{ failure }}</p>
     <div class="buttons">
-      <button class="btn danger" type="button" :disabled="busy || !details" data-test="confirm-remove" @click="remove">
+      <button class="btn danger" type="button" :disabled="busy || (!alone && !details)" data-test="confirm-remove" @click="remove">
         {{ t("devices.remove.confirm") }}
       </button>
       <button class="btn" type="button" :disabled="busy" data-test="cancel-remove" @click="close">{{ t("devices.cancel") }}</button>

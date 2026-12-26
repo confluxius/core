@@ -11,16 +11,13 @@ from typing import ClassVar
 
 from confluxius.plugin_api import (
     Attachment,
-    DeviceIntegration,
     Discovery,
-    Field,
-    PluginContext,
+    ProfileDevice,
     ProfileVariant,
     ReadGroup,
     Setup,
     TcpMode,
     Value,
-    discovery_from_profile,
 )
 
 MAIN = "main"
@@ -65,7 +62,10 @@ def split_groups(
     )
 
 
-class MppSolar(DeviceIntegration):
+class MppSolar(ProfileDevice):
+    # The instance stays the key of the device: one device per line, and its serial number is not
+    # sure to be readable at the start.
+
     # role suggestions for the wizard (point -> role), no roles ab Werk. Only the profile `pi30`
     # has these points: the Revo has no signed battery power (its `battery_charge_power` gets no
     # role), and the output power is no role of the balance.
@@ -86,32 +86,11 @@ class MppSolar(DeviceIntegration):
         ("profile", "connection", "test", "name"),
     )
 
-    settings_schema = Field(
-        kind="object",
-        fields={
-            "interval_seconds": Field(
-                kind="number",
-                minimum=1,
-                maximum=86400,
-                default=10,
-                label_key="settings.interval_seconds.label",
-                help_key="settings.interval_seconds.help",
-            ),
-        },
-    )
-
-    async def setup(self, context: PluginContext) -> None:
-        self.context = context
-
     async def discover(self) -> Discovery:
-        # one device per line and the serial number is not sure to be readable at the start:
-        # the instance is the stable key of the device
-        key = self.context.instance_id
-        profile, variant = self.context.profile, self.context.variant
-        if profile is None or variant is None:
-            return Discovery(device_key=key, name=key)
-        interval = float(self.context.settings.get("interval_seconds", 10))
-        found = discovery_from_profile(profile, variant, device_key=key, interval_seconds=interval)
+        found = await super().discover()
+        variant, interval = self.context.variant, self.interval_seconds
+        if variant is None:
+            return found
         groups = tuple(
             split for group in found.read_groups for split in split_groups(group, variant, interval)
         )

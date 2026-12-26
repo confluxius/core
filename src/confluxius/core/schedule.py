@@ -325,6 +325,7 @@ def parse_schedules(raw: object, path: tuple[str | int, ...]) -> tuple[ScheduleS
 # --- due times --------------------------------------------------------------------------------
 
 HORIZON_DAYS = 400  # a schedule without a due time within this many days has none
+NEAR_DAYS = 4  # searched first: almost every schedule set has its next run in them
 _CHUNK = timedelta(days=4)
 _MINUTE = timedelta(minutes=1)
 
@@ -462,14 +463,13 @@ def _spans_between(
     return result
 
 
-def _next_span(
-    conditions: list[Timed], after: datetime, calendar: SunCalendar | None, zone: tzinfo
-) -> Span | None:
+def _next_span(conditions: list[Timed], after: datetime, ctx: _Context) -> Span | None:
     """The first span that ends after `after`, its start cut to `after`; None within the
     horizon."""
     if not conditions:
         return (after, None)
-    limit = after + timedelta(days=HORIZON_DAYS)
+    calendar, zone = ctx.calendar, ctx.zone
+    limit = max(after, ctx.now) + timedelta(days=ctx.horizon_days)  # `after` may be long ago
     lo = after
     while lo < limit:
         hi = lo + _CHUNK
@@ -508,7 +508,9 @@ class _Context:
         last_interval: datetime | None,
         calendar: SunCalendar | None,
         zone: tzinfo,
+        horizon_days: int,
     ) -> None:
+        self.horizon_days = horizon_days  # how far ahead the search goes
         self.now = now
         self.last = last
         self.last_interval = last if last_interval is None else last_interval
@@ -522,7 +524,7 @@ def _every_due(
     now, last = ctx.now, ctx.last_interval
     step = timedelta(seconds=every.seconds)
     if last is not None:
-        span = _next_span(conditions, last, ctx.calendar, ctx.zone)
+        span = _next_span(conditions, last, ctx)
         if span is not None and span[0] == last:  # the last run lies in this span
             end = span[1]
             count = max(1, math.ceil((now - last) / step))
@@ -531,11 +533,11 @@ def _every_due(
             missed = max(0, math.ceil((bound - last) / step) - 1)
             if end is None or candidate < end:
                 return Due(candidate, schedule, edge=False, missed=missed)
-            following = _next_span(conditions, max(now, end), ctx.calendar, ctx.zone)
+            following = _next_span(conditions, max(now, end), ctx)
             if following is None:
                 return None
             return Due(max(now, following[0]), schedule, edge=True, missed=missed)
-    span = _next_span(conditions, now, ctx.calendar, ctx.zone)
+    span = _next_span(conditions, now, ctx)
     if span is None:
         return None
     return Due(max(now, span[0]), schedule, edge=True, missed=0)
@@ -548,7 +550,7 @@ def _first_occurrence(
     ctx: _Context,
 ) -> Due | None:
     today = ctx.now.astimezone(ctx.zone).date()
-    for offset in range(-1, HORIZON_DAYS + 1):
+    for offset in range(-1, ctx.horizon_days + 1):
         for at in occurrences(today + timedelta(days=offset)):
             if at < ctx.now or (ctx.last is not None and at <= ctx.last):
                 continue
@@ -608,7 +610,18 @@ def next_due(
 
     Entity conditions are not looked at: the scheduler checks them when the run is due.
     Without trusted time, `at` and `sun` triggers have no due time and time conditions hold."""
-    ctx = _Context(now, last, last_interval, calendar, zone)
+    near = _Context(now, last, last_interval, calendar, zone, NEAR_DAYS)
+    due = _earliest(schedules, near, time_trusted)
+    # The day at the end of the near search is not decided by it: a sun event may be shifted by
+    # hours. What was not found is later than that, so an earlier due time is the first one.
+    if due is not None and due.at < now + timedelta(days=NEAR_DAYS - 1):
+        return due
+    far = _Context(now, last, last_interval, calendar, zone, HORIZON_DAYS)
+    return _earliest(schedules, far, time_trusted)
+
+
+def _earliest(schedules: ScheduleSet, ctx: _Context, time_trusted: bool) -> Due | None:
+    """The first due time of a schedule set within the horizon of `ctx`."""
     candidates: list[Due] = []
     for schedule in sorted(schedules, key=_sort_key):
         conditions: list[Timed] = (

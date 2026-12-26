@@ -63,6 +63,7 @@ function connectionReady(): boolean {
     if (wizard.attachment?.presets.length) return wizard.preset !== "";
     return wizard.host.trim() !== "" && wizard.portNumber !== null;
   }
+  if (wizard.lineAdjustable && wizard.resource?.baudrate === undefined) return false;
   return Boolean(wizard.resource?.device);
 }
 

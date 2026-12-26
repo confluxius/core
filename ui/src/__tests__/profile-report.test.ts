@@ -39,6 +39,17 @@ describe("buildReport", () => {
     expect(text).toContain("Läuft");
   });
 
+  it("names the settings of the serial line and the bus address", () => {
+    const link = { adapter: "modbus_rtu", baudrate: 19200, bytesize: 8, parity: "N", stopbits: 1, address: "1" };
+    expect(buildReport(input({ link })).split("\n")).toContain("Schnittstelle: 19200 Baud, 8N1, Adresse 1, modbus_rtu");
+  });
+
+  it("names the port of a network connection, and nothing where nothing is known", () => {
+    expect(buildReport(input({ link: { adapter: "modbus_tcp", port: 502 } }))).toContain("Schnittstelle: Port 502, modbus_tcp");
+    expect(buildReport(input({ link: { adapter: "" } }))).not.toContain("Schnittstelle");
+    expect(buildReport(input())).not.toContain("Schnittstelle");
+  });
+
   it("keeps an address out of the model", () => {
     const text = buildReport(input({ model: "Growatt 192.168.1.7" }));
     expect(text).not.toContain("192.168.1.7");
@@ -48,6 +59,19 @@ describe("buildReport", () => {
     const text = buildReport(input({ points: [], verdict: "fails" }));
     expect(text).toContain("Läuft nicht");
     expect(text).not.toContain("pv_power");
+  });
+
+  it("puts the note right below the verdict, set off from the rest", () => {
+    const lines = buildReport(input({ note: "Läuft erst mit 19200 Baud" })).split("\n");
+    expect(lines.slice(0, 6)).toEqual([
+      "Rückmeldung zum Geräteprofil: Läuft",
+      "",
+      "Anmerkung:",
+      "Läuft erst mit 19200 Baud",
+      "",
+      "Plugin: growatt 1.2.0",
+    ]);
+    expect(buildReport(input({ note: "  " }))).not.toContain("Anmerkung");
   });
 
   it("takes the whole note, scrubbed", () => {

@@ -2,7 +2,7 @@
  * out of values and telegram; what a person or a name adds here goes through `scrub`. */
 
 import type { MeterMessage, MeterValue } from "./api/types";
-import { FEEDBACK_ADDRESS, PASTE_HINT, VERDICT_WORD, fitsMail, scrub, type Verdict } from "./profileReport";
+import { FEEDBACK_ADDRESS, PASTE_HINT, VERDICT_WORD, fitsMail, scrub, withNote, type Verdict } from "./profileReport";
 
 export interface MeterReportInput {
   /** The plugin of the device; the report of the eHZ plugin `meter` is the default. */
@@ -91,10 +91,7 @@ function head(input: MeterReportInput): string[] {
 }
 
 export function buildMeterReport(input: MeterReportInput): string {
-  const lines = [...head(input), ...messageLines(input)];
-  const note = scrub(input.note, false, input.known).trim();
-  if (note) lines.push("", "Anmerkung:", note);
-  return lines.join("\n");
+  return withNote([...head(input), ...messageLines(input)], input).join("\n");
 }
 
 /** The subject of the mail, the same when the website sends it. */

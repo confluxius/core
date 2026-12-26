@@ -13,12 +13,12 @@ from confluxius.config.notifications import NotificationSettings, NtfyTarget, Te
 from confluxius.core.clock import FakeClock
 from confluxius.core.outages import OpenOutage
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import ChangeResult
 from confluxius.notification_runtime import Device
 from confluxius.notification_service import NotificationService
 from confluxius.notify_delivery import DeliveryStatus
 from confluxius.notify_ntfy import SendError
 from confluxius.notify_telegram import Bot, Chat
+from confluxius.version_changes import ChangeResult
 from confluxius.web.api import create_app
 
 URL = "/api/v1/notifications"

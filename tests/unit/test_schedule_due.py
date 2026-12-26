@@ -5,6 +5,7 @@ from confluxius.core.schedule import (
     Every,
     Schedule,
     SunUp,
+    condition_holds,
     next_due,
     parse_schedules,
     with_night,
@@ -224,3 +225,94 @@ def test_last_interval_keeps_every_on_the_monotonic_pace():
         sets({"at": "12:00"}), now=back, last=ran, last_interval=back, calendar=CAL, zone=Z
     )
     assert only_at.at == local(2026, 11, 21, 12, 0)
+
+
+class CountingCalendar(SunCalendar):
+    asked = 0
+
+    def day_span(self, *args):
+        self.asked += 1
+        return super().day_span(*args)
+
+
+NIGHT = {"night": SunUp(False), "day": SunUp(True)}
+
+
+def test_a_schedule_that_never_comes_costs_no_long_search_beside_one_that_does():
+    """Night mode adds a night form to "every, while the sun is up": the two exclude each other."""
+    calendar = CountingCalendar(50.0, 8.0, 0.0, "Europe/Berlin")
+    s = with_night(sets({"every": 30, "when": [{"sun": "up"}]}), interval=600, **NIGHT)
+    due = next_due(s, now=T0, last=T0 - timedelta(seconds=30), calendar=calendar, zone=Z)
+    assert (due.at, due.edge) == (T0, False)
+    assert calendar.asked < 100  # a search of 400 days asks 1600 times
+
+
+def test_an_earlier_time_beyond_the_near_days_wins():
+    """Only far due times: the short search must not decide between them."""
+    polar = SunCalendar(78.2, 15.6, 0.0, "Europe/Oslo")  # the sun is back in mid February
+    day = sets({"every": 60, "when": [{"sun": "up"}]})
+    event = sets({"sun": "sunrise", "offset_minutes": -60})
+    start = local(2026, 12, 1, 12, 0)
+    alone = [
+        next_due(s, now=start, last=None, calendar=polar, zone=polar.zone) for s in (day, event)
+    ]
+    both = next_due(day | event, now=start, last=None, calendar=polar, zone=polar.zone)
+    assert both == min(alone, key=lambda due: due.at)
+    assert both.at > start + timedelta(days=60)
+
+
+def test_a_run_long_ago_in_the_same_polar_day_still_counts():
+    polar = SunCalendar(78.2, 15.6, 0.0, "Europe/Oslo")
+    s = sets({"every": "1h", "when": [{"sun": "up"}]})
+    last = datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    now = last + timedelta(days=10, minutes=30)
+    due = next_due(s, now=now, last=last, calendar=polar, zone=polar.zone)
+    assert (due.at, due.edge, due.missed) == (now + timedelta(minutes=30), False, 240)
+
+
+def test_the_last_sunny_day_before_the_polar_night_waits_for_its_end():
+    """The interval ran until the last sunset; the next span is months away."""
+    polar = SunCalendar(78.2, 15.6, 0.0, "Europe/Oslo")
+    day = date(2026, 10, 15)
+    while polar.times(day + timedelta(days=1)).polar is None:
+        day += timedelta(days=1)
+    sunset = polar.times(day).sunset
+    last = sunset - timedelta(seconds=30)
+    s = sets({"every": 60, "when": [{"sun": "up"}]})
+    now = sunset + timedelta(minutes=5)
+    due = next_due(s, now=now, last=last, calendar=polar, zone=polar.zone)
+    assert due.edge
+    back = due.at.astimezone(polar.zone).date()
+    assert back.month == 2
+    assert due.at == polar.times(back).sunrise
+    assert polar.times(back - timedelta(days=1)).polar is not None
+
+
+class Sunny:
+    """A calendar whose sun is up in the given spans only, each named by its first day."""
+
+    def __init__(self, *spans):
+        self.spans = {start.astimezone(Z).date(): (start, end) for start, end in spans}
+
+    def day_span(self, day, after_sunrise_minutes, before_sunset_minutes):
+        return self.spans.get(day, "night")
+
+
+def test_a_span_that_ends_where_a_search_step_ends_is_not_extended():
+    end = T0 + timedelta(days=4)  # the search goes on in steps of four days from the last run
+    again = end + timedelta(days=2)
+    sun = Sunny((T0 - timedelta(hours=1), end), (again, again + timedelta(hours=1)))
+    s = sets({"every": "24h", "when": [{"sun": "up"}]})
+    due = next_due(s, now=end + timedelta(minutes=1), last=T0, calendar=sun, zone=Z)
+    assert (due.at, due.edge, due.missed) == (again, True, 3)
+
+
+def test_without_a_place_only_what_needs_the_sun_waits():
+    def due(*raw):
+        return next_due(sets(*raw), now=T0, last=None, calendar=None, zone=Z)
+
+    assert due({"sun": "sunset"}) is None
+    assert due({"every": 60, "when": [{"sun": "up"}]}) is None
+    assert due({"every": 60, "when": [{"sun": "down"}]}) is None
+    assert due({"sun": "sunset"}, {"at": "14:05"}).at == local(2026, 11, 20, 14, 5)
+    assert not condition_holds(SunUp(True, 0, 0), T0, None, Z)

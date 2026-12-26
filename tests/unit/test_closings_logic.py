@@ -3,14 +3,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from confluxius.core.balance import Assignment, BalancePeriod, Kpi, Quantity, Source
+from confluxius.core.balance import BalancePeriod, Kpi, Quantity
 from confluxius.core.closings import (
     canonical,
     closable_days,
     day_bounds,
     day_has_data,
     revision_reason,
-    roles_of,
 )
 from confluxius.core.statistics import StatRow
 from confluxius.web.serialize import balance_item_json, balance_json
@@ -45,25 +44,6 @@ def test_day_bounds_of_the_changeover_days():
     assert hours(date(2025, 3, 30)) == 23
     assert hours(date(2025, 10, 26)) == 25
     assert hours(date(2025, 6, 1)) == 24
-
-
-def assignment(**roles):
-    def source(uid, entity_id):
-        return Source(uid, entity_id, "dev", "q", "r", "counter", "kWh", 0, "increase", Decimal(1))
-
-    sources = {q: [source(uid, eid) for uid, eid in found] for q, found in roles.items()}
-    return Assignment(sources=sources, missing=[], findings=[], power={})
-
-
-def test_roles_of_lists_entity_ids_per_quantity_sorted():
-    found = assignment(
-        pv_production=[("u2", "sensor.b"), ("u1", "sensor.a")], grid_import=[("u3", "sensor.c")]
-    )
-
-    assert roles_of(found) == {
-        "pv_production": ["sensor.a", "sensor.b"],
-        "grid_import": ["sensor.c"],
-    }
 
 
 def stored(content, roles):

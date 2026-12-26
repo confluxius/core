@@ -8,10 +8,11 @@ before power, then a directed before a signed role)."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 from itertools import pairwise
+from math import inf
 from typing import Literal
 
 from confluxius.core.processing.specs import UNIT_FACTORS
@@ -50,6 +51,7 @@ _FEEDS: Mapping[str, tuple[tuple[str, str], ...]] = {
 _SIGNED = frozenset({"grid_power", "battery_power"})
 
 Kind = Literal["counter", "power"]
+Spans = Mapping[str, tuple[int, int]]  # the first and the last hour of an entity with a row
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,8 @@ class Source:
     rank: int
     field: str
     factor: Decimal
+    orphaned: bool = False  # removed: it counts up to its last row
+    siblings: tuple[str, ...] = ()  # what else of the device feeds the quantity, or did
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,11 @@ class Assignment:
         """The entities whose rows the balance needs, each once."""
         return sorted({s.entity_uid for found in self.sources.values() for s in found})
 
+    @property
+    def siblings(self) -> list[str]:
+        """The other entities whose first and last row the balance needs."""
+        return sorted({uid for found in self.sources.values() for s in found for uid in s.siblings})
+
 
 def _factor(unit: str, kind: Kind) -> Decimal | None:
     """kWh per unit of the row value: a counter in its unit, a power in unit times hours."""
@@ -103,11 +112,15 @@ def _factor(unit: str, kind: Kind) -> Decimal | None:
     return UNIT_FACTORS.get((energy, "kWh"))
 
 
-def assign(entities: Iterable[EntityRecord]) -> Assignment:
-    """The sources per quantity from the entities with a role."""
+def assign(entities: Iterable[EntityRecord], *, history: bool = False) -> Assignment:
+    """The sources per quantity from the entities with a role. With `history` also those of
+    removed devices, for the time they measured; a removed entity of a device that still has
+    another one for the quantity only tells how long the device has been there."""
     findings: list[AssignmentFinding] = []
     candidates: dict[tuple[str, str], list[Source]] = {}
     for record in entities:
+        if record.orphaned and not history:
+            continue
         for source in _sources_of(record, findings):
             candidates.setdefault((record.device_uid, source.quantity), []).append(source)
     sources: dict[str, list[Source]] = {q: [] for q in QUANTITIES}
@@ -115,10 +128,17 @@ def assign(entities: Iterable[EntityRecord]) -> Assignment:
     for (device, quantity), found in sorted(candidates.items()):
         best = min(
             found,
-            key=lambda s: (s.rank, s.kind != "counter", s.role in _SIGNED, s.entity_uid),
+            key=lambda s: (
+                s.orphaned,
+                s.rank,
+                s.kind != "counter",
+                s.role in _SIGNED,
+                s.entity_uid,
+            ),
         )
-        sources[quantity].append(best)
-        powers = [s for s in found if s.kind == "power"]
+        others = tuple(s.entity_uid for s in found if s is not best) if history else ()
+        sources[quantity].append(replace(best, siblings=others))
+        powers = [s for s in found if s.kind == "power" and not s.orphaned]
         if powers:
             power[quantity][device] = min(
                 powers, key=lambda s: (s.rank, s.role in _SIGNED, s.entity_uid)
@@ -133,7 +153,7 @@ def _sources_of(record: EntityRecord, findings: list[AssignmentFinding]) -> list
     none with a finding if its unit does not convert to kWh."""
     description = record.description
     role = description.role
-    if record.orphaned or role == NONE or role not in _FEEDS:
+    if role == NONE or role not in _FEEDS:
         return []
     kind: Kind = "counter" if description.measurement_class == "energy" else "power"
     unit = description.unit or ""
@@ -157,6 +177,7 @@ def _sources_of(record: EntityRecord, findings: list[AssignmentFinding]) -> list
             rank=description.source_rank,
             field="increase" if kind == "counter" else column,
             factor=factor,
+            orphaned=record.orphaned,
         )
         for quantity, column in _FEEDS[role]
     ]
@@ -213,6 +234,8 @@ class BalancePeriod:
     values: dict[str, Quantity]
     kpis: dict[str, Kpi]
     complete: bool
+    # per measured quantity the entity ids that count in the period, sorted
+    entities: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _round(value: Decimal, step: Decimal) -> Decimal:
@@ -249,11 +272,37 @@ class _Night:
         return start < times.sunrise + TWILIGHT or end > times.sunset - TWILIGHT
 
 
+@dataclass(frozen=True, slots=True)
+class _Life:
+    """The hours in which a source is expected to have a row: from the first row of its device
+    for the quantity on, and up to the last one if it was removed."""
+
+    source: Source
+    first: float
+    last: float
+
+    def meets(self, start: int, end: int) -> bool:
+        return self.first <= end and start <= self.last
+
+
+def _life(source: Source, spans: Spans | None) -> _Life:
+    if spans is None:
+        return _Life(source, -inf, inf)
+    known = [spans[uid] for uid in (source.entity_uid, *source.siblings) if uid in spans]
+    if not known:  # it never measured anything
+        return _Life(source, inf, -inf)
+    last = max(last for _, last in known) if source.orphaned else inf
+    return _Life(source, min(first for first, _ in known), last)
+
+
 @dataclass(slots=True)
 class _Hours:
     """One quantity per hour: the energy in kWh (None: not computable), the hours in which a
-    counter carries the increase of a gap, and the valid milliseconds of the rows."""
+    counter carries the increase of a gap, the valid milliseconds of the rows and the number of
+    sources expected to have one (measured quantities only)."""
 
+    lives: list[_Life] = field(default_factory=list)
+    expected: dict[int, int] = field(default_factory=dict)
     values: dict[int, Decimal | None] = field(default_factory=dict)
     catch_up: set[int] = field(default_factory=set)
     valid_ms: dict[int, int] = field(default_factory=dict)
@@ -269,14 +318,28 @@ def _measured(
     rows: Mapping[str, Mapping[int, StatRow]],
     grid: Sequence[int],
     night: _Night | None,
+    spans: Spans | None,
 ) -> _Hours:
-    found = _Hours()
+    found = _Hours(lives=[_life(source, spans) for source in sources])
     for source in sources:
         if source.kind == "counter":
             found.catch_up |= _catch_up(sorted(rows.get(source.entity_uid, {})))
+    quantity = sources[0].quantity
     for hour in grid:
-        found.values[hour], found.valid_ms[hour] = _hour_total(sources, rows, hour, night)
+        present = [life.source for life in found.lives if life.meets(hour, hour)]
+        found.expected[hour] = len(present)
+        if present:
+            found.values[hour], found.valid_ms[hour] = _hour_total(present, rows, hour, night)
+        else:
+            found.values[hour], found.valid_ms[hour] = _without_source(quantity, hour, night), 0
     return found
+
+
+def _without_source(quantity: str, hour: int, night: _Night | None) -> Decimal | None:
+    """An hour before the first or after the last source of a quantity: there was no battery
+    then, and at night nothing is produced; anything else is not known."""
+    dark = quantity == "pv_production" and night is not None and night(hour)
+    return ZERO if quantity in BATTERY or dark else None
 
 
 def _hour_total(
@@ -338,7 +401,6 @@ def _quantity(
     group: Sequence[int],
     *,
     origin: Literal["measured", "calculated"],
-    sources: int,
     reason: str | None,
 ) -> Quantity:
     if hours is None:
@@ -352,8 +414,8 @@ def _quantity(
         status = "partial" if missing else "complete"
         total = _round(sum(present, ZERO), ENERGY_STEP)
     valid_share = None
-    if origin == "measured" and sources:
-        possible = len(group) * HOUR * 1000 * sources
+    if origin == "measured":
+        possible = sum(hours.expected[h] for h in group) * HOUR * 1000
         valid_share = Decimal(sum(hours.valid_ms[h] for h in group)) / Decimal(possible)
     return Quantity(
         value_kwh=total,
@@ -386,33 +448,39 @@ def _sums(
     return sums, len(usable) < len(group)
 
 
+def _own_use(sums: Mapping[str, Decimal], note: str | None) -> dict[str, Kpi]:
+    """Own use and its rate. A battery that feeds the grid can make the export larger than the
+    production: nothing of the production is known to be used then, so own use is 0."""
+    production = sums["pv_production"]
+    own = max(production - sums["grid_export"], ZERO)
+    rate = Kpi(None, "no_production")
+    if production > 0:
+        rate = Kpi(_round(own / production, RATIO_STEP), note)
+    return {"self_consumption": Kpi(_round(own, ENERGY_STEP), note), "self_consumption_rate": rate}
+
+
+def _autarky(sums: Mapping[str, Decimal], note: str | None) -> Kpi:
+    """The share of the house consumption that did not come from the grid. A calculated
+    consumption can fall below 0 (counters with coarse steps): there is no share of it. An
+    import above the consumption (it also charges a battery) leaves 0."""
+    house = sums["house_consumption"]
+    if house <= 0:
+        return Kpi(None, "no_consumption")
+    return Kpi(_round(max(1 - sums["grid_import"] / house, ZERO), RATIO_STEP), note)
+
+
 def _kpis(group: Sequence[int], per: Mapping[str, _Hours | None]) -> dict[str, Kpi]:
     """Own use, own use rate and autarky (F3), each over the hours its parts cover."""
-    result: dict[str, Kpi] = {}
+    unknown = Kpi(None, "not_computable")
+    result = {"self_consumption": unknown, "self_consumption_rate": unknown, "autarky": unknown}
     production = _sums(group, per, ("pv_production", "grid_export"))
-    if production is None:
-        result["self_consumption"] = Kpi(None, "not_computable")
-        result["self_consumption_rate"] = Kpi(None, "not_computable")
-    else:
+    if production is not None:
         sums, partial = production
-        note = "partial" if partial else None
-        own = sums["pv_production"] - sums["grid_export"]
-        result["self_consumption"] = Kpi(_round(own, ENERGY_STEP), note)
-        if sums["pv_production"] == 0:
-            result["self_consumption_rate"] = Kpi(None, "no_production")
-        else:
-            rate = own / sums["pv_production"]
-            result["self_consumption_rate"] = Kpi(_round(rate, RATIO_STEP), note)
+        result.update(_own_use(sums, "partial" if partial else None))
     consumption = _sums(group, per, ("grid_import", "house_consumption"))
-    if consumption is None:
-        result["autarky"] = Kpi(None, "not_computable")
-    else:
+    if consumption is not None:
         sums, partial = consumption
-        if sums["house_consumption"] == 0:
-            result["autarky"] = Kpi(None, "no_consumption")
-        else:
-            value = 1 - sums["grid_import"] / sums["house_consumption"]
-            result["autarky"] = Kpi(_round(value, RATIO_STEP), "partial" if partial else None)
+        result["autarky"] = _autarky(sums, "partial" if partial else None)
     return result
 
 
@@ -436,12 +504,17 @@ def balance_periods(
     *,
     calendar: SunCalendar | None,
     zone: tzinfo,
+    spans: Spans | None = None,
 ) -> list[BalancePeriod]:
     """The balance per period over the full hours in [start_s, end_s), oldest first.
 
     An hour belongs to the local period of the offset stored with its rows; an hour without
     rows uses `zone`. With a `calendar`, a missing production hour in which the sun stayed
-    below the horizon counts as 0. Rows outside the range only serve to find gaps."""
+    below the horizon counts as 0. Rows outside the range only serve to find gaps.
+
+    With `spans`, a source counts only while it was there: the hours before its device measured
+    the quantity for the first time, and those after the last row of a removed one, are no gaps.
+    A quantity without any source in a period is `not_assigned` there."""
     if period not in PERIODS:
         raise ValueError(f"unknown period {period!r}")
     first = -(-start_s // HOUR) * HOUR
@@ -451,31 +524,51 @@ def balance_periods(
     per: dict[str, _Hours | None] = {}
     for quantity in QUANTITIES:
         sources = assignment.sources.get(quantity, [])
-        per[quantity] = _measured(sources, by_hour, grid, night) if sources else None
-    house_measured = per["house_consumption"] is not None
-    if not house_measured:
-        per["house_consumption"] = _calculated_house(per, grid)
+        per[quantity] = _measured(sources, by_hour, grid, night, spans) if sources else None
+    calculated = _calculated_house(per, grid)
     groups = _period_groups(rows, grid, period, zone)
+    return [
+        _balance_period(key, group, per, calculated, located=calendar is not None)
+        for key, group in groups.items()
+    ]
+
+
+def _balance_period(
+    key: str,
+    group: Sequence[int],
+    grid_per: Mapping[str, _Hours | None],
+    calculated: _Hours | None,
+    *,
+    located: bool,
+) -> BalancePeriod:
+    """The balance of one period from the quantities that had a source in it."""
+    per = {q: hours if _had_source(hours, group) else None for q, hours in grid_per.items()}
+    entities = {q: _entity_ids(hours, group) for q, hours in per.items() if hours is not None}
+    missing = [q for q in REQUIRED if per[q] is None]
+    house_measured = per["house_consumption"] is not None
+    if not house_measured and not missing:
+        per["house_consumption"] = calculated
+    values = {
+        q: _period_quantity(q, per[q], group, missing, house_measured, located=located)
+        for q in QUANTITIES
+    }
     needed = [*REQUIRED, "house_consumption", *(q for q in BATTERY if per[q] is not None)]
-    result = []
-    for key, group in groups.items():
-        values = {
-            quantity: _period_quantity(
-                quantity, assignment, per, group, house_measured, located=calendar is not None
-            )
-            for quantity in QUANTITIES
-        }
-        complete = not assignment.missing and all(values[q].status == "complete" for q in needed)
-        result.append(
-            BalancePeriod(
-                start=key,
-                hours=len(group),
-                values=values,
-                kpis=_kpis(group, per),
-                complete=complete,
-            )
-        )
-    return result
+    return BalancePeriod(
+        start=key,
+        hours=len(group),
+        values=values,
+        kpis=_kpis(group, per),
+        complete=not missing and all(values[q].status == "complete" for q in needed),
+        entities=entities,
+    )
+
+
+def _had_source(hours: _Hours | None, group: Sequence[int]) -> bool:
+    return hours is not None and any(hours.expected[h] for h in group)
+
+
+def _entity_ids(hours: _Hours, group: Sequence[int]) -> list[str]:
+    return sorted(life.source.entity_id for life in hours.lives if life.meets(group[0], group[-1]))
 
 
 def _period_groups(
@@ -498,9 +591,9 @@ def _period_groups(
 
 def _period_quantity(
     quantity: str,
-    assignment: Assignment,
-    per: Mapping[str, _Hours | None],
+    hours: _Hours | None,
     group: Sequence[int],
+    missing: Sequence[str],
     house_measured: bool,
     *,
     located: bool,
@@ -510,13 +603,12 @@ def _period_quantity(
     reason = None
     if quantity == "pv_production" and not located:
         reason = "location_missing"
-    if not measured and assignment.missing:
+    if not measured and missing:
         reason = "missing_roles"
     return _quantity(
-        per[quantity],
+        hours,
         group,
         origin="measured" if measured else "calculated",
-        sources=len(assignment.sources.get(quantity, [])) if measured else 0,
         reason=reason,
     )
 

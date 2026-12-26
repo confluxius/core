@@ -12,13 +12,11 @@ Logs carry codes only: never a MAC, address, name, body or exception text."""
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
-from urllib.parse import quote
 
 from confluxius.integrations.shelly.catalog import (
     POSITION_POINT,
@@ -41,17 +39,21 @@ from confluxius.plugin_api import (
     PluginContext,
     PluginError,
     Priority,
-    Quality,
     Setup,
     WriteRefused,
     WriteResult,
+)
+from confluxius.plugin_api.learned import (
+    Rediscovery,
+    WriteAttempt,
+    check_write_status,
+    json_document,
+    write_with_deadline,
 )
 from confluxius.plugin_api.schema import Field
 
 _SHELLY_PATH = "/shelly"
 _DEFAULT_INTERVAL = 10.0
-_RETRY_DELAYS = (10.0, 30.0, 60.0)  # then 60 s again
-_REDISCOVER_SECONDS = 86_400.0
 _SWITCH_KINDS = ("relay", "switch", "light")  # written points whose value is on or off
 _FOLLOW_EVERY_SECONDS = 1.0  # a moving roller is asked this often, to show its way
 _FOLLOW_MAX_SECONDS = 120.0  # and at most this long after a command
@@ -60,18 +62,12 @@ _ROLLER_POINT = re.compile(r"(roller|cover)_(\d+)")
 # the states that mean "moving": generation 1 reports the direction, later ones the action
 _MOVING_GEN1 = frozenset({"open", "close"})
 _MOVING_GEN2 = frozenset({"opening", "closing", "calibrating"})
-_WOKEN_GAP_SECONDS = 60.0  # least time between two discoveries woken by changing states
 # the whole of one write, from the call on and including the wait for the transaction; the
 # platform's `execute_timeout_seconds` is not visible to a plugin, but the core cancels the
 # write at that time anyway (the command then ends unconfirmed), so a smaller one cuts this short
 WRITE_DEADLINE_SECONDS = 10.0
 _GEN1_TARGETS = (_SHELLY_PATH, "/settings", "/status")
 _GEN2_TARGETS = (_SHELLY_PATH, "/rpc/Shelly.GetConfig", "/rpc/Shelly.GetStatus")
-
-
-@dataclass(slots=True)
-class _Attempt:
-    sent: bool = False  # the write request went to the client
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,13 +240,7 @@ class ShellyIntegration(DeviceIntegration):
         self._status: Mapping[str, Any] = {}
         self._built: Built | None = None
         self._fingerprint: tuple[Any, ...] | None = None
-        self._key: str | None = None
-        self._last_error: str | None = None
-        self._attempted = False
-        self._device_changed: str | None = None  # when the MAC last changed (never the MAC)
-        self._logged: set[str] = set()  # codes already logged in the current failure streak
-        self._wake = asyncio.Event()  # set when the device is to be asked again at once
-        self._was_unavailable = False
+        self._known = Rediscovery(context)
         self._writers: dict[str, _Writer] = {}  # written points of the last discovery
         self._followers: dict[str, asyncio.Future[None]] = {}  # per roller, while it moves
 
@@ -272,11 +262,14 @@ class ShellyIntegration(DeviceIntegration):
 
     def describe(self) -> Mapping[str, Any]:
         """What the last discovery revealed. For the probe and the API, never for logs."""
-        if not self._attempted:
+        if not self._known.attempted:
             return {}
         info, built = self._info, self._built
         if info is None or built is None:
-            return {"last_error": self._last_error, "device_changed": self._device_changed}
+            return {
+                "last_error": self._known.last_error,
+                "device_changed": self._known.device_changed,
+            }
         return {
             "generation": info.gen,
             "model": info.model,
@@ -286,8 +279,8 @@ class ShellyIntegration(DeviceIntegration):
             "components": sorted(entity.point for entity in built.discovery.entities),
             "unknown": list(built.unknown),
             "available_update": self._available_update(info, self._status),
-            "last_error": self._last_error,
-            "device_changed": self._device_changed,
+            "last_error": self._known.last_error,
+            "device_changed": self._known.device_changed,
         }
 
     @staticmethod
@@ -301,108 +294,20 @@ class ShellyIntegration(DeviceIntegration):
     # --- run -------------------------------------------------------------------------------
 
     async def run(self) -> None:
-        context = self.context
-        feed = context.subscribe_states()
-        watcher = asyncio.ensure_future(self._watch_returns(feed))
         try:
-            await self._loop()
-        except PluginError as error:
-            if error.code != "closed":
-                raise
+            await self._known.run(self._learn)
         finally:
             followers = list(self._followers.values())
             self._followers.clear()
-            for task in (watcher, *followers):
+            for task in followers:
                 task.cancel()
-            await asyncio.gather(watcher, *followers, return_exceptions=True)
-
-    async def _loop(self) -> None:
-        context = self.context
-        failures = 0
-        woken = False
-        while True:
-            self._wake.clear()
-            if await self._discover():
-                failures = 0
-                if woken:
-                    # a flapping device is not asked again and again; a wake meanwhile is kept
-                    await context.sleep(_WOKEN_GAP_SECONDS)
-                woken = await self._wait_for_reason(_REDISCOVER_SECONDS)
-                continue
-            woken = False
-            delay = _RETRY_DELAYS[min(failures, len(_RETRY_DELAYS) - 1)]
-            failures += 1
-            # a device that returns (states valid again) ends the wait; failed tries are cheap
-            await self._wait_for_reason(delay)
-
-    async def _wait_for_reason(self, seconds: float) -> bool:
-        """Until the time is over or the availability of the device's states changed; True if
-        woken by the states."""
-        tasks = [
-            asyncio.ensure_future(self.context.sleep(seconds)),
-            asyncio.ensure_future(self._wake.wait()),
-        ]
-        try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-        return self._wake.is_set()
-
-    async def _watch_returns(self, feed: Any) -> None:
-        """Ask the device again when its states turn unavailable (once per streak: it may have
-        been replaced by another model) and when they turn valid again after that."""
-        lost = 0
-        losing = False
-        async for view in feed:
-            if feed.dropped > lost:
-                if not losing:  # one warning per run of lost states
-                    self.context.log.warning("shelly states lost: %d", feed.dropped - lost)
-                losing = True
-                lost = feed.dropped
-                self._wake.set()  # a change of availability may be among them
-            else:
-                losing = False
-            self._note_availability(view)
-
-    def _note_availability(self, view: Any) -> None:
-        """Wakes the discovery when a state of this device turns unavailable for the first
-        time in a streak, or valid again after that."""
-        if self._key is None or not view.entity_uid.startswith(self._uid_prefix()):
-            return
-        if view.quality is Quality.UNAVAILABLE:
-            if not self._was_unavailable:
-                self._was_unavailable = True
-                self._wake.set()
-        elif view.quality is Quality.VALID and self._was_unavailable:
-            self._was_unavailable = False
-            self._wake.set()
-
-    def _uid_prefix(self) -> str:
-        # the uid of an entity is `<plugin>:<device>:<point>`, each part percent-encoded
-        return f"{quote(self.context.plugin_id, safe='')}:{quote(self._key or '', safe='')}:"
+            await asyncio.gather(*followers, return_exceptions=True)
 
     # --- discovery -------------------------------------------------------------------------
 
-    async def _discover(self) -> bool:
-        self._attempted = True
-        try:
-            info, status = await self._ask()
-            built = self._build(info, status)
-            self._succeeded(info, status, built)
-        except CommunicationError as error:
-            self._failed(error.code)
-            return False
-        except PluginError as error:
-            if error.code == "closed":
-                raise
-            self._failed(error.code)
-            return False
-        except Exception as error:  # noqa: BLE001 - discovery must come back; only the type is kept
-            self._failed(type(error).__name__)
-            return False
-        return True
+    async def _learn(self) -> None:
+        info, status = await self._ask()
+        self._succeeded(info, status, self._build(info, status))
 
     async def _ask(self) -> tuple[ShellyInfo, Mapping[str, Any]]:
         async with self.context.connection().transaction(Priority.MANUAL) as client:
@@ -416,35 +321,16 @@ class ShellyIntegration(DeviceIntegration):
     @staticmethod
     async def _get(client: Any, target: str) -> Mapping[str, Any]:
         response = await client.get(target)
-        if response.status == 401:
-            raise CommunicationError("auth_failed" if client.has_credentials else "auth_required")
-        if response.status != 200:
-            raise CommunicationError("device_exception")
-        document: Any = None
-        failed = False
-        try:
-            document = json.loads(response.body)
-        except (ValueError, RecursionError):
-            failed = True
-        if failed or not isinstance(document, dict):
-            raise CommunicationError("frame_error")
-        return document
+        return json_document(response, client.has_credentials)
 
     def _build(self, info: ShellyInfo, status: Mapping[str, Any]) -> Built:
         if not device_key(info.mac):
             raise CommunicationError("frame_error")
         return build(info, status, self._interval)
 
-    def _failed(self, code: str) -> None:
-        self._last_error = code
-        if code not in self._logged:  # once per code and streak
-            self._logged.add(code)
-            self.context.log.warning("shelly_discovery_failed %s", code)
-
     def _succeeded(self, info: ShellyInfo, status: Mapping[str, Any], built: Built) -> None:
         context = self.context
         key = built.discovery.device_key
-        changed = self._key is not None and key != self._key
         points = tuple(sorted(entity.point for entity in built.discovery.entities))
         # a calibration change adds or removes write points: the profile is handed over again
         writes = tuple(sorted(write.point for write in built.discovery.write_points))
@@ -454,15 +340,9 @@ class ShellyIntegration(DeviceIntegration):
             self._fingerprint = fingerprint
             if built.unknown:
                 context.log.info("shelly_unknown_components count=%d", len(built.unknown))
-        self._last_error = None
-        self._logged.clear()
-        if changed:
-            context.log.warning("device_changed")
-            self._device_changed = context.utc_now().isoformat()
-            self._was_unavailable = False
+        self._known.follow(key)
         self._info, self._status, self._built = info, status, built
         self._writers = _writers(built, info.gen)
-        self._key = key
 
     # --- writing ---------------------------------------------------------------------------
 
@@ -473,29 +353,13 @@ class ShellyIntegration(DeviceIntegration):
         `WriteRefused("write_deadline")` if the request never went to the client, `TimeoutError`
         if it did (the device may have acted). A work cut off without the deadline is a
         `CommunicationError`. A cancelled caller cancels the work and is cancelled itself."""
-        attempt = _Attempt()
-        work = asyncio.ensure_future(self._write(point, value, attempt))
-        timer = asyncio.ensure_future(self.context.sleep(WRITE_DEADLINE_SECONDS))
-        try:
-            await asyncio.wait({work, timer}, return_when=asyncio.FIRST_COMPLETED)
-            # decided before the cleanup below cancels the timer: only a timer that ran out
-            # (not cancelled, no error) is the deadline
-            fired = timer.done() and not timer.cancelled() and timer.exception() is None
-        finally:  # also when the caller is cancelled: no work is left behind
-            timer.cancel()
-            work.cancel()
-            await asyncio.gather(work, timer, return_exceptions=True)
-        if not work.cancelled():  # finished (also with an error) before or while it was cut off
-            result = work.result()
-            self._follow(point)
-            return result
-        if not fired:  # cut off by something else than the deadline: nothing is known of it
-            raise CommunicationError("connection_closed")
-        if attempt.sent:
-            raise TimeoutError("write_deadline")
-        raise WriteRefused("write_deadline")
+        result = await write_with_deadline(
+            self.context, WRITE_DEADLINE_SECONDS, lambda attempt: self._write(point, value, attempt)
+        )
+        self._follow(point)
+        return result
 
-    async def _write(self, point: str, value: Decimal, attempt: _Attempt) -> WriteResult:
+    async def _write(self, point: str, value: Decimal, attempt: WriteAttempt) -> WriteResult:
         """The work of `write`: set a point and read the device's status back (a button reads
         nothing back). Everything is checked before the first request: a refusal here never reached the
         device. A refusal by the device that is sure (401, 429, other 4xx) is a `WriteRefused`;
@@ -516,8 +380,8 @@ class ShellyIntegration(DeviceIntegration):
         async with self.context.connection().transaction(Priority.CONTROL) as client:
             # the device at this address must still be the one that was released
             answer = await self._get(client, _SHELLY_PATH)
-            if device_key(str(answer.get("mac") or "")) != self._key:
-                self._wake.set()  # discover again
+            if device_key(str(answer.get("mac") or "")) != self._known.key:
+                self._known.ask_again()
                 raise WriteRefused("device_changed")
             if writer.kind == "pulse":
                 # a pulse on a relay that is on would switch it off after a second
@@ -529,7 +393,7 @@ class ShellyIntegration(DeviceIntegration):
             # never sent again, not even after the connection closed: the device may have acted
             attempt.sent = True  # set right before the request is awaited, nothing in between
             response = await client.get(target, query=query, once=True)
-            self._check_write(response.status, client.has_credentials)
+            check_write_status(response.status, client.has_credentials)
             if writer.button:  # nothing is read back: the answer of the device is the result
                 return WriteResult(None)
             status = await self._get(client, status_target)
@@ -540,10 +404,10 @@ class ShellyIntegration(DeviceIntegration):
     def _publish_readback(self, point: str, writer: _Writer, readback: Decimal | None) -> None:
         """The value just read from the device is a fresh reading: show it at once instead of at
         the next poll, which may be seconds away. The next poll publishes the same point again."""
-        if readback is None or self._key is None:
+        if readback is None or self._known.key is None:
             return
         value: bool | Decimal = bool(readback) if writer.kind in _SWITCH_KINDS else readback
-        self.context.publish(self._key, point, value)
+        self.context.publish(self._known.key, point, value)
 
     def _follow(self, point: str) -> None:
         """After a command to a roller: show its position and movement while it goes, instead
@@ -590,26 +454,15 @@ class ShellyIntegration(DeviceIntegration):
         addresses = built.profile.variants["http"].points
         shown = None
         for name in names:
-            if name not in addresses or self._key is None:
+            if name not in addresses or self._known.key is None:
                 continue
             value = _at(status, tuple(str(addresses[name]["path"]).split(".")))
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                self.context.publish(self._key, name, Decimal(str(value)))
+                self.context.publish(self._known.key, name, Decimal(str(value)))
             elif isinstance(value, str):
-                self.context.publish(self._key, name, value)
+                self.context.publish(self._known.key, name, value)
                 shown = value
         return shown
-
-    @staticmethod
-    def _check_write(status: int, has_credentials: bool) -> None:
-        if status == 401:
-            raise WriteRefused("auth_failed" if has_credentials else "auth_required")
-        if status == 429:
-            raise WriteRefused("rate_limited")
-        if 400 <= status < 500:
-            raise WriteRefused("device_rejected")
-        if status != 200:
-            raise CommunicationError("device_exception")
 
     @staticmethod
     def _readback(status: Mapping[str, Any], writer: _Writer) -> Decimal | None:

@@ -168,6 +168,7 @@
   "config.hint.profile_without_variant": "Set variant to the way this device is connected.",
   "api.error.not_found": "The requested resource does not exist.",
   "api.error.method_not_allowed": "This method is not allowed for the requested resource.",
+  "api.error.device_has_setup": "The device {uid} belongs to the setup “{instance}”. Remove that one.",
   "api.error.unknown_device": "There is no device with the id {uid}.",
   "api.error.unknown_entity": "There is no entity with the id {entity_id}.",
   "api.error.invalid_parameter": "The request parameter {name} is not valid.",

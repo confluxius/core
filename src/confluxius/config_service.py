@@ -1,4 +1,4 @@
-"""The master data of the platform (name, language, location) on top of the configuration
+"""The master data of the platform (name, language, location, order of the device list) on top of the configuration
 versions: what the dialog of the web UI reads and writes.
 
 A section belongs to exactly one source. A section that stands at the top level of the YAML
@@ -17,7 +17,7 @@ from typing import Literal
 from confluxius.config.versions import ConfigVersions
 from confluxius.i18n import Translator
 
-SECTIONS = ("name", "language", "location")
+SECTIONS = ("name", "language", "location", "device_order")
 LOCATION_KEYS = ("latitude", "longitude", "elevation", "timezone")
 Source = Literal["yaml", "version", "default"]
 

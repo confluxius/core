@@ -1,12 +1,33 @@
 <script setup lang="ts">
 import BusySpinner from "../BusySpinner.vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import type { SerialPortInfo } from "../../api/types";
 import { useWizard } from "../../stores/wizard";
 import { t } from "../../text";
+import { wholeNumber } from "../../wholeNumber";
+import LineFields from "../LineFields.vue";
 
 const wizard = useWizard();
 const selected = computed(() => wizard.resource?.device ?? "");
+
+/** The typed baud rate; the connection has it only while it is one the platform takes. */
+const typedBaudrate = ref("");
+watch(selected, () => (typedBaudrate.value = String(wizard.resource?.baudrate ?? "")), { immediate: true });
+const baudrate = computed({
+  get: () => typedBaudrate.value,
+  set: (text: string) => {
+    typedBaudrate.value = text;
+    wizard.setLine({ baudrate: wholeNumber(text, 50, 4_000_000) ?? undefined });
+  },
+});
+const parity = computed({
+  get: () => wizard.resource?.parity ?? "N",
+  set: (value: string) => wizard.setLine({ parity: value }),
+});
+const stopbits = computed({
+  get: () => wizard.resource?.stopbits ?? 1,
+  set: (value: number) => wizard.setLine({ stopbits: value }),
+});
 
 function busyBy(port: SerialPortInfo): string {
   if (port.busy === null) return "";
@@ -68,6 +89,16 @@ function blocked(port: SerialPortInfo): boolean {
       <BusySpinner v-if="wizard.busy" small />
       {{ t("wizard.port.refresh") }}
     </button>
+    <LineFields
+      v-if="wizard.lineAdjustable"
+      v-model:baudrate="baudrate"
+      v-model:parity="parity"
+      v-model:stopbits="stopbits"
+      class="line-settings"
+      id-prefix="wizard"
+    >
+      <p class="help">{{ t("wizard.port.line_help") }}</p>
+    </LineFields>
   </div>
 </template>
 
@@ -113,6 +144,9 @@ function blocked(port: SerialPortInfo): boolean {
 }
 .why {
   color: var(--warn);
+}
+.line-settings {
+  margin-top: 18px;
 }
 .tech {
   font-size: 12px;

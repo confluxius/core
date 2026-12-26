@@ -1,7 +1,7 @@
 import { isRecord } from "../guards";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { OutputItem, OutputsReply, ProfileCheckEntry, ProfileInUse, SetupField, SetupPlugin } from "../api/types";
+import type { LinkFacts, OutputItem, OutputsReply, ProfileCheckEntry, ProfileInUse, SetupField, SetupPlugin } from "../api/types";
 import { openEventStream, type StreamEvent } from "../api/stream";
 import { useSession } from "./session";
 import { buildValues, isButton, type DisplayValue } from "./display";
@@ -87,6 +87,12 @@ export interface IntegrationRecord {
   feedback?: string | null;
   /** How the device is attached: serial, network or unknown (absent from older platforms). */
   attachment?: "serial" | "network" | "unknown";
+  /** Protocol, line settings or port, and bus address; null without a connection. */
+  link?: LinkFacts | null;
+  /** The name the person gave the device; empty: none. */
+  title?: string;
+  /** A device or service: it is listed also before its device has answered (absent from older platforms). */
+  expects_device?: boolean;
 }
 
 export interface DeviceView {
@@ -113,6 +119,7 @@ export interface DeviceView {
   /** "message": the plugin reports what it received itself (an electricity meter). */
   feedback: string | null;
   attachment: "serial" | "network" | "unknown";
+  link: LinkFacts | null;
   /** The stored confirmation of that check, for the feedback report. */
   profileRecord: ProfileCheckEntry | null;
   /** The profile the device reads with, for a report without a confirmation. */
@@ -156,6 +163,8 @@ export const useDevices = defineStore("devices", () => {
   /** The outputs of the devices and whether control is on; empty when they could not be read. */
   const outputs = ref<OutputItem[]>([]);
   const controlActive = ref(false);
+  /** The kinds of devices (plugins) in the order the user gave them; the others follow. */
+  const groupOrder = ref<string[]>([]);
   const loaded = ref(false);
   const connected = ref(true);
   let abort: AbortController | null = null;
@@ -218,12 +227,13 @@ export const useDevices = defineStore("devices", () => {
     // a failing read of the outputs leaves the device list alone and offers nothing to operate
     const outputsRead = session.api.get<OutputsReply>("/api/v1/outputs").catch(() => null);
     const [d, e, s, i] = await Promise.all([
-      session.api.get<{ items: DeviceRecord[] }>("/api/v1/devices"),
+      session.api.get<{ items: DeviceRecord[]; group_order?: string[] }>("/api/v1/devices"),
       session.api.get<{ items: EntityRecord[] }>("/api/v1/entities"),
       session.api.get<{ items: StateRecord[] }>("/api/v1/states"),
       session.api.get<{ items: IntegrationRecord[] }>("/api/v1/integrations"),
     ]);
     devices.value = d.items;
+    groupOrder.value = d.group_order ?? [];
     entities.value = e.items;
     states.value = { ...Object.fromEntries(s.items.map((x) => [x.entity_uid, x])), ...fresh };
     integrations.value = Object.fromEntries(i.items.map((x) => [x.id, x]));
@@ -304,7 +314,7 @@ export const useDevices = defineStore("devices", () => {
       connection: [...new Set([device.integration, integration?.plugin].filter(Boolean))].join(" · "),
       values: buildValues(device, entities.value, states.value, t),
       mainValue: mainValueOf(own, states.value),
-      ...statusOf(own, states.value, integration?.state ?? "unknown"),
+      ...statusOf(own, states.value, integration?.state ?? "unknown", integration?.attachment),
       integration: device.integration,
       lastSeen: lastSeenOf(own, states.value),
       instance: device.instance ?? null,
@@ -312,7 +322,23 @@ export const useDevices = defineStore("devices", () => {
     };
   }
 
-  const groups = computed<DeviceGroup[]>(() => {
+  /** A setup whose device has never answered: a row of its own, so that it can be changed and removed. */
+  function silentView(record: IntegrationRecord): DeviceView {
+    const name = record.title || record.id;
+    const row = view({
+      uid: `setup:${record.id}`, integration: record.plugin, device_key: "", name,
+      manufacturer: "", model: "", firmware: "", instance: record.id,
+    });
+    return record.state === "running" ? { ...row, status: "unknown", stateKey: "devices.state.silent" } : row;
+  }
+
+  const silent = computed(() => {
+    const answered = new Set(devices.value.filter((d) => !d.orphaned).map((d) => d.instance));
+    return Object.values(integrations.value).filter((i) => i.expects_device === true && !answered.has(i.id));
+  });
+
+  /** The groups as the devices arrive, without the order of the user. */
+  const unorderedGroups = computed<DeviceGroup[]>(() => {
     const byPlugin = new Map<string, DeviceView[]>();
     for (const device of devices.value) {
       if (device.orphaned) continue; // removed device: its data stays, the list does not show it
@@ -321,7 +347,16 @@ export const useDevices = defineStore("devices", () => {
       list.push(view(device));
       byPlugin.set(plugin, list);
     }
+    for (const record of silent.value) {
+      byPlugin.set(record.plugin, [...(byPlugin.get(record.plugin) ?? []), silentView(record)]);
+    }
     return [...byPlugin].map(([plugin, list]) => ({ plugin, devices: list }));
+  });
+
+  const groups = computed<DeviceGroup[]>(() => {
+    const place = new Map(groupOrder.value.map((plugin, at) => [plugin, at]));
+    const last = place.size; // a kind without a place comes after the others, as it arrived
+    return [...unorderedGroups.value].sort((a, b) => (place.get(a.plugin) ?? last) - (place.get(b.plugin) ?? last));
   });
 
   const problemCount = computed(
@@ -355,7 +390,7 @@ export const useDevices = defineStore("devices", () => {
   }
 
   return {
-    devices, entities, states, outputs, controlActive, groups, instanceState, problemCount, entitiesOf, outputsOf,
+    devices, entities, states, outputs, controlActive, groups, unorderedGroups, groupOrder, instanceState, problemCount, entitiesOf, outputsOf,
     formOf, loaded, connected, loadAll, apply, start, stop,
   };
 });

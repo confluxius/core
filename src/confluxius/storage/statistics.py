@@ -270,10 +270,13 @@ class StatisticsStore:
         entity_uids: Sequence[str],
         start_s: int,
         end_s: int,
-        compute: Callable[[dict[str, list[StatRow]]], T],
+        compute: Callable[[dict[str, list[StatRow]], dict[str, tuple[int, int]]], T],
         max_rows: int = MAX_ROWS,
+        siblings: Sequence[str] = (),
     ) -> T:
-        """The hourly rows of several entities, handed to `compute` in the database thread.
+        """The hourly rows of several entities, handed to `compute` in the database thread
+        together with the first and the last hour each of them, and each of `siblings`, has a
+        row for at all (left out: it has none).
         Raises TooManyRows for a window of more than `max_rows` hours: the balance walks
         every hour of the window, with or without rows."""
         if (end_s - start_s) / HOUR_SECONDS > max_rows:
@@ -281,9 +284,20 @@ class StatisticsStore:
 
         def work(conn: sqlite3.Connection) -> T:
             rows = {uid: self._hours(conn, uid, start_s, end_s, max_rows) for uid in entity_uids}
-            return compute(rows)
+            spans = {uid: self._span(conn, uid) for uid in {*entity_uids, *siblings}}
+            return compute(rows, {uid: span for uid, span in spans.items() if span is not None})
 
         return await self._db.call(work)
+
+    @staticmethod
+    def _span(conn: sqlite3.Connection, entity_uid: str) -> tuple[int, int] | None:
+        of = "FROM statistics WHERE entity_uid = :uid AND period_seconds = :hour"
+        # two queries in one: SQLite answers a lone MIN or MAX from the index at once
+        first, last = conn.execute(
+            f"SELECT (SELECT MIN(period_start) {of}), (SELECT MAX(period_start) {of})",
+            {"uid": entity_uid, "hour": HOUR_SECONDS},
+        ).fetchone()
+        return None if first is None else (first, last)
 
     @staticmethod
     def _hours(

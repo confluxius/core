@@ -1,6 +1,7 @@
 """The energy balance: assignment by role, energy per hour from the hourly statistics,
 periods in local time, house consumption, key figures and coverage."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -203,6 +204,41 @@ def test_key_figures():
     assert period.kpis["self_consumption"].value == Decimal(1)
     assert period.kpis["self_consumption_rate"].value == Decimal("0.25")
     assert period.kpis["autarky"].value == Decimal("0.5")
+
+
+def metered(production, bought, sold, *, charge=None, discharge=None):
+    """The key figures of one hour in kWh, with a battery if one of its values is given."""
+    records = [
+        entity("sgi1", "energy", "pv_production", kind="counter"),
+        *grid_meters(),
+    ]
+    values = {
+        "sgi1:energy": {"increase": production},
+        "meter:import": {"increase": bought},
+        "meter:export": {"increase": sold},
+    }
+    for point, amount in (("battery_charge", charge), ("battery_discharge", discharge)):
+        if amount is not None:
+            records.append(entity("battery", point, point, kind="counter"))
+            values[f"battery:{point}"] = {"increase": amount}
+    return one_hour(records, values).kpis
+
+
+def test_a_negative_house_consumption_has_no_autarky():
+    # coarse counters: 0 + 0.02 - 0.05 leaves the house with less than nothing
+    autarky = metered(0, "0.02", "0.05")["autarky"]
+    assert (autarky.value, autarky.reason) == (None, "no_consumption")
+
+
+def test_autarky_is_zero_when_the_grid_also_charges_the_battery():
+    autarky = metered(0, 3, 0, charge=2, discharge=0)["autarky"]
+    assert (autarky.value, autarky.reason) == (Decimal(0), None)
+
+
+def test_own_use_is_zero_when_the_battery_feeds_the_grid():
+    kpis = metered(1, 0, 3, charge=0, discharge="2.5")
+    assert kpis["self_consumption"].value == Decimal(0)
+    assert kpis["self_consumption_rate"].value == Decimal(0)
 
 
 def test_no_production_has_no_rate():
@@ -455,3 +491,113 @@ def test_assignment_findings_and_power_sources():
     }
     assert assignment.missing == []
     assert [s.field for s in assignment.sources["grid_export"]] == ["energy_negative"]
+
+
+# -- devices that came or went: the past stays as it was ------------------------------------
+
+LATER = NOON + 24 * H
+
+
+def history(records, rows, spans, start=NOON, hours=24):
+    [period] = balance_periods(
+        assign(records, history=True),
+        rows,
+        start,
+        start + hours * H,
+        "year",
+        calendar=None,
+        zone=BERLIN,
+        spans=spans,
+    )
+    return period
+
+
+def plant(*inverters):
+    """Two days: 1 kWh per hour from every counter that has rows then."""
+    records = [*inverters, *grid_meters()]
+    rows = rows_for(records, 48, **{r.uid: {"increase": 1} for r in records})
+    return records, rows
+
+
+def spans_of(rows):
+    return {uid: (r[0].period_start, r[-1].period_start) for uid, r in rows.items() if r}
+
+
+def inverter(name, **changes):
+    return replace(entity(name, "energy", "pv_production", kind="counter"), **changes)
+
+
+def test_a_removed_device_stays_in_the_days_it_measured():
+    records, rows = plant(inverter("sgi1"), inverter("sgi2", orphaned=True))
+    rows["sgi2:energy"] = rows["sgi2:energy"][:24]
+    first = history(records, rows, spans_of(rows))
+    second = history(records, rows, spans_of(rows), LATER)
+    assert (first.values["pv_production"].value_kwh, first.complete) == (Decimal(48), True)
+    assert (second.values["pv_production"].value_kwh, second.complete) == (Decimal(24), True)
+    assert first.entities["pv_production"] == ["sensor.sgi1_energy", "sensor.sgi2_energy"]
+    assert second.entities["pv_production"] == ["sensor.sgi1_energy"]
+
+
+def test_a_new_device_is_no_gap_in_the_days_before_it():
+    records, rows = plant(inverter("sgi1"), inverter("sgi2"))
+    rows["sgi2:energy"] = rows["sgi2:energy"][30:]
+    first = history(records, rows, spans_of(rows))
+    second = history(records, rows, spans_of(rows), LATER)
+    assert (first.values["pv_production"].value_kwh, first.complete) == (Decimal(24), True)
+    assert (second.values["pv_production"].value_kwh, second.complete) == (Decimal(42), True)
+    assert first.values["pv_production"].valid_share == 1
+
+
+def test_a_silent_device_is_still_a_gap():
+    records, rows = plant(inverter("sgi1"), inverter("sgi2"))
+    rows["sgi2:energy"] = rows["sgi2:energy"][:30]
+    second = history(records, rows, spans_of(rows), LATER)
+    assert second.values["pv_production"].missing_hours == 18
+
+
+def test_a_battery_added_later_leaves_the_days_before_it_alone():
+    battery = entity("battery", "in", "battery_charge", kind="counter")
+    records, rows = plant(inverter("sgi1"), battery)
+    rows["battery:in"] = rows["battery:in"][24:]
+    first = history(records, rows, spans_of(rows))
+    assert first.values["battery_charge"].status == "not_assigned"
+    assert first.values["house_consumption"].value_kwh == Decimal(24)
+    assert first.complete is True
+
+
+def test_a_removed_grid_meter_without_a_successor_is_missing():
+    records, rows = plant(inverter("sgi1"))
+    records = [replace(r, orphaned=r.device_uid == "meter") for r in records]
+    for uid in ("meter:import", "meter:export"):
+        rows[uid] = rows[uid][:24]
+    second = history(records, rows, spans_of(rows), LATER)
+    assert second.values["grid_import"].status == "not_assigned"
+    assert second.values["house_consumption"].status == "not_computable"
+    assert second.complete is False
+
+
+def test_the_house_is_calculated_for_the_days_before_its_own_meter():
+    records, rows = plant(
+        inverter("sgi1"), entity("house", "e", "house_consumption", kind="counter")
+    )
+    rows["house:e"] = rows["house:e"][24:]
+    first = history(records, rows, spans_of(rows)).values["house_consumption"]
+    second = history(records, rows, spans_of(rows), LATER).values["house_consumption"]
+    assert (first.origin, first.value_kwh) == ("calculated", Decimal(24))
+    assert second.origin == "measured"
+
+
+def test_a_point_that_replaces_another_of_its_device_does_not_hide_the_time_before():
+    old = inverter("sgi1", orphaned=True)
+    records, rows = plant(old, entity("sgi1", "ac_power", "pv_production"))
+    rows["sgi1:ac_power"] = [row("sgi1:ac_power", LATER + i * H, positive=1000) for i in range(24)]
+    first = history(records, rows, spans_of(rows))
+    second = history(records, rows, spans_of(rows), LATER)
+    assert first.values["pv_production"].missing_hours == 24
+    assert second.values["pv_production"].value_kwh == Decimal(24)
+
+
+def test_only_the_history_knows_removed_entities():
+    gone = inverter("sgi2", orphaned=True)
+    assert assign([gone]).sources["pv_production"] == []
+    assert len(assign([gone], history=True).sources["pv_production"]) == 1

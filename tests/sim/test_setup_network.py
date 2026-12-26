@@ -117,7 +117,7 @@ def test_something_that_is_no_shelly_is_not_a_device(tmp_path):
 
 def test_the_real_check_refuses_the_simulator_on_loopback(tmp_path):
     service = service_of(tmp_path)
-    service._netcheck = check_target  # as in the platform
+    service._addresses._netcheck = check_target  # as in the platform
     with pytest.raises(ToolError) as refused:
         asyncio.run(service.test(draft(free_port())))
     assert refused.value.code == "address_not_allowed"

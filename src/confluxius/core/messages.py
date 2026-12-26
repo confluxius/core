@@ -30,6 +30,7 @@ SUBSCRIBER_QUEUE = 256  # messages kept per subscriber; the oldest is dropped be
 READ_SLICE = 1.0  # longest single wait inside the read loop, in seconds
 HELD_MESSAGES = 1024  # kept during a handshake, and not more bytes than this:
 HELD_BYTES = 4 * 1024 * 1024
+SEEN_TOPICS = 4096  # topics remembered per subscriber, to know a repeated retained message
 SUBACK_REFUSED = 0x80
 
 
@@ -54,8 +55,29 @@ class _Subscriber:
         self.arrived = asyncio.Event()
         self.released = False
         self.failure: str | None = None  # communication code a refused filter ends the stream with
+        self.asked = False  # the broker got a SUBSCRIBE since this subscriber came
+        self._seen: set[str] = set()  # topics it got a message of on this connection
+        self._repeats: dict[str, int] = {}  # topic -> retained messages that come once more
+
+    def new_connection(self) -> None:
+        self.asked = False
+        self._seen.clear()
+        self._repeats.clear()
+
+    def expect_repeats(self, filters: list[str], matches: Callable[[str, str], bool]) -> None:
+        """A SUBSCRIBE for `filters` goes out: the broker answers it with the retained messages,
+        also of topics this subscriber has something of already, maybe something newer."""
+        for topic in self._seen:
+            count = sum(matches(topic_filter, topic) for topic_filter in filters)
+            if count:
+                self._repeats[topic] = count
 
     def push(self, message: Message) -> None:
+        if message.retain and self._repeats.get(message.topic):
+            self._repeats[message.topic] -= 1
+            return
+        if len(self._seen) < SEEN_TOPICS:
+            self._seen.add(message.topic)
         if len(self.queue) >= SUBSCRIBER_QUEUE:
             self.queue.popleft()
             self.owner.dropped += 1
@@ -218,6 +240,7 @@ class BrokerSession:
         subscriber = _Subscriber(self, topic_filter)
         if topic_filter in self._refused:
             subscriber.failure = "subscription_refused"
+            subscriber.asked = True  # the answer is known until the next connection
         self._subs.setdefault(topic_filter, set()).add(subscriber)
         self._kick.set()
         return _Subscription(subscriber)
@@ -236,18 +259,25 @@ class BrokerSession:
     async def _sync_filters(self) -> None:
         """Bring the filters of the broker in line with the subscribers: one SUBSCRIBE for the
         new filters, one UNSUBSCRIBE for those nobody wants any more, each answered within
-        `response_timeout`. Only the control loop calls this. If it ends early (cancelled, failed)
-        the bookkeeping is rolled back, so the next connection or loop starts from the truth."""
+        `response_timeout`. A filter with a new subscriber is subscribed again: only that makes
+        the broker send its retained messages once more. Only the control loop calls this. If it
+        ends early (cancelled, failed) the bookkeeping is rolled back, so the next connection or
+        loop starts from the truth."""
         proto = self._proto
         if not self._connected or self._closed or proto is None:
             return
-        new = [f for f in self._subs if f not in self._subscribed]
+        new = [
+            f
+            for f, subscribers in self._subs.items()
+            if f not in self._subscribed or not all(s.asked for s in subscribers)
+        ]
         gone = [f for f in self._subscribed if f not in self._subs]
         done = False
         try:
             if new:
                 token, packet = proto.subscribe(new)
                 self._subscribed.update(new)
+                self._note_subscribe(new, proto)
                 granted = await self._exchange(token, packet)
                 self._apply_grants(new, granted)
                 new = []
@@ -273,6 +303,12 @@ class BrokerSession:
             if not done:  # whatever is left was not (fully) done
                 self._subscribed.difference_update(new)
                 self._subscribed.update(gone)
+
+    def _note_subscribe(self, filters: list[str], proto: BrokerProtocol) -> None:
+        for topic_filter, subscribers in self._subs.items():
+            for subscriber in subscribers:
+                subscriber.expect_repeats(filters, proto.matches)
+                subscriber.asked = subscriber.asked or topic_filter in filters
 
     async def _exchange(self, token: int, packet: bytes) -> tuple[int, ...]:
         """Send a packet and wait for its acknowledgement; TimeoutError if it does not come."""
@@ -314,6 +350,7 @@ class BrokerSession:
                 token, packet = proto.subscribe(filters)
                 future = self._expect(token)
                 self._subscribed = set(filters)
+                self._note_subscribe(filters, proto)
                 deadline = self._clock.monotonic() + self._response_timeout
                 try:
                     await self._send(packet)
@@ -367,6 +404,9 @@ class BrokerSession:
         self._notify()
         self._subscribed = set()
         self._refused = set()
+        for subscribers in self._subs.values():
+            for subscriber in subscribers:
+                subscriber.new_connection()
         now = self._clock.monotonic()
         self._last_sent = self._last_received = now
         self._ping_at = None

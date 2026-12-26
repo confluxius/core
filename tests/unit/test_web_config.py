@@ -98,6 +98,14 @@ def test_write_passes_a_complete_location_to_the_service(translator):
     }
 
 
+@pytest.mark.parametrize("order", [["shelly", "meter"], []])
+def test_the_order_of_the_device_list_alone_is_a_change(translator, order):
+    service = FakeService()
+    body = {"base_revision": 2, "values": {"device_order": order}}
+    assert call(translator, service, "PUT", MASTER, json=body).status_code == 200
+    assert service.written == [(2, {"device_order": order})]
+
+
 def test_stale_write_is_409_with_the_active_revision(translator):
     service = FakeService(WriteResult(False, "stale_revision", None, False, active=5))
     reply = call(translator, service, "PUT", MASTER, json={"base_revision": 2, "values": VALUES})
@@ -149,6 +157,14 @@ def test_invalid_write_lists_the_issues(translator):
         {"base_revision": 2, "values": {"location": {"latitude": True}}},
         {"base_revision": 2, "values": {"location": {"other": 1}}},
         {"base_revision": 2, "values": {"location": {"timezone": 3}}},
+        {"base_revision": 2, "values": {"device_order": "meter"}},
+        {"base_revision": 2, "values": {"device_order": ["meter", 1]}},
+        {"base_revision": 2, "values": {"device_order": ["meter", "meter"]}},
+        {"base_revision": 2, "values": {"device_order": [["meter"]]}},
+        {"base_revision": 2, "values": {"device_order": [""]}},
+        {"base_revision": 2, "values": {"device_order": ["Meter"]}},
+        {"base_revision": 2, "values": {"device_order": ["meter\n"]}},
+        {"base_revision": 2, "values": {"device_order": [f"kind{n}" for n in range(257)]}},
     ],
 )
 def test_malformed_bodies_are_422_and_never_reach_the_service(translator, body):

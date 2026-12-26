@@ -1,6 +1,6 @@
 {
   "name": "Eastron meter (SDM)",
-  "description": "Eastron SDM energy meters over Modbus (RS485 or network). Not yet tested on any device.",
+  "description": "Eastron SDM energy meters over Modbus (RS485 or network). So far only the SDM630 has been tested on a device.",
   "settings.interval_seconds.label": "Interval",
   "settings.interval_seconds.help": "Seconds between two reads of the meter.",
   "mode.modbus_tcp": "Modbus TCP (gateway in Modbus TCP mode)",

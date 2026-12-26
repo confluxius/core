@@ -13,10 +13,12 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
-__all__ = ["SecretStore"]
+__all__ = ["SECRET", "SecretStore", "secret_name"]
+
+SECRET = "$secret"  # the key of a reference to an entry of the file
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _DEL = chr(127)
@@ -26,6 +28,12 @@ def _escaped(char: str) -> str:
     if ord(char) > 0xFFFF:
         return f"\\U{ord(char):08x}"
     return json.dumps(char, ensure_ascii=True)[1:-1].replace(_DEL, "\\u007f")
+
+
+def secret_name(value: object) -> str | None:
+    """The entry a value of the configuration refers to; None if it is no reference."""
+    name = value.get(SECRET) if isinstance(value, Mapping) else None
+    return name if isinstance(name, str) else None
 
 
 class SecretStore:

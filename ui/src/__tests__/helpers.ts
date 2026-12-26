@@ -212,6 +212,7 @@ export function masterDoc(overrides: Record<string, unknown> = {}) {
         source: "version",
         editable: true,
       },
+      device_order: { value: [], source: "default", editable: true },
       ...overrides,
     },
   };

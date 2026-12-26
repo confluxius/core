@@ -7,7 +7,7 @@ from pathlib import Path
 
 from probe_driver import drive
 
-import confluxius.plugins.host as host_module
+import confluxius.plugins.device_identity as identity_module
 import confluxius.probe as probe_module
 from confluxius.core.clock import FakeClock
 from confluxius.core.processing import Outcome
@@ -110,7 +110,7 @@ def test_probe_reports_identity_and_suggestion(tmp_path, monkeypatch):
             points={k: (None, Outcome(v, Quality.VALID, None, ())) for k, v in values.items()},
         )
 
-    monkeypatch.setattr(host_module, "run_once", fake_run_once)
+    monkeypatch.setattr(identity_module, "run_once", fake_run_once)
     monkeypatch.setattr(probe_module, "run_once", fake_run_once)
     clock = FakeClock()
     platform = GenericPlatform(tmp_path, tmp_path / "data")

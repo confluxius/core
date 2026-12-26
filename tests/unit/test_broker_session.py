@@ -166,7 +166,10 @@ def test_new_filter_sends_subscribe_and_last_leaver_sends_unsubscribe():
         await broker.write(b"a1;")
         second = session.subscribe("x")
         await settle()
-        assert await broker.read_some(0.0) == b""
+        assert await broker.read_some(0.0) == b"Sx;"  # for the retained messages
+        await broker.write(b"a2;")
+        await settle()
+        assert await broker.read_some(0.0) == b""  # once
         await first.aclose()
         await settle()
         assert await broker.read_some(0.0) == b""
@@ -174,10 +177,30 @@ def test_new_filter_sends_subscribe_and_last_leaver_sends_unsubscribe():
         assert await broker.read_some(0.0) == b""  # aclose does no wire work itself
         await settle()
         assert await broker.read_some(0.0) == b"Ux;"
-        await broker.write(b"a2;")
+        await broker.write(b"a3;")
         await settle()
         assert errors == []
         await shutdown(session, runner)
+
+    asyncio.run(main())
+
+
+def test_a_second_subscriber_of_a_refused_filter_does_not_ask_again():
+    async def main():
+        clock = FakeClock()
+        session, broker, errors, _, runner = await connected(clock)
+        first = session.subscribe("x")
+        await settle()
+        assert await broker.read_some(0.0) == b"Sx;"
+        await broker.write(b"x1;")
+        await settle()
+        second = session.subscribe("x")
+        await settle()
+        assert await broker.read_some(0.0) == b""
+        with pytest.raises(CommunicationError):
+            await second.__anext__()
+        assert errors == []
+        await shutdown(session, runner, first, second)
 
     asyncio.run(main())
 

@@ -150,12 +150,12 @@ def test_a_damaged_database_starts_with_an_empty_history(tmp_path):
 def test_a_failure_while_loading_falls_back_without_a_history(tmp_path, monkeypatch):
     platform = RecordingPlatform(tmp_path)
     seed(platform)
-    from confluxius import app as app_module
+    from confluxius.storage.states import StateStore
 
     def broken(*args, **kwargs):
         raise ValueError("boom")
 
-    monkeypatch.setattr(app_module.StateStore, "load", broken)
+    monkeypatch.setattr(StateStore, "load", broken)
     seen = {}
 
     async def during(app):

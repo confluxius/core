@@ -9,7 +9,8 @@ from test_config_versions import scenario as base_scenario
 
 from confluxius.computed_review import Checked
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import IntegrationService, LiveStartError, _merge_settings
+from confluxius.integration_checks import _merge_settings
+from confluxius.integration_service import IntegrationService, LiveStartError
 from confluxius.integrations.computed.review import Finding
 from confluxius.integrations.openweathermap.plugin import OpenWeatherMap
 from confluxius.plugin_api.schema import Field
@@ -546,7 +547,9 @@ def test_details_show_what_the_dialog_may_change_and_never_a_secret(tmp_path):
             "entities": {"p1": {"role": "grid_import"}},
         }
         assert (await service.add(None, entry, resource())).ok
-        service._secret_settings = lambda plugin: ("password",)  # the clear text of an old state
+        service._secrets.settings_of = lambda plugin: (
+            "password",
+        )  # the clear text of an old state
         found = await service.details("netz")
         assert found == {
             "id": "netz",
@@ -652,7 +655,7 @@ def test_details_of_an_unknown_schema_give_neither_settings_nor_secrets(tmp_path
     async def body(versions):
         service = weather_service(versions, FakeHooks(), tmp_path)
         assert (await service.add(None, weather(), owm_resource())).ok
-        service._secret_settings = lambda plugin: None
+        service._secrets.settings_of = lambda plugin: None
         found = await service.details("wetter")
         assert found["settings"] == {} and found["secrets_set"] == []
         assert "k3y-geheim" not in json.dumps(found) and "2950159" not in json.dumps(found)
@@ -1099,7 +1102,7 @@ def test_a_too_long_id_is_refused_and_the_key_is_never_stored(tmp_path):
 def test_without_a_secret_store_the_key_is_refused_not_kept_in_clear(tmp_path):
     async def body(versions):
         service = service_of(versions, FakeHooks())  # no secrets file at all
-        service._secret_settings = lambda plugin: ("appid",)
+        service._secrets.settings_of = lambda plugin: ("appid",)
         result = await service.add(None, weather(), owm_resource())
         assert (result.ok, result.code) == (False, "secret_store_unavailable")
         assert "k3y-geheim" not in json.dumps(await content_of(versions, versions.active_revision))
@@ -1124,7 +1127,7 @@ def test_the_codes_of_a_refused_secret_have_texts_and_a_status():
 def test_an_unknown_schema_refuses_the_add_instead_of_keeping_the_key(tmp_path):
     async def body(versions):
         service = weather_service(versions, FakeHooks(), tmp_path)
-        service._secret_settings = lambda plugin: None
+        service._secrets.settings_of = lambda plugin: None
         result = await service.add(None, weather(), owm_resource())
         assert (result.ok, result.code) == (False, "plugin_unknown")
         assert secrets_of(tmp_path) == {}
@@ -1136,8 +1139,8 @@ def test_an_unknown_schema_refuses_the_add_instead_of_keeping_the_key(tmp_path):
 def test_the_secret_settings_come_from_the_first_candidate_like_the_host():
     from types import SimpleNamespace
 
-    from confluxius.app import App
     from confluxius.integrations.openweathermap.plugin import OpenWeatherMap
+    from confluxius.plugin_facts import PluginFacts
 
     def candidate(plugin_class):
         return SimpleNamespace(
@@ -1146,7 +1149,7 @@ def test_the_secret_settings_come_from_the_first_candidate_like_the_host():
 
     def asked(candidates):
         host = None if candidates is None else SimpleNamespace(candidates=lambda: candidates)
-        return App._secret_settings(SimpleNamespace(plugins=host), "openweathermap")
+        return PluginFacts(lambda: host).secret_settings("openweathermap")
 
     assert asked([candidate(OpenWeatherMap)]) == ("appid",)
     assert asked([candidate(OpenWeatherMap), candidate(None)]) == ("appid",)  # a duplicate follows
@@ -1257,7 +1260,7 @@ def test_an_unknown_schema_refuses_a_settings_change(tmp_path):
         hooks = FakeHooks()
         service = await with_one_device(versions, hooks)
         calls = list(hooks.calls)
-        service._settings_schema = lambda plugin: None  # the plugin cannot be told
+        service._checks._settings_schema = lambda plugin: None  # the plugin cannot be told
         result = await service.update(1, "netz", {"settings": {"interval": 4}})
         assert (result.ok, result.code) == (False, "plugin_unknown")
         # a change without settings does not need the schema
@@ -1346,7 +1349,7 @@ def test_a_real_plugin_schema_decides_what_is_valid(tmp_path):
 def test_the_settings_schema_comes_from_the_first_candidate_like_the_host():
     from types import SimpleNamespace
 
-    from confluxius.app import App
+    from confluxius.plugin_facts import PluginFacts
 
     def candidate(plugin_class):
         return SimpleNamespace(
@@ -1355,7 +1358,7 @@ def test_the_settings_schema_comes_from_the_first_candidate_like_the_host():
 
     def asked(candidates):
         host = None if candidates is None else SimpleNamespace(candidates=lambda: candidates)
-        return App._settings_schema(SimpleNamespace(plugins=host), "openweathermap")
+        return PluginFacts(lambda: host).settings_schema("openweathermap")
 
     assert asked([candidate(OpenWeatherMap)]) is OpenWeatherMap.settings_schema
     assert asked([candidate(None), candidate(OpenWeatherMap)]) is None
@@ -1388,7 +1391,7 @@ def meter_secret_service(versions, hooks, tmp_path):
     from confluxius.config.secret_store import SecretStore
 
     service = service_of(versions, hooks)
-    service._secrets = SecretStore(tmp_path / "secrets.yaml", lambda path: None)
+    service._secrets.store = SecretStore(tmp_path / "secrets.yaml", lambda path: None)
     return service
 
 
@@ -1629,7 +1632,7 @@ def test_a_secret_change_without_a_secret_file_is_refused_and_changes_nothing(tm
         hooks = FakeHooks()
         service = weather_service(versions, hooks, tmp_path)
         added = await service.add(None, weather(), owm_resource())
-        service._secrets = None
+        service._secrets.store = None
         calls = list(hooks.calls)
         result = await service.update(added.revision, "wetter", {"settings": {"appid": "klar-9"}})
         assert (result.ok, result.code) == (False, "secret_store_unavailable")
@@ -1670,8 +1673,8 @@ def test_an_unknown_schema_refuses_a_secret_change_and_writes_nothing(tmp_path):
     async def body(versions):
         service = weather_service(versions, FakeHooks(), tmp_path)
         added = await service.add(None, weather(), owm_resource())
-        service._secret_settings = lambda plugin: None
-        service._settings_schema = lambda plugin: None
+        service._secrets.settings_of = lambda plugin: None
+        service._checks._settings_schema = lambda plugin: None
         result = await service.update(added.revision, "wetter", {"settings": {"appid": "klar-7"}})
         assert (result.ok, result.code) == (False, "plugin_unknown")
         assert secrets_of(tmp_path) == {"wetter_appid": "k3y-geheim"}
@@ -1826,8 +1829,8 @@ def test_a_secret_file_that_fails_halfway_leaves_nothing_and_refuses_cleanly(tmp
         service = meter_secret_service(versions, FakeHooks(), tmp_path)
         entry = {**integration(), "settings": {"serial": "A1"}}
         assert (await service.add(None, entry, resource())).ok
-        service._secret_settings = lambda plugin: ("token", "serial")
-        real = service._secrets.put_new
+        service._secrets.settings_of = lambda plugin: ("token", "serial")
+        real = service._secrets.store.put_new
         count = []
 
         async def flaky(base, value):
@@ -1836,7 +1839,7 @@ def test_a_secret_file_that_fails_halfway_leaves_nothing_and_refuses_cleanly(tmp
                 raise OSError("disk full")
             return await real(base, value)
 
-        service._secrets.put_new = flaky
+        service._secrets.store.put_new = flaky
         result = await service.update(
             1, "netz", {"settings": {"token": "klar-a", "serial": "klar-b"}}
         )
@@ -1890,7 +1893,7 @@ def test_a_hidden_secret_goes_with_its_reference(tmp_path):
                 "token": Field(kind="string", secret=True, visible_when={"format": "d0"}),
             },
         )
-        service._settings_schema = lambda plugin: schema
+        service._checks._settings_schema = lambda plugin: schema
         entry = {**integration(), "settings": {"format": "d0", "serial": "A1", "token": "t0k"}}
         assert (await service.add(None, entry, resource())).ok
         assert secrets_of(tmp_path) == {"netz_token": "t0k"}
@@ -1917,7 +1920,7 @@ def test_the_text_rules_of_a_secret_are_not_checked_against_a_stand_in(tmp_path)
                 "token": Field(kind="string", secret=True, pattern="[0-9a-f]{8}"),
             },
         )
-        service._settings_schema = lambda plugin: schema
+        service._checks._settings_schema = lambda plugin: schema
         entry = {**integration(), "settings": {"serial": "A1", "token": "0123abcd"}}
         assert (await service.add(None, entry, resource())).ok
         # other settings change although a stored secret is set (it is no "x")
@@ -1929,7 +1932,7 @@ def test_the_text_rules_of_a_secret_are_not_checked_against_a_stand_in(tmp_path)
             schema,
             fields={**schema.fields, "token": Field(kind="string", secret=True, required=True)},
         )
-        service._settings_schema = lambda plugin: required
+        service._checks._settings_schema = lambda plugin: required
         result = await service.update(3, "netz", {"settings": {"token": None}})
         assert (result.ok, result.code) == (False, "invalid")
         assert [i.code for i in result.issues] == ["required"]
@@ -1958,7 +1961,7 @@ def test_an_add_with_a_fault_saves_and_starts_nothing(tmp_path):
         hooks = FakeHooks()
         reviewer = FakeReviewer(NOTE, FAULT)
         service = secret_service(versions, hooks, tmp_path)
-        service._reviewer = reviewer
+        service._checks._reviewer = reviewer
         entry = {**shelly(), "settings": {"password": "x"}}
 
         result = await service.add(None, entry, network_resource())
@@ -1981,7 +1984,7 @@ def test_an_update_with_a_fault_leaves_the_instance_running(tmp_path):
         hooks = FakeHooks()
         service = await with_one_device(versions, hooks)
         reviewer = FakeReviewer(FAULT)
-        service._reviewer = reviewer
+        service._checks._reviewer = reviewer
         calls = list(hooks.calls)
 
         result = await service.update(1, "netz", {"settings": {"format": "d0"}})
@@ -2001,7 +2004,7 @@ def test_hints_alone_do_not_refuse_a_change(tmp_path):
     async def body(versions):
         hooks = FakeHooks()
         service = await with_one_device(versions, hooks)
-        service._reviewer = FakeReviewer(NOTE)
+        service._checks._reviewer = FakeReviewer(NOTE)
 
         assert (await service.update(1, "netz", {"settings": {"format": "d0"}})).ok
 
@@ -2013,7 +2016,7 @@ def test_a_change_without_settings_is_not_reviewed(tmp_path):
         hooks = FakeHooks()
         service = await with_one_device(versions, hooks)
         reviewer = FakeReviewer(FAULT)
-        service._reviewer = reviewer
+        service._checks._reviewer = reviewer
 
         assert (await service.update(1, "netz", {"title": "Neu"})).ok
         assert reviewer.asked == []
@@ -2026,7 +2029,7 @@ def test_a_taken_id_is_not_reviewed(tmp_path):
         hooks = FakeHooks()
         service = await with_one_device(versions, hooks)
         reviewer = FakeReviewer(FAULT)
-        service._reviewer = reviewer
+        service._checks._reviewer = reviewer
 
         result = await service.add(1, integration(), None)
 
@@ -2133,7 +2136,7 @@ def with_secrets(versions, hooks, tmp_path):
 
     service = service_of(versions, hooks)
     path = tmp_path / "secrets.yaml"
-    service._secrets = SecretStore(path, lambda _: None)
+    service._secrets.store = SecretStore(path, lambda _: None)
     return service, path
 
 

@@ -8,6 +8,7 @@ import pytest
 from test_reading_end_to_end import QuietPlatform, example_plugins, free_port, wait_until
 
 from confluxius.app import App
+from confluxius.platform_connections import PlatformConnections
 from confluxius.simulator.slave import ModbusSlave
 from confluxius.simulator.tcp import serve_tcp
 
@@ -50,14 +51,14 @@ def pause_of(tmp_path, monkeypatch, *, profile_setup="", entry_pause=None):
         encoding="utf-8",
     )
     found = {}
-    original = App._connection_for
+    original = PlatformConnections.connection_for
 
     def noting(app, entry, known):
         connection = original(app, entry, known)
         found[entry["id"]] = None if connection is None else connection.min_pause
         return connection
 
-    monkeypatch.setattr(App, "_connection_for", noting)
+    monkeypatch.setattr(PlatformConnections, "connection_for", noting)
 
     async def scenario():
         server = await serve_tcp([ModbusSlave(1, holding=dict(REGISTERS))], "127.0.0.1", port)

@@ -349,7 +349,8 @@ def test_the_balance_reads_several_entities_and_computes_in_the_database_thread(
 
     seen = {}
 
-    def compute(rows):
+    def compute(rows, spans):
+        seen["spans"] = spans
         seen["thread"] = threading.current_thread().name
         return {uid: [r.period_start for r in found] for uid, found in rows.items()}
 
@@ -360,7 +361,9 @@ def test_the_balance_reads_several_entities_and_computes_in_the_database_thread(
             store = StatisticsStore(db)
             store.write([row("a", HOUR), row("a", HOUR + 3600), row("b", HOUR + 3600)])
             store.write([row("c", HOUR)])
-            found = await store.read_balance(["a", "b", "x"], HOUR, HOUR + 7200, compute)
+            found = await store.read_balance(
+                ["a", "b", "x"], HOUR + 3600, HOUR + 7200, compute, siblings=["c"]
+            )
             with pytest.raises(TooManyRows):  # the window, not the rows, is too long
                 await store.read_balance(["x"], 0, 11 * 3600, compute, max_rows=10)
             return found
@@ -368,5 +371,11 @@ def test_the_balance_reads_several_entities_and_computes_in_the_database_thread(
             await db.close()
 
     found = asyncio.run(main())
-    assert found == {"a": [HOUR, HOUR + 3600], "b": [HOUR + 3600], "x": []}
+    assert found == {"a": [HOUR + 3600], "b": [HOUR + 3600], "x": []}
+    # over all hours, not only those of the window
+    assert seen["spans"] == {
+        "a": (HOUR, HOUR + 3600),
+        "b": (HOUR + 3600, HOUR + 3600),
+        "c": (HOUR, HOUR),
+    }
     assert seen["thread"] == "balance-test-db"

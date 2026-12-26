@@ -39,6 +39,7 @@ def test_read_reports_default_source_without_version(tmp_path):
             "name": "default",
             "language": "default",
             "location": "default",
+            "device_order": "default",
         }
         assert all(s.editable for s in data.sections.values())
 

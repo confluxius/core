@@ -157,6 +157,15 @@ def test_rules_from_the_file_do_not_stop_the_start_and_a_new_version_replaces_th
     assert after == ["neu"]
 
 
+def test_the_engine_follows_the_time_watch_of_the_app(tmp_path):
+    async def scenario(app, _entity):
+        return app.automation._time is app.time_watch, app.automation._time_changed in (
+            app.time_watch._callbacks
+        )
+
+    assert _run_with_rules(tmp_path, "", scenario)["result"] == (True, True)
+
+
 def test_the_section_in_the_file_wins_over_a_version(tmp_path):
     rules = (
         "automations:\n"

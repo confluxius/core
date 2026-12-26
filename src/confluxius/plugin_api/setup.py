@@ -71,6 +71,12 @@ class TcpMode:
     default_port: int | None = None
 
 
+# the two ways most Modbus devices are reached over the network (since 0.33.2); the plugin brings
+# the texts `mode.modbus_tcp` and `mode.rtu_over_tcp` in its language files
+MODBUS_TCP = TcpMode("modbus_tcp", "modbus_tcp", False, "mode.modbus_tcp", 502)
+RTU_OVER_TCP = TcpMode("rtu_over_tcp", "modbus_rtu", True, "mode.rtu_over_tcp", 502)
+
+
 @dataclass(frozen=True, slots=True)
 class Multicast:
     """The fixed group and port of the kind `multicast` (an IPv4 address in 224.0.0.0/4)."""

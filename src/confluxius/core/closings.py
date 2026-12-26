@@ -8,7 +8,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
-from confluxius.core.balance import Assignment
 from confluxius.core.statistics import StatRow
 
 
@@ -44,15 +43,6 @@ def closable_days(now: datetime, zone: tzinfo, wait: timedelta, lookback_days: i
     while day_bounds(day, zone)[1] + wait.total_seconds() > now.timestamp():
         day -= timedelta(days=1)
     return [day - timedelta(days=n) for n in range(lookback_days - 1, -1, -1)]
-
-
-def roles_of(assignment: Assignment) -> dict[str, list[str]]:
-    """Quantity -> sorted entity ids that fed it."""
-    return {
-        quantity: sorted(source.entity_id for source in found)
-        for quantity, found in assignment.sources.items()
-        if found
-    }
 
 
 def canonical(content: Mapping) -> str:

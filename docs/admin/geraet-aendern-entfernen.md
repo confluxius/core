@@ -6,12 +6,13 @@ Geräte, die Sie im Assistenten angelegt haben, ändern und entfernen Sie in der
 
 Jedes Gerät hat in der Geräteliste zwei Knöpfe: **„Gerät bearbeiten“** für alles, was das Gerät als Ganzes betrifft (im Kasten „Allgemein“ Name und Adresse, dazu Einstellungen, Schalten, Daten senden an), und **„Werte bearbeiten“** mit einer Tabelle, in der jeder Wert eine Zeile hat (Anzeige, eigener Name, Rolle). Ein Gerät ohne Werte hat nur „Gerät bearbeiten“. Bei berechneten Geräten öffnet „Gerät bearbeiten“ den Editor mit den Formeln der Werte, ebenfalls unter dem Gerät. Die Knöpfe „Speichern“ und „Abbrechen“ bleiben beim Blättern am unteren Fensterrand. Beim Gerät ist immer nur ein Kasten offen: „Gerät bearbeiten“, „Werte bearbeiten“ und „Alle Werte“ schließen jeweils den anderen. Haben Sie im offenen Dialog etwas geändert und noch nicht gespeichert, fragt confluxius vorher „Ungespeicherte Änderungen verwerfen?“; „Weiter bearbeiten“ behält Ihre Eingaben. Dieselbe Frage kommt, wenn Sie mit ungespeicherten Änderungen über das Menü auf eine andere Seite wechseln; beim Neuladen oder Schließen des Browser-Tabs fragt der Browser selbst nach. Änderbar sind:
 
+- den **Namen** des Geräts,
 - die **Adresse am Anschluss** (die Nummer, unter der das Gerät am Bus antwortet),
 - die **Rollen** der Werte (zum Beispiel Netzbezug, Netzeinspeisung, Erzeugung),
 - die **Namen der Werte** (siehe unten),
 - die **Einstellungen** des Geräts (siehe unten), zum Beispiel das Abrufintervall eines Wetterdienstes.
 
-Nicht änderbar sind Art des Geräts, Anschluss und Name. Auch die **Verbindung eines Netzwerkgeräts** (Adresse, Port, Benutzer und Passwort, zum Beispiel beim Shelly) lässt sich nicht nachträglich ändern. Dafür das Gerät entfernen und neu einrichten. Der Name entsteht aus dem Gerät selbst; im Assistenten bestimmt er nur die Kennung.
+Nicht änderbar sind die Art des Geräts und sein Anschluss. Dazu gehören bei einem seriellen Anschluss **Baudrate, Parität und Stoppbits** und bei einem Netzwerkgerät die **Verbindung** (Adresse, Port, Benutzer und Passwort, zum Beispiel beim Shelly). Dafür das Gerät entfernen und neu einrichten. Lassen Sie den Namen leer, gilt der Name, den das Gerät selbst meldet.
 
 Beim Speichern prüft die Plattform die ganze Konfiguration, hält das Gerät kurz an und startet es mit den neuen Angaben. Gelingt der Start nicht, nimmt sie die Änderung zurück; das Gerät läuft wie vorher, und die Seite sagt es.
 
@@ -52,7 +53,7 @@ Grenzen:
 
 - Im Dialog lässt sich nicht alles abwählen; mindestens ein Wert bleibt ausgewählt. Wer die Zeile ganz leer will, nutzt die Schnittstelle (leere Liste).
 - Die Summe zählt in der Oberfläche die Leistung in W und kW zusammen; die Schnittstelle bietet „Summe der Leistung“ nur bei mindestens zwei Werten in W an.
-- Ein Gerät, das in diesem Lauf noch keine Daten geliefert hat („Noch nicht bereit“), lässt sich nicht ändern, also auch seine Anzeige nicht (die Schnittstelle antwortet 422).
+- Die Anzeige eines Geräts lässt sich erst ändern, wenn es seit dem Start von confluxius Daten geliefert hat (die Schnittstelle antwortet sonst 422).
 
 ## Werte umbenennen
 
@@ -68,6 +69,14 @@ Der Name ändert nur, was Menschen lesen. Die technische Kennung (Entity-ID), de
 
 Geräte → „Entfernen“ → Rückfrage → „Ja, entfernen“. Das Gerät wird angehalten und verschwindet aus der Liste. Ein Anschluss wird nur geschlossen, wenn kein anderes Gerät ihn mehr benutzt.
 
+Das geht immer, auch wenn das Gerät gerade nicht erreichbar ist:
+
+- **Das Gerät hat früher geantwortet:** confluxius merkt sich, zu welcher Einrichtung es gehört, auch über einen Neustart.
+- **Es hat noch nie geantwortet:** Die Einrichtung steht trotzdem in der Liste, mit dem Zustand „Hat noch nicht geantwortet“ oder dem Grund, warum sie nicht läuft.
+- **„Keiner Einrichtung zugeordnet“:** Das Gerät stammt aus einer älteren Version, und confluxius kann es keiner Einrichtung sicher zuordnen. „Entfernen“ nimmt nur dieses Gerät aus der Liste. Meldet es sich wieder, erscheint es erneut.
+
+Nur Geräte aus der YAML-Datei („Gesperrt“) entfernen Sie dort, denn diese Datei ändert confluxius nicht.
+
 **Die Daten bleiben erhalten**: Verlauf, Statistik und Tagesabschlüsse des Geräts werden nicht gelöscht, die Werte gelten danach als verwaist. Richten Sie das Gerät später mit derselben Kennung neu ein, setzt sich der Verlauf fort. Daten tatsächlich löschen kann die Oberfläche noch nicht. Die [Profildatei](geraet-einrichten.md#profil-eines-geräts-anpassen) eines entfernten Geräts wird umbenannt, nicht gelöscht.
 
 ## Geräte aus der YAML-Datei
@@ -77,7 +86,3 @@ Geräte, die nur in der Konfigurationsdatei stehen, zeigen „Gesperrt“. Sie l
 ## Neustart-Knopf
 
 Nur Änderungen, die wirklich einen Neustart brauchen (zum Beispiel ein geänderter Wert in `confluxius.yaml`), zeigen nach dem Speichern den Knopf „confluxius neu starten“. Er erscheint nur, wenn die Plattform als Dienst läuft (`systemd` mit `Restart=always`); sonst zeigt die Seite stattdessen den Befehl zum Starten. Nach dem Klick wartet die Seite und lädt sich selbst neu, sobald die Plattform wieder antwortet.
-
-## Bekannte Grenze
-
-Die Plattform ordnet einem Gerät seine Instanz erst zu, wenn es in diesem Lauf Daten geliefert hat (ein Zähler legt sein Gerät mit dem ersten Telegramm an, ein Wechselrichter nach der ersten Antwort, nachts also erst am Morgen). Bis dahin zeigt die Liste „Noch nicht bereit“ statt Bearbeiten und Entfernen. Wird eine Instanz entfernt, deren Gerät sich in diesem Lauf noch nicht gemeldet hat, bleibt das Gerät in der Geräteliste stehen und erscheint weiter in der Liste (ohne Aktionen); seine Daten sind ohnehin erhalten.

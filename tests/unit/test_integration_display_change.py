@@ -16,8 +16,8 @@ from test_integration_service import (
 )
 from test_plugin_host import Meter, candidate, instance, make_host, state_of
 
-from confluxius.integration_service import ChangeResult
 from confluxius.plugins.host import InstanceState
+from confluxius.version_changes import ChangeResult
 from confluxius.web.setup_routes import _Bad, build_integration_routes, parse_change
 
 

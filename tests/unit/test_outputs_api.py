@@ -27,10 +27,10 @@ from confluxius.core.credentials import Principal, Role
 from confluxius.core.outputs import ControlState, OutputSetting
 from confluxius.core.registry import device_uid
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import ChangeResult
 from confluxius.outputs_service import OutputsService
 from confluxius.plugin_api import OutputKind
 from confluxius.plugins.host import InstanceState
+from confluxius.version_changes import ChangeResult
 from confluxius.web.access import POLICY
 from confluxius.web.api import create_app
 from confluxius.web.setup_routes import _Bad, build_integration_routes, parse_change

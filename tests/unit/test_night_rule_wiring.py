@@ -108,7 +108,7 @@ def test_managed_connection_delegates_to_the_health_of_its_resource():
 
 
 def test_metrics_carry_expected_offline_failures(tmp_path, monkeypatch):
-    monkeypatch.setattr("confluxius.app.METRICS_INTERVAL", 0.1)
+    monkeypatch.setattr("confluxius.runtime_metrics.METRICS_INTERVAL", 0.1)
     platform = RecordingPlatform(tmp_path)
     config(platform, GATEWAY, instance("a", 1, False))
     seen = []
@@ -142,11 +142,11 @@ def test_night_rule_is_skipped_without_a_complete_location(tmp_path, caplog):
             "before_sunrise_minutes": 0,
         },
     }
-    app.resources = ResourceManager(SystemClock(), EventBus())
+    app._connections.manager = ResourceManager(SystemClock(), EventBus())
     app._location = {"latitude": None, "longitude": None, "elevation": 0, "timezone": None}
-    app._register_night_rule(entry, "gw", "1")
+    app._connections._register_night_rule(entry, "gw", "1")
     app._location = {"latitude": 1.0, "longitude": 1.0, "elevation": 0, "timezone": "Europe"}
-    app._register_night_rule(entry, "gw", "1")
+    app._connections._register_night_rule(entry, "gw", "1")
     assert "night rule not registered (no_location)" in caplog.text
     assert "night rule not registered (timezone_unknown)" in caplog.text
 
@@ -218,7 +218,7 @@ def test_switching_the_night_rule_off_removes_it(tmp_path):
     from confluxius.app import App
 
     app = App(RecordingPlatform(tmp_path), clock=FakeClock(NIGHT))
-    app.resources = ResourceManager(app.clock, EventBus())
+    app._connections.manager = ResourceManager(app.clock, EventBus())
     ours, _ = MemoryTransport.pair(app.clock)
     app.resources.register(
         ResourceSpec(id="gw", kind=ResourceKind.SERIAL, adapter="modbus_rtu", limits=LIMITS), ours
@@ -228,5 +228,5 @@ def test_switching_the_night_rule_off_removes_it(tmp_path):
     health = app.resources.health("gw")
     for night in (True, False):  # the instance is restarted with the other setting
         entry = {"id": "a", "availability": {"offline_at_night": night, **times}}
-        app._register_night_rule(entry, "gw", "1")
+        app._connections._register_night_rule(entry, "gw", "1")
         assert health.offline_expected("1") is night

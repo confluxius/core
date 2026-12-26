@@ -14,7 +14,7 @@ from confluxius.core.loadcheck import (
     request_estimate,
     run_estimate,
 )
-from confluxius.core.scheduler import Scheduler, run_once
+from confluxius.core.scheduler import Scheduler, run_once, run_pause
 from tests.unit.test_scheduler import FakeConnection, FakeReader
 from tests.unit.test_scheduler_night_mode import profile  # noqa: F401 - fixture
 from tests.unit.test_scheduler_schedules import job_with, local, sets, stop
@@ -30,12 +30,30 @@ def test_estimates_by_kind():
     assert request_estimate(ResourceInfo("tcp", None)) == pytest.approx(0.05)
     assert request_estimate(ResourceInfo("tcp", 9600)) == request_estimate(BUS)
     assert request_estimate(ResourceInfo("http", None)) == pytest.approx(0.3)
-    assert run_estimate(BUS, 4, 0.0) == pytest.approx(4 * request_estimate(BUS))
-    assert run_estimate(BUS, 2, 0.1) == pytest.approx(2 * (request_estimate(BUS) + 0.1))
+    assert run_estimate(BUS, 4) == pytest.approx(4 * request_estimate(BUS))
+
+
+def test_pauses_leave_the_bus_free_but_count_for_the_interval():
+    groups = [GroupLoad("bus", f"d{n}", "main", 10.0, 2.0, pause_seconds=5.0) for n in range(3)]
+    assert check_load(groups) == []  # the pauses of one device are the time of the others
+    findings = check_load([GroupLoad("bus", "dev", "slow", 10.0, 2.0, pause_seconds=9.0)])
+    assert LoadFinding("interval_shorter_than_run", "bus", "dev/slow", 11.0) in findings
+
+
+def test_the_pauses_of_all_groups_of_a_device_must_fit():
+    groups = [GroupLoad("bus", "dev", f"g{n}", 10.0, 1.0, pause_seconds=2.0) for n in range(3)]
+    assert check_load(groups) == [LoadFinding("bus_overbooked", "bus", None, pytest.approx(0.9))]
+
+
+@pytest.mark.parametrize(("contiguous", "pause"), [(False, 1.5), (True, 0.5)])
+def test_a_run_pauses_once_per_transaction(profile, contiguous, pause):  # noqa: F811
+    job = job_with(profile, FakeReader(FakeClock()), sets({"every": 10}))
+    group = dataclasses.replace(job.group, contiguous=contiguous)
+    assert run_pause(dataclasses.replace(job, group=group, min_pause=0.5), 3) == pause
 
 
 def test_overbooked_configuration():
-    per_run = run_estimate(BUS, 4, 0.0)
+    per_run = run_estimate(BUS, 4)
     groups = [GroupLoad("bus", f"dev{n}", "main", 1.0, per_run) for n in range(3)]
     findings = check_load(groups)
     assert findings == [LoadFinding("bus_overbooked", "bus", None, pytest.approx(3 * per_run))]
@@ -84,7 +102,7 @@ def test_scheduler_feeds_measured_durations(profile):  # noqa: F811
         scheduler = Scheduler(clock, load=monitor)
         scheduler.add(job)
         estimated = monitor.groups("bus")[0].seconds_per_run
-        assert estimated == pytest.approx(run_estimate(BUS, 1, 0.0))
+        assert estimated == pytest.approx(run_estimate(BUS, 1))
         task = asyncio.create_task(scheduler.run())
         await clock.advance(45)
         await stop(task)

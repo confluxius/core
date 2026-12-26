@@ -244,13 +244,16 @@ def _sun_trigger(body: Mapping) -> SunTrigger:
 def _time_trigger(body: Mapping) -> TimeTrigger:
     if set(body) - {"at", "days"} or "at" not in body:
         raise _Bad("")
-    days = body.get("days")
-    wrong_days = not isinstance(days, list) or not days or any(d not in _DAYS for d in days)
-    if "days" in body and wrong_days:
+    days = _weekdays(body["days"]) if "days" in body else frozenset()
+    return TimeTrigger(_clock(body["at"]), days)
+
+
+def _weekdays(days: object) -> frozenset[int]:
+    if not isinstance(days, list) or not days:
         raise _Bad("")
-    return TimeTrigger(
-        _clock(body["at"]), frozenset(_DAYS[d] for d in days) if days else frozenset()
-    )
+    if any(not isinstance(day, str) or day not in _DAYS for day in days):
+        raise _Bad("")
+    return frozenset(_DAYS[day] for day in days)
 
 
 def _value_trigger(body: Mapping) -> ValueTrigger:

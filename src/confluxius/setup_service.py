@@ -18,34 +18,23 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
-from confluxius.broker_preview import preview
-from confluxius.config.validation import ConfigIssue
-from confluxius.config_service import issue_of
 from confluxius.connection_addresses import taken
-from confluxius.core.broker_check import check_broker, generate_client_id
-from confluxius.core.broker_listen import Heard, listen_broker
 from confluxius.core.clock import Clock, within
-from confluxius.core.endpoints import default_port, is_serial_bus
-from confluxius.core.netguard import check_target, check_targets
+from confluxius.core.endpoints import default_port, is_serial_bus, link_facts
+from confluxius.core.netguard import check_target
 from confluxius.core.session import Session
 from confluxius.core.tool_errors import ToolError
 from confluxius.core.transport import DatagramTransport, Transport
 from confluxius.i18n import Translator, description_text, value_texts
 from confluxius.platform.base import PlatformServices
 from confluxius.plugin_api import (
-    TARGET_PROBLEMS,
     BrokerProtocol,
     BrokerSettings,
     Connection,
-    Credentials,
     EntityDescription,
     EntityType,
-    ExportIntegration,
     PluginKind,
-    Secret,
 )
-from confluxius.plugin_api.schema import Field, hidden_fields, validate
-from confluxius.plugin_api.setup import Attachment, check_setup
 from confluxius.plugin_api.setup import Heard as Sender
 from confluxius.plugins.discovery import Candidate
 from confluxius.plugins.profile_check import (
@@ -56,16 +45,21 @@ from confluxius.plugins.profile_check import (
 )
 from confluxius.plugins.raw_values import raw_values_block
 from confluxius.probe import EXIT_COMMUNICATION, probe_instance
+from confluxius.setup_addresses import AddressCheck
+from confluxius.setup_forms import SetupForms
+from confluxius.setup_targets import (
+    MAX_TEXT,
+    PROBE_RESPONSE_SECONDS,
+    TEST_TOTAL_SECONDS,
+    SetupTargets,
+)
 from confluxius.transports.multicast import MulticastTransport
-from confluxius.transports.resolver import FixedAddresses
-from confluxius.transports.tcp import TcpTransport
 
 __all__ = ["ProbePlatform", "SetupService", "ToolError"]
 
 log = logging.getLogger(__name__)
 
 TEST_SECONDS = 10.0  # how long a stream device may take for its first telegram
-TEST_TOTAL_SECONDS = 60.0
 PROBE_RESOURCE = "probe_resource"
 PROBE_INSTANCE = "probe_device"
 RESOURCE_KEYS = frozenset(
@@ -76,7 +70,6 @@ NETWORK_KEYS = frozenset({"kind", "host", "port", "tls", "username", "password"}
 # a tcp connection as typed in the wizard (with the key of the mode) and as it is stored
 TCP_DRAFT_KEYS = frozenset({"kind", "host", "port", "mode", "id"})
 TCP_RESOURCE_KEYS = frozenset({"kind", "host", "port", "adapter", "serial_bus", "id"})
-PROBE_RESPONSE_SECONDS = 5.0
 # what the throwaway configuration takes over of a running connection it borrows: the line and its
 # limits, never a login (the borrowed session has logged in already)
 LENT_KEYS = frozenset(
@@ -90,19 +83,8 @@ LENT_KEYS = frozenset(
         "queue_timeout_seconds",
     }
 )
-# the broker of an export target, as the platform sets it up (no TLS yet)
-BROKER_KEYS = frozenset({"kind", "host", "port", "username", "password"})
-BROKER_KEEPALIVE = 30
-LISTEN_SECONDS = 10.0
 MAX_SENDERS = 50  # what one listening reports; more is `truncated`
 MULTICAST_LISTEN_SECONDS = 5.0  # how long the wizard listens for meters on a multicast group
-MAX_FILTER = 256
-# the broker a device reads from: there is no wizard declaration to say it
-_READER_BROKER = Attachment(kinds=("broker",), adapter="mqtt", default_port=1883)
-# the server of an export target: the login is among the plugin's settings, there is no TLS
-SERVER_KEYS = frozenset({"kind", "host", "port"})
-# selected in the platform after the target exists, never typed into the wizard
-PLATFORM_SETTINGS = frozenset({"include", "exclude"})
 # what a plugin's `describe()` reports as `last_error`, by what the person setting up can do
 PROBLEMS = {
     "auth_required": "auth_required",
@@ -128,13 +110,6 @@ SERVICE_PROBLEMS = {
     "location_invalid": "location_invalid",
     "rate_limited": "rate_limited",
 }
-MAX_TEXT = 300
-
-
-def _checks_target(cls: type) -> bool:
-    """Whether an export plugin replaced the connection test of `ExportIntegration`."""
-    own = getattr(cls.check_target, "__func__", None)
-    return own is not ExportIntegration.check_target.__func__
 
 
 def _entity_row(
@@ -183,15 +158,6 @@ def _registered(body: Mapping[str, Any]) -> dict[str, Any] | None:
         "suggestions": [],
         "firmware_unchecked": [],
     }
-
-
-def _every_of(netcheck: Callable[..., Awaitable[str]]) -> Callable[..., Awaitable[list[str]]]:
-    """A check of one address as a check of every address (a check put in for tests)."""
-
-    async def every(host: str, port: int, **options: Any) -> list[str]:
-        return [await netcheck(host, port, **options)]
-
-    return every
 
 
 def _discovered_entities(body: Mapping[str, Any]) -> dict[str, EntityDescription]:
@@ -399,8 +365,6 @@ class SetupService:
         self.dial_broker: Callable[[str], tuple[Transport, BrokerProtocol, bool] | None] = (
             lambda instance: None
         )
-        self._broker = broker
-        self._server = server
         # group, port, interface -> a receiver of its own for one listening; it only receives
         # and shares the port, so a running resource is not disturbed (tests set it)
         self._multicast: Callable[[str, int, str], DatagramTransport] = MulticastTransport
@@ -412,15 +376,20 @@ class SetupService:
         self._translator = translator
         self._listening = listening
         self._prober = prober
-        self._netcheck = netcheck
-        # a broker: every checked address, tried in turn; a check put in for tests stays the one
-        self._netcheck_all = check_targets if netcheck is check_target else _every_of(netcheck)
-        self._own_ports = own_ports
-        # the addresses of this machine; None: the platform asks the system (tests set it)
-        self._local_addresses: Callable[[], Collection[str]] | None = None
+        self._addresses = AddressCheck(netcheck, own_ports)
+        self._targets = SetupTargets(
+            broker=broker,
+            server=server,
+            dial=lambda instance: self.dial_broker(instance),  # set later
+            alone=self._alone,
+            addresses=self._addresses,
+            settings=settings,
+            clock=clock,
+            translator=translator,
+        )
         self._resources = resources
         self._testing = False
-        self._reported: set[str] = set()  # faulty declarations already logged
+        self._forms = SetupForms(candidates, translator)
 
     @property
     def testing(self) -> bool:
@@ -484,201 +453,10 @@ class SetupService:
     # --- the forms ---------------------------------------------------------------------------
 
     def plugins(self, language: str, kind: str = "") -> list[dict[str, Any]]:
-        """The forms of the plugins the wizard offers: devices and services, or with
-        `kind="export"` the export targets, which have a page of their own."""
-        wanted = (
-            (PluginKind.EXPORT.value,)
-            if kind == PluginKind.EXPORT.value
-            else (PluginKind.DEVICE.value, PluginKind.SERVICE.value)
-        )
-        found = []
-        for candidate in self._candidates():
-            manifest = candidate.manifest
-            cls = candidate.plugin_class
-            if (
-                manifest is None
-                or cls is None
-                or not candidate.accepted
-                or manifest.kind not in wanted
-            ):
-                continue
-            wizard = self._offered(manifest.id, cls, len(candidate.profiles))
-            if wizard is None:
-                continue
-            namespace = f"plugin.{manifest.id}"
-            steps = self._form_steps(cls, namespace, language)
-            found.append(
-                {
-                    "id": manifest.id,
-                    "kind": manifest.kind,
-                    "category": manifest.category,
-                    "description": self._text(namespace, manifest.description_key, language),
-                    "setup": self._setup(wizard, namespace, language),
-                    "name": self._text(namespace, manifest.name_key, language),
-                    "form": steps,
-                    "suggested_roles": dict(getattr(cls, "suggested_roles", {})),
-                    "profiles": [
-                        self._profile_shown(profile, namespace, language)
-                        for profile in candidate.profiles
-                    ],
-                }
-            )
-        return sorted(found, key=lambda item: item["id"])
-
-    def _offered(self, plugin_id: str, cls: type, profile_count: int) -> Any:
-        """The setup declaration of a plugin the wizard offers; None for one it does not offer
-        (none declared, or one with problems, which are logged once)."""
-        wizard = getattr(cls, "wizard", None)
-        if wizard is None:
-            return None  # not offered in the wizard
-        problems = check_setup(wizard, getattr(cls, "form", None), cls.kind, profile_count)
-        if not problems and "server" in wizard.attachment.kinds and not _checks_target(cls):
-            problems = ["a server attachment needs check_target"]
-        if not problems:
-            return wizard
-        if plugin_id not in self._reported:
-            self._reported.add(plugin_id)
-            log.warning(
-                "plugin %s is not offered in the wizard: %s",
-                plugin_id,
-                "; ".join(problems),
-            )
-        return None
-
-    def _form_steps(self, cls: type, namespace: str, language: str) -> list[dict[str, Any]]:
-        """The steps of the plugin's own form with their texts and known fields."""
-        schema = cls.settings_schema
-        form = getattr(cls, "form", None)
-        steps = []
-        if form is not None:
-            for step in form.steps:
-                steps.append(
-                    {
-                        "key": step.key,
-                        "title": self._text(namespace, step.title_key, language),
-                        "fields": [
-                            self._field(name, schema.fields[name], namespace, language)
-                            for name in step.fields
-                            if name in schema.fields
-                        ],
-                    }
-                )
-        return steps
-
-    def _setup(self, wizard, namespace: str, language: str) -> dict[str, Any]:
-        attachment = wizard.attachment
-        group = attachment.multicast
-        return {
-            "attachment": {
-                **(
-                    {"multicast": {"group": group.group, "port": group.port}}
-                    if group is not None
-                    else {}
-                ),
-                "kinds": list(attachment.kinds),
-                "adapter": attachment.adapter,
-                "defaults": dict(attachment.defaults),
-                "shared": attachment.shared,
-                "default_port": attachment.default_port,
-                "tls": attachment.tls,
-                "auth": attachment.auth,
-                "tcp_modes": [
-                    {
-                        "key": mode.key,
-                        "adapter": mode.adapter,
-                        "serial_bus": mode.serial_bus,
-                        "label": self._text(namespace, mode.label_key, language),
-                        "default_port": mode.default_port,
-                    }
-                    for mode in attachment.tcp_modes
-                ],
-                "presets": [
-                    {
-                        "key": preset.key,
-                        "label": self._text(namespace, preset.label_key, language),
-                        "host": preset.host,
-                        "port": preset.port,
-                        "tls": preset.tls,
-                    }
-                    for preset in attachment.presets
-                ],
-            },
-            "steps": list(wizard.steps),
-        }
-
-    @staticmethod
-    def _profile(profile) -> dict[str, Any]:
-        return {
-            "key": profile.key,
-            "manufacturer": profile.manufacturer,
-            "model": profile.model,
-            "verification": profile.verification.value,
-            # a device that produces solar power (an inverter) may be silent at night
-            "produces_pv": any(
-                point.entity is not None and point.entity.role == "pv_production"
-                for point in profile.points.values()
-            ),
-            "variants": [
-                {"name": name, "defaults": dict(variant.setup.defaults)}
-                for name, variant in profile.variants.items()
-            ],
-        }
-
-    def _profile_shown(self, profile, namespace: str, language: str) -> dict[str, Any]:
-        """A profile as the wizard lists it: its data and the texts of the plugin for it
-        (`profile.<key>.name|hint|group`). Without a name it is called by manufacturer and model;
-        a missing hint or group is empty."""
-        shown = self._profile(profile)
-
-        def text(part: str) -> str:
-            key = f"profile.{profile.key}.{part}"
-            found = self._text(namespace, key, language)
-            return "" if found == f"{namespace}.{key}" else found  # a missing text is its key
-
-        shown["title"] = text("name") or f"{profile.manufacturer} {profile.model}"
-        shown["hint"] = text("hint")
-        shown["group"] = text("group")
-        return shown
-
-    def _text(self, namespace: str, key: str, language: str) -> str:
-        if not key:
-            return ""
-        return self._translator.translate(f"{namespace}.{key}", language)
-
-    def _field(self, name: str, spec: Field, namespace: str, language: str) -> dict[str, Any]:
-        shown: dict[str, Any] = {
-            "name": name,
-            "kind": spec.kind,
-            "required": spec.required,
-            "default": spec.default,
-            "minimum": spec.minimum,
-            "maximum": spec.maximum,
-            "choices": list(spec.choices),
-            "choice_labels": {
-                value: self._text(namespace, key, language)
-                for value, key in spec.option_keys.items()
-            },
-            "label": self._text(namespace, spec.label_key, language),
-            "help": self._text(namespace, spec.help_key, language),
-            "secret": spec.secret,
-            "visible_when": None if spec.visible_when is None else dict(spec.visible_when),
-        }
-        if spec.kind == "object":
-            shown["fields"] = [
-                self._field(n, f, namespace, language) for n, f in spec.fields.items()
-            ]
-        if spec.kind == "list" and spec.item is not None:
-            shown["item"] = self._field("item", spec.item, namespace, language)
-        return shown
+        """The forms of the plugins the wizard offers, see `SetupForms`."""
+        return self._forms.plugins(language, kind)
 
     # --- the test ----------------------------------------------------------------------------
-
-    def _net_options(self) -> dict[str, Any]:
-        """What the address check needs to know about this platform itself."""
-        options: dict[str, Any] = {"own_ports": set(self._own_ports())}
-        if self._local_addresses is not None:
-            options["local_addresses"] = self._local_addresses
-        return options
 
     async def test(self, draft: Mapping[str, Any], language: str = "en") -> dict[str, Any]:
         with self._alone():
@@ -699,69 +477,11 @@ class SetupService:
 
     async def broker_test(self, draft: Mapping[str, Any]) -> dict[str, Any]:
         """Log in at a typed broker and leave again."""
-        if set(draft) != {"resource"}:
-            raise ToolError("invalid_parameter")
-        with self._alone():
-            addresses, port, protocol, login = await self._broker_login(
-                _READER_BROKER, draft["resource"]
-            )
-            problem = await check_broker(
-                self._broker_transport(addresses, port),
-                protocol,
-                self._clock,
-                PROBE_RESPONSE_SECONDS,
-                had_credentials=login,
-            )
-        return {"ok": problem is None, "problem": problem}
+        return await self._targets.broker_test(draft)
 
     async def broker_topics(self, draft: Mapping[str, Any]) -> dict[str, Any]:
-        """What arrives on a topic filter: at a typed broker, or at that of a device that
-        runs. Nothing is published and nothing is kept."""
-        if set(draft) not in ({"filter", "resource"}, {"filter", "id"}):
-            raise ToolError("invalid_parameter")
-        topic_filter = draft["filter"]
-        if not isinstance(topic_filter, str) or not 0 < len(topic_filter) <= MAX_FILTER:
-            raise ToolError("invalid_filter")
-        with self._alone():
-            if "id" in draft:
-                heard = await self._heard_by(draft["id"], topic_filter)
-            else:
-                heard = await self._heard_at(draft["resource"], topic_filter)
-        return {
-            "ok": heard.problem is None,
-            "problem": heard.problem,
-            "topics": preview(heard.messages),
-            "truncated": heard.truncated,
-        }
-
-    async def _heard_by(self, instance: object, topic_filter: str) -> Heard:
-        try:
-            dialed = self.dial_broker(instance) if isinstance(instance, str) else None
-        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-            log.error("broker listen: no connection: %s", type(error).__name__)
-            raise ToolError("test_failed") from None
-        if dialed is None:
-            raise ToolError("not_found")
-        return await self._listen(*dialed, topic_filter)
-
-    async def _heard_at(self, resource: object, topic_filter: str) -> Heard:
-        addresses, port, protocol, login = await self._broker_login(_READER_BROKER, resource)
-        transport = self._broker_transport(addresses, port)
-        return await self._listen(transport, protocol, login, topic_filter)
-
-    async def _listen(
-        self, transport: Transport, protocol: BrokerProtocol, login: bool, topic_filter: str
-    ) -> Heard:
-        if not protocol.valid_filter(topic_filter):
-            raise ToolError("invalid_filter")
-        return await listen_broker(
-            transport,
-            protocol,
-            self._clock,
-            topic_filter,
-            LISTEN_SECONDS,
-            had_credentials=login,
-        )
+        """What arrives on a topic filter of a broker, see `SetupTargets`."""
+        return await self._targets.broker_topics(draft)
 
     # --- the meters on a multicast group -----------------------------------------------------
 
@@ -876,31 +596,6 @@ class SetupService:
                 found.setdefault(item["address"], item)
         return list(found.values())
 
-    def _broker_transport(self, addresses: list[str], port: int) -> TcpTransport:
-        """A connection to a broker that tries each checked address in turn, no other."""
-        return TcpTransport(self._clock, addresses[0], port, resolver=FixedAddresses(addresses))
-
-    async def _broker_login(
-        self, attachment, resource: object
-    ) -> tuple[list[str], int, BrokerProtocol, bool]:
-        """The checked addresses of a typed broker, the protocol with its login, and whether
-        there is one."""
-        typed = self._typed_broker(resource)
-        addresses, port = await self._checked_broker(attachment, typed)
-        username = typed.get("username") or ""
-        credentials = (
-            Credentials(username, Secret(typed.get("password") or "")) if username else None
-        )
-        settings = BrokerSettings(generate_client_id(), BROKER_KEEPALIVE, credentials)
-        try:
-            if self._broker is None:
-                raise LookupError("no broker adapter")
-            protocol = self._broker(attachment.adapter, settings)
-        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-            log.error("broker test: no protocol: %s", type(error).__name__)
-            raise ToolError("test_failed") from None
-        return addresses, port, protocol, credentials is not None
-
     def confirm_profile(
         self,
         plugin: str,
@@ -962,7 +657,7 @@ class SetupService:
             None,
         )
         if target is not None:
-            return await self._test_export(target, draft)
+            return await self._targets.test_export(target, draft)
         plugin, resource, settings, extras = self._parse(draft)
         known = {c.manifest.id: c for c in self._candidates() if c.manifest and c.accepted}
         candidate = known.get(plugin)
@@ -998,6 +693,7 @@ class SetupService:
         named = self._named(
             answer, candidate, extras.get("profile"), language, _discovered_entities(body)
         )
+        named["link"] = link_facts(resource, extras["connection"].get("address"))
         hints = self._hint_texts(candidate, answer.get("device"), language)
         return {**named, "hint_texts": hints} if hints else named
 
@@ -1014,15 +710,6 @@ class SetupService:
                 if text and text != key:
                     texts.append(text)
         return texts
-
-    async def _test_export(self, target: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
-        """The test of an export target: at a server of its own or at a broker."""
-        wizard = getattr(target.plugin_class, "wizard", None)
-        if wizard is not None and tuple(wizard.attachment.kinds) == ("server",):
-            if not _checks_target(target.plugin_class):
-                raise ToolError("invalid_parameter")
-            return await self._test_server(target, draft)
-        return await self._test_broker(target, draft)
 
     async def _check_port(self, device: str) -> None:
         """The serial port must be listed and not in use by a resource."""
@@ -1078,13 +765,7 @@ class SetupService:
         known = {c.manifest.id: c for c in self._candidates() if c.manifest and c.accepted}
         candidate = known.get(plugin_id)
         wizard = None if candidate is None else getattr(candidate.plugin_class, "wizard", None)
-        if resource.get("kind") == "mqtt":
-            typed = self._typed_broker({k: v for k, v in resource.items() if k != "id"})
-            await self._checked_broker(self._added_broker(candidate), typed)
-            return
-        if wizard is not None and tuple(wizard.attachment.kinds) == ("server",):
-            typed = self._typed_server({k: v for k, v in resource.items() if k != "id"})
-            await self._checked_server(wizard.attachment, typed)
+        if await self._targets.check_added(candidate, resource):
             return
         if resource.get("kind") == "tcp":
             await self._check_tcp_resource(candidate, resource)
@@ -1100,160 +781,7 @@ class SetupService:
                 return
         typed = self._typed_network({k: v for k, v in resource.items() if k != "adapter"})
         port = typed.get("port", wizard.attachment.default_port or 80)
-        options = self._net_options()
-        await self._netcheck(typed["host"], port, **options)
-
-    # --- the broker of an export target ----------------------------------------------------
-
-    @staticmethod
-    def _broker_attachment(candidate: Candidate | None):
-        wizard = None if candidate is None else getattr(candidate.plugin_class, "wizard", None)
-        if wizard is None or tuple(wizard.attachment.kinds) != ("broker",):
-            raise ToolError("invalid_parameter")
-        return wizard.attachment
-
-    def _added_broker(self, candidate: Candidate | None):
-        """Who may bring a broker connection: an export target set up for one, and a device
-        or service plugin that reads a broker."""
-        manifest = None if candidate is None else candidate.manifest
-        reads = manifest is not None and manifest.kind != PluginKind.EXPORT.value
-        if reads and "mqtt" in manifest.adapters:
-            return _READER_BROKER
-        return self._broker_attachment(candidate)
-
-    @staticmethod
-    def _typed_broker(resource: object) -> dict[str, Any]:
-        """The shape of a broker typed by the user; the address is checked by `netguard`."""
-        if not isinstance(resource, Mapping) or set(resource) - BROKER_KEYS:
-            raise ToolError("invalid_parameter")
-        host, port = resource.get("host"), resource.get("port")
-        if resource.get("kind") != "mqtt" or not isinstance(host, str):
-            raise ToolError("invalid_parameter")
-        if not host:
-            raise ToolError("unsupported_host")
-        if port is not None and (isinstance(port, bool) or not isinstance(port, int)):
-            raise ToolError("invalid_parameter")
-        for key in ("username", "password"):
-            value = resource.get(key)
-            if value is not None and (not isinstance(value, str) or len(value) > MAX_TEXT):
-                raise ToolError("invalid_parameter")
-        if resource.get("password") and not resource.get("username"):
-            raise ToolError("invalid_parameter")
-        return dict(resource)
-
-    async def _checked_broker(self, attachment, typed: Mapping[str, Any]) -> tuple[list[str], int]:
-        """Every checked address and the port of a typed broker; it may run on this machine.
-        All of them: `localhost` often comes as ::1 first while the broker listens on IPv4."""
-        port = typed.get("port")
-        if port is None:
-            port = attachment.default_port or 1883
-        options = self._net_options()
-        return await self._netcheck_all(typed["host"], port, allow_loopback=True, **options), port
-
-    async def _test_broker(self, candidate: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
-        """Log in at the broker and leave again; nothing is published and nothing is kept."""
-        if set(draft) != {"plugin", "resource"}:
-            raise ToolError("invalid_parameter")
-        attachment = self._broker_attachment(candidate)
-        addresses, port, protocol, login = await self._broker_login(attachment, draft["resource"])
-        problem = await check_broker(
-            self._broker_transport(addresses, port),
-            protocol,
-            self._clock,
-            PROBE_RESPONSE_SECONDS,
-            had_credentials=login,
-        )
-        return {"ok": problem is None, "problem": problem}
-
-    # --- the server of an export target ----------------------------------------------------
-
-    @staticmethod
-    def _typed_server(resource: object) -> dict[str, Any]:
-        """The shape of a server typed by the user; the address is checked by `netguard`."""
-        if not isinstance(resource, Mapping) or set(resource) - SERVER_KEYS:
-            raise ToolError("invalid_parameter")
-        host, port = resource.get("host"), resource.get("port")
-        if resource.get("kind") != "http" or not isinstance(host, str):
-            raise ToolError("invalid_parameter")
-        if not host:
-            raise ToolError("unsupported_host")
-        if port is not None and (isinstance(port, bool) or not isinstance(port, int)):
-            raise ToolError("invalid_parameter")
-        return dict(resource)
-
-    async def _checked_server(self, attachment, typed: Mapping[str, Any]) -> tuple[str, int]:
-        """The one checked address and the port of a typed server."""
-        port = typed.get("port")
-        if port is None:
-            port = attachment.default_port
-        options = self._net_options()
-        return await self._netcheck(typed["host"], port, **options), port
-
-    async def _test_server(self, candidate: Candidate, draft: Mapping[str, Any]) -> dict[str, Any]:
-        """Let the plugin ask the server whether it would take its values; nothing is written
-        and nothing is kept."""
-        if set(draft) != {"plugin", "resource", "settings"}:
-            raise ToolError("invalid_parameter")
-        cls = candidate.plugin_class
-        typed = self._typed_server(draft["resource"])
-        given = draft["settings"]
-        if not isinstance(given, Mapping) or PLATFORM_SETTINGS & set(given):
-            raise ToolError("invalid_parameter")
-        schema = cls.settings_schema
-        # what does not apply (the fields of the other version) is not used at all
-        hidden = hidden_fields(schema, given)
-        values, found = validate(schema, {k: v for k, v in given.items() if k not in hidden})
-        if found:
-            return {"ok": False, "problem": "invalid_settings", "issues": self._findings(found)}
-        attachment = cls.wizard.attachment
-        address, port = await self._checked_server(attachment, typed)
-        if self._server is None:
-            raise ToolError("setup_unavailable")
-
-        async def ask() -> object:
-            async with self._server(attachment.adapter, address, port, typed["host"]) as probe:
-                try:
-                    return await cls.check_target(values, probe)
-                except ToolError:
-                    # the plugin's own: its code would reach the answer, so it is a failure
-                    log.error("server test: ToolError")
-                    raise ToolError("test_failed") from None
-
-        try:
-            problem = await within(self._clock, ask(), TEST_TOTAL_SECONDS)
-        except TimeoutError:
-            raise ToolError("timeout") from None
-        except ToolError:
-            raise
-        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-            log.error("server test: %s", type(error).__name__)
-            raise ToolError("test_failed") from None
-        if problem is not None and not (isinstance(problem, str) and problem in TARGET_PROBLEMS):
-            log.error("server test: the plugin returned no known problem")
-            raise ToolError("test_failed")
-        return {"ok": problem is None, "problem": problem}
-
-    def _findings(self, found) -> list[dict[str, Any]]:
-        """Findings at the settings in the shape the add of an instance reports them."""
-        language = str(self._settings().get("language", "en"))
-        shown = [
-            issue_of(
-                ConfigIssue("", ("integrations", 0, "settings", *i.path), None, i.code, i.params),
-                language,
-                self._translator,
-            )
-            for i in found
-        ]
-        return [
-            {
-                "path": list(i.path),
-                "code": i.code,
-                "params": dict(i.params),
-                "message": i.message,
-                "hint": i.hint,
-            }
-            for i in shown
-        ]
+        await self._addresses.one(typed["host"], port)
 
     async def _network_resource(
         self, candidate: Candidate, resource: dict[str, Any], extras: dict[str, Any]
@@ -1279,8 +807,7 @@ class SetupService:
                 base["port"] = chosen.port
             return base
         port = resource.get("port", attachment.default_port or 80)
-        options = self._net_options()
-        address = await self._netcheck(resource["host"], port, **options)
+        address = await self._addresses.one(resource["host"], port)
         base["host"], base["port"] = address, port
         for key in ("username", "password"):
             if resource.get(key):
@@ -1377,8 +904,7 @@ class SetupService:
     async def _checked_tcp(self, host: str, port: int | None, mode) -> tuple[str, int]:
         """The one checked address and the port (typed, else that of the mode, else 502)."""
         chosen = port if port is not None else (mode.default_port or 502)
-        options = self._net_options()
-        return await self._netcheck(host, chosen, **options), chosen
+        return await self._addresses.one(host, chosen), chosen
 
     @staticmethod
     def _tcp_attachment(candidate: Candidate | None) -> Any:

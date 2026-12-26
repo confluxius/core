@@ -20,7 +20,7 @@ def test_the_wizard_offers_the_five_models(tmp_path):
     assert plugin["setup"]["steps"] == ["profile", "connection", "address", "test", "name"]
     profiles = plugin["profiles"]
     assert [p["key"] for p in profiles] == ["sdm120", "sdm220", "sdm230", "sdm320c", "sdm630"]
-    assert {p["verification"] for p in profiles} == {"unverified"}
+    assert [p["verification"] for p in profiles] == ["unverified"] * 4 + ["field_tested"]
     assert [p["group"] for p in profiles] == ["Einphasig"] * 4 + ["Dreiphasig"]
     assert all(p["hint"] for p in profiles)
 
@@ -58,6 +58,9 @@ def values_of(answer):
 @pytest.mark.parametrize("mode", ["modbus_tcp", "rtu_over_tcp"])
 def test_the_wizard_reads_the_meter_in_both_modes(tmp_path, mode):
     answer = asyncio.run(against(service_of(tmp_path), mode))
+    link = answer["link"]
+    adapter = "modbus_tcp" if mode == "modbus_tcp" else "modbus_rtu"
+    assert (link["adapter"], link["address"]) == (adapter, "1") and "host" not in link
     assert answer["ok"] is True
     assert answer["profile_check"]["required"] is True
     assert answer["identity"]["model"] == "32"

@@ -221,8 +221,8 @@ class World:
         self.app._on_outputs(instance, "SN1", frozenset(present))
 
     async def settle(self):
-        while self.service._withdrawals:
-            await asyncio.wait(set(self.service._withdrawals))
+        while self.service.releases._withdrawals:
+            await asyncio.wait(set(self.service.releases._withdrawals))
 
     async def stored(self, output="relay_0"):
         content = await content_of(self.versions, self.versions.active_revision)
@@ -605,7 +605,7 @@ def test_a_failed_write_keeps_it_blocked(tmp_path, caplog):
         w.report("relay_1")
         await w.settle()
 
-        assert await w.service.withdraw_outputs("netz", "SN1") is False
+        assert await w.service.releases.withdraw_outputs("netz", "SN1") is False
         assert not w.allows() and w.allows(R1)
         assert w.versions.active_revision == 2
 
@@ -836,11 +836,11 @@ def test_closing_waits_for_a_withdrawal(tmp_path):
     async def body(w):
         w.report("relay_1")
 
-        await w.service.close(5)
+        await w.service.releases.close(5)
 
         assert await w.stored() == WITHDRAWN
-        w.service.start_withdrawal("netz", "SN1")
-        assert not w.service._withdrawals
+        w.service.releases.start_withdrawal("netz", "SN1")
+        assert not w.service.releases._withdrawals
 
     world(tmp_path, body)
 
@@ -850,9 +850,9 @@ def test_closing_cancels_a_withdrawal_that_does_not_end(tmp_path, caplog):
         await w.service._lock.acquire()
         w.report("relay_1")
 
-        await w.service.close(0.01)
+        await w.service.releases.close(0.01)
 
-        assert not w.service._withdrawals and not w.allows()
+        assert not w.service.releases._withdrawals and not w.allows()
         w.service._lock.release()
 
     world(tmp_path, body)
@@ -873,7 +873,7 @@ def test_a_yaml_instance_only_gets_a_warning(tmp_path, caplog):
         app._on_outputs("netz", "SN1", frozenset())
 
         assert app.control.allows(R0, OutputKind.SWITCH)
-        assert not service._withdrawals and versions.active_revision is None
+        assert not service.releases._withdrawals and versions.active_revision is None
         assert entry["devices"]["SN1"]["outputs"]["relay_0"] == LIGHT
 
     scenario(tmp_path, run)
@@ -932,7 +932,7 @@ def test_the_running_app_withdraws_what_a_discovery_no_longer_shows(tmp_path):
 
     async def look(app):
         await until(lambda: app.config_versions.active_revision == 3)
-        await until(lambda: not app._integration_service()._withdrawals)
+        await until(lambda: not app._integration_service().releases._withdrawals)
         _, saved = await app._integration_service().saved("dev")
         out["saved"] = saved["devices"]["sn1"]["outputs"]["charge_limit"]
         out["restart"] = app.config_versions.restart_required
@@ -961,11 +961,11 @@ def test_the_running_app_withdraws_what_a_discovery_no_longer_shows(tmp_path):
 
 def test_a_report_after_closing_says_that_nothing_is_saved(tmp_path, caplog):
     async def body(w):
-        await w.service.close(1)
+        await w.service.releases.close(1)
 
         w.report("relay_1")
 
-        assert not w.allows() and not w.service._withdrawals
+        assert not w.allows() and not w.service.releases._withdrawals
 
     world(tmp_path, body)
     assert "output_withdraw_not_saved: instance netz device SN1 (closed)" in caplog.text
@@ -989,11 +989,11 @@ def test_closing_does_not_wait_for_a_database_that_hangs(tmp_path):
         w.report("relay_1")
         while len(calls) < 2:
             await asyncio.sleep(0.001)
-        (task,) = w.service._withdrawals
+        (task,) = w.service.releases._withdrawals
         loop = asyncio.get_running_loop()
         started = loop.time()
         try:
-            await w.service.close(0.4)
+            await w.service.releases.close(0.4)
             took = loop.time() - started
             assert not task.done()  # left behind
         finally:

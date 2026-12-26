@@ -13,15 +13,18 @@ from confluxius.storage.database import Database
 log = logging.getLogger(__name__)
 
 _UPSERT_DEVICE = """
-INSERT INTO devices (uid, integration, device_key, name, manufacturer, model, firmware)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO devices (
+    uid, integration, device_key, name, manufacturer, model, firmware, instance, removed
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(uid) DO UPDATE SET
     integration = excluded.integration,
     device_key = excluded.device_key,
     name = excluded.name,
     manufacturer = excluded.manufacturer,
     model = excluded.model,
-    firmware = excluded.firmware
+    firmware = excluded.firmware,
+    instance = excluded.instance,
+    removed = excluded.removed
 """
 
 _UPSERT_ENTITY = """
@@ -47,7 +50,7 @@ ON CONFLICT(uid) DO UPDATE SET
 """
 
 _SELECT_DEVICES = (
-    "SELECT uid, integration, device_key, name, manufacturer, model, firmware"
+    "SELECT uid, integration, device_key, name, manufacturer, model, firmware, instance, removed"
     " FROM devices ORDER BY uid"
 )
 
@@ -80,6 +83,8 @@ class MetadataStore:
             record.manufacturer,
             record.model,
             record.firmware,
+            record.instance,
+            1 if record.removed else 0,
         )
         self._db.submit(lambda conn: conn.execute(_UPSERT_DEVICE, row))
 
@@ -116,8 +121,20 @@ class MetadataStore:
                 manufacturer=manufacturer,
                 model=model,
                 firmware=firmware,
+                instance=instance,
+                removed=bool(removed),
             )
-            for uid, integration, device_key, name, manufacturer, model, firmware in device_rows
+            for (
+                uid,
+                integration,
+                device_key,
+                name,
+                manufacturer,
+                model,
+                firmware,
+                instance,
+                removed,
+            ) in device_rows
         ]
         entities: list[EntityRecord] = []
         for row in entity_rows:

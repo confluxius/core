@@ -46,6 +46,8 @@ Stand: frühe Fassung (0.7). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1500TL-X) und S-Serie mit Firmware „G.“ (das Setzen der Leistungsgrenze ist noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
 | Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 | Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
+| Eastron SDM630, dreiphasiger Zähler | RS485 (über Netzwerk noch ungeprüft) |
+| SMA Energy Meter (erprobt: EMETER-10; auch 1.0 und 2.0) und Sunny Home Manager 2.0 (die Einspeisung ist noch ungeprüft) | Speedwire (Multicast im Heimnetz) |
 
 **Noch an keinem Gerät geprüft** – nach den Unterlagen der Hersteller gebaut. Vergleichen Sie die Werte mit der Anzeige Ihres Geräts.
 
@@ -62,8 +64,7 @@ Stand: frühe Fassung (0.7). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 | Huawei-Wechselrichter SUN2000 (MAP0, M1, M0, L0) | Modbus (Netzwerk oder RS485) |
 | SolarEdge-Wechselrichter für Häuser | Modbus (Netzwerk oder RS485) |
 | Growatt-Wechselrichter der übrigen Reihen | Modbus (RS485 oder Netzwerk) |
-| Eastron-Zähler der SDM-Reihe | Modbus (RS485 oder Netzwerk) |
-| SMA Energy Meter (EMETER-10, 1.0, 2.0), Sunny Home Manager 2.0 | Speedwire (Multicast im Heimnetz) |
+| Eastron-Zähler SDM120, SDM220, SDM230 und SDM320C | Modbus (RS485 oder Netzwerk) |
 | Peacefair PZEM-003/017 (Gleichstrom) und PZEM-004T V3 (Wechselstrom) | Modbus (RS485 oder USB-TTL-Adapter, auch Netzwerk) |
 | Emlog (Datenlogger für Stromzähler, bis zu drei Zähler) | HTTP im Heimnetz |
 | Daly Smart BMS (Lithium-Akku, mit Einzelzellspannungen) | UART (USB-UART-Adapter oder UART-WLAN-Brücke) |

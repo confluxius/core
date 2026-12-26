@@ -8,7 +8,7 @@ import logging
 import pytest
 from test_setup_service import SETTINGS, loaded
 
-from confluxius import setup_service
+from confluxius import setup_targets
 from confluxius.core.clock import SystemClock
 from confluxius.core.tool_errors import ToolError
 from confluxius.integrations.mqtt.protocol import MqttProtocol
@@ -23,7 +23,7 @@ PASSWORD = "sehr-geheim-4711"
 
 @pytest.fixture(autouse=True)
 def short(monkeypatch):
-    monkeypatch.setattr(setup_service, "LISTEN_SECONDS", 0.5)
+    monkeypatch.setattr(setup_targets, "LISTEN_SECONDS", 0.5)
 
 
 def service_with(loaded, tmp_path, **extra):

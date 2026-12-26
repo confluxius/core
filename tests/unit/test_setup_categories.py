@@ -1,6 +1,6 @@
 """The section of the first step of the wizard a plugin belongs to (manifest `category`)."""
 
-from test_setup_profile_texts import service_of
+from test_setup_profile_texts import forms_of
 
 from confluxius.plugins.manifest import read_manifest
 
@@ -34,8 +34,8 @@ platforms: [linux-aarch64]
 
 
 def test_every_offered_plugin_names_its_section(tmp_path):
-    service, _ = service_of(tmp_path, texts=False)
-    found = {item["id"]: item["category"] for item in service.plugins("de")}
+    forms, _ = forms_of(tmp_path, texts=False)
+    found = {item["id"]: item["category"] for item in forms.plugins("de")}
     found.pop("example_device", None)
     expected = {plugin: section for section, plugins in SECTIONS.items() for plugin in plugins}
     assert found == expected

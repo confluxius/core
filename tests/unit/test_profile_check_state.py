@@ -3,6 +3,7 @@ integrations tells."""
 
 import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from test_host_scheduling import PROFILE, Device, FakeScheduler, build, run_host
@@ -66,9 +67,13 @@ def test_the_expert_switch_counts_as_confirmed():
 def test_a_changed_firmware_is_reported_and_the_same_firmware_is_not():
     host, _ = state_of(profile_obj=UNVERIFIED, profile_check=record(firmware="A"))
     inst = host._instances["inst"]
-    inst.identity_report = IdentityReport(identity=Identity("EX", "B", None, (2,), True))
+    inst.identity = SimpleNamespace(
+        report=IdentityReport(identity=Identity("EX", "B", None, (2,), True))
+    )
     assert host.profile_check_state("inst") == "firmware_changed"
-    inst.identity_report = IdentityReport(identity=Identity("EX", "A", None, (1,), True))
+    inst.identity = SimpleNamespace(
+        report=IdentityReport(identity=Identity("EX", "A", None, (1,), True))
+    )
     assert host.profile_check_state("inst") == "confirmed"
 
 
@@ -138,7 +143,9 @@ def test_the_listing_carries_the_record_or_none():
 def test_the_host_names_the_profile_in_use_without_a_confirmation():
     host, _ = state_of(profile_obj=UNVERIFIED)
     inst = host._instances["inst"]
-    inst.identity_report = IdentityReport(Identity("EX-1000", "B", None, None, True))
+    inst.identity = SimpleNamespace(
+        report=IdentityReport(Identity("EX-1000", "B", None, None, True))
+    )
     assert host.profile_in_use("inst") == {
         "profile": "ex_1000",
         "variant": "modbus",

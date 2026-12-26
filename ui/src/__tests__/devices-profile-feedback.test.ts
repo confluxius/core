@@ -24,6 +24,7 @@ const RECORD = {
 };
 
 let attachment: string | undefined;
+let link: unknown = null;
 let inUse: unknown = null;
 let editable = true;
 
@@ -34,7 +35,7 @@ async function open(state: string, record: unknown, states: unknown[] = [], enti
     "GET /api/v1/entities": reply(200, { items: entities }),
     "GET /api/v1/states": reply(200, { items: states }),
     "GET /api/v1/integrations": reply(200, {
-      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment, profile_in_use: inUse, editable }],
+      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment, link, profile_in_use: inUse, editable }],
     }),
     "GET /api/v1/ui/start": reply(200, START),
   });
@@ -54,6 +55,7 @@ beforeEach(() => {
   localStorage.clear();
   language.value = "de";
   attachment = undefined;
+  link = null;
   inUse = null;
   editable = true;
 });
@@ -78,9 +80,11 @@ describe("the feedback on a profile in the list of devices", () => {
 
   it("names how the device is attached, as the platform reports it", async () => {
     attachment = "serial";
+    link = { adapter: "modbus_rtu", baudrate: 19200, bytesize: 8, parity: "E", stopbits: 1, address: "3" };
     const serial = await open("confirmed", RECORD);
     await serial.get("[data-test=profile-feedback-d1]").trigger("click");
     expect(serial.get("[data-test=feedback-preview]").text()).toContain("Anschluss: seriell");
+    expect(serial.get("[data-test=feedback-preview]").text()).toContain("19200 Baud, 8E1, Adresse 3");
     attachment = undefined;
     const unknown = await open("confirmed", RECORD);
     await unknown.get("[data-test=profile-feedback-d1]").trigger("click");

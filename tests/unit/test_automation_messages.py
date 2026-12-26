@@ -141,6 +141,44 @@ def test_numbers_lose_trailing_zeros():
     assert shown("an", "") == "an"
 
 
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("1E+3", "1000"),
+        ("-1.5E+3", "-1500"),
+        ("33.33333333333333333333333333", "33.333"),
+        ("1234.5678", "1234.568"),
+        ("0.0004217", "0.000422"),  # a small number keeps three digits
+        ("1E-7", "0.0000001"),
+        ("-0.0", "0"),
+        ("1E+30", "1" + "0" * 30),
+        ("NaN", "NaN"),
+    ],
+)
+def test_a_person_reads_a_plain_short_number(value, text):
+    assert shown(D(value), "W") == f"{text} W"
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("1E+3", "1000"),
+        ("95.50", "95.50"),  # measured: as it is
+        ("33.33333333333333333333333333", "33.3333333333"),
+    ],
+)
+def test_a_machine_gets_a_number_without_exponent(value, text):
+    async def scenario(rig):
+        rig.readings.values["sensor.soc"] = D(value)
+        action = MqttAction("broker", "a/b", "{sensor.soc}", False, 0)
+        await rig.start(make_rule(actions=(action,)))
+        await rig.clock.advance(31)
+        return rig.messenger.published
+
+    [(_resource, _topic, payload, _qos, _retain)] = run(scenario)
+    assert payload == text.encode()
+
+
 # --- running -------------------------------------------------------------------------
 
 

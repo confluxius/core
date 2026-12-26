@@ -7,15 +7,11 @@ a device of its own with its own profile; several devices share the one connecti
 from collections.abc import Sequence
 
 from confluxius.plugin_api import (
+    MODBUS_TCP,
     Attachment,
-    DeviceIntegration,
-    Discovery,
     EntityDescription,
-    Field,
-    PluginContext,
+    ProfileDevice,
     Setup,
-    TcpMode,
-    discovery_from_profile,
 )
 
 # What the device list shows by default, in this order; each service has only its own points:
@@ -35,13 +31,15 @@ _SHOWN = (
 )
 
 
-class Victron(DeviceIntegration):
+class Victron(ProfileDevice):
+    # The instance stays the key of the device: only the system service has a serial number (the
+    # MAC address of the GX), and it is the same for every service of one GX.
     wizard = Setup(
         Attachment(
             kinds=("tcp",),
             adapter="modbus_tcp",
             shared=True,
-            tcp_modes=(TcpMode("modbus_tcp", "modbus_tcp", False, "mode.modbus_tcp", 502),),
+            tcp_modes=(MODBUS_TCP,),
         ),
         ("profile", "connection", "address", "test", "name"),
     )
@@ -49,34 +47,3 @@ class Victron(DeviceIntegration):
     def display_defaults(self, entities: Sequence[EntityDescription]) -> tuple[str, ...]:
         points = {entity.point for entity in entities}
         return tuple(point for point in _SHOWN if point in points)
-
-    settings_schema = Field(
-        kind="object",
-        fields={
-            "interval_seconds": Field(
-                kind="number",
-                minimum=1,
-                maximum=86400,
-                default=10,
-                label_key="settings.interval_seconds.label",
-                help_key="settings.interval_seconds.help",
-            ),
-        },
-    )
-
-    async def setup(self, context: PluginContext) -> None:
-        self.context = context
-
-    async def discover(self) -> Discovery:
-        # The instance is the stable key of the device: only the system service has a serial
-        # number (the MAC address of the GX), and it is the same for every service of one GX.
-        key = self.context.instance_id
-        profile, variant = self.context.profile, self.context.variant
-        if profile is None or variant is None:
-            return Discovery(device_key=key, name=key)
-        return discovery_from_profile(
-            profile,
-            variant,
-            device_key=key,
-            interval_seconds=float(self.context.settings.get("interval_seconds", 10)),
-        )

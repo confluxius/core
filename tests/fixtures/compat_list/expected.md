@@ -18,7 +18,7 @@ Daly Smart BMS für Lithium-Akkus über die UART-Schnittstelle (USB-UART-Adapter
 
 ## Eastron-Zähler (SDM)
 
-Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Noch an keinem Gerät geprüft.
+Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Bisher ist nur der SDM630 an einem Gerät geprüft.
 
 | Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Eastron-Energiezähler der SDM-Reihe über Modbus (RS485 oder Netzwerk). Noch an
 | Eastron | SDM220 |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
 | Eastron | SDM230 |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
 | Eastron | SDM320C |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
-| Eastron | SDM630 |  |  | ungeprüft | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
+| Eastron | SDM630 |  |  | im Feld getestet | modbus | Baudrate, Parität und Geräteadresse sind am Zähler einstellbar: die Werte hier sind die Werkseinstellung (Adresse 1), maßgeblich ist, was im Menü des Zählers steht.; Mehrere Zähler an einem Bus brauchen dieselbe Baudrate und Parität und jeder eine eigene Adresse. |
 
 ## Emlog
 

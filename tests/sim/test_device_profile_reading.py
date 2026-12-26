@@ -272,10 +272,11 @@ def test_the_status_says_how_the_device_is_attached(tmp_path):
 
     def look(app):
         sent = {
-            info.id: integration_json(info, app.translator, "en")["attachment"]
+            info.id: integration_json(info, app.translator, "en")
             for info in AppStatus(app).integrations()
         }
-        return {"attachment": sent["zaehler"]}
+        return {key: sent["zaehler"][key] for key in ("attachment", "link")}
 
     found, _ = site.run(reads("zaehler"), look)
-    assert found == {"attachment": "network"}
+    assert found["attachment"] == "network"
+    assert set(found["link"]) == {"adapter", "port", "address"}

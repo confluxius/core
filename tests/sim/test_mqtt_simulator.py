@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from confluxius.app import broker_factory
 from confluxius.config.validation import RESOURCE_SCHEMA
 from confluxius.core.bus import EventBus
 from confluxius.core.clock import SystemClock
@@ -27,6 +26,7 @@ from confluxius.core.messages import BrokerSession
 from confluxius.core.resources import ResourceManager
 from confluxius.integrations.mqtt.plugin import MqttAdapter
 from confluxius.integrations.mqtt.protocol import MqttProtocol
+from confluxius.platform_connections import broker_factory
 from confluxius.plugin_api import BrokerSettings, CommunicationError, Message
 from confluxius.plugin_api.schema import validate
 from confluxius.simulator.__main__ import main
@@ -524,3 +524,78 @@ def test_status_texts_are_configurable():
         assert broker.retained["x/s"] == (b"0", 1)
 
     asyncio.run(scenario())
+
+
+# --- retained messages of a filter somebody already subscribed ---------------------------------
+
+TOPIC = "haus/temp"
+
+
+async def silent(subscription, seconds=0.4):
+    """Whether a subscription gets nothing for a while."""
+    waiting = asyncio.ensure_future(anext(subscription))
+    done, _ = await asyncio.wait({waiting}, timeout=seconds)
+    waiting.cancel()
+    await asyncio.gather(waiting, return_exceptions=True)
+    return not done
+
+
+def with_retained(scenario):
+    async def main():
+        async with bench() as b:
+            b.broker.retained[TOPIC] = (b"21.5", 0)
+            await b.wait_for("open")
+            await scenario(b)
+
+    asyncio.run(main())
+
+
+def test_a_second_subscriber_of_a_filter_gets_the_retained_message_the_first_not_again():
+    async def scenario(b):
+        async with b.session.subscribe(TOPIC) as first:
+            assert (await b.take(first, 1))[0].payload == b"21.5"
+            async with b.session.subscribe(TOPIC) as second:
+                (message,) = await b.take(second, 1)
+                assert (message.payload, message.retain) == (b"21.5", True)
+                assert await silent(first)
+                await b.session.publish(Message(TOPIC, b"22", 0, False))
+                assert [(await b.take(s, 1))[0].payload for s in (first, second)] == [b"22"] * 2
+
+    with_retained(scenario)
+
+
+def test_an_old_retained_message_does_not_come_after_a_newer_value():
+    async def scenario(b):
+        async with b.session.subscribe(TOPIC) as first:
+            await b.take(first, 1)
+            await b.session.publish(Message(TOPIC, b"22", 0, False))  # newer, not retained
+            await b.take(first, 1)
+            async with b.session.subscribe("haus/+") as other, b.session.subscribe(TOPIC) as same:
+                assert (await b.take(other, 1))[0].payload == b"21.5"
+                assert (await b.take(same, 1))[0].payload == b"21.5"
+                assert await silent(first)
+
+    with_retained(scenario)
+
+
+def test_a_subscription_that_ends_and_starts_again_at_once_gets_the_retained_message():
+    async def scenario(b):
+        first = b.session.subscribe(TOPIC)
+        await b.take(first, 1)
+        await first.aclose()
+        async with b.session.subscribe(TOPIC) as again:
+            assert (await b.take(again, 1))[0].payload == b"21.5"
+
+    with_retained(scenario)
+
+
+def test_a_reconnect_brings_the_retained_message_to_every_subscriber_again():
+    async def scenario(b):
+        async with b.session.subscribe(TOPIC) as first, b.session.subscribe(TOPIC) as second:
+            for subscription in (first, second):
+                await b.take(subscription, 1)
+            b.broker.drop_connections()
+            for subscription in (first, second):
+                assert (await b.take(subscription, 1))[0].payload == b"21.5"
+
+    with_retained(scenario)

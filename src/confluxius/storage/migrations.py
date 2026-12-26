@@ -111,4 +111,10 @@ MIGRATIONS: tuple[str, ...] = (
     ) WITHOUT ROWID;
     CREATE TABLE export_removed (entity_uid TEXT PRIMARY KEY) WITHOUT ROWID;
     """,
+    # 6: the setup a device belongs to, known also while the device is silent, and whether that
+    # setup was removed
+    """
+    ALTER TABLE devices ADD COLUMN instance TEXT NOT NULL DEFAULT '';
+    ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;
+    """,
 )

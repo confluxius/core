@@ -484,7 +484,7 @@ export const useWizard = defineStore("wizard", () => {
   );
 
   /** What the feedback report knows of this device and test; null before there is a check block.
-   * The address and the connection data stay out. */
+   * Of the connection only what the platform hands out for it: no host, no device path. */
   const feedbackInput = computed<Omit<ProfileReportInput, "verdict" | "note"> | null>(() => {
     const block = testResult.value?.profile_check;
     if (!block) return null;
@@ -500,6 +500,7 @@ export const useWizard = defineStore("wizard", () => {
       model: asText(identity.model),
       firmware: asText(identity.firmware),
       attachment: reportedAttachment(attachment),
+      link: testResult.value?.link ?? null,
       points: block.points.map((p) => ({
         point: p.point,
         value: p.value === null ? null : String(p.value),
@@ -691,6 +692,20 @@ export const useWizard = defineStore("wizard", () => {
     if (choice.busy?.startsWith("resource:")) existingResource.value = choice.busy.slice("resource:".length);
   }
 
+  /** The line of a Modbus device is set at the device, so the person can enter it here. A line that
+   * is in use already keeps its settings, and other protocols fix theirs. */
+  const lineAdjustable = computed(
+    () => attachmentKind.value === "serial" && resource.value?.adapter === "modbus_rtu" && existingResource.value === "",
+  );
+
+  /** Another setting of the line: what was tested before was tested with the old one. */
+  function setLine(change: Pick<ResourceDraft, "baudrate" | "parity" | "stopbits">): void {
+    if (!resource.value) return;
+    resource.value = { ...resource.value, ...change };
+    testResult.value = null;
+    forgetCheck();
+  }
+
   /** The resource of the chosen port, with the line settings of the kind of device. */
   function choosePort(choice: SerialPortInfo): void {
     listenResult.value = null;
@@ -783,6 +798,8 @@ export const useWizard = defineStore("wizard", () => {
     chooseProfile,
     resource,
     existingResource,
+    lineAdjustable,
+    setLine,
     takenAddresses,
     loadTakenAddresses,
     addressHolder,

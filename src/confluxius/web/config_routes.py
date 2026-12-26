@@ -1,10 +1,11 @@
 """The configuration routes of the status API (phase 10a): the master data (name, language,
-location) and the list of time zone names. Reading is for every logged-in user, writing for the
+location, order of the device list) and the list of time zone names. Reading is for every logged-in user, writing for the
 operator (see `POLICY`). The work is in `config_service`."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
@@ -14,7 +15,10 @@ from starlette.routing import Route
 
 API_PREFIX = "/api/v1"
 MAX_NAME = 80
+MAX_KINDS = 256
+_KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
 LANGUAGES = ("de", "en")
+SECTIONS = frozenset({"name", "language", "location", "device_order"})
 LOCATION_DEFAULTS: dict[str, object] = {
     "latitude": None,
     "longitude": None,
@@ -60,6 +64,18 @@ def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+def _name(raw: object) -> str:
+    if not isinstance(raw, str) or len(raw) > MAX_NAME:
+        raise _Bad("values.name")
+    return raw
+
+
+def _language(raw: object) -> object:
+    if raw not in LANGUAGES:
+        raise _Bad("values.language")
+    return raw
+
+
 def _location(raw: object) -> dict[str, object]:
     if not isinstance(raw, dict) or not set(raw) <= set(LOCATION_DEFAULTS):
         raise _Bad("values.location")
@@ -74,6 +90,18 @@ def _location(raw: object) -> dict[str, object]:
     return merged
 
 
+def _device_order(raw: object) -> list[str]:
+    """Names of plugins, each once; whether there is a device of a plugin does not matter."""
+    if (
+        not isinstance(raw, list)
+        or len(raw) > MAX_KINDS
+        or not all(isinstance(kind, str) and _KIND.fullmatch(kind) for kind in raw)
+        or len(set(raw)) != len(raw)
+    ):
+        raise _Bad("values.device_order")
+    return list(raw)
+
+
 def parse_write(body: object) -> tuple[int | None, dict[str, object]]:
     """The base revision and the values of a PUT body; anything that is not exactly the
     documented shape is `_Bad` (the meaning of the values is checked by the configuration)."""
@@ -83,19 +111,17 @@ def parse_write(body: object) -> tuple[int | None, dict[str, object]]:
     if base is not None and (isinstance(base, bool) or not isinstance(base, int) or base < 0):
         raise _Bad("base_revision")
     raw = body.get("values")
-    if not isinstance(raw, dict) or not raw or set(raw) - {"name", "language", "location"}:
+    if not isinstance(raw, dict) or not raw or set(raw) - SECTIONS:
         raise _Bad("values")
     values: dict[str, object] = {}
     if "name" in raw:
-        if not isinstance(raw["name"], str) or len(raw["name"]) > MAX_NAME:
-            raise _Bad("values.name")
-        values["name"] = raw["name"]
+        values["name"] = _name(raw["name"])
     if "language" in raw:
-        if raw["language"] not in LANGUAGES:
-            raise _Bad("values.language")
-        values["language"] = raw["language"]
+        values["language"] = _language(raw["language"])
     if "location" in raw:
         values["location"] = _location(raw["location"])
+    if "device_order" in raw:
+        values["device_order"] = _device_order(raw["device_order"])
     return base, values
 
 

@@ -28,14 +28,14 @@ def entry(identifier="dev", every=30, *, enabled=True, entities=None, devices=No
     }
 
 
-def jobs_for(profile, raw_entry, clock):  # noqa: F811
+def jobs_for(profile, raw_entry, clock, groups=GROUPS):  # noqa: F811
     """The jobs the host would plan for one device of the entry."""
     variant = profile.variants["modbus"]
     schedules = instance_schedules(raw_entry)
     planned = plan_groups(
         profile,
         variant,
-        GROUPS,
+        groups,
         default_interval=30,
         instance=raw_entry["id"],
         device=schedules["device_schedules"].get("SN1"),
@@ -56,7 +56,7 @@ def jobs_for(profile, raw_entry, clock):  # noqa: F811
             postprocess=None,
             resource="bus",
             min_pause=PAUSE,
-            read_groups=GROUPS,
+            read_groups=groups,
         )
         for group in planned
     ]
@@ -72,7 +72,7 @@ def running(profile, raw_entry):  # noqa: F811
 
 
 def seconds(job):
-    return run_estimate(BUS, len(plan_requests(job)), PAUSE)
+    return run_estimate(BUS, len(plan_requests(job)))
 
 
 def test_unchanged_config_gives_the_running_load(profile):  # noqa: F811
@@ -119,8 +119,41 @@ def test_measured_duration_is_used_for_an_unchanged_group(profile):  # noqa: F81
         task.mean_duration = 2.0
     (group,) = estimator.groups({"integrations": [entry(every=10)]})
     assert group.seconds_per_run == 2.0
-    (changed,) = estimator.groups({"integrations": [entry(every=20)]})
-    assert changed.seconds_per_run == pytest.approx(seconds(scheduler.load_basis()[0].job))
+    assert group.pause_seconds == pytest.approx(
+        PAUSE * len(plan_requests(scheduler.load_basis()[0].job))
+    )
+    # how often it runs does not change how long it takes
+    (rarer,) = estimator.groups({"integrations": [entry(every=20)]})
+    assert (rarer.every, rarer.seconds_per_run) == (20.0, 2.0)
+
+
+def test_a_group_with_other_points_is_estimated(profile):  # noqa: F811
+    scheduler, estimator = running(profile, entry(every=10))
+    for task in scheduler._tasks.values():
+        task.mean_duration = 2.0
+    split = entry(every=10, entities={"charge_limit": {"schedules": [{"every": 5}]}})
+    assert 2.0 not in {g.seconds_per_run for g in estimator.groups({"integrations": [split]})}
+
+
+@pytest.mark.parametrize(
+    ("settings", "every"),
+    [({"interval_seconds": 60}, 60.0), ({}, 5.0), ({"interval_seconds": {"$secret": "x"}}, 5.0)],
+)
+def test_the_interval_of_the_settings_is_used(profile, settings, every):  # noqa: F811
+    """Most plugins take the interval of their main group from this setting."""
+    clock = FakeClock(local(2026, 11, 21, 12, 0))
+    monitor = LoadMonitor(lambda resource: BUS)
+    scheduler = Scheduler(clock, load=monitor)
+    raw = dict(entry(), schedules=[])
+    groups = (
+        ReadGroup(name="main", points=("ac_power",), interval_seconds=5),
+        ReadGroup(name="slow", points=("charge_limit",), interval_seconds=300),
+    )
+    for job in jobs_for(profile, raw, clock, groups):
+        scheduler.add(dataclasses.replace(job, interval_setting=5.0))
+    estimator = SchedulerLoadEstimator(scheduler, monitor, default_interval=30)
+    planned = estimator.groups({"integrations": [{**raw, "settings": settings}]})
+    assert {g.group: g.every for g in planned} == {"main": every, "slow": 300.0}
 
 
 def test_new_integration_is_unknown(profile):  # noqa: F811

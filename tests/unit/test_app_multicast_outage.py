@@ -9,7 +9,7 @@ from net import wait_until
 from test_app import RecordingPlatform, run_app
 from test_app_notifications import sent  # noqa: F401 - the fixture
 
-import confluxius.app as app_module
+from confluxius import platform_connections
 from confluxius.core.clock import SystemClock
 from confluxius.transports.memory import MemoryDatagramTransport
 
@@ -39,7 +39,9 @@ def test_a_silent_meter_is_reported_while_the_other_one_sends(tmp_path, monkeypa
     link = MemoryDatagramTransport(
         SystemClock(), keys=frozenset({"multicast:239.12.255.254:9522:"})
     )
-    monkeypatch.setattr(app_module, "create_transports", lambda entry, clock, resolver: [link])
+    monkeypatch.setattr(
+        platform_connections, "create_transports", lambda entry, clock, resolver: [link]
+    )
     # long enough that the start of the platform is no outage
     monkeypatch.setattr("confluxius.notification_runtime.MINUTE", 0.2)
     platform = RecordingPlatform(tmp_path)

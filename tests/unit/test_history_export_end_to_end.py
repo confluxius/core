@@ -19,6 +19,7 @@ from confluxius.config.versions import ActiveSource
 from confluxius.core.events import Event
 from confluxius.core.export_selection import ExportSelection
 from confluxius.core.registry import device_uid, entity_uid
+from confluxius.platform_connections import PlatformConnections
 from confluxius.simulator.http import HttpDevice
 from confluxius.simulator.mqtt import MqttBroker
 
@@ -550,14 +551,14 @@ def test_a_deselection_made_while_the_plugin_is_missing_counts(tmp_path):
 def _timings(setup, monkeypatch):
     """The response timeout of the connection each instance got."""
     found = {}
-    original = App._connection_for
+    original = PlatformConnections.connection_for
 
     def noting(app, entry, known):
         connection = original(app, entry, known)
         found[entry["id"]] = None if connection is None else connection.response_timeout
         return connection
 
-    monkeypatch.setattr(App, "_connection_for", noting)
+    monkeypatch.setattr(PlatformConnections, "connection_for", noting)
     return found
 
 

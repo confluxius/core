@@ -180,3 +180,37 @@ def test_exception_text_of_a_cancelled_awaitable_is_never_logged(caplog):
     gc.collect()
     assert "hunter2" not in caplog.text
     assert "never retrieved" not in caplog.text
+
+
+@pytest.mark.parametrize("first", ["deadline", "cancel"])
+@pytest.mark.parametrize("turns", range(25))
+def test_a_cancellation_right_after_the_end_leaves_no_work_behind(first, turns):
+    """The caller is cancelled while `within` still tidies up after the deadline or after a
+    first cancellation; `turns` moves that through every step of the loop."""
+
+    async def scenario():
+        clock, state = FakeClock(), {}
+
+        async def work():
+            state["running"] = True
+            try:
+                await asyncio.Event().wait()
+            finally:
+                state["running"] = False
+
+        task = asyncio.create_task(within(clock, work(), 5))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        advancing = asyncio.create_task(clock.advance(5 if first == "deadline" else 0))
+        if first == "cancel":
+            task.cancel()
+        for _ in range(turns):
+            await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.gather(task, advancing, return_exceptions=True)
+        for _ in range(5):
+            await asyncio.sleep(0)
+        others = asyncio.all_tasks() - {asyncio.current_task()}
+        return state["running"], others
+
+    assert asyncio.run(scenario()) == (False, set())

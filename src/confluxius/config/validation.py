@@ -251,6 +251,14 @@ CORE_SCHEMA = Field(
     fields={
         "language": Field(kind="choice", choices=("en", "de"), default=device_language()),
         "name": Field(kind="string", default="", pattern=r"[^\x00-\x1f\x7f]{0,80}"),
+        # the kinds of devices (plugin names) in the order the device list shows them; the
+        # kinds it does not name follow
+        "device_order": Field(
+            kind="list",
+            item=Field(kind="string", pattern=r"[a-z][a-z0-9_]{0,63}"),
+            maximum=256,
+            default=[],
+        ),
         "logging": Field(
             kind="object",
             fields={

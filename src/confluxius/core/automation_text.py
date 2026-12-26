@@ -10,9 +10,13 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
+
+from confluxius.plugin_api.export import export_number
 
 PLACEHOLDER = re.compile(r"\{([a-z0-9_]+(?:\.[a-z0-9_]+)?)\}")
 MISSING = "–"  # a value that is not there, in a message to a person
+DECIMALS = 3  # of a number for a person; below 1 as many significant digits
 
 
 def fill(
@@ -43,8 +47,20 @@ def fill(
 
 
 def shown(value: object, unit: str) -> str:
-    """A value for a person: a number without trailing zeros, with its unit."""
-    text = str(value)
-    if "." in text and text.replace(".", "", 1).lstrip("-").isdigit():
-        text = text.rstrip("0").rstrip(".")
+    """A value for a person: a number rounded, without exponent and trailing zeros, with its
+    unit."""
+    text = _short(value) if isinstance(value, Decimal) else str(value)
     return f"{text} {unit}".strip()
+
+
+def _short(number: Decimal) -> str:
+    if number == 0:
+        return "0"  # also for -0
+    decimals = max(DECIMALS, DECIMALS - 1 - number.adjusted())
+    text = f"{number:.{decimals}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def plain(value: object) -> str:
+    """A value for a machine: a number as the exports write it, without exponent."""
+    return format(export_number(value), "f") if isinstance(value, Decimal) else str(value)

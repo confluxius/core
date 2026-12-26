@@ -13,6 +13,7 @@ from probe_driver import drive
 from test_setup_service import SETTINGS, loaded
 
 import confluxius.app as app_module
+from confluxius import platform_connections
 from confluxius.core.clock import FakeClock
 from confluxius.platform.generic import GenericPlatform
 from confluxius.probe import probe_instance
@@ -37,7 +38,9 @@ def run_test_step(loaded, tmp_path, monkeypatch, serials):
     candidates, translator = loaded
     clock = FakeClock()
     link = MemoryDatagramTransport(clock, keys=frozenset({"multicast:239.12.255.254:9522:"}))
-    monkeypatch.setattr(app_module, "create_transports", lambda entry, clock_, resolver: [link])
+    monkeypatch.setattr(
+        platform_connections, "create_transports", lambda entry, clock_, resolver: [link]
+    )
     (tmp_path / "config").mkdir(exist_ok=True)
 
     async def ports():

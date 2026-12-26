@@ -1,9 +1,11 @@
 # Eastron SDM630-Modbus, written by hand from "SDM630Modbus Protocol" (V1.8) and the user manual MID V2. Phases that are not
 # connected read 0.
+# Field-tested 25.12.2026 by a user at an SDM630 over USB-RS485: all values read, the report from
+# the unchanged profile agrees with the meter (active power in total, L1 and L3).
 # Input registers are 32-bit floats, the high word first (factory setting). Read only.
 manufacturer: Eastron
 model: SDM630
-verification: unverified
+verification: field_tested
 defaults:
   byte_order: big
   word_order: big

@@ -7,7 +7,7 @@ from test_web_access import OPERATOR, VIEWER, FakeGate
 from web_fakes import FakeProvider, request
 
 from confluxius.i18n import CORE_LOCALES, Translator
-from confluxius.integration_service import ChangeResult
+from confluxius.version_changes import ChangeResult
 from confluxius.web.api import create_app
 
 LIST = "/api/v1/exports"

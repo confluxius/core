@@ -8,6 +8,7 @@ import pytest
 from probe_driver import drive
 
 import confluxius.app as app_module
+from confluxius import platform_connections
 from confluxius.core.clock import FakeClock
 from confluxius.platform import GenericPlatform
 from confluxius.probe import probe_instance
@@ -37,7 +38,9 @@ def run_probe(tmp_path, monkeypatch, frame, *, seconds=10.0, break_open=False):
     ours, meter = MemoryTransport.pair(clock, keys=frozenset({"serial:COM9"}))
     if break_open:
         ours.break_link()
-    monkeypatch.setattr(app_module, "create_transports", lambda entry, clock, resolver: [ours])
+    monkeypatch.setattr(
+        platform_connections, "create_transports", lambda entry, clock, resolver: [ours]
+    )
     platform = GenericPlatform(tmp_path, tmp_path / "data")
 
     async def scenario():
@@ -121,7 +124,9 @@ def test_stop_probe_cleans_up_when_stopping_plugins_fails(tmp_path, monkeypatch)
     config.write_text(CONFIG, encoding="utf-8")
     clock = FakeClock()
     ours, _ = MemoryTransport.pair(clock, keys=frozenset({"serial:COM9"}))
-    monkeypatch.setattr(app_module, "create_transports", lambda entry, clock, resolver: [ours])
+    monkeypatch.setattr(
+        platform_connections, "create_transports", lambda entry, clock, resolver: [ours]
+    )
 
     async def scenario():
         app = app_module.App(

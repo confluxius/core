@@ -6,6 +6,7 @@ import re
 from test_app import RecordingPlatform, run_app
 
 from confluxius.plugin_api import SiteLocation
+from confluxius.status import AppStatus
 
 BERLIN = {"latitude": 52.5, "longitude": 13.4, "elevation": 40.0, "timezone": "Europe/Berlin"}
 NOWHERE = {"latitude": None, "longitude": None, "elevation": 0.0, "timezone": None}
@@ -90,3 +91,54 @@ def test_the_sun_times_of_today_follow_the_place(tmp_path):
     assert re.fullmatch(pattern, rise) and re.fullmatch(pattern, sett)
     assert rise < sett and rise[:10] == sett[:10]  # one local day, written in the zone of the place
     assert rise[-6:] in ("+01:00", "+02:00")
+
+
+def test_a_saved_order_of_the_device_list_applies_at_once_and_survives_a_restart(tmp_path):
+    platform = RecordingPlatform(tmp_path)
+    (platform.config_dir / "confluxius.yaml").write_text("web:\n  enabled: false\n", "utf-8")
+    seen = []
+
+    async def order(app):
+        section = (await app._master_data().read()).sections["device_order"]
+        return AppStatus(app).device_order(), section.source, section.editable
+
+    async def first(app):
+        seen.append(await order(app))
+        service = app._master_data()
+        saved = await service.write(None, {"device_order": ["shelly", "meter"]})
+        assert (saved.ok, saved.restart_required) == (True, False)
+        named = await service.write(saved.revision, {"name": "Haus"})  # leaves the order alone
+        assert named.ok
+        seen.append(await order(app))
+
+    async def second(app):
+        seen.append(await order(app))
+
+    run_app(platform, first)
+    run_app(platform, second)
+
+    stored = (["shelly", "meter"], "version", True)
+    assert seen == [([], "default", True), stored, stored]
+
+
+def test_an_order_in_the_file_is_shown_and_cannot_be_changed(tmp_path):
+    platform = RecordingPlatform(tmp_path)
+    (platform.config_dir / "confluxius.yaml").write_text(
+        "web:\n  enabled: false\ndevice_order: [tasmota, meter]\n", "utf-8"
+    )
+    seen = {}
+
+    async def during(app):
+        service = app._master_data()
+        section = (await service.read()).sections["device_order"]
+        seen["section"] = (section.source, section.editable)
+        seen["order"] = AppStatus(app).device_order()
+        seen["write"] = (await service.write(None, {"device_order": []})).code
+
+    run_app(platform, during)
+
+    assert seen == {
+        "section": ("yaml", False),
+        "order": ["tasmota", "meter"],
+        "write": "section_owned_by_yaml",
+    }

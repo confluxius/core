@@ -10,6 +10,7 @@ type InstanceFields = Pick<
   | "profileCheck"
   | "feedback"
   | "attachment"
+  | "link"
   | "profileRecord"
   | "profileInUse"
   | "profileFile"
@@ -46,22 +47,31 @@ export function lastSeenOf(own: EntityRecord[], states: States): string | null {
   return newest;
 }
 
-/** Whether the row shows a problem, and the text key of its state. */
+/** The text key for a device without a single valid value; null: it has one, or none has arrived.
+ * Only a device on a connection can be out of reach, computed values cannot. */
+function silentKey(own: EntityRecord[], states: States, attachment: IntegrationRecord["attachment"]): string | null {
+  const known = own.flatMap((e) => states[e.uid]?.quality ?? []);
+  if (known.length === 0 || known.includes("valid")) return null;
+  const attached = attachment === "network" || attachment === "serial";
+  return attached && known.every((q) => q === "unavailable") ? "devices.state.unreachable" : "devices.state.quality";
+}
+
+/** Whether the row shows a problem, and the text key of its state. "Connected" stands only where
+ * the device delivers values. */
 export function statusOf(
   own: EntityRecord[],
   states: States,
   instanceState: string,
+  attachment?: IntegrationRecord["attachment"],
 ): Pick<DeviceView, "status" | "stateKey"> {
   if (PROBLEM_STATES.has(instanceState)) {
     return { status: "problem", stateKey: `devices.state.${instanceState}` };
   }
   if (instanceState !== "running") return { status: "unknown", stateKey: `devices.state.${instanceState}` };
-  const stale = own.some((e) => {
-    const s = states[e.uid];
-    return s !== undefined && s.quality !== "valid";
-  });
+  const silent = silentKey(own, states, attachment);
+  if (silent !== null) return { status: "unknown", stateKey: silent };
   const power = firstWithState(own, states, POWER_UNITS);
-  if (stale && power && power.state.quality !== "valid") {
+  if (power && power.state.quality !== "valid") {
     return { status: "unknown", stateKey: "devices.state.quality" };
   }
   if (own.length > 0 && !own.some((e) => states[e.uid])) {
@@ -106,6 +116,7 @@ export function instanceFields(record: IntegrationRecord | undefined, own: Entit
     editable: record?.editable === true,
     feedback: record?.feedback || null,
     attachment: record?.attachment || "unknown",
+    link: record?.link || null,
     ...profileFields(record),
     problems: (record?.value_problems || []).map((p) => {
       const found = own.find((e) => e.point === p.point);

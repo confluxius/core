@@ -184,6 +184,7 @@ export interface MasterDoc {
     name: Section<string>;
     language: Section<"de" | "en">;
     location: Section<Location>;
+    device_order: Section<string[]>;
   };
 }
 
@@ -191,6 +192,8 @@ export interface MasterValues {
   name: string;
   language: "de" | "en";
   location: Location;
+  /** The kinds of devices (plugins) in the order of the device list; the others follow. */
+  device_order: string[];
 }
 
 export interface Issue {
@@ -502,6 +505,18 @@ export interface TestIdentity {
   firmware_unchecked?: string[];
 }
 
+/** How a device is reached: the protocol, the settings of a serial line or the port, and the
+ * address on the bus. The platform leaves out host and device path. */
+export interface LinkFacts {
+  adapter: string;
+  baudrate?: number;
+  bytesize?: number;
+  parity?: string;
+  stopbits?: number;
+  port?: number;
+  address?: string;
+}
+
 export interface TestResult {
   ok: boolean;
   /** Why a network test failed: auth_required, auth_failed, timeout, unreachable or not_a_device. */
@@ -517,6 +532,8 @@ export interface TestResult {
   profile_check?: ProfileCheckBlock;
   /** The raw values of this test for the feedback report; only with a `profile_check`. */
   raw_values?: RawValues;
+  /** How the test reached the device (absent when there was nothing to ask over). */
+  link?: LinkFacts;
 }
 
 export interface ResourceDraft {

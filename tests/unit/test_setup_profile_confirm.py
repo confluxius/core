@@ -19,6 +19,7 @@ from confluxius.platform import GenericPlatform
 from confluxius.plugins.compat import Environment
 from confluxius.plugins.discovery import BUILTIN_ROOT, check_plugins, find_plugins, load_plugins
 from confluxius.plugins.profile_check import parse_record, profile_content_hash
+from confluxius.setup_forms import SetupForms
 from confluxius.setup_service import SetupService
 from confluxius.web.api import create_app
 from confluxius.web.setup_routes import _Bad, parse_change
@@ -225,7 +226,7 @@ def test_a_change_with_another_form_of_profile_check_is_refused(value):
 def test_the_listing_of_a_profile_names_its_verification(tmp_path):
     _, candidates = service_of(tmp_path)
     candidate = next(c for c in candidates if c.manifest.id == "example_device")
-    listed = SetupService._profile(candidate.profiles[0])
+    listed = SetupForms._profile(candidate.profiles[0])
     assert (listed["key"], listed["verification"]) == ("ex_1000", "unverified")
 
 

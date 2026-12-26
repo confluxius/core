@@ -140,9 +140,11 @@ def test_the_factory_line_settings(key, baud):
 
 
 @pytest.mark.parametrize("key", ALL)
-def test_every_profile_is_unverified_reads_only_and_names_no_role(key):
+def test_every_profile_reads_only_and_names_no_role(key):
     profile = load(key)
-    assert profile.verification.value == "unverified"
+    # only the SDM630 has a report from a real meter
+    tested = "field_tested" if key == "sdm630" else "unverified"
+    assert profile.verification.value == tested
     assert profile.write_points() == {}
     assert all(profile.points[n].entity.role == "none" for n in profile.entity_points())
 
