@@ -4,6 +4,7 @@ import logging
 import os
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from confluxius.core import watchdog
@@ -77,6 +78,22 @@ def test_monitor_measures_the_delay_caused_by_a_blocking_call():
     assert snapshot["lag_max_ms"] >= 150
     assert snapshot["lag_samples"] >= 2
     assert snapshot["lag_p99_ms"] <= snapshot["lag_max_ms"]
+
+
+def test_the_time_of_the_largest_lag_is_told_by_the_clock_as_it_is_now(monkeypatch):
+    now = {"monotonic": 1000.0, "time": 0.0}  # no battery clock: 1970 after a start
+    monkeypatch.setattr(watchdog.time, "monotonic", lambda: now["monotonic"])
+    monkeypatch.setattr(watchdog.time, "time", lambda: now["time"])
+    monitor = LoopLagMonitor()
+    assert monitor.snapshot()["lag_max_at"] is None
+    monitor.record(0.5, 1000.0)
+    now["monotonic"] = 1060.0
+    monitor.record(0.2, 1060.0)  # smaller: the time stays
+    monitor.record(0.5, 1060.0)  # as large: the first one stays
+    now["time"] = datetime(2026, 12, 26, 14, 1, 0, tzinfo=UTC).timestamp()  # the clock is set
+    snapshot = monitor.snapshot()
+    assert snapshot["lag_max_ms"] == 500.0
+    assert snapshot["lag_max_at"] == "2026-12-26T14:00:00Z"
 
 
 def test_guard_requires_diagnose_after_three_recent_stalls(tmp_path):

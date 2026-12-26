@@ -392,7 +392,7 @@ def test_a_cut_line_takes_all_devices_down_and_brings_all_back(tmp_path, caplog,
             # one message for the line, not one for each device, and one that all are back
             await watch.until(lambda t=turn: len(messages) >= 2 * t)
         assert len(messages) == 4
-        instances = {s.instance_id: s.state.value for s in watch.app.plugins.status()}
+        instances = {s.instance_id: s.state.value for s in watch.app.plugins.facts.status()}
         assert instances == dict.fromkeys(["m1", "m2", "m3", "export"], "running")
 
     run(tmp_path, way, meters, steps, caplog)

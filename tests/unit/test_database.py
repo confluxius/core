@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from confluxius.storage.database import Database, SchemaTooNew
+from confluxius.storage.database import Database, SchemaTooNew, transaction_block
 from confluxius.storage.migrations import MIGRATIONS
 
 NOW = datetime(2026, 11, 16, 12, 0, 0, tzinfo=UTC)
@@ -540,3 +540,43 @@ def test_synchronous_defaults_to_normal(tmp_path):
 def test_synchronous_rejects_unknown_value(tmp_path):
     with pytest.raises(ValueError, match="synchronous"):
         Database(tmp_path / "x.db", synchronous="OFF")
+
+
+# --- one transaction for the stores ------------------------------------------------------
+
+
+def _plain(path):
+    conn = sqlite3.connect(path, isolation_level=None, timeout=0.05)
+    conn.execute("CREATE TABLE IF NOT EXISTS t (x)")
+    return conn
+
+
+def _values(conn):
+    return [row[0] for row in conn.execute("SELECT x FROM t ORDER BY x")]
+
+
+def test_a_transaction_block_commits_and_rolls_back_on_an_error(tmp_path):
+    conn = _plain(tmp_path / "a.db")
+    with transaction_block(conn):
+        conn.execute("INSERT INTO t VALUES (1)")
+    with pytest.raises(RuntimeError), transaction_block(conn):
+        conn.execute("INSERT INTO t VALUES (2)")
+        raise RuntimeError
+    assert (_values(conn), conn.in_transaction) == ([1], False)
+    conn.close()
+
+
+def test_a_commit_that_fails_leaves_no_transaction_open(tmp_path):
+    """Without the rollback every later write would fail: "cannot start a transaction"."""
+    conn, reader = _plain(tmp_path / "a.db"), _plain(tmp_path / "a.db")
+    reader.execute("BEGIN")
+    _values(reader)  # without WAL a reader blocks the commit
+    with pytest.raises(sqlite3.OperationalError, match="locked"), transaction_block(conn):
+        conn.execute("INSERT INTO t VALUES (1)")
+    assert not conn.in_transaction
+    reader.execute("ROLLBACK")
+    with transaction_block(conn):
+        conn.execute("INSERT INTO t VALUES (2)")
+    assert _values(conn) == [2]
+    conn.close()
+    reader.close()

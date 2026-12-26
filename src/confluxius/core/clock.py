@@ -79,11 +79,11 @@ class FakeClock:
                 break
             deadline, _, future = due[0]
             self._sleepers.remove(due[0])
-            self._move_to(deadline)
+            self._move_to(max(deadline, self._mono))  # never back, like a real one
             if not future.done():
                 future.set_result(None)
             await _settle()
-        self._move_to(target)
+        self._move_to(max(target, self._mono))
         await _settle()
 
     def set_utc(self, value: datetime) -> None:
@@ -96,6 +96,7 @@ class FakeClock:
 
 
 CANCEL_GRACE = 1.0  # seconds a cancelled task may take to end before it is abandoned
+STANDSTILL = 0.1  # a deadline noticed this many seconds late: the event loop was held up
 
 _abandoned: set[asyncio.Future[object]] = set()  # strong references, so they are not collected
 
@@ -160,6 +161,15 @@ async def _cancel_and_wait(
         abandon(task, what)
 
 
+def extra_time(clock: Clock, deadline: float, seconds: float) -> float:
+    """What a wait of `seconds` gets on top when its `deadline` is noticed late, else 0.
+
+    While the event loop stood still (a start under full load), nobody could send or read: the
+    other side may have answered long ago. That time is given back, at most `seconds`."""
+    late = clock.monotonic() - deadline
+    return min(late, seconds) if late >= STANDSTILL else 0.0
+
+
 async def within(
     clock: Clock, awaitable: Awaitable[T], seconds: float, *, grace: float = CANCEL_GRACE
 ) -> T:
@@ -167,11 +177,17 @@ async def within(
 
     Raises TimeoutError when the deadline wins; the awaitable is then cancelled. A task that
     does not end within `grace` seconds after cancellation is abandoned, so this never waits
-    longer than `seconds + grace`. Not asyncio.wait_for: the deadline has to follow a FakeClock."""
+    longer than `seconds + grace`; only a standstill of the event loop is given back, once (see
+    `extra_time`). Not asyncio.wait_for: the deadline has to follow a FakeClock."""
+    deadline = clock.monotonic() + seconds
     work = asyncio.ensure_future(awaitable)
     timer = asyncio.ensure_future(clock.sleep(seconds))
     try:
         await asyncio.wait({work, timer}, return_when=asyncio.FIRST_COMPLETED)
+        extra = 0.0 if work.done() else extra_time(clock, deadline, seconds)
+        if extra > 0:
+            timer = asyncio.ensure_future(clock.sleep(extra))
+            await asyncio.wait({work, timer}, return_when=asyncio.FIRST_COMPLETED)
         in_time = work.done()
         if in_time:
             await _end_timer(timer)

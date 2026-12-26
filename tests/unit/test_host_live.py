@@ -16,7 +16,7 @@ from test_plugin_host import (
 
 from confluxius.core.events import PluginStateChanged
 from confluxius.plugin_api import PluginError, ServiceIntegration, SiteLocation
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 
 
 def test_add_instance_starts_while_running(monkeypatch):
@@ -121,7 +121,7 @@ def test_remove_instance_stops_and_forgets(monkeypatch):
         await host.add_instance(instance("q2", "quiet"))
         await clock.advance(0)
         await host.remove_instance("q2", clock.monotonic() + 5)
-        assert [s.instance_id for s in host.status()] == ["q1"]
+        assert [s.instance_id for s in host.facts.status()] == ["q1"]
         assert Quiet.stopped == 1
         assert state_of(host, "q1") is InstanceState.RUNNING
         await host.remove_instance("nope", clock.monotonic() + 5)  # unknown: no error
@@ -154,10 +154,10 @@ def test_devices_of_names_the_devices_an_instance_registered():
     async def scenario():
         task = asyncio.create_task(host.run())
         await clock.advance(0)
-        assert host.devices_of("q1") == ()  # Quiet registers no device
+        assert host.facts.devices_of("q1") == ()  # Quiet registers no device
         host._instances["q1"].context._device_uids.add("quiet:k1")  # what register_device does
-        assert host.devices_of("q1") == ("quiet:k1",)
-        assert host.devices_of("nope") == ()
+        assert host.facts.devices_of("q1") == ("quiet:k1",)
+        assert host.facts.devices_of("nope") == ()
         await host.stop(clock.monotonic() + 5)
         task.cancel()
 
@@ -242,7 +242,7 @@ def test_an_instance_removed_during_the_restart_stays_removed(monkeypatch):
         await clock.advance(0)
         await asyncio.gather(restart, removal)
         await clock.advance(0)
-        assert [s.instance_id for s in host.status()] == []
+        assert [s.instance_id for s in host.facts.status()] == []
         assert UsesPlace.seen == [None]
         await host.stop(clock.monotonic() + 5)
         task.cancel()

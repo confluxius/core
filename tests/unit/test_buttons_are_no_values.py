@@ -106,7 +106,7 @@ def test_a_button_is_not_a_display_choice():
             offered.extend(entity.point for entity in entities)
             return ("press", "power")
 
-    (shown,), _ = session(Pressing, lambda host: host.display_of(UID))
+    (shown,), _ = session(Pressing, lambda host: host.facts.display_of(UID))
 
     assert shown.available == ("power",)  # one power value only: no sum either
     assert shown.tokens == ("power",)

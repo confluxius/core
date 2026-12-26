@@ -28,7 +28,8 @@ from confluxius.plugin_api import (
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
 from confluxius.plugin_api.schema import Issue
 from confluxius.plugins.discovery import Candidate
-from confluxius.plugins.host import HostSettings, InstanceConfig, InstanceState, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig, InstanceState
 from confluxius.plugins.profiles import load_profile
 
 EXAMPLE = (
@@ -161,7 +162,7 @@ def run_host(host, clock):
     async def scenario():
         task = asyncio.create_task(host.run())
         await clock.advance(0)
-        state = host.status()[0].state
+        state = host.facts.status()[0].state
         await host.stop(clock.monotonic() + 5)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

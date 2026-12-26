@@ -198,6 +198,7 @@
   "api.error.port_configured": "This port belongs to a configured resource.",
   "api.error.setup_busy": "A listen or connection test is already running.",
   "api.error.port_busy": "This port is already used by a running device.",
+  "api.error.port_denied": "confluxius is not allowed to open this port. It must belong to the group \"dialout\", with read and write access for it. Check this with \"ls -lL\", and your own udev rules.",
   "api.error.unknown_plugin": "There is no such device type.",
   "api.error.test_failed": "The connection test could not be run.",
   "api.error.unknown_draft": "The captures are gone (a restart, or too long ago). Capture again.",

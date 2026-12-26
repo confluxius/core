@@ -18,7 +18,7 @@ from confluxius.core.commands import CommandState as S
 from confluxius.core.credentials import Role
 from confluxius.core.state import Quality
 from confluxius.i18n import CORE_LOCALES
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 
 
 def go(tmp_path, scenario):
@@ -125,9 +125,9 @@ def test_the_executor_checks_the_switch_right_before_writing(tmp_path, change, r
     async def scenario(path):
         async with control_env(path) as env:
             entity = env.entity_ids["SN1"]
-            target = HostWritePoints(env.registry, env.host, env.control).write_target(entity)
+            target = HostWritePoints(env.registry, env.host.facts, env.control).write_target(entity)
             command = CommandView(1, entity, Decimal(1000), target, Origin.USER)
-            executor = HostExecutor(env.registry, env.host, env.control)
+            executor = HostExecutor(env.registry, env.host.facts, env.control)
             env.control.apply_version(version(**change))
             blocked = await executor.execute(command)
             calls = list(SimDevice.calls)

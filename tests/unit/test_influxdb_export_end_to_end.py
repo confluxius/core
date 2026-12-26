@@ -108,7 +108,7 @@ def name_of(app):
 
 
 def shown(app, instance="influx"):
-    return app.plugins.describe(instance)
+    return app.plugins.facts.describe(instance)
 
 
 async def until_arrived(setup, app, expected, timeout=15):
@@ -487,7 +487,7 @@ def test_no_secret_in_log_status_or_api(tmp_path, caplog, settings, secret, head
         told.append(json.dumps(items))
         told.append(json.dumps(app.export_status("influx")))
         told.append(json.dumps(shown(app)))
-        told.append(repr(app.plugins.status()))
+        told.append(repr(app.plugins.facts.status()))
         for revision in range(1, (app.config_versions.active_revision or 0) + 1):
             told.append(repr(await app.config_versions.get(revision)))
         told.append(repr(list(app.log_ring.records())))

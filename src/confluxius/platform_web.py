@@ -7,6 +7,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,21 @@ if TYPE_CHECKING:
     from confluxius.web.server import ASGIApp, WebServer
 
 log = logging.getLogger(__name__)
+
+# What the start of the status API needs beyond the app itself. The last three are loaded by
+# uvicorn and cryptography themselves, at their first use.
+WEB_MODULES = (
+    "confluxius.setup_service",
+    "confluxius.submission_service",
+    "confluxius.system_metrics",
+    "confluxius.system_tools",
+    "confluxius.web.api",
+    "confluxius.web.server",
+    "confluxius.web.tls",
+    "cryptography.hazmat.backends.openssl.backend",
+    "uvicorn.lifespan.off",
+    "uvicorn.protocols.http.h11_impl",
+)
 
 WEB_STOP_SHARE = 0.1  # share of the stop window for the web group ...
 WEB_STOP_MIN = 0.5  # ... at least this many seconds (uvicorn needs about 0.3 s to shut down) ...
@@ -48,8 +64,8 @@ class Listening:
 
 
 class PlatformWeb:
-    """Opens the login, starts the server and stops both. The web stack is imported only when
-    the status API starts."""
+    """Opens the login, starts the server and stops both. The web stack is imported only for a
+    status API that is switched on (`preload`)."""
 
     def __init__(
         self,
@@ -93,6 +109,18 @@ class PlatformWeb:
     @property
     def _stop_budget(self) -> float:
         return web_stop_budget(self._settings()["lifecycle"]["stop_timeout_seconds"])
+
+    def preload(self) -> None:
+        """Load the programs of the status API before devices and brokers are connected. Loading
+        holds up the event loop, on a Raspberry Pi 2 for more than a second: then nobody would
+        answer them. Never raises: `start` says what cannot be loaded."""
+        if not self._enabled:
+            return
+        for name in WEB_MODULES:
+            try:
+                import_module(name)
+            except Exception as error:  # noqa: BLE001 - the status API must not stop the platform
+                log.debug("cannot load %s yet: %s", name, type(error).__name__)
 
     # --- login ------------------------------------------------------------------------------
 

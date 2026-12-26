@@ -12,7 +12,7 @@ from confluxius.core.clock import Clock
 from confluxius.core.registry import Registry
 
 if TYPE_CHECKING:
-    from confluxius.plugins.host import PluginHost
+    from confluxius.plugins.instance_facts import InstanceFacts
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class PlatformChecks:
         clock: Clock,
         *,
         registry: Callable[[], Registry],
-        plugins: Callable[[], PluginHost | None],
+        plugins: Callable[[], InstanceFacts | None],
         entries: Callable[[], Mapping[str, Mapping[str, Any]]],
         is_export: Callable[[str], bool],
     ) -> None:

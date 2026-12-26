@@ -113,7 +113,7 @@ def run(tmp_path, serial_bus):
             await wait_until(lambda: app.states.get(last) is not None, 30)
             for name in NAMES:
                 found[name] = app.states.get(entity_uid("growatt", "dach", name)).value
-            found["identity"] = app.plugins.identity("dach")
+            found["identity"] = app.plugins.facts.identity("dach")
         finally:
             app.request_stop()
             await asyncio.wait_for(task, 60)

@@ -144,6 +144,7 @@ def test_test_passes_the_draft_on():
         ("setup_busy", 409),
         ("port_busy", 409),
         ("unknown_port", 422),
+        ("port_denied", 422),
         ("unknown_plugin", 422),
         ("invalid_parameter", 422),
         ("test_failed", 502),

@@ -9,9 +9,9 @@ Only the SHA-256 of a token is stored, never the token.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
+
+from confluxius.storage.database import transaction_block
 
 AUTH_DB = "auth.db"
 LAST_OPERATOR = "last_operator"
@@ -77,20 +77,9 @@ def _user(row: tuple) -> UserRow:
     return UserRow(row[0], row[1], row[2], row[3], bool(row[4]), row[5])
 
 
-@contextmanager
-def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
-
-
 def insert_user(conn: sqlite3.Connection, name: str, role: str, password: str, now: str) -> int:
     """Raises sqlite3.IntegrityError for a name that exists (ignoring case)."""
-    with _transaction(conn):
+    with transaction_block(conn):
         cursor = conn.execute(
             "INSERT INTO users (name, role, password, created_at) VALUES (?, ?, ?, ?)",
             (name, role, password, now),
@@ -145,7 +134,7 @@ def update_user(
     """Change a user. Returns `last_operator` (and changes nothing) if that would leave no
     active operator and `unknown_user` for a row that is gone (nothing changed). A user that is disabled, changes role or gets a new password loses all its live tokens
     (`now` is their end), so no old token keeps an old role or an old secret."""
-    with _transaction(conn):
+    with transaction_block(conn):
         row = conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             return UNKNOWN_USER
@@ -189,7 +178,7 @@ def change_password(
     nothing changed otherwise, `unknown_user` for a row that is gone, `unauthorized` when the
     user is locked or `keep_token_id` is no live token of this user). All live tokens of the
     user end at `now`, except `keep_token_id`: the session that asked stays signed in."""
-    with _transaction(conn):
+    with transaction_block(conn):
         row = conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             return UNKNOWN_USER
@@ -211,7 +200,7 @@ def change_password(
 
 def delete_user(conn: sqlite3.Connection, user_id: int) -> str | None:
     """Delete a user and its tokens; `last_operator` (nothing changed) for the last one."""
-    with _transaction(conn):
+    with transaction_block(conn):
         row = conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             return UNKNOWN_USER
@@ -231,7 +220,7 @@ def insert_token(
     now: str,
     expires_at: str | None,
 ) -> int:
-    with _transaction(conn):
+    with transaction_block(conn):
         cursor = conn.execute(
             "INSERT INTO tokens (user_id, role, hash, label, created_at, expires_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -253,7 +242,7 @@ def insert_session_token(
     password that was just verified; the role comes from the row as it is now. Returns that
     role, or None when the user changed in the meantime (a login racing a demotion, a lock,
     a password change or a deletion must not get a token with the old rights)."""
-    with _transaction(conn):
+    with transaction_block(conn):
         row = conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             return None
@@ -283,7 +272,7 @@ def load_live_tokens(conn: sqlite3.Connection) -> list[TokenRow]:
 
 
 def revoke_token(conn: sqlite3.Connection, token_id: int, now: str) -> bool:
-    with _transaction(conn):
+    with transaction_block(conn):
         cursor = conn.execute(
             "UPDATE tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", (now, token_id)
         )
@@ -292,7 +281,7 @@ def revoke_token(conn: sqlite3.Connection, token_id: int, now: str) -> bool:
 
 def revoke_sessions(conn: sqlite3.Connection, now: str) -> None:
     """End every sign-in; the tokens made for machines stay."""
-    with _transaction(conn):
+    with transaction_block(conn):
         conn.execute(
             "UPDATE tokens SET revoked_at = ? WHERE label = 'session' AND user_id IS NOT NULL"
             " AND revoked_at IS NULL",
@@ -301,7 +290,7 @@ def revoke_sessions(conn: sqlite3.Connection, now: str) -> None:
 
 
 def revoke_user_tokens(conn: sqlite3.Connection, user_id: int, now: str) -> None:
-    with _transaction(conn):
+    with transaction_block(conn):
         conn.execute(
             "UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
             (now, user_id),

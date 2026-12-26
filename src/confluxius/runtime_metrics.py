@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -79,9 +80,12 @@ def _store(metrics: dict, temporary: Path, target: Path, failing: bool) -> bool:
 
 
 async def write_metrics(clock: Clock, target: Path, read: Callable[[], dict[str, Any]]) -> None:
-    """Publish what `read` gives, again and again; the first write marks readiness."""
+    """Publish what `read` gives, again and again; the first write marks readiness.
+
+    `read` runs in the event loop, which owns the figures; the file is written in a thread: an SD
+    card that is busy makes even a small write wait, and nothing else would run meanwhile."""
     temporary = target.with_suffix(".tmp")
     failing = False
     while True:
-        failing = _store(read(), temporary, target, failing)
+        failing = await asyncio.to_thread(_store, read(), temporary, target, failing)
         await clock.sleep(METRICS_INTERVAL)

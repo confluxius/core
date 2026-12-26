@@ -150,6 +150,14 @@ def test_port_of_a_running_resource_is_refused(loaded, tmp_path):
     assert raised.value.code == "port_busy" and prober.seen == []
 
 
+def test_a_port_without_permission_is_told_before_the_test(loaded, tmp_path, monkeypatch):
+    monkeypatch.setattr("confluxius.setup_service.port_denied", lambda device: True)
+    prober = Prober()
+    with pytest.raises(ToolError) as raised:
+        asyncio.run(service_of(loaded, tmp_path, prober).test(draft()))
+    assert raised.value.code == "port_denied" and prober.seen == []
+
+
 @pytest.mark.parametrize(
     "body",
     [

@@ -35,6 +35,12 @@ class SerialPort:
     usb_port: str | None = None  # the USB socket chain, "1.2" for the sysfs device "1-1.2"
 
 
+def port_denied(device: str) -> bool:
+    """Whether the port exists and this process may not read and write it: its group is not
+    one of the process (`dialout`), or a udev rule set another mode."""
+    return os.path.exists(device) and not os.access(device, os.R_OK | os.W_OK)
+
+
 def _resolve(path: Path) -> Path:
     """Follow links (seam for tests: some systems cannot create symlinks)."""
     try:

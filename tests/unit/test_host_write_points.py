@@ -71,7 +71,7 @@ def session(cls, *probes):
 
 
 def test_a_verified_profile_exposes_its_write_points():
-    (points,), _ = session(Writing, lambda host: dict(host.write_points(UID)))
+    (points,), _ = session(Writing, lambda host: dict(host.facts.write_points(UID)))
 
     assert list(points) == ["charge_limit"]
     assert points["charge_limit"].maximum == Decimal(5000)
@@ -80,8 +80,8 @@ def test_a_verified_profile_exposes_its_write_points():
 def test_an_unverified_profile_exposes_none_even_if_the_discovery_lists_write_points():
     (points, writer), _ = session(
         UnverifiedWithListedWrites,
-        lambda host: dict(host.write_points(UID)),
-        lambda host: host.writer(UID),
+        lambda host: dict(host.facts.write_points(UID)),
+        lambda host: host.facts.writer(UID),
     )
 
     assert points == {}
@@ -89,28 +89,28 @@ def test_an_unverified_profile_exposes_none_even_if_the_discovery_lists_write_po
 
 
 def test_write_points_are_replaced_by_a_new_plan_and_dropped_when_the_instance_ends():
-    (points,), host = session(ReplacingProfile, lambda host: dict(host.write_points(UID)))
+    (points,), host = session(ReplacingProfile, lambda host: dict(host.facts.write_points(UID)))
 
     assert points == {}  # the second profile has none
-    (verified,), host = session(Writing, lambda host: dict(host.write_points(UID)))
+    (verified,), host = session(Writing, lambda host: dict(host.facts.write_points(UID)))
     assert list(verified) == ["charge_limit"]
-    assert dict(host.write_points(UID)) == {}  # the instance has ended
+    assert dict(host.facts.write_points(UID)) == {}  # the instance has ended
 
 
 def test_writer_returns_the_plugin_only_while_it_runs_and_only_if_it_writes():
-    (writer,), host = session(Writing, lambda host: host.writer(UID))
+    (writer,), host = session(Writing, lambda host: host.facts.writer(UID))
     assert isinstance(writer, Writing)
-    assert host.writer(UID) is None  # stopped
+    assert host.facts.writer(UID) is None  # stopped
 
-    (plain,), _ = session(Learner, lambda host: host.writer(UID))
+    (plain,), _ = session(Learner, lambda host: host.facts.writer(UID))
     assert plain is None  # runs, but does not override write
 
 
 def test_an_unknown_device_has_no_write_points_and_no_writer():
     (points, writer), _ = session(
         Writing,
-        lambda host: dict(host.write_points("dev:other")),
-        lambda host: host.writer("dev:other"),
+        lambda host: dict(host.facts.write_points("dev:other")),
+        lambda host: host.facts.writer("dev:other"),
     )
 
     assert points == {} and writer is None
@@ -132,7 +132,7 @@ class ClaimingOutputs(Writing):
 
 
 def test_output_information_comes_from_the_profile_not_the_discovery():
-    (points,), _ = session(ClaimingOutputs, lambda host: dict(host.write_points(UID)))
+    (points,), _ = session(ClaimingOutputs, lambda host: dict(host.facts.write_points(UID)))
 
     found = points["charge_limit"]
     assert found.action is None
@@ -158,7 +158,7 @@ class WrongStop(Writing):
 
 
 def test_a_finding_about_outputs_is_warned_once_with_codes_and_ids_only(caplog):
-    (points,), _ = session(WrongStop, lambda host: dict(host.write_points(UID)))
+    (points,), _ = session(WrongStop, lambda host: dict(host.facts.write_points(UID)))
 
     assert points["charge_limit"].action is None
     warned = [r for r in caplog.records if "stop_not_button" in r.getMessage()]

@@ -10,185 +10,51 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
-from enum import StrEnum
-from typing import Any, TypeVar
+from dataclasses import replace
+from typing import TypeVar
 
 from confluxius.core.bus import EventBus
 from confluxius.core.clock import CANCEL_GRACE, Clock, abandon, wait_tasks, within
 from confluxius.core.diagnostics import frames_text
-from confluxius.core.display import EffectiveDisplay, effective_display
-from confluxius.core.draftload import is_number
 from confluxius.core.events import PluginStateChanged
 from confluxius.core.export_selection import ExportSelection
 from confluxius.core.history import HistoryExportAccess
-from confluxius.core.outputs import is_value, resolve_outputs
-from confluxius.core.readplan import DeviceSchedules, PlannedGroup, plan_groups
 from confluxius.core.registry import (
     EntityRecord,
     Registry,
-    RegistryError,
     RegistryWatch,
-    device_uid,
 )
-from confluxius.core.schedule import ScheduleSet
-from confluxius.core.scheduler import NightMode, ReadJob, Scheduler
+from confluxius.core.scheduler import Scheduler
 from confluxius.core.series import SeriesAccess
 from confluxius.core.sources import SourceSelector
 from confluxius.core.state import StateManager
 from confluxius.core.supervisor import GroupState, SupervisedGroup
 from confluxius.plugin_api import (
-    Connection,
     DeviceIntegration,
-    DeviceProfile,
-    Discovery,
     Plugin,
     PluginError,
-    ProfileVariant,
     SiteLocation,
-    WritePoint,
-    writes,
 )
-from confluxius.plugin_api.contracts import PluginKind
-from confluxius.plugin_api.profile_device import INTERVAL
-from confluxius.plugin_api.schema import Issue, validate
-from confluxius.plugins.context import HostContext, RoleFinding, RoleOverrides
-from confluxius.plugins.device_identity import DeviceIdentity, identity_job
-from confluxius.plugins.discovery import BUILTIN_ROOT, Candidate
-from confluxius.plugins.identity import IdentityReport
+from confluxius.plugin_api.schema import validate
+from confluxius.plugins.context import HostContext, RoleOverrides
+from confluxius.plugins.discovery import Candidate
+from confluxius.plugins.instance_facts import InstanceFacts
+from confluxius.plugins.instances import (
+    HostSettings,
+    Instance,
+    InstanceConfig,
+    InstanceState,
+    InstanceStatus,
+    chosen_profile,
+    instance_profiles,
+)
 from confluxius.plugins.problems import CONFIGURATION_CODES, PluginProblem
-from confluxius.plugins.profile_check import (
-    STATE_MODIFIED,
-    STATE_NOT_REQUIRED,
-    ProfileCheckRecord,
-    check_state,
-    profile_content_hash,
-    record_entry,
-)
-from confluxius.plugins.profile_writer import ProfileWriter, Writer
+from confluxius.plugins.read_planning import ReadPlanning
 from confluxius.plugins.source_watch import SourceGraph
 
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
-
-
-class InstanceState(StrEnum):
-    REJECTED = "rejected"
-    CONFIG_INVALID = "config_invalid"
-    STARTING = "starting"
-    RUNNING = "running"
-    RETRYING = "retrying"
-    FAILED = "failed"
-    STOPPED = "stopped"
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstanceConfig:
-    id: str
-    plugin: str
-    enabled: bool
-    settings: Mapping[str, Any]
-    path: tuple[str | int, ...]  # ("integrations", index) for issue locations
-    connection: Connection | None = None  # what context.connection() hands to the plugin
-    profile: str = ""  # key of a device profile of the plugin
-    variant: str = ""  # variant of that profile; empty: the only one
-    # what a person confirmed about an unverified profile at this device (never a write right)
-    profile_check: ProfileCheckRecord | None = None
-    # findings about the entry itself (profile, variant), paths from the configuration root
-    entry_issues: tuple[Issue, ...] = ()
-    # the profile of the file of this device; it stands in for the plugin's profile of its key
-    device_profile: DeviceProfile | None = None
-    profile_modified: bool = False  # the file was changed: no confirmation, never a write
-    profile_newer: bool = False  # the plugin's profile has changed since the file was made
-    profile_file: str = ""  # below the configuration directory; empty: the device has none
-    profile_problem: PluginProblem | None = None  # the file cannot be used
-    # configured schedules: of the integration, of its points, of single devices
-    schedules: ScheduleSet = frozenset()
-    entity_schedules: Mapping[str, ScheduleSet] = field(default_factory=dict)
-    device_schedules: Mapping[str, DeviceSchedules] = field(default_factory=dict)
-    night: NightMode | None = None  # the device sleeps at night (offline_at_night)
-    # configured roles per point: of the integration, of single devices (they win)
-    entity_roles: Mapping[str, str] = field(default_factory=dict)
-    device_roles: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
-    # the values a person chose to show per device key (empty tuple: show none)
-    device_display: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    title: str = ""  # the name the person gave the device; replaces the name of the plugin
-    # what the target of an export instance gets; None: everything
-    export_selection: ExportSelection | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class HostSettings:
-    setup_timeout: float = 30.0
-    stop_timeout: float = 10.0
-    retry_initial: float = 5.0
-    retry_max: float = 300.0
-    retry_attempts: int = 5
-    stable_after: float = 600.0
-    default_interval: float = 30.0  # read interval of a group that names none (D14)
-    location: SiteLocation | None = None  # the site location plugins see
-    # the expert switch: an unverified profile needs no confirmation (writing stays locked)
-    skip_confirmation: bool = False
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class InstanceStatus:
-    instance_id: str
-    plugin_id: str
-    state: InstanceState
-    attempts: int
-    problem: PluginProblem | None
-    issues: tuple[Issue, ...]  # settings issues, paths relative to the instance
-    next_retry_in: float | None
-    entry_issues: tuple[Issue, ...] = ()  # paths from the configuration root
-    counters: Mapping[str, int] = field(default_factory=dict)  # of the running plugin
-    title: str = ""  # the name the person gave the device
-    expects_device: bool = False  # a device or service: it registers one once it has answered
-
-
-def _expects_device(candidate: Candidate | None) -> bool:
-    manifest = None if candidate is None else candidate.manifest
-    return manifest is not None and manifest.kind in (PluginKind.DEVICE, PluginKind.SERVICE)
-
-
-def _first_time(inst: _Instance, question: str) -> int:
-    """The level for an unanswered question: the status asks again every few seconds."""
-    if question in inst.unanswered:
-        return logging.DEBUG
-    inst.unanswered.add(question)
-    return logging.WARNING
-
-
-@dataclass(slots=True)
-class _Instance:
-    config: InstanceConfig
-    candidate: Candidate | None = None
-    settings: Mapping[str, Any] = field(default_factory=dict)
-    state: InstanceState = InstanceState.STOPPED
-    attempts: int = 0
-    problem: PluginProblem | None = None
-    issues: tuple[Issue, ...] = ()
-    retry_at: float | None = None
-    running_since: float | None = None
-    plugin: Plugin | None = None
-    context: HostContext | None = None
-    group: SupervisedGroup | None = None
-    task: asyncio.Task[None] | None = None
-    identity: DeviceIdentity | None = None  # who the device is (profiles with `identify`)
-    uses_location: bool = False  # it read the site location: a change starts it again
-    leaving: bool = False  # it is being removed: nothing starts it again
-    # one at a time ends a run: a restart for a new location, or the removal
-    ending: asyncio.Lock = field(default_factory=asyncio.Lock)
-    schedule_warnings: set[str] = field(default_factory=set)  # warned once per device key
-    # the questions the plugin object failed to answer; each is a warning only the first time
-    unanswered: set[str] = field(default_factory=set)
-    # the write points of the profile each device is read by (empty for an unverified profile),
-    # with their outputs resolved
-    write_points: dict[str, Mapping[str, WritePoint]] = field(default_factory=dict)
-    output_findings: set[str] = field(default_factory=set)  # warned once per code
-    # the writer of each device whose profile has write points and whose adapter can write
-    profile_writers: dict[str, ProfileWriter] = field(default_factory=dict)
 
 
 class PluginExited(Exception):
@@ -206,30 +72,6 @@ async def _contained(awaitable: Awaitable[T]) -> T:
         raise PluginExited from error
 
 
-def instance_profiles(
-    own: DeviceProfile | None, profiles: Sequence[DeviceProfile]
-) -> Sequence[DeviceProfile]:
-    """The profiles one instance sees: those of its plugin, with the profile of its device in
-    place of the one it was copied from."""
-    if own is None:
-        return profiles
-    return [own if profile.key == own.key else profile for profile in profiles]
-
-
-def _chosen_profile(
-    config: InstanceConfig, profiles: Sequence[DeviceProfile]
-) -> tuple[DeviceProfile | None, ProfileVariant | None]:
-    """The profile and variant an instance names; a profile with one variant needs no name."""
-    profile = next((p for p in profiles if p.key == config.profile), None)
-    if profile is None:
-        return None, None
-    if config.variant:
-        return profile, profile.variants.get(config.variant)
-    if len(profile.variants) == 1:
-        return profile, next(iter(profile.variants.values()))
-    return profile, None
-
-
 def _frames(error: BaseException) -> str:
     # file, line and function only: source lines and messages can carry values
     return frames_text(error.__traceback__)
@@ -245,18 +87,6 @@ def _setup_problem(instance_id: str, plugin_id: str, error: BaseException) -> Pl
     return PluginProblem(plugin_id, "setup_failed", {"error": type(error).__name__})
 
 
-def _outputs_in_use(
-    discovery: Discovery, profile: DeviceProfile | None
-) -> tuple[dict[str, WritePoint], list[str]]:
-    """The write points of the profile in use, limited to those `discovery` lists, with their
-    outputs resolved (`resolve_outputs`, whose findings come second). What the discovery
-    itself says about outputs never counts."""
-    listed = {write.point for write in discovery.write_points}
-    allowed = {} if profile is None else profile.write_points()
-    types = {entity.point: entity.entity_type for entity in discovery.entities}
-    return resolve_outputs({name: p for name, p in allowed.items() if name in listed}, types)
-
-
 _INSTANCE_TASK = "plugin instance task"
 
 
@@ -264,16 +94,6 @@ async def _passed(lock: asyncio.Lock) -> None:
     """Return once whoever holds the lock now has let go of it."""
     async with lock:
         pass  # holding it once is all: whoever had it before is done
-
-
-def _interval_setting(plugin: Plugin, context: HostContext) -> float | None:
-    """The plugin setting `interval_seconds` in effect; None for a plugin without it."""
-    schema = getattr(plugin, "settings_schema", None)
-    field = None if schema is None else (schema.fields or {}).get(INTERVAL)
-    if field is None:
-        return None
-    value = context.settings.get(INTERVAL, field.default)
-    return float(value) if is_number(value) else None
 
 
 class PluginHost:
@@ -292,7 +112,6 @@ class PluginHost:
         history_exports: HistoryExportAccess | None = None,
         on_outputs: Callable[[str, str, frozenset[str]], None] | None = None,
     ) -> None:
-        self._on_outputs = on_outputs
         self._series = series
         self._history_exports = history_exports
         self._scheduler = scheduler
@@ -306,9 +125,22 @@ class PluginHost:
         self._sources = sources
         self._settings = settings
         self._candidates: list[Candidate] = []
-        self._instances: dict[str, _Instance] = {}
-        self._display_warned: set[tuple[str, str]] = set()
-        self._started: list[_Instance] = []  # in start order
+        self._instances: dict[str, Instance] = {}
+        # answers about the instances, for everybody who does not start or stop any
+        self.facts = InstanceFacts(
+            self._instances,
+            clock=clock,
+            registry=registry,
+            skip_confirmation=settings.skip_confirmation,
+        )
+        self.planning = ReadPlanning(
+            clock=clock,
+            registry=registry,
+            settings=settings,
+            scheduler=scheduler,
+            on_outputs=on_outputs,
+        )
+        self._started: list[Instance] = []  # in start order
         self._stopping = False
         self._running = False  # run() is under way: an added instance starts at once
 
@@ -317,31 +149,13 @@ class PluginHost:
         """What the running instances declared to compute from what; to be read only."""
         return self._source_graph
 
-    def describe(self, instance_id: str) -> Mapping[str, object]:
-        """What a running instance says about itself; {} if it says nothing or fails."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.plugin is None or inst.state is not InstanceState.RUNNING:
-            return {}
-        try:
-            described = dict(inst.plugin.describe())
-        except Exception as error:  # noqa: BLE001 - a plugin must not break the status
-            log.log(
-                _first_time(inst, "describe"),
-                "%s cannot describe itself: %s",
-                instance_id,
-                type(error).__name__,
-            )
-            return {}
-        inst.unanswered.discard("describe")
-        return described
-
     def candidates(self) -> list[Candidate]:
         return list(self._candidates)
 
     def prepare(self, candidates: Sequence[Candidate], instances: Sequence[InstanceConfig]) -> None:
         self._candidates = list(candidates)
         self._stopping = False
-        self._instances = {}
+        self._instances.clear()  # `facts` looks at the same one
         self._started = []
         for config in instances:
             self._register(config)
@@ -353,10 +167,10 @@ class PluginHost:
                 known.setdefault(c.manifest.id, c)
         return known
 
-    def _register(self, config: InstanceConfig) -> _Instance:
+    def _register(self, config: InstanceConfig) -> Instance:
         """Check one instance and enter it; it is startable (`STOPPED`) or ends in the state
         that names why it is not."""
-        inst = _Instance(config=config)
+        inst = Instance(config=config)
         self._instances[config.id] = inst
         candidate = self._known().get(config.plugin)
         if candidate is None:
@@ -394,7 +208,7 @@ class PluginHost:
             inst.task = asyncio.create_task(
                 self._supervise(inst), name=f"plugin-instance:{config.id}"
             )
-        return next(s for s in self.status() if s.instance_id == config.id)
+        return next(s for s in self.facts.status() if s.instance_id == config.id)
 
     async def remove_instance(self, instance_id: str, deadline: float) -> None:
         """Stop one instance and forget it (to undo an `add_instance`); unknown ids are ignored."""
@@ -427,13 +241,13 @@ class PluginHost:
                 restarted.append(inst.config.id)
         return tuple(restarted)
 
-    async def _start_again(self, inst: _Instance) -> bool:
+    async def _start_again(self, inst: Instance) -> bool:
         """End the run of an instance and begin a new one, with a fresh count of attempts.
         False if there is nothing to start, also if it is removed meanwhile."""
         async with inst.ending:
             return await self._end_and_start(inst)
 
-    async def _end_and_start(self, inst: _Instance) -> bool:
+    async def _end_and_start(self, inst: Instance) -> bool:
         if inst.leaving or not self._running or self._stopping or inst.candidate is None:
             return False
         task, inst.task = inst.task, None
@@ -451,21 +265,6 @@ class PluginHost:
         )
         return True
 
-    def devices_of(self, instance_id: str) -> tuple[str, ...]:
-        """The devices an instance has registered so far (a learning instance registers them
-        with its data); `()` for an unknown instance."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.context is None:
-            return ()
-        return tuple(sorted(inst.context.device_uids))
-
-    def device_keys_of(self, instance_id: str) -> tuple[str, ...]:
-        """The device keys an instance has registered so far; `()` for an unknown instance."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.context is None:
-            return ()
-        return tuple(sorted(inst.context.device_keys))
-
     def set_display(self, instance_id: str, device_display: Mapping[str, tuple[str, ...]]) -> None:
         """Replace the values to show per device key of an instance, without stopping it; an
         unknown instance is ignored."""
@@ -482,329 +281,6 @@ class PluginHost:
         inst.config = replace(inst.config, export_selection=selection)  # for a later restart
         if inst.context is not None:
             inst.context.set_export_selection(selection)
-
-    def plugin(self, instance_id: str) -> Plugin | None:
-        """The plugin object of a running instance; None if it has none (read-only access)."""
-        inst = self._instances.get(instance_id)
-        return None if inst is None else inst.plugin
-
-    def state_of(self, instance_id: str) -> InstanceState | None:
-        """The state of an instance; None for an unknown one."""
-        inst = self._instances.get(instance_id)
-        return None if inst is None else inst.state
-
-    def category(self, instance_id: str) -> str:
-        """The category of the plugin of an instance, empty if it has none."""
-        inst = self._instances.get(instance_id)
-        return "" if inst is None or inst.candidate is None else inst.candidate.manifest.category
-
-    def kind(self, instance_id: str) -> PluginKind | None:
-        """The kind of the plugin of an instance; None for an unknown or unprepared one."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.candidate is None:
-            return None
-        return inst.candidate.manifest.kind
-
-    def identity(self, instance_id: str) -> IdentityReport | None:
-        """What the host learned about the device of an instance (identification read, checks
-        against its profile, suggestions); None if the instance has no identification."""
-        inst = self._instances.get(instance_id)
-        return None if inst is None or inst.identity is None else inst.identity.report
-
-    def profile_check_record(self, instance_id: str) -> dict[str, object] | None:
-        """The confirmation stored with an instance, in the form of its configuration entry;
-        None for an unknown instance or one without a confirmation."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.config.profile_check is None:
-            return None
-        return record_entry(inst.config.profile_check)
-
-    def profile_in_use(self, instance_id: str) -> dict[str, str] | None:
-        """The profile an instance reads with, for a report on it: key, variant, content hash,
-        and model and firmware as the device told them (empty before it answered). None for an
-        unknown instance or one without a chosen profile."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.candidate is None:
-            return None
-        profiles = instance_profiles(inst.config.device_profile, inst.candidate.profiles)
-        profile, variant = _chosen_profile(inst.config, profiles)
-        if profile is None or variant is None:
-            return None
-        report = None if inst.identity is None else inst.identity.report
-        identity = None if report is None else report.identity
-        return {
-            "profile": profile.key,
-            "variant": variant.name,
-            "content_hash": profile_content_hash(profile, variant),
-            "model": (identity.model if identity else None) or "",
-            "firmware": (identity.firmware if identity else None) or "",
-        }
-
-    def resource(self, instance_id: str) -> str | None:
-        """The id of the resource an instance reaches its device through; None without one."""
-        inst = self._instances.get(instance_id)
-        connection = None if inst is None else inst.config.connection
-        return getattr(connection, "resource", None)
-
-    def profile_file(self, instance_id: str) -> tuple[str, bool]:
-        """The profile file of an instance (empty: it has none) and whether the plugin's
-        profile has changed since the file was made."""
-        inst = self._instances.get(instance_id)
-        if inst is None:
-            return "", False
-        return inst.config.profile_file, inst.config.profile_newer
-
-    def feedback_kind(self, instance_id: str) -> str | None:
-        """What a report on this instance is about: `profile` for a profile that is checked at
-        the device, `message` for what a plugin received itself, otherwise nothing."""
-        if self.profile_check_state(instance_id) != STATE_NOT_REQUIRED:
-            return "profile"
-        return None if self._reporter(instance_id) is None else "message"
-
-    def _reporter(self, instance_id: str) -> Callable[[], Mapping[str, Any] | None] | None:
-        """The report method of a running instance of a built-in plugin. A foreign plugin is
-        not asked: nobody has seen what it would put into a report that leaves the home."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.plugin is None or inst.state is not InstanceState.RUNNING:
-            return None
-        if inst.candidate is None or inst.candidate.directory.resolve().parent != BUILTIN_ROOT:
-            return None
-        return getattr(inst.plugin, "feedback_message", None)
-
-    def feedback_message(self, instance_id: str) -> Mapping[str, Any] | None:
-        """What a built-in plugin received last, ready for a report; None if there is nothing
-        or it fails."""
-        report = self._reporter(instance_id)
-        if report is None:
-            return None
-        inst = self._instances[instance_id]
-        try:
-            found = report()
-        except Exception as error:  # noqa: BLE001 - a plugin must not break the status
-            log.log(
-                _first_time(inst, "feedback_message"),
-                "%s cannot report what it received: %s",
-                instance_id,
-                type(error).__name__,
-            )
-            return None
-        inst.unanswered.discard("feedback_message")
-        if found is None or inst.candidate is None or inst.candidate.manifest is None:
-            return found
-        return {**found, "plugin_version": inst.candidate.manifest.version}
-
-    def profile_check_state(self, instance_id: str) -> str:
-        """The state of the check of the profile of an instance at its device: `not_required`,
-        `confirmed`, `firmware_changed` (confirmed, but the device reports another firmware),
-        `modified` (the file of the device was changed) or `unconfirmed`. An unknown instance, or one without a chosen profile and variant, needs
-        no check."""
-        inst = self._instances.get(instance_id)
-        if inst is None or inst.candidate is None:
-            return STATE_NOT_REQUIRED
-        own = inst.config.device_profile
-        profile, variant = _chosen_profile(
-            inst.config, instance_profiles(own, inst.candidate.profiles)
-        )
-        if profile is None or variant is None:
-            return STATE_NOT_REQUIRED
-        if inst.config.profile_modified:
-            return STATE_MODIFIED
-        report = None if inst.identity is None else inst.identity.report
-        return check_state(
-            profile,
-            variant,
-            inst.config.profile_check,
-            skip=self._settings.skip_confirmation,
-            firmware=None if report is None else report.identity.firmware,
-        )
-
-    def status(self) -> list[InstanceStatus]:
-        now = self._clock.monotonic()
-        result = []
-        for inst in sorted(self._instances.values(), key=lambda i: i.config.id):
-            retry_in = None
-            if inst.state is InstanceState.RETRYING and inst.retry_at is not None:
-                retry_in = max(0.0, inst.retry_at - now)
-            result.append(
-                InstanceStatus(
-                    instance_id=inst.config.id,
-                    plugin_id=inst.config.plugin,
-                    state=inst.state,
-                    attempts=inst.attempts,
-                    problem=inst.problem,
-                    issues=inst.issues,
-                    next_retry_in=retry_in,
-                    entry_issues=inst.config.entry_issues,
-                    counters=self._counters(inst),
-                    title=inst.config.title,
-                    expects_device=_expects_device(inst.candidate),
-                )
-            )
-        return result
-
-    @staticmethod
-    def _counters(inst: _Instance) -> Mapping[str, int]:
-        if inst.plugin is None or inst.state is not InstanceState.RUNNING:
-            return {}
-        try:
-            counters = inst.plugin.counters()
-            found = {str(name): int(value) for name, value in counters.items()}
-        except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-            log.log(
-                _first_time(inst, "counters"),
-                "instance %s: counters failed: %s",
-                inst.config.id,
-                type(error).__name__,
-            )
-            return {}
-        inst.unanswered.discard("counters")
-        return found
-
-    def role_findings(self) -> list[RoleFinding]:
-        """The configured roles that did not take effect, over all instances of this run."""
-        return [
-            finding
-            for inst in self._instances.values()
-            if inst.context is not None
-            for finding in [*inst.context.role_findings, *inst.context.unseen_role_devices()]
-        ]
-
-    def role_source(self, record: EntityRecord) -> str:
-        """ "config" if the configuration of the owning instance sets the role of this entity
-        (also "none"), else "profile"."""
-        owner = self.device_owner(record.device_uid)
-        inst = self._instances.get(owner) if owner is not None else None
-        if inst is None:
-            return "profile"
-        try:
-            key = self._registry.device(record.device_uid).device_key
-        except RegistryError:
-            return "profile"
-        roles = RoleOverrides(inst.config.entity_roles, inst.config.device_roles)
-        return "config" if record.description.point in roles.for_device(key) else "profile"
-
-    def display_of(self, device_uid: str) -> EffectiveDisplay | None:
-        """The values the device list shows for a device: the stored choice of its instance,
-        else the defaults of its plugin, else the basic rule. None while no instance owns the
-        device."""
-        owner = self.device_owner(device_uid)
-        inst = self._instances.get(owner) if owner is not None else None
-        if inst is None:
-            return None
-        try:
-            key = self._registry.device(device_uid).device_key
-        except RegistryError:
-            return None
-        # neither an orphaned entity (the point vanished) nor a button is offered or shown
-        entities = [
-            r.description
-            for r in self._registry.entities(device_uid)
-            if not r.orphaned and is_value(r.description)
-        ]
-        defaults: tuple[str, ...] = ()
-        if inst.plugin is not None:
-            try:
-                defaults = inst.plugin.display_defaults(entities)
-            except Exception as error:  # noqa: BLE001 - plugin code; only the type is logged
-                warned = (inst.config.id, type(error).__name__)
-                if warned not in self._display_warned:
-                    self._display_warned.add(warned)
-                    log.warning("instance %s: display_defaults failed: %s", *warned)
-        return effective_display(entities, defaults, inst.config.device_display.get(key))
-
-    def write_points(self, device_uid: str) -> Mapping[str, WritePoint]:
-        """The write points of a device by point name, from the profile the device is read by
-        and only if that profile is verified. A write point the discovery does not list
-        (the firmware has not got it) is left out as well. Each has `output` and `kind` set
-        (`resolve_outputs`). Empty for an unknown device."""
-        owner = self.device_owner(device_uid)
-        inst = self._instances.get(owner) if owner is not None else None
-        return {} if inst is None else inst.write_points.get(device_uid, {})
-
-    def writer(self, device_uid: str) -> Writer | None:
-        """What writes to a device: the running plugin that registered it if it overrides
-        `DeviceIntegration.write` (it keeps precedence), else the profile writer of the device
-        (a verified, unchanged profile with write points, an adapter that can write). None while
-        its instance does not run."""
-        owner = self.device_owner(device_uid)
-        inst = self._instances.get(owner) if owner is not None else None
-        if inst is None or inst.state is not InstanceState.RUNNING:
-            return None
-        plugin = inst.plugin
-        if isinstance(plugin, DeviceIntegration) and writes(plugin):
-            return plugin
-        return inst.profile_writers.get(device_uid)
-
-    def _note_write_points(
-        self,
-        inst: _Instance,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile | None,
-        variant: ProfileVariant | None,
-    ) -> None:
-        """Remember what the profile in use allows to be written and what it says about
-        outputs, never what a discovery claims: the write points of an unverified profile are
-        none."""
-        uid = device_uid(context.plugin_id, discovery.device_key)
-        points, findings = _outputs_in_use(discovery, profile)
-        inst.write_points[uid] = points
-        self._note_profile_writer(inst, uid, profile, variant)
-        for code in findings:
-            if code not in inst.output_findings:
-                inst.output_findings.add(code)
-                log.warning("plugin instance %s: outputs: %s", inst.config.id, code)
-
-    @staticmethod
-    def _note_profile_writer(
-        inst: _Instance, uid: str, profile: DeviceProfile | None, variant: ProfileVariant | None
-    ) -> None:
-        """Keep a writer for the device if the profile it is read by has write points (a
-        verified, unchanged one: `write_points()` is empty otherwise) and the adapter of its
-        connection has a point writer; drop it otherwise."""
-        inst.profile_writers.pop(uid, None)
-        connection = inst.config.connection
-        if (
-            profile is None
-            or variant is None
-            or connection is None
-            or inst.config.profile_modified
-            or not profile.write_points()
-        ):
-            return
-        reader = PluginHost._reader(inst)
-        writer = getattr(connection, "writer", lambda: None)()
-        if reader is None or writer is None:
-            return
-        inst.profile_writers[uid] = ProfileWriter(
-            profile=profile, variant=variant, connection=connection, reader=reader, writer=writer
-        )
-
-    def _report_outputs(
-        self, inst: _Instance, discovery: Discovery, profile: DeviceProfile | None
-    ) -> None:
-        """Tell which outputs a device has, after each successful discovery. `discovery` is
-        what the plugin delivered, not narrowed by the identification: a point that is only
-        left out while the firmware is unknown must not count as gone. Never raises."""
-        if self._on_outputs is None:
-            return
-        try:
-            points, _ = _outputs_in_use(discovery, profile)
-            outputs = frozenset(point.output for point in points.values())
-            self._on_outputs(inst.config.id, discovery.device_key, outputs)
-        except Exception as error:  # noqa: BLE001 - this runs inside calls of the plugin
-            log.error(
-                "plugin instance %s: outputs not reported: %s",
-                inst.config.id,
-                type(error).__name__,
-            )
-
-    def device_owner(self, device_uid: str) -> str | None:
-        """The instance that registered a device in this run, None while none has."""
-        for inst in self._instances.values():
-            if inst.context is not None and device_uid in inst.context.device_uids:
-                return inst.config.id
-        return None
 
     async def run(self) -> None:
         self._running = True
@@ -862,7 +338,7 @@ class PluginHost:
 
     # --- instance supervision -------------------------------------------------------------
 
-    async def _supervise(self, inst: _Instance) -> None:
+    async def _supervise(self, inst: Instance) -> None:
         settings = self._settings
         while True:
             try:
@@ -888,7 +364,7 @@ class PluginHost:
             if self._stopping:
                 return
 
-    def _end_run(self, inst: _Instance) -> None:
+    def _end_run(self, inst: Instance) -> None:
         """A run that lasted long enough starts the count of attempts anew."""
         if inst.running_since is None:
             return
@@ -897,7 +373,7 @@ class PluginHost:
         if ran >= self._settings.stable_after:
             inst.attempts = 0
 
-    def _gave_up(self, inst: _Instance, problem: PluginProblem) -> bool:
+    def _gave_up(self, inst: Instance, problem: PluginProblem) -> bool:
         """Marks the instance failed if retrying cannot help or the attempts are used up."""
         if problem.code in CONFIGURATION_CODES:  # retrying cannot help
             self._set(inst, InstanceState.FAILED, problem)
@@ -915,14 +391,14 @@ class PluginHost:
             return True
         return False
 
-    async def _attempt(self, inst: _Instance) -> PluginProblem:
+    async def _attempt(self, inst: Instance) -> PluginProblem:
         """One start and run of the instance. Returns the problem that ended it."""
         assert inst.candidate is not None and inst.candidate.plugin_class is not None
         assert inst.candidate.manifest is not None
         plugin_id = inst.config.plugin
         candidate = inst.candidate
         profiles = instance_profiles(inst.config.device_profile, candidate.profiles)
-        profile, variant = _chosen_profile(inst.config, profiles)
+        profile, variant = chosen_profile(inst.config, profiles)
         context = HostContext(
             instance_id=inst.config.id,
             plugin_id=plugin_id,
@@ -940,10 +416,10 @@ class PluginHost:
             record_push=None if self._scheduler is None else self._scheduler.record_push,
             learns_devices=issubclass(candidate.plugin_class, DeviceIntegration)
             and candidate.plugin_class.learns_devices,
-            schedule=lambda discovery, learned, learned_variant: self._reschedule(
+            schedule=lambda discovery, learned, learned_variant: self.planning.reschedule(
                 inst, context, discovery, learned, learned_variant
             ),
-            owner=self.device_owner,
+            owner=self.facts.device_owner,
             registry_watch=self._registry_watch,
             entity_name=self._entity_name,
             roles=RoleOverrides(inst.config.entity_roles, inst.config.device_roles),
@@ -984,8 +460,8 @@ class PluginHost:
         group.start(lambda: _contained(plugin.run()))
         inst.running_since = self._clock.monotonic()
         self._set(inst, InstanceState.RUNNING)
-        self._warn_unknown_devices(inst, plugin, context)
-        self._watch_identity(inst, plugin, context)
+        self.planning.warn_unknown_devices(inst, plugin, context)
+        self.planning.watch_identity(inst, plugin, context)
         final = await group.wait()
         error_name = group.error if final is GroupState.FAILED and group.error else "ExitedEarly"
         log.warning("plugin instance %s ended unexpectedly: %s", inst.config.id, error_name)
@@ -993,7 +469,7 @@ class PluginHost:
 
     async def _guarded_setup(
         self,
-        inst: _Instance,
+        inst: Instance,
         candidate: Candidate,
         context: HostContext,
         failures: list[BaseException],
@@ -1009,229 +485,12 @@ class PluginHost:
             # a plugin that learns its devices registers them in `run()`, from its data
             if isinstance(plugin, DeviceIntegration) and not plugin.learns_devices:
                 discovery = await plugin.discover()
-                await self._start_device(inst, plugin, context, discovery)
+                await self.planning.start_device(inst, plugin, context, discovery)
         except (Exception, SystemExit) as error:  # noqa: BLE001 - plugin code
             failures.append(error)  # CancelledError and KeyboardInterrupt pass through
 
-    def _reschedule(
-        self,
-        inst: _Instance,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile,
-        variant: ProfileVariant,
-    ) -> None:
-        """Replace the read jobs of an instance by those of a profile a learning plugin chose.
-        If they cannot be built or planned the old jobs stay."""
-        plugin = inst.plugin
-        if plugin is None:  # the release began
-            return
-        self._note_write_points(inst, context, discovery, profile, variant)
-        # with no await in between: what is gone is locked before a command can reach it
-        self._report_outputs(inst, discovery, profile)
-        if self._scheduler is None:
-            return
-        self._renew_plan(inst, plugin, context, discovery, profile, variant)
-
-    def _renew_plan(
-        self,
-        inst: _Instance,
-        plugin: Plugin,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile | None,
-        variant: ProfileVariant | None,
-        *,
-        initial: bool = False,
-    ) -> bool:
-        """Hand the effective read groups of a device to the scheduler.
-
-        The first planning of an instance (`initial`) adds the jobs one by one: a group the
-        reader cannot plan is skipped and the others run. A re-plan replaces all jobs at once
-        or, if that fails, changes nothing. Never raises; a failure never fails the instance."""
-        self._note_write_points(inst, context, discovery, profile, variant)
-        if self._scheduler is None:
-            return False
-        try:
-            jobs = self._build_jobs(inst, plugin, context, discovery, profile, variant)
-            if initial:
-                for job in jobs:
-                    self._scheduler.add(job)
-                return True
-            return self._scheduler.replace(inst.config.id, jobs)
-        except Exception as error:  # noqa: BLE001 - scheduling must not fail the instance
-            log.error(
-                "plugin instance %s: cannot schedule: %s", inst.config.id, type(error).__name__
-            )
-            return False
-
-    @staticmethod
-    def _reader(inst: _Instance) -> Any:
-        connection = inst.config.connection
-        return None if connection is None else getattr(connection, "reader", lambda: None)()
-
-    def _build_jobs(
-        self,
-        inst: _Instance,
-        plugin: Plugin,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile | None,
-        variant: ProfileVariant | None,
-    ) -> list[ReadJob]:
-        """The read jobs of the effective read groups of a device with a profile variant.
-
-        A device without read groups, profile, variant or point reader gets none: that is the
-        way of plugins with their own `run()`."""
-        reader = self._reader(inst)
-        if not discovery.read_groups or profile is None or variant is None or reader is None:
-            self._warn_not_applicable(inst, discovery.device_key)
-            return []
-        groups = plan_groups(
-            profile,
-            variant,
-            discovery.read_groups,
-            default_interval=self._settings.default_interval,
-            instance=inst.config.id,
-            device=inst.config.device_schedules.get(discovery.device_key),
-            entities=inst.config.entity_schedules,
-            integration=inst.config.schedules,
-        )
-        return [
-            self._job(inst, plugin, context, discovery, profile, variant, group, reader)
-            for group in groups
-        ]
-
-    @staticmethod
-    def _warn_not_applicable(inst: _Instance, device_key: str) -> None:
-        """Schedules configured for a device the platform does not read (it reports by
-        itself): they have no effect; said once per device."""
-        config = inst.config
-        configured = (
-            config.schedules or config.entity_schedules or device_key in config.device_schedules
-        )
-        if not configured or device_key in inst.schedule_warnings:
-            return
-        inst.schedule_warnings.add(device_key)
-        log.warning(
-            "plugin instance %s: schedule_not_applicable (device %s is not read by schedule)",
-            config.id,
-            device_key,
-        )
-
-    @staticmethod
-    def _warn_unknown_devices(inst: _Instance, plugin: Plugin, context: HostContext) -> None:
-        """Device schedules for keys no device of the instance has: they have no effect.
-        Plugins that learn their devices while running are left out."""
-        if isinstance(plugin, DeviceIntegration) and plugin.learns_devices:
-            return
-        for key in sorted(set(inst.config.device_schedules) - context.device_keys):
-            log.warning("plugin instance %s: schedule_unknown_device %s", inst.config.id, key)
-
-    @staticmethod
-    def _job(
-        inst: _Instance,
-        plugin: Plugin,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile,
-        variant: ProfileVariant,
-        group: PlannedGroup,
-        reader: Any,
-    ) -> ReadJob:
-        postprocess = None
-        if (
-            isinstance(plugin, DeviceIntegration)
-            and type(plugin).postprocess is not DeviceIntegration.postprocess
-        ):
-            postprocess = plugin.postprocess
-        connection = inst.config.connection
-        assert connection is not None
-        return ReadJob(
-            instance=inst.config.id,
-            device_key=discovery.device_key,
-            device_uid=device_uid(inst.config.plugin, discovery.device_key),
-            group=group,
-            profile=profile,
-            variant=variant,
-            connection=connection,
-            reader=reader,
-            publish=lambda key, point, value, at, quality, flags=frozenset(): context.publish(
-                key, point, value, measured_at=at, quality=quality, flags=flags
-            ),
-            postprocess=postprocess,
-            offline_expected=getattr(connection, "offline_expected", None),
-            night=inst.config.night,
-            resource=getattr(connection, "resource", None),
-            min_pause=float(getattr(connection, "min_pause", 0.0)),
-            read_groups=tuple(discovery.read_groups),
-            interval_setting=_interval_setting(plugin, context),
-        )
-
-    # --- identification -------------------------------------------------------------------
-
-    async def _start_device(
-        self, inst: _Instance, plugin: Plugin, context: HostContext, discovery: Discovery
-    ) -> None:
-        """Register the device and plan its reading. A profile with `identify` is first asked
-        who the device is: points the firmware does not have are left out of both."""
-        profile, variant = context.profile, context.variant
-        found = discovery
-        if profile is not None and profile.identify is not None:
-            identity = self._identity_of(inst, plugin, context, discovery, profile, variant)
-            found = await identity.read_first()
-            inst.identity = identity
-        context.register_device(found)
-        self._renew_plan(inst, plugin, context, found, profile, variant, initial=True)
-        self._report_outputs(inst, discovery, profile)
-
-    def _identity_of(
-        self,
-        inst: _Instance,
-        plugin: Plugin,
-        context: HostContext,
-        discovery: Discovery,
-        profile: DeviceProfile,
-        variant: ProfileVariant | None,
-    ) -> DeviceIdentity:
-        """What asks the device of this run who it is; without a job (no variant, no reader,
-        nothing to read) only the registry is asked."""
-        assert inst.candidate is not None
-        reader = self._reader(inst)
-        job = None
-        if variant is not None and reader is not None:
-            job = identity_job(
-                inst.config.id,
-                profile,
-                variant,
-                lambda group: self._job(
-                    inst, plugin, context, discovery, profile, variant, group, reader
-                ),
-            )
-        return DeviceIdentity(
-            inst.config.id,
-            discovery,
-            profile,
-            instance_profiles(inst.config.device_profile, inst.candidate.profiles),
-            job,
-            clock=self._clock,
-            registry=self._registry,
-            device_uid=device_uid(context.plugin_id, discovery.device_key),
-            read_budget=self._settings.setup_timeout / 3,
-        )
-
-    def _watch_identity(self, inst: _Instance, plugin: Plugin, context: HostContext) -> None:
-        """Keep asking the device who it is; a new firmware renews the read plan."""
-        if inst.identity is None:
-            return
-
-        def renew(found: Discovery) -> bool:
-            return self._renew_plan(inst, plugin, context, found, context.profile, context.variant)
-
-        inst.identity.watch(context.register_device, None if self._scheduler is None else renew)
-
     async def _stop_plugin_code(
-        self, inst: _Instance, plugin: Plugin, stop_timeout: float, until: float | None
+        self, inst: Instance, plugin: Plugin, stop_timeout: float, until: float | None
     ) -> None:
         left = None if until is None else max(0.0, until - self._clock.monotonic())
         budget = stop_timeout if left is None else min(stop_timeout, left)
@@ -1249,7 +508,7 @@ class PluginHost:
             log.debug("plugin instance %s stop frames:\n%s", inst.config.id, _frames(error))
 
     @staticmethod
-    def _close_context(inst: _Instance) -> None:
+    def _close_context(inst: Instance) -> None:
         context, inst.context = inst.context, None
         if context is None:
             return
@@ -1262,7 +521,7 @@ class PluginHost:
                 type(error).__name__,
             )
 
-    async def _release(self, inst: _Instance, stop_timeout: float, until: float | None) -> None:
+    async def _release(self, inst: Instance, stop_timeout: float, until: float | None) -> None:
         """Stop plugin code, end its task group and close the context.
 
         Never waits unbounded. `until` is a monotonic deadline for the whole release, or None
@@ -1289,7 +548,7 @@ class PluginHost:
             self._close_context(inst)
 
     def _set(
-        self, inst: _Instance, state: InstanceState, problem: PluginProblem | None = None
+        self, inst: Instance, state: InstanceState, problem: PluginProblem | None = None
     ) -> None:
         inst.state = state
         inst.problem = problem

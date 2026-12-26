@@ -43,7 +43,7 @@ def engine_of(env):
         clock=env.clock,
         bus=env.bus,
         readings=StateReadings(env.states, env.registry),
-        resolver=OutputResolver(env.registry, env.host),
+        resolver=OutputResolver(env.registry, env.host.facts),
         submitter=CommandSubmitter(env.manager),
         calendar=lambda: None,
         zone=lambda: ZONE,

@@ -53,6 +53,7 @@ export const KNOWN_REASONS: readonly string[] = [
   "write_target_mismatch",
   "timeout",
   "executor_error",
+  "internal_error",
   "no_readback",
   "unchanged",
   "superseded",

@@ -161,7 +161,9 @@ def _set_timeout(port: SerialPortLike, timeout: float) -> None:
 
 def _clean(exc: BaseException) -> OSError:
     """An OSError that carries only the errno of the cause, never its text."""
-    return OSError(getattr(exc, "errno", None))
+    number = getattr(exc, "errno", None)
+    # with one argument only, `errno` of the new error would stay None
+    return OSError() if number is None else OSError(number, "")
 
 
 def _lock_exclusive(port: SerialPortLike) -> None:

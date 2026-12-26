@@ -29,7 +29,7 @@ from confluxius.core.registry import device_uid
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.outputs_service import OutputsService
 from confluxius.plugin_api import OutputKind
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 from confluxius.version_changes import ChangeResult
 from confluxius.web.access import POLICY
 from confluxius.web.api import create_app
@@ -56,7 +56,7 @@ def outputs_service(env, *, editable=("inst-SN1",), plugins=None):
     return OutputsService(
         control=env.control,
         registry=env.registry,
-        host=lambda: env.host,
+        host=lambda: env.host.facts,
         plugin_of=plugins.get,
         editable=editable_ids,
     )
@@ -791,12 +791,12 @@ def test_the_app_answers_only_for_the_devices_an_instance_owns():
         device_owner=owner.get,
         write_points=lambda device: {"relay_0": point},
     )
-    hooks = _AppHooks(SimpleNamespace(plugins=plugins, registry=registry))
+    hooks = _AppHooks(SimpleNamespace(instance_facts=plugins, registry=registry))
 
     assert hooks.outputs_of("first", "SN1") == {"relay_0": OutputKind.SWITCH}
     assert hooks.outputs_of("second", "SN1") == {}  # it registered it too, but does not own it
     assert hooks.outputs_of("first", "SN2") == {}
-    assert _AppHooks(SimpleNamespace(plugins=None)).outputs_of("first", "SN1") == {}
+    assert _AppHooks(SimpleNamespace(instance_facts=None)).outputs_of("first", "SN1") == {}
 
 
 def test_allowing_works_without_a_restart_and_a_command_goes_through(tmp_path):

@@ -8,7 +8,7 @@ from test_plugin_host import candidate, instance, make_host
 
 from confluxius.app import _site_location
 from confluxius.plugin_api import API_VERSION, ServiceIntegration, SiteLocation
-from confluxius.plugins.host import HostSettings
+from confluxius.plugins.instances import HostSettings
 
 
 def test_api_version_is_0_17_0():

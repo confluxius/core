@@ -132,6 +132,7 @@ class _Entry:
     view: CommandView
     key: str
     created_at: str
+    handed_over: bool = False  # the executor was called: the device may have been written
 
 
 @dataclass(slots=True, eq=False)
@@ -623,7 +624,27 @@ class CommandManager:
                 log.error(
                     "command %d failed unexpectedly: %s", entry.command_id, type(error).__name__
                 )
-                self._finish(entry, CommandState.UNCONFIRMED)
+                await self._end_broken(entry)
+
+    async def _end_broken(self, entry: _Entry) -> None:
+        """End a command its processing failed for, in the log too: `failed` if the executor
+        was never called, else nobody knows what the device did."""
+        if entry.command_id in self._final:
+            return
+        waiting = self._pending.get(entry.view.entity_id, ())
+        pending = next((item for item in waiting if item.entry is entry), None)
+        if pending is not None:
+            self._drop_pending(pending)
+        state, reason = CommandState.FAILED, "internal_error"
+        if entry.handed_over:
+            state, reason = CommandState.UNCONFIRMED, "executor_error"
+        try:
+            await self._end(entry, state, reason)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - one command must not stop the device
+            log.error("command %d: end not logged: %s", entry.command_id, type(error).__name__)
+            self._finish(entry, state, reason)
 
     async def _process(self, entry: _Entry) -> None:
         target = entry.view.target
@@ -669,6 +690,7 @@ class CommandManager:
         # waits above
         self._spacing.mark_sent(target, self._clock.monotonic())
         self._forget_stop(target, command_id)  # sent: a further stop is a new command
+        entry.handed_over = True
         try:
             result = await within(
                 self._clock,

@@ -32,6 +32,7 @@ CODES = {
     "invalid_range": 422,
     "sole_master_required": 422,
     "unknown_port": 422,
+    "port_denied": 422,
     "unsupported_host": 422,
     "address_not_allowed": 422,
     "own_port": 422,

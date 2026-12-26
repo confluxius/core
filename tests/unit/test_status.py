@@ -13,7 +13,7 @@ from confluxius.core.supervisor import GroupState, SupervisedGroup
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api.schema import Issue
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType
-from confluxius.plugins.host import InstanceState, InstanceStatus
+from confluxius.plugins.instances import InstanceState, InstanceStatus
 from confluxius.plugins.problems import PluginProblem
 from confluxius.status import AppStatus
 from confluxius.storage.config_versions import CONFIG_DB, CONFIG_MIGRATIONS
@@ -43,9 +43,8 @@ def instance(state, **kwargs):
 
 
 def host(statuses=(), candidates=()):
-    return SimpleNamespace(
+    facts = SimpleNamespace(
         status=lambda: list(statuses),
-        candidates=lambda: list(candidates),
         profile_check_state=lambda instance: "not_required",
         profile_file=lambda instance: ("", False),
         profile_check_record=lambda instance: None,
@@ -53,6 +52,7 @@ def host(statuses=(), candidates=()):
         feedback_kind=lambda instance: None,
         resource=lambda instance: None,
     )
+    return SimpleNamespace(facts=facts, candidates=lambda: list(candidates))
 
 
 def test_status_reads_the_current_registry_of_the_app(tmp_path):
@@ -316,10 +316,12 @@ def test_raw_values_of_a_meter(tmp_path, message):
     app.registry = Registry(app.catalog)
     app.registry.add_device("sim", "1", name="Sim")
     app.plugins = SimpleNamespace(
-        status=lambda: [instance(InstanceState.RUNNING)],
-        devices_of=lambda instance_id: ("sim:1",),
-        feedback_kind=lambda instance_id: "message",
-        feedback_message=lambda instance_id: message,
+        facts=SimpleNamespace(
+            status=lambda: [instance(InstanceState.RUNNING)],
+            devices_of=lambda instance_id: ("sim:1",),
+            feedback_kind=lambda instance_id: "message",
+            feedback_message=lambda instance_id: message,
+        )
     )
 
     assert AppStatus(app).raw_values("sim:1") == {"kind": "message", "message": message}

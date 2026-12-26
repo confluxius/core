@@ -93,7 +93,7 @@ def run_scenario(tmp_path, scenario):
         try:
             await entity(app, "mode")
             ids = {p: await entity(app, p) for p in ("power_limit", "mode")}
-            await wait_until(lambda: app.plugins.writer(_device_uid(app)) is not None, 30)
+            await wait_until(lambda: app.plugins.facts.writer(_device_uid(app)) is not None, 30)
             out["result"] = await scenario(app, slave, clock, ids)
         finally:
             app.request_stop()

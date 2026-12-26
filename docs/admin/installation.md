@@ -104,5 +104,6 @@ Mehr dazu, auch zu den Grenzen: [Sicherung und Wiederherstellung](sicherung.md) 
 | Der Browser meldet „Verbindung nicht sicher“ | Das Zertifikat hat confluxius selbst erzeugt. Vergleichen Sie den Fingerabdruck (`confluxius tls`) und nehmen Sie `/etc/confluxius/tls/server.crt` als vertrauenswürdig auf, oder bringen Sie ein eigenes Zertifikat mit (`web.tls_cert`, `web.tls_key`). |
 | `https://` geht nicht, `http://` soll bleiben | Mit `tls: false` unter `web:` schaltet man HTTPS ab, zum Beispiel hinter einem Proxy. |
 | Ein Gerät am USB-Anschluss wird nicht gefunden | Der Dienst bekommt die Gruppe `dialout` von selbst. Prüfen Sie, ob das Gerät unter `/dev/ttyUSB0` erscheint (`ls /dev/ttyUSB*`). |
+| „confluxius darf diesen Anschluss nicht öffnen“ | Dem Anschluss fehlen die Rechte. `ls -lL /dev/ttyUSB0` muss die Gruppe `dialout` und `rw` für die Gruppe zeigen (`crw-rw----`). Weicht es ab, setzt meist eine eigene udev-Regel etwas anderes: Ergänzen Sie dort `GROUP="dialout", MODE="0660"`, laden Sie die Regeln neu (`sudo udevadm control --reload`) und stecken Sie das Gerät neu an. |
 
 Wie es weitergeht (Geräte einrichten, Automationen, Sicherung): [Weboberfläche](oberflaeche.md) und [Betrieb aus den Quellen](betrieb-aus-quellen.md).

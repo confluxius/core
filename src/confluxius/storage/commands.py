@@ -10,12 +10,11 @@ pruning sets its flag in the same transaction. The functions run inside the data
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from confluxius.core.commands import CommandState, transition
+from confluxius.storage.database import transaction_block
 
 COMMANDS_DB = "commands.db"
 
@@ -164,17 +163,6 @@ def iso(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-@contextmanager
-def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
-
-
 def _event(
     conn: sqlite3.Connection, command_id: int, at: str, state: str, reason: str | None
 ) -> None:
@@ -217,7 +205,7 @@ def insert_command(conn: sqlite3.Connection, command: NewCommand) -> int:
         CommandState.QUEUED: (CommandState.REQUESTED, CommandState.VALIDATED, CommandState.QUEUED),
         CommandState.REJECTED: (CommandState.REQUESTED, CommandState.REJECTED),
     }[state]
-    with _transaction(conn):
+    with transaction_block(conn):
         cursor = conn.execute(
             "INSERT INTO commands (id, key, entity_id, integration, device_key, point, setpoint,"
             " origin, state, reason, conflicts_with, retry_after, created_at, updated_at, actor)"
@@ -284,7 +272,7 @@ def set_state(
     recovery: bool = False,
 ) -> None:
     """Change the state and append the event in one transaction. Raises InvalidTransition."""
-    with _transaction(conn):
+    with transaction_block(conn):
         _apply(
             conn,
             command_id,
@@ -305,7 +293,7 @@ def recover(conn: sqlite3.Connection, *, at: str) -> dict[str, int]:
     """Start-up: what was never sent fails (`restart`), what may have been sent becomes
     unknown. Nothing is sent again."""
     failed = unknown = 0
-    with _transaction(conn):
+    with transaction_block(conn):
         rows = conn.execute(
             "SELECT id, state FROM commands WHERE state IN"
             " ('requested','validated','queued','sent','pending_confirmation','unconfirmed')"
@@ -364,7 +352,7 @@ def recent_for_rebuild(conn: sqlite3.Connection, *, since: str) -> list[RebuildR
 def prune(conn: sqlite3.Connection, *, before: str, limit: int = 500) -> int:
     """Delete finished commands last changed before `before` (never open ones and never an
     unknown one that is not reconciled), at most `limit`, with their events."""
-    with _transaction(conn):
+    with transaction_block(conn):
         ids = [
             row[0]
             for row in conn.execute(
@@ -408,7 +396,7 @@ def unknown_unreconciled(
 def mark_reconciled(conn: sqlite3.Connection, command_id: int, *, at: str, reason: str) -> None:
     """Mark an unknown command as reconciled, once, and keep the outcome as an event. The state
     stays `unknown`: the log cannot tell whether the value comes from the command."""
-    with _transaction(conn):
+    with transaction_block(conn):
         changed = conn.execute(
             "UPDATE commands SET reconciled = 1 WHERE id = ? AND state = 'unknown'"
             " AND reconciled = 0",

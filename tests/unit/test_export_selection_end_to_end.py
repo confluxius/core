@@ -91,7 +91,7 @@ def test_only_the_chosen_values_go_out_and_a_change_applies_while_running(tmp_pa
         await asyncio.sleep(1)  # time for anything that should not go out
         assert plain_values(broker, "keller") == {both: b"21"}  # not the prices of the source
         assert set(described(broker)) == {"Beide Preise"}
-        running = (app.plugins.plugin("out"), app.plugins.plugin("hass"))
+        running = (app.plugins.facts.plugin("out"), app.plugins.facts.plugin("hass"))
 
         # another value joins: it arrives without a new value of any source
         await choose(app, chosen("both", "extra"))
@@ -109,7 +109,7 @@ def test_only_the_chosen_values_go_out_and_a_change_applies_while_running(tmp_pa
         assert "Beide Preise" in described(broker)
         assert plain_values(broker, "keller") == {extra: b"20"}
 
-        assert (app.plugins.plugin("out"), app.plugins.plugin("hass")) == running
+        assert (app.plugins.facts.plugin("out"), app.plugins.facts.plugin("hass")) == running
         assert None not in running
 
     run_platform(tmp_path, body, SOURCE, VALUES, mqtt=True)

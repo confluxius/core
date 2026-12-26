@@ -10,7 +10,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Self
 
-from confluxius.core.clock import Clock, within
+from confluxius.core.clock import Clock, extra_time, within
 from confluxius.core.health import Availability, DeviceHealth
 from confluxius.core.transport import Transport
 from confluxius.plugin_api import (
@@ -416,7 +416,10 @@ class BrokerSession:
         while not done():
             remaining = deadline - self._clock.monotonic()
             if remaining <= 0:
-                raise TimeoutError
+                remaining = extra_time(self._clock, deadline, self._response_timeout)
+                if remaining <= 0:
+                    raise TimeoutError
+                deadline = self._clock.monotonic() + remaining
             data = await self._transport.read_some(min(READ_SLICE, remaining))
             if data:
                 self._last_received = self._clock.monotonic()
@@ -465,8 +468,12 @@ class BrokerSession:
         if self._ping_at is not None:
             deadline = self._ping_at + self._response_timeout
             if now >= deadline:
-                self._fail("response_timeout")
-                return None
+                extra = extra_time(self._clock, deadline, self._response_timeout)
+                if extra <= 0:
+                    self._fail("response_timeout")
+                    return None
+                self._ping_at += extra + now - deadline  # an answer may wait to be read
+                return min(READ_SLICE, extra)
             return min(READ_SLICE, deadline - now)
         due = min(self._last_sent, self._last_received) + self._keepalive
         if now >= due:

@@ -25,7 +25,8 @@ from confluxius.integrations.shelly.plugin import ShellyIntegration
 from confluxius.plugin_api import EntityType, OutputKind
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
 from confluxius.plugins.discovery import Candidate
-from confluxius.plugins.host import HostSettings, InstanceConfig, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig
 from confluxius.storage.commands import NewCommand, insert_command, set_state
 
 UID = device_uid("shelly", MAC)
@@ -48,7 +49,7 @@ class Env:
 
     def release(self, attached="other", *, active=True):
         """Allow every output the device has now, all with the same `attached`."""
-        points = self.host.write_points(UID).values()
+        points = self.host.facts.write_points(UID).values()
         self.control.apply_version(
             version(active, {("s1", MAC, point.output): attached for point in points})
         )
@@ -131,8 +132,8 @@ async def shelly_env(
     )
     await manager.start()
     manager.connect(
-        HostWritePoints(registry, host, control),
-        HostExecutor(registry, host, control),
+        HostWritePoints(registry, host.facts, control),
+        HostExecutor(registry, host.facts, control),
         current_value=StateReader(states, registry, clock.utc_now()),
         control_status=control.summary,
     )
@@ -140,7 +141,9 @@ async def shelly_env(
     bridge = asyncio.create_task(StateBridge(bus, registry, manager).run())
     try:
         await clock.advance(0)
-        await until(lambda: host.writer(UID) is not None and bool(host.write_points(UID)))
+        await until(
+            lambda: host.facts.writer(UID) is not None and bool(host.facts.write_points(UID))
+        )
         env = Env(
             control=control,
             bus=bus,
@@ -172,7 +175,7 @@ def go(tmp_path, scenario):
 def test_the_built_profile_exposes_its_write_points_to_the_host(tmp_path):
     async def scenario(path):
         async with shelly_env(path, gen1("gen1_shsw1")) as env:
-            return list(env.host.write_points(UID))
+            return list(env.host.facts.write_points(UID))
 
     assert go(tmp_path, scenario) == ["relay_0", "relay_0_pulse"]
 
@@ -202,7 +205,7 @@ def test_active_without_a_released_device_never_writes(tmp_path):
 def test_a_door_switch_refuses_on_but_takes_off(tmp_path):
     async def scenario(path):
         async with shelly_env(path, gen1("gen1_shsw1")) as env:
-            assert env.host.write_points(UID)["relay_0"].kind is OutputKind.SWITCH
+            assert env.host.facts.write_points(UID)["relay_0"].kind is OutputKind.SWITCH
             env.release("door")
             on = await env.submit("relay_0", 1)
             after_on = list(env.device.writes)
@@ -229,7 +232,7 @@ def test_a_light_with_a_door_attached_refuses_on_but_takes_off(tmp_path):
 
     async def scenario(path):
         async with shelly_env(path, LIGHT_ROUTES) as env:
-            assert env.host.write_points(UID)["light_0"].kind is OutputKind.LIGHT
+            assert env.host.facts.write_points(UID)["light_0"].kind is OutputKind.LIGHT
             env.release("door")
             on = await env.submit("light_0", 1)
             after_on = list(env.device.writes)
@@ -391,9 +394,9 @@ def test_a_stop_behind_a_hanging_write_goes_out_after_ten_seconds(tmp_path):
 def test_the_host_sees_grouped_outputs(tmp_path):
     async def scenario(path):
         async with shelly_env(path, gen1("gen1_shsw1")) as env:
-            switch = {p.output for p in env.host.write_points(UID).values()}
+            switch = {p.output for p in env.host.facts.write_points(UID).values()}
         async with shelly_env(path, gen1("gen1_25roller")) as env:
-            roller = {p.output for p in env.host.write_points(UID).values()}
+            roller = {p.output for p in env.host.facts.write_points(UID).values()}
         return switch, roller
 
     assert go(tmp_path, scenario) == ({"relay_0"}, {"roller_0"})
@@ -475,7 +478,7 @@ def test_an_uncalibrated_gen2_cover_is_operated_with_its_buttons(tmp_path):
 
     async def scenario(path):
         async with shelly_env(path, routes) as env:
-            points = set(env.host.write_points(UID))
+            points = set(env.host.facts.write_points(UID))
             records = []
             for point in ("cover_0_open", "cover_0_close", "cover_0_stop"):
                 sub = await env.submit(point, 1)
@@ -509,7 +512,7 @@ def test_a_calibration_change_keeps_the_release_of_the_roller(tmp_path):
                 await until(lambda: len(env.reports) > seen)
                 # the withdrawal path of the app, with what the host just reported
                 withdrawn = env.control.withdraw_absent(env.present_outputs)
-                points = env.host.write_points(UID)
+                points = env.host.facts.write_points(UID)
                 return (
                     withdrawn,
                     env.present_outputs("s1", MAC),
@@ -540,7 +543,7 @@ def test_buttons_of_the_shelly_are_no_values(tmp_path):
                 if r.description.entity_type is EntityType.BUTTON
             ]
             states = [env.states.get(r.uid) for r in buttons]
-            return len(buttons), states, env.host.display_of(UID).available, buttons
+            return len(buttons), states, env.host.facts.display_of(UID).available, buttons
 
     count, states, available, buttons = go(tmp_path, scenario)
     assert count == 3 and states == [None] * 3

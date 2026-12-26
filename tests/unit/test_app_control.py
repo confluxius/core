@@ -111,7 +111,7 @@ async def charge_limit(app):
     for _ in range(400):
         for record in app.registry.entities(UID):
             # registered during the setup; written to only once the instance runs
-            if record.description.point == "charge_limit" and app.plugins.writer(UID):
+            if record.description.point == "charge_limit" and app.plugins.facts.writer(UID):
                 return record.entity_id
         await asyncio.sleep(0.01)
     raise AssertionError("the device never registered")

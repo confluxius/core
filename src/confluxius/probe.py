@@ -113,7 +113,7 @@ def _service_result(app: App, instance: str, body: dict) -> int | None:
     worked) is success, a `last_error` text is failure, nothing yet is `None`. A failure after
     the fetch (the series of the throwaway store) does not make a good key fail."""
     assert app.plugins is not None
-    plugin = app.plugins.plugin(instance)
+    plugin = app.plugins.facts.plugin(instance)
     told = dict(plugin.describe()) if plugin is not None else {}
     if told.get("fetched") is True:
         body["device"] = told
@@ -142,7 +142,7 @@ async def _probe_stream(app: App, instance: str, seconds: float, body: dict) -> 
     if any(info.status != "open" for info in app.resources.info()):
         log.error("instance %s: resource_unavailable", instance)
         return EXIT_COMMUNICATION, body
-    service = app.plugins.kind(instance) is PluginKind.SERVICE
+    service = app.plugins.facts.kind(instance) is PluginKind.SERVICE
     deadline = app.clock.monotonic() + seconds
     while not (runs := app.scheduler.push_runs(instance)):
         remaining = deadline - app.clock.monotonic()
@@ -201,7 +201,7 @@ def _discovered(app: App, body: dict) -> None:
 def _described(app: App, instance: str) -> dict:
     """What the plugin of the instance says about itself now; nothing without a plugin."""
     assert app.plugins is not None
-    plugin = app.plugins.plugin(instance)
+    plugin = app.plugins.facts.plugin(instance)
     return dict(plugin.describe()) if plugin is not None else {}
 
 
@@ -236,7 +236,7 @@ async def _prepare_probe(
         log.error("cannot prepare the probe: %s", type(error).__name__)
         return EXIT_CONFIG
     assert app.plugins is not None and app.scheduler is not None
-    status = next(s for s in app.plugins.status() if s.instance_id == instance)
+    status = next(s for s in app.plugins.facts.status() if s.instance_id == instance)
     if status.state.value in ("rejected", "config_invalid"):
         log.error("instance %s cannot start: %s", instance, status.state.value)
         return EXIT_CONFIG
@@ -247,12 +247,12 @@ async def _read_jobs(app: App, instance: str, probe_seconds: float, body: dict) 
     """Read every group of the running instance once (or listen to a stream)."""
     assert app.plugins is not None and app.scheduler is not None
     jobs = app.scheduler.jobs(instance)
-    plugin = app.plugins.plugin(instance)
+    plugin = app.plugins.facts.plugin(instance)
     waited_from = app.clock.monotonic()
     if not jobs and getattr(type(plugin), "learns_devices", False):
         jobs = await _learned_jobs(app, instance, probe_seconds)
     body["device"] = dict(plugin.describe()) if plugin is not None else {}
-    report = app.plugins.identity(instance)
+    report = app.plugins.facts.identity(instance)
     if report is not None:
         body["identity"] = identity_json(report)
     if not jobs:
@@ -278,11 +278,11 @@ async def _probe_running(
     state = await _settled(app, instance, held.events)
     if state != "running":
         log.error("instance %s did not start (%s)", instance, state)
-        problem = next(s for s in app.plugins.status() if s.instance_id == instance).problem
+        problem = next(s for s in app.plugins.facts.status() if s.instance_id == instance).problem
         if problem is not None and problem.code in CONFIGURATION_CODES:
             body["device"] = {"last_error": problem.code}  # a code, never a setting value
         return EXIT_COMMUNICATION, body
-    if app.plugins.kind(instance) is PluginKind.EXPORT:
+    if app.plugins.facts.kind(instance) is PluginKind.EXPORT:
         body["export"] = True  # an exporter reads nothing: running is the result
         return EXIT_OK, body
     code, body = await _read_jobs(app, instance, probe_seconds, body)

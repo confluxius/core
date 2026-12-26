@@ -21,7 +21,7 @@ from confluxius.core.resources import ResourceError, ResourceKind, ResourceStatu
 from confluxius.notify_delivery import Delivery, DeliveryStatus
 from confluxius.plugin_api.contracts import PluginKind
 from confluxius.plugin_api.vocabulary import Flag, Quality
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 
 log = logging.getLogger(__name__)
 

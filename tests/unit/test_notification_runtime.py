@@ -20,7 +20,7 @@ from confluxius.notify_ntfy import SendError
 from confluxius.notify_text import Message
 from confluxius.plugin_api.contracts import PluginKind
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType, Flag, Quality
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 
 UP, DOWN, QUIET, UNKNOWN, ABSENT = (
     Condition.UP,

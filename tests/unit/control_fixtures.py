@@ -35,7 +35,8 @@ from confluxius.plugin_api import (
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
 from confluxius.plugin_api.profile import ProfilePoint
 from confluxius.plugins.discovery import Candidate
-from confluxius.plugins.host import HostSettings, InstanceConfig, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig
 from confluxius.plugins.profiles import load_profile
 from confluxius.storage.commands_settings import CommandsSettings
 
@@ -234,8 +235,8 @@ async def control_env(
     )
     await manager.start()
     manager.connect(
-        HostWritePoints(registry, host, state),
-        HostExecutor(registry, host, state),
+        HostWritePoints(registry, host.facts, state),
+        HostExecutor(registry, host.facts, state),
         control_status=state.summary,
         entity_type=lambda entity_id: registry.entity_by_id(entity_id).description.entity_type,
     )
@@ -244,7 +245,7 @@ async def control_env(
     try:
         await clock.advance(0)
         for _ in range(400):
-            if all(host.write_points(uid) for uid in uids):
+            if all(host.facts.write_points(uid) for uid in uids):
                 break
             await asyncio.sleep(0.005)
         else:

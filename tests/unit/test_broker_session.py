@@ -1146,3 +1146,86 @@ def test_a_failure_while_handing_out_held_messages_leaves_the_session_not_connec
         return connected
 
     assert asyncio.run(main()) is False
+
+
+class HeldUp(MemoryTransport):
+    """The program is held up right after a write or a read that found nothing: time passes,
+    but no task gets its turn."""
+
+    after_write = after_read = 0.0
+
+    def _stand_still(self, seconds):
+        self._clock._move_to(self._clock.monotonic() + seconds)
+
+    async def write(self, data):
+        await super().write(data)
+        seconds, self.after_write = self.after_write, 0.0
+        self._stand_still(seconds)
+
+    async def read_some(self, timeout):
+        data = await super().read_some(timeout)
+        if not data:
+            seconds, self.after_read = self.after_read, 0.0
+            self._stand_still(seconds)
+        return data
+
+
+def test_a_connack_that_waits_after_a_standstill_is_read():
+    async def main():
+        clock = FakeClock()
+        session, broker, _ = bench(clock, transport_class=HeldUp)
+        session._transport.after_write = 6.0  # response timeout: 5 s
+        await broker.write(b"c;")
+        await session.start()
+        assert session.connected
+        session.close()
+
+    asyncio.run(main())
+
+
+def test_a_missing_connack_after_a_standstill_still_fails():
+    async def main():
+        clock = FakeClock()
+        session, _, _ = bench(clock, transport_class=HeldUp)
+        session._transport.after_write = 6.0
+        starting = asyncio.ensure_future(session.start())
+        await clock.advance(5.1)
+        with pytest.raises(TimeoutError):
+            await starting
+        session.close()
+
+    asyncio.run(main())
+
+
+async def ping_then_standstill():
+    """A session whose ping is unanswered when the program is held up beyond the timeout."""
+    clock = FakeClock()
+    session, broker, errors, _, runner = await connected(clock, transport_class=HeldUp)
+    await clock.advance(60.5)  # keepalive: 60 s
+    assert await broker.read_some(0.0) == b"P;"
+    session._transport.after_read = 6.0
+    await clock.advance(1.0)
+    return clock, session, broker, errors, runner
+
+
+def test_a_pong_that_waits_after_a_standstill_keeps_the_connection():
+    async def main():
+        clock, session, broker, errors, runner = await ping_then_standstill()
+        assert errors == []
+        await broker.write(b"p;")
+        await clock.advance(10.0)
+        assert errors == []
+        assert session.connected
+        await shutdown(session, runner)
+
+    asyncio.run(main())
+
+
+def test_a_broker_that_stays_silent_after_a_standstill_still_fails():
+    async def main():
+        clock, session, _, errors, runner = await ping_then_standstill()
+        await clock.advance(5.1)
+        assert errors == ["response_timeout"]
+        await shutdown(session, runner)
+
+    asyncio.run(main())

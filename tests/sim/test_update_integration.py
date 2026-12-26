@@ -48,7 +48,7 @@ def test_change_one_device_of_a_bus_and_undo_a_change_that_cannot_start(tmp_path
             # a change that cannot start: undone, dev2 runs as before
             bad = await service.update(changed.revision, "dev2", {"settings": {"serial": 5}})
             assert (bad.ok, bad.code, bad.rolled_back) == (False, "start_failed", True), bad
-            assert {s.instance_id: s.state.value for s in app.plugins.status()}["dev2"] in (
+            assert {s.instance_id: s.state.value for s in app.plugins.facts.status()}["dev2"] in (
                 "starting",
                 "running",
             )

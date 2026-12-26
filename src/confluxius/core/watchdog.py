@@ -20,6 +20,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ class LoopLagMonitor:
     def __init__(self, interval: float = 0.1, window: int = 6000) -> None:
         self.interval = interval
         self.max_lag = 0.0
+        self._max_at: float | None = None  # monotonic time of `max_lag`
         self.last_beat = time.monotonic()
         self._samples: deque[float] = deque(maxlen=window)
 
@@ -41,10 +43,23 @@ class LoopLagMonitor:
             started = time.monotonic()
             await asyncio.sleep(self.interval)
             now = time.monotonic()
-            lag = max(0.0, now - started - self.interval)
-            self._samples.append(lag)
-            self.max_lag = max(self.max_lag, lag)
+            self.record(max(0.0, now - started - self.interval), now)
             self.last_beat = now
+
+    def record(self, lag: float, now: float) -> None:
+        self._samples.append(lag)
+        if lag > self.max_lag:
+            self.max_lag = lag
+            self._max_at = now
+
+    def _max_time(self) -> str | None:
+        """When the largest lag ended, counted back from the wall clock of now: a device without
+        a battery clock starts with a wrong time that is corrected later."""
+        if self._max_at is None:
+            return None
+        seconds = round(time.time() - (time.monotonic() - self._max_at))
+        moment = datetime.fromtimestamp(seconds, UTC)
+        return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def p99(self) -> float:
         if not self._samples:
@@ -52,10 +67,11 @@ class LoopLagMonitor:
         ordered = sorted(self._samples)
         return ordered[min(len(ordered) - 1, int(len(ordered) * 0.99))]
 
-    def snapshot(self) -> dict[str, float | int]:
+    def snapshot(self) -> dict[str, float | int | str | None]:
         return {
             "lag_p99_ms": round(self.p99() * 1000, 1),
             "lag_max_ms": round(self.max_lag * 1000, 1),
+            "lag_max_at": self._max_time(),
             "lag_samples": len(self._samples),
         }
 

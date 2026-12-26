@@ -198,6 +198,7 @@
   "api.error.port_configured": "Dieser Anschluss gehört zu einer konfigurierten Ressource.",
   "api.error.setup_busy": "Es läuft schon ein Mitlesen oder Verbindungstest.",
   "api.error.port_busy": "Dieser Anschluss wird schon von einem laufenden Gerät benutzt.",
+  "api.error.port_denied": "confluxius darf diesen Anschluss nicht öffnen. Er muss der Gruppe „dialout“ gehören und für sie les- und schreibbar sein. Prüfen Sie das mit „ls -lL“ und Ihre eigenen udev-Regeln.",
   "api.error.unknown_plugin": "Diesen Gerätetyp gibt es nicht.",
   "api.error.test_failed": "Der Verbindungstest konnte nicht ausgeführt werden.",
   "api.error.unknown_draft": "Die Aufnahmen sind nicht mehr vorhanden (Neustart oder zu lange her). Nehmen Sie erneut auf.",

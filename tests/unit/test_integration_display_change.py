@@ -16,7 +16,7 @@ from test_integration_service import (
 )
 from test_plugin_host import Meter, candidate, instance, make_host, state_of
 
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 from confluxius.version_changes import ChangeResult
 from confluxius.web.setup_routes import _Bad, build_integration_routes, parse_change
 
@@ -179,10 +179,10 @@ def test_the_host_replaces_the_display_of_a_running_instance_without_a_restart()
         await clock.advance(0)
         assert state_of(host, "m1") is InstanceState.RUNNING
         before = host._instances["m1"]
-        plugin = host.plugin("m1")
-        assert host.device_keys_of("m1") == ("SN1",)
+        plugin = host.facts.plugin("m1")
+        assert host.facts.device_keys_of("m1") == ("SN1",)
         host.set_display("m1", MappingProxyType({"SN1": ("power",)}))
-        assert host._instances["m1"] is before and host.plugin("m1") is plugin
+        assert host._instances["m1"] is before and host.facts.plugin("m1") is plugin
         assert before.config.device_display == {"SN1": ("power",)}
         assert before.config.id == "m1" and state_of(host, "m1") is InstanceState.RUNNING
         host.set_display("unknown", {})  # an instance the host does not know: ignored

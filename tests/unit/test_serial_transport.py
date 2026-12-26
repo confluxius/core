@@ -275,6 +275,7 @@ def test_failing_open_closes_the_port_and_ends_the_thread():
         with pytest.raises(OSError) as raised:
             await transport.open()
         assert "secret" not in str(raised.value) and raised.value.__cause__ is None
+        assert raised.value.errno == 2  # the log names the reason by its number
         assert port.closed
         assert await transport.close(timeout=2.0) is True
 

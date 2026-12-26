@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from confluxius.platform.ports import (
     SerialPort,
     configured_resource,
     list_ports,
+    port_denied,
 )
 from confluxius.transports import create_transports
 from confluxius.transports.resolver import Resolver
@@ -274,3 +276,19 @@ def test_the_internal_uart_has_no_usb_socket(tree):
     tree.uart("ttyAMA0")
     [port] = list_ports(tree.sysfs, tree.dev, proc=tree.proc)
     assert port.usb_port is None
+
+
+def test_a_port_is_denied_only_when_it_exists_and_may_not_be_opened(tmp_path, monkeypatch):
+    port = tmp_path / "ttyUSB0"
+    assert not port_denied(str(port))  # missing is another problem
+    port.touch()
+    assert not port_denied(str(port))
+    asked = []
+
+    def refused(path, mode):
+        asked.append(mode)
+        return False
+
+    monkeypatch.setattr("confluxius.platform.ports.os.access", refused)
+    assert port_denied(str(port))
+    assert asked == [os.R_OK | os.W_OK]

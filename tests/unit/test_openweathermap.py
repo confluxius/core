@@ -24,7 +24,7 @@ from confluxius.plugin_api import (
 )
 from confluxius.plugin_api.http import HttpResponse
 from confluxius.plugin_api.schema import validate
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 
 NOW = datetime(2026, 11, 23, 13, 20, tzinfo=UTC)
 FIRST = int(datetime(2026, 11, 23, 12, 0, tzinfo=UTC).timestamp())  # the period running now

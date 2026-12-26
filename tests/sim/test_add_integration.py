@@ -122,7 +122,7 @@ def test_stop_integration_also_closes_a_resource_that_was_loaded_at_the_start(tm
             assert [r.id for r in app.resources.info()] == ["sim"]
             await app.stop_integration("sim", "dev")  # `sim` came from the configuration
             assert app.resources.info() == []
-            assert "dev" not in {s.instance_id for s in app.plugins.status()}
+            assert "dev" not in {s.instance_id for s in app.plugins.facts.status()}
         finally:
             app.request_stop()
             await asyncio.wait_for(task, 60)
@@ -156,7 +156,7 @@ def test_remove_one_device_of_a_bus_keeps_the_other_running_and_the_data(tmp_pat
             before = app.states.get(FIRST).received_at
             removed = await service.remove(added.revision, "dev2")
             assert removed.ok, removed
-            assert "dev2" not in {s.instance_id for s in app.plugins.status()}
+            assert "dev2" not in {s.instance_id for s in app.plugins.facts.status()}
             assert [r.id for r in app.resources.info()] == ["sim"]  # the bus stays open
             entity = app.registry.entity(SECOND)  # the entity and its value stay (orphaned)
             assert entity.orphaned and app.states.get(SECOND) is not None

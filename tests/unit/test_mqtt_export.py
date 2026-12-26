@@ -719,7 +719,7 @@ def test_end_to_end_values_status_will_and_reconnect(tmp_path):
             broker.drop_connections()
 
             def sent():
-                [info] = [i for i in app.plugins.status() if i.instance_id == "x1"]
+                [info] = [i for i in app.plugins.facts.status() if i.instance_id == "x1"]
                 return dict(info.counters)
 
             await wait_until(
@@ -760,7 +760,7 @@ def test_end_to_end_without_status_topic_the_instance_reports_it(tmp_path):
     seen = {}
 
     def problem(app):
-        infos = [i for i in app.plugins.status() if i.instance_id == "x1"]
+        infos = [i for i in app.plugins.facts.status() if i.instance_id == "x1"]
         return infos[0].problem if infos and infos[0].problem else None
 
     async def scenario():

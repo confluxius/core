@@ -27,6 +27,7 @@ from confluxius.core.tool_errors import ToolError
 from confluxius.core.transport import DatagramTransport, Transport
 from confluxius.i18n import Translator, description_text, value_texts
 from confluxius.platform.base import PlatformServices
+from confluxius.platform.ports import port_denied
 from confluxius.plugin_api import (
     BrokerProtocol,
     BrokerSettings,
@@ -712,7 +713,7 @@ class SetupService:
         return texts
 
     async def _check_port(self, device: str) -> None:
-        """The serial port must be listed and not in use by a resource."""
+        """The serial port must be listed, not in use by a resource, and open to this process."""
         listed = {
             name: port for port in await self._ports() for name in (port["device"], port["path"])
         }
@@ -721,6 +722,8 @@ class SetupService:
             raise ToolError("unknown_port")
         if str(port.get("busy") or "").startswith("resource:"):
             raise ToolError("port_busy")
+        if port_denied(device):
+            raise ToolError("port_denied")
 
     async def _probe(
         self, resource: dict, entry: dict, lent: Mapping[str, Session] | None = None

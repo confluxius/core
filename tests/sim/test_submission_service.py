@@ -187,6 +187,15 @@ def test_a_serial_port_must_be_listed_and_free(connection, device, code):
     assert asyncio.run(_code(_service().capture(_body(connection, params)))) == code
 
 
+@pytest.mark.parametrize("connection", ["serial_listen", "modbus_rtu"])
+def test_a_serial_port_without_permission_is_told(connection, monkeypatch):
+    monkeypatch.setattr("confluxius.submission_service.port_denied", lambda device: True)
+    params = {"device": "COM1"}
+    if connection == "modbus_rtu":
+        params |= RTU
+    assert asyncio.run(_code(_service().capture(_body(connection, params)))) == "port_denied"
+
+
 @pytest.mark.parametrize("confirmed", [False, None, "yes", 1])
 def test_rtu_needs_the_confirmation(confirmed):
     params = {"device": "COM1", **RTU, "sole_master": confirmed}

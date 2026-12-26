@@ -15,7 +15,7 @@ from confluxius.core.streams import READ_COALESCE_SECONDS
 from confluxius.core.transport import Transport
 from confluxius.integrations.meter.catalog import MeterProperties
 from confluxius.integrations.meter.detect import Detector
-from confluxius.platform.ports import configured_resource, list_system_ports
+from confluxius.platform.ports import configured_resource, list_system_ports, port_denied
 from confluxius.transports.serial import SerialTransport
 
 _IDLE_SLICE = 0.05  # pause after a read that returned at once without data
@@ -42,7 +42,8 @@ PROBE_ORDER: tuple[SerialSettings, ...] = (
 
 
 class ListenError(Exception):
-    """`code` is `port_configured` (a configuration problem) or `resource_unavailable`."""
+    """`code` is `port_configured` (a configuration problem), `port_denied`
+    (no permission) or `resource_unavailable`."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -117,7 +118,8 @@ async def listen(
             try:
                 await transport.open()
             except OSError:
-                raise ListenError("resource_unavailable") from None
+                code = "port_denied" if port_denied(device) else "resource_unavailable"
+                raise ListenError(code) from None
             properties, outcome = await _read(transport, seconds, clock)
         finally:
             await transport.close(timeout=_CLOSE_SECONDS)

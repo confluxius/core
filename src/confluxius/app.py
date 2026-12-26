@@ -143,11 +143,12 @@ from confluxius.plugins.discovery import (
     find_plugins,
     load_plugins,
 )
-from confluxius.plugins.host import (
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instance_facts import InstanceFacts
+from confluxius.plugins.instances import (
     HostSettings,
     InstanceConfig,
     InstanceState,
-    PluginHost,
     instance_profiles,
 )
 from confluxius.plugins.profile_check import parse_record
@@ -243,7 +244,7 @@ class _AppHooks:
         self._app.forget_profile(integration_id)
 
     def running(self, integration_id: str) -> bool:
-        plugins = self._app.plugins
+        plugins = self._app.instance_facts
         return plugins is not None and any(
             s.instance_id == integration_id for s in plugins.status()
         )
@@ -252,11 +253,11 @@ class _AppHooks:
         return self._app.owners.devices_of(integration_id)
 
     def device_keys(self, integration_id: str) -> tuple[str, ...]:
-        plugins = self._app.plugins
+        plugins = self._app.instance_facts
         return () if plugins is None else plugins.device_keys_of(integration_id)
 
     def outputs_of(self, integration_id: str, device_key: str) -> Mapping[str, OutputKind]:
-        plugins = self._app.plugins
+        plugins = self._app.instance_facts
         if plugins is None:
             return {}
         for uid in plugins.devices_of(integration_id):
@@ -457,7 +458,7 @@ class App:
         self.checks = PlatformChecks(
             self.clock,
             registry=lambda: self.registry,
-            plugins=lambda: self.plugins,
+            plugins=lambda: self.instance_facts,
             entries=lambda: self.integration_entries,
             is_export=self.plugin_facts.is_export,
         )
@@ -481,9 +482,9 @@ class App:
             settings=lambda: self.settings,
             zone=self.user_zone,
             calendar=self.balance_calendar,
-            owner=lambda uid: None if self.plugins is None else self.plugins.device_owner(uid),
+            owner=self._owner_of,
         )
-        self.owners = DeviceOwners(lambda: self.registry, lambda: self.plugins)
+        self.owners = DeviceOwners(lambda: self.registry, lambda: self.instance_facts)
         self._web = PlatformWeb(
             platform,
             self.clock,
@@ -791,6 +792,15 @@ class App:
             return None
         return await apply_confirmed_restore(self.platform, self.config_file, self.clock)
 
+    @property
+    def instance_facts(self) -> InstanceFacts | None:
+        """Answers about the plugin instances; None while there is no plugin host."""
+        return None if self.plugins is None else self.plugins.facts
+
+    def _owner_of(self, device_uid: str) -> str | None:
+        facts = self.instance_facts
+        return None if facts is None else facts.device_owner(device_uid)
+
     async def run(self) -> int:
         self._stop = asyncio.Event()
         self._started = self.clock.monotonic()
@@ -818,6 +828,7 @@ class App:
             stall_after=self.settings["watchdog"]["stall_seconds"],
         )
         try:
+            self._web.preload()  # before anything is connected that waits for an answer
             plugin_group = await self._open_and_prepare(result)
             self._set_load_estimator()
             monitor.start(self.lag.run)
@@ -902,7 +913,7 @@ class App:
             self.groups["update-check"] = checking
 
     def _web_app(self, listening: Listening, updates: UpdateChecker) -> ASGIApp:
-        """What the status API offers, importing the web stack only now."""
+        """What the status API offers; `PlatformWeb.preload` has loaded what is imported here."""
         from confluxius.system_metrics import SystemMetrics
         from confluxius.web.api import create_app
         from confluxius.web.stream import StreamLimiter
@@ -1040,7 +1051,7 @@ class App:
         return OutputsService(
             control=self.control,
             registry=self.registry,
-            host=lambda: self.plugins,
+            host=lambda: self.instance_facts,
             plugin_of=lambda instance: self.integration_entries.get(instance, {}).get("plugin"),
             editable=editable,
         )
@@ -1052,7 +1063,8 @@ class App:
             return None
 
         def plugin_of(instance_id: str) -> str | None:
-            status = [] if self.plugins is None else self.plugins.status()
+            facts = self.instance_facts
+            status = [] if facts is None else facts.status()
             return next((s.plugin_id for s in status if s.instance_id == instance_id), None)
 
         return EditorService(
@@ -1281,7 +1293,7 @@ class App:
     def _log_instance_issues(self, host: PluginHost, instances: list, result: ConfigResult) -> None:
         """Log what the host found wrong with the prepared instances, with the place in the
         configuration."""
-        for status in host.status():
+        for status in host.facts.status():
             for issue in status.entry_issues:
                 log.error(
                     _ENTRY_PROBLEM,
@@ -1384,8 +1396,8 @@ class App:
         if manager is None or not manager.available:
             return
         manager.connect(
-            HostWritePoints(self.registry, host, self.control),
-            HostExecutor(self.registry, host, self.control),
+            HostWritePoints(self.registry, host.facts, self.control),
+            HostExecutor(self.registry, host.facts, self.control),
             current_value=StateReader(self.states, self.registry, self.clock.utc_now()),
             control_status=self.control.summary,
             entity_type=self._entity_type,
@@ -1412,7 +1424,7 @@ class App:
             clock=self.clock,
             bus=self.bus,
             readings=StateReadings(self.states, self.registry),
-            resolver=OutputResolver(self.registry, host),
+            resolver=OutputResolver(self.registry, host.facts),
             submitter=CommandSubmitter(manager),
             calendar=lambda: self.sun_calendar,
             zone=lambda: _user_zone(self._location) or UTC,
@@ -1451,7 +1463,7 @@ class App:
             return
         facts = PlatformFacts(
             self.clock,
-            host=host,
+            host=host.facts,
             resources=self.resources,
             registry=self.registry,
             states=self.states,
@@ -1632,7 +1644,7 @@ class App:
         if status.state in (InstanceState.REJECTED, InstanceState.CONFIG_INVALID):
             code = "" if status.problem is None else status.problem.code
             raise LiveStartError(code if code.startswith("device_profile_") else "start_failed")
-        return next(s.state for s in host.status() if s.instance_id == integration_id).value
+        return next(s.state for s in host.facts.status() if s.instance_id == integration_id).value
 
     async def _active_config(self, versions: ConfigVersions) -> dict:
         """The valid configuration with the active version; `start_failed` without one."""
@@ -1670,7 +1682,7 @@ class App:
         found = None
         if self.plugins is not None:
             found = next(
-                (s for s in self.plugins.status() if s.instance_id == integration_id), None
+                (s for s in self.plugins.facts.status() if s.instance_id == integration_id), None
             )
         wanted = resource_of(entry)
         connected = None
@@ -1712,7 +1724,7 @@ class App:
                 language,
             )
         return {
-            **delivery_of(self.plugins.describe(integration_id), self.clock.utc_now()),
+            **delivery_of(self.plugins.facts.describe(integration_id), self.clock.utc_now()),
             "peer": self._connections.peer(entry),
             "never_recorded": never,
             "never_recorded_total": total,

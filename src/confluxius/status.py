@@ -232,7 +232,7 @@ class AppStatus:
     def balance_assignment(self) -> BalanceAssignment:
         records = self._app.registry.entities()
         assignment = assign(records)
-        host = self._app.plugins
+        host = self._app.instance_facts
         problems: tuple[RoleProblem, ...] = ()
         if host is not None:
             problems = tuple(
@@ -262,11 +262,11 @@ class AppStatus:
         )
 
     def device_display(self, uid: str) -> EffectiveDisplay | None:
-        host = self._app.plugins
+        host = self._app.instance_facts
         return None if host is None else host.display_of(uid)
 
     def role_source(self, record: EntityRecord) -> str:
-        host = self._app.plugins
+        host = self._app.instance_facts
         if host is None:
             return "profile"
         return host.role_source(record)
@@ -316,8 +316,8 @@ class AppStatus:
             return "diagnose"
         if GroupState.FAILED.value in groups.values():
             return "degraded"
-        if app.plugins is not None and any(
-            status.state.value in BAD_INSTANCE_STATES for status in app.plugins.status()
+        if app.instance_facts is not None and any(
+            status.state.value in BAD_INSTANCE_STATES for status in app.instance_facts.status()
         ):
             return "degraded"
         return "ok"
@@ -391,7 +391,7 @@ class AppStatus:
         return result
 
     def integrations(self) -> list[IntegrationInfo]:
-        host = self._app.plugins
+        host = self._app.instance_facts
         if host is None:
             return []
         return [
@@ -460,7 +460,7 @@ class AppStatus:
 
     def _received(self, device_uid: str) -> dict[str, object]:
         """What the plugin of a device received itself, if it reports that."""
-        host = self._app.plugins
+        host = self._app.instance_facts
         instance = self.device_instance(device_uid)
         if host is None or instance is None or host.feedback_kind(instance) != "message":
             return {"kind": "none"}

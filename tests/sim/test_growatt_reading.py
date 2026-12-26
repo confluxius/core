@@ -107,7 +107,7 @@ def run(tmp_path, serial_bus, status=1):
             await wait_until(lambda: app.states.get(ac_power) is not None, 20)
             for name in NAMES:
                 found[name] = app.states.get(entity_uid("growatt", "dach", name)).value
-            found["identity"] = app.plugins.identity("dach")
+            found["identity"] = app.plugins.facts.identity("dach")
         finally:
             app.request_stop()
             await asyncio.wait_for(task, 60)
@@ -194,7 +194,7 @@ def test_a_silent_inverter_at_night_keeps_the_instance_registered(tmp_path):
         task = asyncio.create_task(app.run())
         try:
             await wait_until(lambda: app.plugins is not None and len(slave.asked) >= 2, 20)
-            state = next(s for s in app.plugins.status() if s.instance_id == "dach")
+            state = next(s for s in app.plugins.facts.status() if s.instance_id == "dach")
             assert state.state.value in ("running", "starting")
             assert app.states.get(entity_uid("growatt", "dach", "ac_power")) is None
         finally:

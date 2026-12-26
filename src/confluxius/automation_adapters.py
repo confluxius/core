@@ -18,7 +18,7 @@ from confluxius.notify_delivery import Sender
 from confluxius.notify_ntfy import SendError
 from confluxius.notify_text import Message as NotificationText
 from confluxius.plugin_api import CommunicationError, EntityType, Message, OutputAction, OutputKind
-from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instance_facts import InstanceFacts
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class OutputResolver:
     """The entity and the setpoint an action of a rule means: `device` is the device uid and
     `output` the key of the output, as the outputs API lists them."""
 
-    def __init__(self, registry: Registry, host: PluginHost) -> None:
+    def __init__(self, registry: Registry, host: InstanceFacts) -> None:
         self._registry = registry
         self._host = host
 

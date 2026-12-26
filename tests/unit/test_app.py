@@ -27,7 +27,7 @@ from confluxius.core.supervisor import GroupState, SupervisedGroup
 from confluxius.core.watchdog import RestartGuard
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType, Flag, Quality
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 from confluxius.simulator.slave import Faults, ModbusSlave
 from confluxius.simulator.tcp import serve_tcp
 from confluxius.storage.database import Database
@@ -94,7 +94,9 @@ def test_readiness_is_visible_in_the_metrics_file(tmp_path):
         await asyncio.sleep(0.05)
         metrics = json.loads((platform.data_dir / "metrics.json").read_text(encoding="utf-8"))
         assert metrics["mode"] == "normal"
-        assert {"uptime_seconds", "lag_p99_ms", "lag_max_ms", "lag_samples"} <= set(metrics)
+        assert {"uptime_seconds", "lag_p99_ms", "lag_max_ms", "lag_max_at", "lag_samples"} <= set(
+            metrics
+        )
 
     run_app(platform, during)
 
@@ -556,7 +558,7 @@ def test_app_runs_configured_example_plugin(tmp_path):
 
     async def during(app):
         for _ in range(100):
-            if any(s.state is InstanceState.RUNNING for s in app.plugins.status()):
+            if any(s.state is InstanceState.RUNNING for s in app.plugins.facts.status()):
                 seen.append(True)
                 break
             await asyncio.sleep(0.05)
@@ -564,7 +566,7 @@ def test_app_runs_configured_example_plugin(tmp_path):
     app, code, _, _ = run_app(platform, during)
     assert code == 0 and app.mode is Mode.NORMAL
     assert seen == [True]
-    assert [s.state for s in app.plugins.status()] == [InstanceState.STOPPED]
+    assert [s.state for s in app.plugins.facts.status()] == [InstanceState.STOPPED]
 
 
 def test_relative_search_path_resolves_against_the_config_directory(tmp_path):
@@ -592,7 +594,7 @@ def test_bad_plugin_settings_keep_normal_mode(tmp_path):
     )
     app, code, _, logs = run_app(platform)
     assert code == 0 and app.mode is Mode.NORMAL
-    assert [s.state for s in app.plugins.status()] == [InstanceState.CONFIG_INVALID]
+    assert [s.state for s in app.plugins.facts.status()] == [InstanceState.CONFIG_INVALID]
     messages = [r["message"] for r in logs if r["level"] == "ERROR"]
     assert any("confluxius.yaml:6" in m and "interval_seconds" in m for m in messages)
     assert all("fast" not in m for m in messages)
@@ -605,7 +607,7 @@ def test_unknown_plugin_makes_a_rejected_instance(tmp_path):
     )
     app, _, _, _ = run_app(platform)
     assert app.mode is Mode.NORMAL
-    assert [s.state for s in app.plugins.status()] == [InstanceState.REJECTED]
+    assert [s.state for s in app.plugins.facts.status()] == [InstanceState.REJECTED]
 
 
 def test_rejected_plugin_problem_is_logged(tmp_path):
@@ -1059,7 +1061,7 @@ def test_unknown_adapter_leaves_the_integration_without_connection(tmp_path):
 
     async def during(app):
         await wait_until(
-            lambda: any(s.state is InstanceState.FAILED for s in app.plugins.status()),
+            lambda: any(s.state is InstanceState.FAILED for s in app.plugins.facts.status()),
             timeout=10.0,
         )
 
@@ -1105,7 +1107,7 @@ def test_adapter_not_named_in_the_manifest_leaves_the_integration_without_connec
     )
 
     async def during(app):
-        await wait_until(lambda: any(s.instance_id == "load" for s in app.plugins.status()))
+        await wait_until(lambda: any(s.instance_id == "load" for s in app.plugins.facts.status()))
 
     app, code, _ = run_bus_app(platform, port, [ModbusSlave(1)], during)
     messages = " ".join(r["message"] for r in app.log_ring.records())
@@ -1201,7 +1203,7 @@ def test_profile_findings_invalidate_only_that_instance(tmp_path, integration, c
     _profile_config(platform, integration)
     app, _, _, logs = run_app(platform)
     assert app.mode is Mode.NORMAL
-    states = {s.instance_id: s for s in app.plugins.status()}
+    states = {s.instance_id: s for s in app.plugins.facts.status()}
     assert states["dev"].state is InstanceState.CONFIG_INVALID
     assert [i.code for i in states["dev"].entry_issues] == [code]
     assert states["demo"].state is not InstanceState.CONFIG_INVALID
@@ -1213,7 +1215,7 @@ def test_a_variant_the_adapter_can_read_is_accepted(tmp_path):
     platform = RecordingPlatform(tmp_path)
     _profile_config(platform, "profile: ex_1000, variant: modbus")
     app, _, _, _ = run_app(platform)
-    states = {s.instance_id: s for s in app.plugins.status()}
+    states = {s.instance_id: s for s in app.plugins.facts.status()}
     assert states["dev"].entry_issues == ()
     assert states["dev"].state is not InstanceState.CONFIG_INVALID
 

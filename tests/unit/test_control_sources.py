@@ -13,7 +13,7 @@ from confluxius.plugin_api import OutputAction
 
 
 def source_of(env):
-    return HostWritePoints(env.registry, env.host, env.control)
+    return HostWritePoints(env.registry, env.host.facts, env.control)
 
 
 def go(tmp_path, scenario):
@@ -134,7 +134,7 @@ def test_send_block_asks_the_owner_and_else_the_instance_of_the_target(tmp_path)
             target = source.write_target(env.entity_ids["SN1"])
             stale = dataclasses.replace(target, instance="somebody-else")
             owned = source.send_block(stale, Decimal(1000))  # the owner counts
-            env.host.device_owner = lambda uid: None  # nobody has registered it
+            env.host.facts.device_owner = lambda uid: None  # nobody has registered it
             return (
                 owned,
                 source.send_block(target, Decimal(1000)),

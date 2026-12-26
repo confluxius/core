@@ -91,7 +91,7 @@ def test_a_hybrid_inverter_is_read_with_unit_3(tmp_path):
             for name, uid in uids.items():
                 state = app.states.get(uid)
                 found[name] = state.value if state.quality is Quality.VALID else None
-            found["identity"] = app.plugins.identity("dach")
+            found["identity"] = app.plugins.facts.identity("dach")
         finally:
             app.request_stop()
             await asyncio.wait_for(task, 60)

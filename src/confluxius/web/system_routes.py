@@ -19,6 +19,7 @@ STATUS = {
     "port_configured": 409,
     "listen_busy": 409,
     "unknown_port": 422,
+    "port_denied": 422,
     "invalid_parameter": 422,
     "resource_unavailable": 503,
     "timeout": 504,

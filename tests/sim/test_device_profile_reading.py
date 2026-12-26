@@ -115,12 +115,12 @@ def reads(name, point="voltage"):
 
 
 def status(app, name):
-    return next(s for s in app.plugins.status() if s.instance_id == name)
+    return next(s for s in app.plugins.facts.status() if s.instance_id == name)
 
 
 def settled(name, state):
     return lambda app: any(
-        s.instance_id == name and s.state.value == state for s in app.plugins.status()
+        s.instance_id == name and s.state.value == state for s in app.plugins.facts.status()
     )
 
 
@@ -128,7 +128,7 @@ def test_the_first_start_creates_the_file_and_the_confirmation_holds(tmp_path):
     site = Site(tmp_path)
     found, _ = site.run(
         reads("zaehler"),
-        lambda app: {"check": app.plugins.profile_check_state("zaehler")},
+        lambda app: {"check": app.plugins.facts.profile_check_state("zaehler")},
     )
     assert site.file().is_file()
     assert found["check"] == "confirmed"
@@ -138,7 +138,7 @@ def test_an_unchanged_unverified_profile_reads_and_is_unconfirmed(tmp_path):
     site = Site(tmp_path, confirmed=False)
     found, slaves = site.run(
         reads("zaehler"),
-        lambda app: {"check": app.plugins.profile_check_state("zaehler")},
+        lambda app: {"check": app.plugins.facts.profile_check_state("zaehler")},
     )
     assert found["check"] == "unconfirmed"
     assert site.file().is_file() and input_reads(slaves[0])
@@ -153,7 +153,7 @@ def test_an_added_register_is_read_without_a_new_confirmation(tmp_path):
         lambda app: {
             "value": app.states.get(uid("zaehler", "reactive_total")).value,
             "name": app.registry.entity(uid("zaehler", "reactive_total")).display_name,
-            "check": app.plugins.profile_check_state("zaehler"),
+            "check": app.plugins.facts.profile_check_state("zaehler"),
         },
     )
     assert found["value"] == Decimal("123.5")
@@ -169,8 +169,8 @@ def test_only_the_changed_one_of_two_meters_is_read_differently(tmp_path):
         lambda app: reads("haus")(app) and reads("keller", "reactive_total")(app),
         lambda app: {
             "added": app.states.get(uid("haus", "reactive_total")),
-            "haus": app.plugins.profile_check_state("haus"),
-            "keller": app.plugins.profile_check_state("keller"),
+            "haus": app.plugins.facts.profile_check_state("haus"),
+            "keller": app.plugins.facts.profile_check_state("keller"),
         },
     )
     assert found == {"added": None, "haus": "confirmed", "keller": "modified"}

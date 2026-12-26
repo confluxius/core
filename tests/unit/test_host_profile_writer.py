@@ -31,7 +31,7 @@ def writer_of(cls, connection, **config):
         task = asyncio.create_task(host.run())
         await clock.advance(0)
         await asyncio.sleep(0.01)
-        found = host.writer(UID)
+        found = host.facts.writer(UID)
         await host.stop(clock.monotonic() + 5)
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

@@ -124,7 +124,7 @@ def run_scenario(tmp_path, profile, scenario, rate=255, refuse=()):
                 r.entity_id for r in app.registry.entities() if r.description.point == POINT
             )
             device = next(iter(app.registry.devices())).uid
-            await wait_until(lambda: app.plugins.writer(device) is not None, 30)
+            await wait_until(lambda: app.plugins.facts.writer(device) is not None, 30)
             out["result"] = await scenario(app, slave, clock, entity)
         finally:
             app.request_stop()

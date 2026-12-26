@@ -165,7 +165,7 @@ def run(tmp_path, profile="sdm120", *, serial_bus=False, inputs=None, holding=No
             for name, uid in uids.items():
                 state = app.states.get(uid)
                 found[name] = state.value if state.quality is Quality.VALID else None
-            found["identity"] = app.plugins.identity("zaehler")
+            found["identity"] = app.plugins.facts.identity("zaehler")
         finally:
             app.request_stop()
             await asyncio.wait_for(task, 60)

@@ -132,8 +132,8 @@ def test_device_is_changed_and_removed_through_the_api(tmp_path):
                     json={"base_revision": revision, "changes": {"settings": {"serial": "sn2"}}},
                 )
                 assert changed.status_code == 200, changed.text
-                await wait_until(lambda: app.plugins.device_keys_of("dev2") == ("sn2",), 15)
-                running = app.plugins.plugin("dev2")
+                await wait_until(lambda: app.plugins.facts.device_keys_of("dev2") == ("sn2",), 15)
+                running = app.plugins.facts.plugin("dev2")
                 chosen = await client.patch(
                     "/api/v1/integrations/dev2",
                     json={
@@ -142,7 +142,7 @@ def test_device_is_changed_and_removed_through_the_api(tmp_path):
                     },
                 )
                 assert chosen.status_code == 200, chosen.text
-                assert app.plugins.plugin("dev2") is running  # not restarted
+                assert app.plugins.facts.plugin("dev2") is running  # not restarted
                 assert app.plugins._instances["dev2"].config.device_display == {
                     "sn2": ("ac_power",)
                 }

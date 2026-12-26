@@ -23,7 +23,8 @@ from confluxius.plugin_api.schema import Issue
 from confluxius.plugin_api.vocabulary import EntityDescription, EntityType
 from confluxius.plugins.context import HostContext
 from confluxius.plugins.discovery import Candidate
-from confluxius.plugins.host import HostSettings, InstanceConfig, InstanceState, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig, InstanceState
 from confluxius.plugins.problems import PluginProblem
 from confluxius.plugins.profiles import load_profile
 
@@ -145,7 +146,7 @@ def make_host(candidates, instances, clock=None, settings=None):
 
 
 def status_of(host, instance_id):
-    return next(s for s in host.status() if s.instance_id == instance_id)
+    return next(s for s in host.facts.status() if s.instance_id == instance_id)
 
 
 def state_of(host, instance_id):
@@ -333,7 +334,7 @@ def test_plugin_exception_text_never_reaches_log_or_status(caplog):
     assert events
     assert "ValueError" in caplog.text
     assert "hunter2" not in caplog.text
-    assert all("hunter2" not in repr(s) for s in host.status())
+    assert all("hunter2" not in repr(s) for s in host.facts.status())
     assert all("hunter2" not in repr(e) for e in events)
 
 
@@ -346,7 +347,7 @@ def test_unknown_plugin_disabled_instance_and_invalid_settings():
             instance("c1", "quiet", settings={"interval": "fast"}),
         ],
     )
-    states = {s.instance_id: (s.state, s.problem and s.problem.code) for s in host.status()}
+    states = {s.instance_id: (s.state, s.problem and s.problem.code) for s in host.facts.status()}
     assert states == {
         "c1": (InstanceState.CONFIG_INVALID, None),
         "d1": (InstanceState.STOPPED, None),
@@ -557,7 +558,7 @@ def test_plugin_constructor_failure_is_a_counted_failed_attempt(monkeypatch, cap
 
     asyncio.run(scenario())
     assert "hunter2" not in caplog.text
-    assert all("hunter2" not in repr(s) for s in host.status())
+    assert all("hunter2" not in repr(s) for s in host.facts.status())
 
 
 def test_stop_during_release_still_closes_the_context(monkeypatch):
@@ -832,8 +833,8 @@ def test_export_sees_the_owner_of_a_device_and_counters_reach_the_status(caplog)
         task = asyncio.create_task(host.run())
         await clock.advance(0)
         uid = device_uid("meter", "SN1")
-        assert host.device_owner(uid) == "m1"
-        assert host.device_owner("nobody") is None
+        assert host.facts.device_owner(uid) == "m1"
+        assert host.facts.device_owner("nobody") is None
         host._instances["m1"].context.publish("SN1", "power", Decimal(5))
         [view] = Collector.context.snapshot_states()
         assert (view.integration, view.device_key, view.unit) == ("m1", "SN1", "W")
@@ -960,7 +961,7 @@ class Mute(ServiceIntegration):
 @pytest.mark.parametrize(
     ("ask", "found", "message"),
     [
-        (lambda host: host.describe("m1"), {"state": "ok"}, "cannot describe itself"),
+        (lambda host: host.facts.describe("m1"), {"state": "ok"}, "cannot describe itself"),
         (lambda host: status_of(host, "m1").counters, {"sent": 1}, "counters failed"),
     ],
 )

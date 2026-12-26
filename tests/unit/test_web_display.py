@@ -75,8 +75,8 @@ def _display_of(cls, chosen=None, *, name=None, orphan=(), calls=1):
             ]
             registry.sync_entities(device.uid, kept)
         for _ in range(calls):
-            seen["display"] = host.display_of(device.uid)
-        seen["unknown"] = host.display_of("nobody:nothing")
+            seen["display"] = host.facts.display_of(device.uid)
+        seen["unknown"] = host.facts.display_of("nobody:nothing")
         await host.stop(clock.monotonic() + 5)
         task.cancel()
 

@@ -13,8 +13,8 @@ from web_fakes import FakeProvider, request
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.plugin_api import Verification
 from confluxius.plugins.discovery import BUILTIN_ROOT
-from confluxius.plugins.host import HostSettings
 from confluxius.plugins.identity import Identity, IdentityReport
+from confluxius.plugins.instances import HostSettings
 from confluxius.plugins.profile_check import ProfileCheckRecord, profile_content_hash
 from confluxius.web.api import create_app
 from confluxius.web.provider import IntegrationInfo
@@ -38,7 +38,7 @@ def record(**changes):
 
 def state_of(**given):
     host, _ = build(Device, FakeScheduler(), **given)
-    return host, host.profile_check_state("inst")
+    return host, host.facts.profile_check_state("inst")
 
 
 def test_a_verified_profile_needs_no_check():
@@ -70,16 +70,16 @@ def test_a_changed_firmware_is_reported_and_the_same_firmware_is_not():
     inst.identity = SimpleNamespace(
         report=IdentityReport(identity=Identity("EX", "B", None, (2,), True))
     )
-    assert host.profile_check_state("inst") == "firmware_changed"
+    assert host.facts.profile_check_state("inst") == "firmware_changed"
     inst.identity = SimpleNamespace(
         report=IdentityReport(identity=Identity("EX", "A", None, (1,), True))
     )
-    assert host.profile_check_state("inst") == "confirmed"
+    assert host.facts.profile_check_state("inst") == "confirmed"
 
 
 def test_an_unknown_instance_needs_no_check():
     host, _ = state_of()
-    assert host.profile_check_state("nothing") == "not_required"
+    assert host.facts.profile_check_state("nothing") == "not_required"
 
 
 def listing(**changes):
@@ -117,7 +117,7 @@ def test_run_host_still_works_with_the_new_arguments():
 
 def test_the_host_hands_out_the_record_of_an_instance():
     host, _ = state_of(profile_obj=UNVERIFIED, profile_check=record())
-    assert host.profile_check_record("inst") == {
+    assert host.facts.profile_check_record("inst") == {
         "profile": "ex_1000",
         "variant": "modbus",
         "content_hash": profile_content_hash(UNVERIFIED, VARIANT),
@@ -130,8 +130,8 @@ def test_the_host_hands_out_the_record_of_an_instance():
 
 def test_the_host_has_no_record_for_an_unconfirmed_or_unknown_instance():
     host, _ = state_of(profile_obj=UNVERIFIED)
-    assert host.profile_check_record("inst") is None
-    assert host.profile_check_record("nothing") is None
+    assert host.facts.profile_check_record("inst") is None
+    assert host.facts.profile_check_record("nothing") is None
 
 
 def test_the_listing_carries_the_record_or_none():
@@ -146,7 +146,7 @@ def test_the_host_names_the_profile_in_use_without_a_confirmation():
     inst.identity = SimpleNamespace(
         report=IdentityReport(Identity("EX-1000", "B", None, None, True))
     )
-    assert host.profile_in_use("inst") == {
+    assert host.facts.profile_in_use("inst") == {
         "profile": "ex_1000",
         "variant": "modbus",
         "content_hash": profile_content_hash(UNVERIFIED, VARIANT),
@@ -157,13 +157,13 @@ def test_the_host_names_the_profile_in_use_without_a_confirmation():
 
 def test_the_profile_in_use_has_empty_model_and_firmware_before_the_device_answered():
     host, _ = state_of(profile_obj=UNVERIFIED)
-    assert host.profile_in_use("inst")["model"] == ""
-    assert host.profile_in_use("inst")["firmware"] == ""
+    assert host.facts.profile_in_use("inst")["model"] == ""
+    assert host.facts.profile_in_use("inst")["firmware"] == ""
 
 
 def test_no_profile_in_use_for_an_unknown_instance():
     host, _ = state_of(profile_obj=UNVERIFIED)
-    assert host.profile_in_use("nothing") is None
+    assert host.facts.profile_in_use("nothing") is None
 
 
 def test_the_listing_carries_the_profile_in_use():
@@ -180,10 +180,10 @@ def test_the_listing_carries_the_profile_in_use():
 
 def test_the_host_names_the_kind_of_feedback():
     host, _ = state_of(profile_obj=UNVERIFIED)
-    assert host.feedback_kind("inst") == "profile"
-    assert host.feedback_kind("nothing") is None
+    assert host.facts.feedback_kind("inst") == "profile"
+    assert host.facts.feedback_kind("nothing") is None
     host, _ = state_of()
-    assert host.feedback_kind("inst") is None
+    assert host.facts.feedback_kind("inst") is None
 
 
 def test_the_listing_carries_the_kind_of_feedback():
@@ -226,7 +226,7 @@ def while_running(cls, directory, ask, **given):
 
 
 def ask_both(host):
-    return host.feedback_kind("inst"), host.feedback_message("inst")
+    return host.facts.feedback_kind("inst"), host.facts.feedback_message("inst")
 
 
 def test_a_built_in_plugin_with_the_method_reports_a_message():
@@ -246,7 +246,7 @@ def test_a_profile_check_goes_before_a_message():
     kind = while_running(
         Reporting,
         BUILTIN_ROOT / "meter",
-        lambda host: host.feedback_kind("inst"),
+        lambda host: host.facts.feedback_kind("inst"),
         profile_obj=UNVERIFIED,
     )
     assert kind == "profile"
@@ -261,5 +261,5 @@ def test_a_failing_report_answers_nothing_and_logs_only_the_type(caplog):
 def test_a_stopped_or_unknown_instance_reports_nothing():
     host, _ = build(Reporting, FakeScheduler())
     host._instances["inst"].candidate.directory = BUILTIN_ROOT / "meter"
-    assert host.feedback_message("inst") is None
-    assert host.feedback_message("nothing") is None
+    assert host.facts.feedback_message("inst") is None
+    assert host.facts.feedback_message("nothing") is None

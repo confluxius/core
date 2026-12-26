@@ -106,7 +106,7 @@ def unavailable(app, uid):
 
 
 def status_of(app, instance):
-    return next(i for i in app.plugins.status() if i.instance_id == instance)
+    return next(i for i in app.plugins.facts.status() if i.instance_id == instance)
 
 
 def test_a_computed_value_reaches_api_history_and_both_exports(tmp_path):
@@ -217,7 +217,7 @@ def test_a_cycle_and_a_faulty_value_in_the_yaml_do_not_stop_the_start(tmp_path):
             ),
             timeout=10,
         )
-        seen["states"] = {i.instance_id: i.state.value for i in app.plugins.status()}
+        seen["states"] = {i.instance_id: i.state.value for i in app.plugins.facts.status()}
 
     run_platform(
         tmp_path,
@@ -433,7 +433,7 @@ def test_a_faulty_draft_is_refused_with_its_place(tmp_path):
 
         assert refusals(result) == [("formula_invalid", "values", 1, "formula")]
         assert result.issues[0].params == {"position": 3}
-        assert "live" not in [i.instance_id for i in app.plugins.status()]
+        assert "live" not in [i.instance_id for i in app.plugins.facts.status()]
         assert refusals(await add_live(app, {"key": "x"}))[0][:3] == ("required", "values", 0)
 
     run_platform(tmp_path, body, SOURCE)

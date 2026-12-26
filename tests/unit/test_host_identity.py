@@ -28,7 +28,8 @@ from confluxius.plugin_api import (
 from confluxius.plugin_api.manifest import PLATFORMS, Manifest
 from confluxius.plugin_api.vocabulary import Quality
 from confluxius.plugins.discovery import Candidate
-from confluxius.plugins.host import HostSettings, InstanceConfig, InstanceState, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig, InstanceState
 from confluxius.plugins.profiles import load_profile
 
 PROFILE_TEXT = textwrap.dedent(
@@ -245,7 +246,7 @@ class Setup:
 
     @property
     def state(self):
-        return self.host.status()[0].state
+        return self.host.facts.status()[0].state
 
 
 def test_identity_read_after_discovery_filters_points(profile):
@@ -258,7 +259,7 @@ def test_identity_read_after_discovery_filters_points(profile):
         assert s.registry.device(s.uid).firmware == "1.5"
         assert s.registry.device(s.uid).model == "EX-1000"
         assert all(job.group.name != "identify" for job in s.scheduler.jobs("inst"))
-        report = s.host.identity("inst")
+        report = s.host.facts.identity("inst")
         assert report.identity.read and report.identity.numbers == (1, 5)
         assert report.checks == ()
         await s.finish()
@@ -285,12 +286,12 @@ def test_identity_unreadable_at_start_uses_registry_then_rereads(profile):
         assert s.state is InstanceState.RUNNING
         assert "battery_power" in s.points()
         assert s.registry.device(s.uid).firmware == "2.1"
-        assert s.host.identity("inst").identity.read is False
+        assert s.host.facts.identity("inst").identity.read is False
         jobs = s.scheduler.jobs("inst")
         s.reader.silent = False
         await s.clock.advance(30)
         assert s.reader.identity_reads == 2
-        assert s.host.identity("inst").identity.read is True
+        assert s.host.facts.identity("inst").identity.read is True
         assert s.scheduler.jobs("inst") == jobs  # the plan is the same
         assert s.registry.device(s.uid).firmware == "2.1"
         await s.finish()
@@ -319,7 +320,7 @@ def test_a_silent_device_keeps_the_model_it_told(profile, stored, reads_model, s
         s.reader.silent = True
         await s.start(5.5)
         assert s.registry.device(s.uid).model == shown
-        assert s.host.identity("inst").identity.model is None  # not told in this run
+        assert s.host.facts.identity("inst").identity.model is None  # not told in this run
         s.reader.silent = False
         await s.clock.advance(30)
         assert s.registry.device(s.uid).model == "EX-1000"
@@ -335,7 +336,7 @@ def test_identity_unknown_without_registry_excludes_ranged_points(profile):
         await s.start(5.5)
         assert s.state is InstanceState.RUNNING
         assert s.entity_points() == ["ac_power"]
-        assert s.host.identity("inst").firmware_unchecked == ("battery_power",)
+        assert s.host.facts.identity("inst").firmware_unchecked == ("battery_power",)
         await s.finish()
 
     asyncio.run(scenario())
@@ -354,7 +355,7 @@ def test_identity_not_retried_while_offline_expected(profile):
         s.reader.silent = False
         await s.clock.advance(600)
         assert s.reader.identity_reads == 2
-        assert s.host.identity("inst").identity.read is True
+        assert s.host.facts.identity("inst").identity.read is True
         await s.finish()
 
     asyncio.run(scenario())
@@ -414,7 +415,7 @@ def test_failed_replan_is_retried_after_600_seconds(profile):
         await s.clock.advance(3)
         assert s.reader.identity_reads == 3
         assert "battery_power" not in s.points()
-        assert s.host.identity("inst").identity.numbers == (1, 9)
+        assert s.host.facts.identity("inst").identity.numbers == (1, 9)
         await s.finish()
 
     asyncio.run(scenario())
@@ -433,7 +434,7 @@ def test_morning_after_a_silent_start_plans_the_ranged_point(profile):
         s.connection.offline = False
         s.reader.silent = False
         await s.clock.advance(61)
-        assert s.host.identity("inst").identity.numbers == (2, 1)
+        assert s.host.facts.identity("inst").identity.numbers == (2, 1)
         assert s.entity_points() == ["ac_power", "battery_power"]
         assert "battery_power" in s.points()
         assert not any(e.orphaned for e in s.registry.entities(s.uid))
@@ -460,7 +461,7 @@ def test_firmware_change_replans_and_orphans(profile, caplog):
         assert s.states.get(record.uid).quality is Quality.UNAVAILABLE
         assert "battery_power" not in s.points()
         assert s.registry.device(s.uid).firmware == "1.9"
-        assert s.host.identity("inst").identity.numbers == (1, 9)
+        assert s.host.facts.identity("inst").identity.numbers == (1, 9)
         await s.finish()
 
     asyncio.run(scenario())
@@ -537,7 +538,7 @@ def test_instance_without_identify_unchanged():
         assert s.state is InstanceState.RUNNING
         (job,) = s.scheduler.jobs("inst")
         assert job.group.points == ("ac_power", "charge_limit", "power_scale")
-        assert s.host.identity("inst") is None
+        assert s.host.facts.identity("inst") is None
         assert not any(t.get_name().startswith("identity:") for t in asyncio.all_tasks())
         await s.finish()
 
@@ -573,7 +574,7 @@ def test_partial_identity_keeps_the_stored_firmware_and_retries_in_600_seconds(p
         s = Setup(profile, firmware="2.1", known_firmware="2.1")
         s.reader.answer_firmware = False  # the model answers, the firmware does not
         await s.start()
-        assert s.host.identity("inst").identity.model == "EX-1000"
+        assert s.host.facts.identity("inst").identity.model == "EX-1000"
         assert s.registry.device(s.uid).firmware == "2.1"
         assert "battery_power" in s.points()
         assert s.reader.identity_reads == 1
@@ -601,7 +602,7 @@ def test_failed_replan_after_a_firmware_change_changes_nothing(profile, caplog):
         assert "battery_power" in s.entity_points()
         assert not any(e.orphaned for e in s.registry.entities(s.uid))
         assert s.registry.device(s.uid).firmware == "2.1"
-        assert s.host.identity("inst").identity.numbers == (2, 1)
+        assert s.host.facts.identity("inst").identity.numbers == (2, 1)
         await s.finish()
 
     asyncio.run(scenario())

@@ -39,7 +39,7 @@ from confluxius.core.outputs import ControlState, OutputId, attached_choices
 from confluxius.core.registry import Registry, RegistryError, device_uid
 from confluxius.core.state import Quality, StateManager
 from confluxius.plugin_api import EntityType, OutputAction, OutputKind, WriteRefused
-from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instance_facts import InstanceFacts
 from confluxius.plugins.profile_writer import Writer
 
 log = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ class StateReader:
         return as_decimal(state.value)
 
 
-def _output_id(host: PluginHost, target: WriteTarget) -> OutputId:
+def _output_id(host: InstanceFacts, target: WriteTarget) -> OutputId:
     """The release that counts: the one of the instance that owns the device now; while
     none does, of the one the target was built for."""
     owner = host.device_owner(device_uid(target.integration, target.device_key))
@@ -84,7 +84,7 @@ def _output_id(host: PluginHost, target: WriteTarget) -> OutputId:
 
 
 def _send_block(
-    host: PluginHost, control: ControlState, target: WriteTarget, setpoint: Decimal
+    host: InstanceFacts, control: ControlState, target: WriteTarget, setpoint: Decimal
 ) -> str | None:
     """Why this setpoint must not be sent now, or None. `target.write_point` must be the
     one the device has now (the executor compares them), as it names output and kind."""
@@ -109,7 +109,7 @@ def _send_block(
 class HostWritePoints:
     """The `WritePointSource` of the platform: entity -> write target, if all layers are open."""
 
-    def __init__(self, registry: Registry, host: PluginHost, control: ControlState) -> None:
+    def __init__(self, registry: Registry, host: InstanceFacts, control: ControlState) -> None:
         self._registry = registry
         self._host = host
         self._control = control
@@ -196,7 +196,7 @@ class HostExecutor:
     switched off or a release taken back at any time. Between that check and the call there
     is no `await`."""
 
-    def __init__(self, registry: Registry, host: PluginHost, control: ControlState) -> None:
+    def __init__(self, registry: Registry, host: InstanceFacts, control: ControlState) -> None:
         self._registry = registry
         self._host = host
         self._control = control

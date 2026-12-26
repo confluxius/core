@@ -18,7 +18,8 @@ from confluxius.plugin_api import PluginError, Quality
 from confluxius.plugin_api.forms import check_form
 from confluxius.plugins.context import HostContext
 from confluxius.plugins.discovery import check_plugins, find_plugins, load_plugins
-from confluxius.plugins.host import HostSettings, InstanceConfig, PluginHost
+from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instances import HostSettings, InstanceConfig
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "plugins"
 

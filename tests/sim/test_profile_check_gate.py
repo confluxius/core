@@ -11,7 +11,7 @@ from test_reading_end_to_end import QuietPlatform, example_plugins, free_port, w
 from confluxius.app import App
 from confluxius.core.catalog import default_catalog
 from confluxius.core.registry import device_uid, entity_uid
-from confluxius.plugins.host import InstanceState
+from confluxius.plugins.instances import InstanceState
 from confluxius.plugins.profile_check import profile_content_hash, record_entry, record_for
 from confluxius.plugins.profiles import load_profile
 from confluxius.simulator.slave import ModbusSlave
@@ -90,7 +90,7 @@ def run(platform, port, during):
 
 
 def status(app):
-    return next(s for s in app.plugins.status() if s.instance_id == "dev")
+    return next(s for s in app.plugins.facts.status() if s.instance_id == "dev")
 
 
 async def reads_unconfirmed(app):
@@ -98,8 +98,8 @@ async def reads_unconfirmed(app):
     assert app.states.get(STATE).value == Decimal(5000)
     assert status(app).state is InstanceState.RUNNING
     assert status(app).problem is None
-    assert app.plugins.profile_check_state("dev") == "unconfirmed"
-    assert dict(app.plugins.write_points(DEVICE)) == {}  # the profile has a write point
+    assert app.plugins.facts.profile_check_state("dev") == "unconfirmed"
+    assert dict(app.plugins.facts.write_points(DEVICE)) == {}  # the profile has a write point
 
 
 def test_unverified_profile_without_confirmation_reads_without_write_points(tmp_path):
@@ -114,7 +114,7 @@ def test_confirmed_unverified_profile_reads_but_has_no_write_points(tmp_path):
         await wait_until(lambda: app.states.get(STATE) is not None, 15)
         assert app.states.get(STATE).value == Decimal(5000)
         assert status(app).state is InstanceState.RUNNING
-        assert dict(app.plugins.write_points(DEVICE)) == {}  # the profile has a write point
+        assert dict(app.plugins.facts.write_points(DEVICE)) == {}  # the profile has a write point
 
     run(platform, port, during)
 
@@ -134,7 +134,7 @@ def test_switch_lifts_the_duty_but_not_the_write_lock(tmp_path):
 
     async def during(app):
         await wait_until(lambda: app.states.get(STATE) is not None, 15)
-        assert dict(app.plugins.write_points(DEVICE)) == {}
+        assert dict(app.plugins.facts.write_points(DEVICE)) == {}
 
     run(platform, port, during)
 
@@ -176,13 +176,13 @@ def test_the_record_of_a_device_added_in_the_interface_can_be_changed(tmp_path):
         revision = app.config_versions.active_revision
         fixed = await service.update(revision, "dev", {"profile_check": record})
         assert fixed.ok, fixed
-        await wait_until(lambda: app.plugins.profile_check_state("dev") == "confirmed", 15)
-        assert dict(app.plugins.write_points(DEVICE)) == {}
+        await wait_until(lambda: app.plugins.facts.profile_check_state("dev") == "confirmed", 15)
+        assert dict(app.plugins.facts.write_points(DEVICE)) == {}
         forged = {**record, "content_hash": "0" * 64}
         bad = await service.update(
             app.config_versions.active_revision, "dev", {"profile_check": forged}
         )
         assert bad.ok and bad.state != "failed", bad
-        await wait_until(lambda: app.plugins.profile_check_state("dev") == "unconfirmed", 15)
+        await wait_until(lambda: app.plugins.facts.profile_check_state("dev") == "unconfirmed", 15)
 
     run(platform, port, during)

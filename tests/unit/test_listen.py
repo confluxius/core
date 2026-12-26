@@ -175,6 +175,15 @@ def test_cannot_open():
     assert raised.value.code == "resource_unavailable"
 
 
+def test_a_port_without_permission_says_so(monkeypatch):
+    monkeypatch.setattr("confluxius.listen.port_denied", lambda device: device == "COM3")
+    clock = SteppingClock()
+    rig = Rig(clock, {}, open_error=OSError(13))
+    with pytest.raises(ListenError) as raised:
+        run(listen("COM3", clock=clock, transport_factory=rig.factory))
+    assert raised.value.code == "port_denied"
+
+
 def test_refuses_configured_port():
     clock = SteppingClock()
     rig = Rig(clock, {S_9600_8N1: SML})

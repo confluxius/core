@@ -33,7 +33,7 @@ def reports_of(cls, scheduler=None):
     """Run the host with plugin class `cls`; the reports it made."""
     seen = []
     host, clock = build(cls, scheduler or FakeScheduler())
-    host._on_outputs = lambda *report: seen.append(report)
+    host.planning._on_outputs = lambda *report: seen.append(report)
 
     async def body():
         task = asyncio.create_task(host.run())
@@ -83,7 +83,7 @@ def test_the_first_discovery_reports_the_outputs_of_the_device():
 def test_the_report_does_not_need_a_scheduler():
     seen = []
     host, clock = build(Device, None)
-    host._on_outputs = lambda *report: seen.append(report)
+    host.planning._on_outputs = lambda *report: seen.append(report)
     run_host(host, clock)
 
     assert seen == [("inst", "SN1", frozenset({"charge_limit"}))]
@@ -135,10 +135,10 @@ def test_a_pending_identification_withdraws_nothing(profile):  # noqa: F811
 
     async def body():
         s = Setup(written, firmware="1.5")  # too old for battery_power
-        s.host._on_outputs = lambda *report: seen.append(report)
+        s.host.planning._on_outputs = lambda *report: seen.append(report)
         await s.start()
         assert s.entity_points() == ["ac_power"]
-        assert dict(s.host.write_points(s.uid)) == {}  # left out for now
+        assert dict(s.host.facts.write_points(s.uid)) == {}  # left out for now
         s.reader.firmware = "2.1"
         await s.clock.advance(86_400 + 1)
         assert "battery_power" in s.points()  # planned again, without a new discovery
@@ -175,7 +175,7 @@ def test_a_failing_report_does_not_fail_the_instance(caplog):
     def broken(*report):
         raise RuntimeError("secret text")
 
-    host._on_outputs = broken
+    host.planning._on_outputs = broken
 
     assert run_host(host, clock).value == "running"
     assert "RuntimeError" in caplog.text and "secret text" not in caplog.text

@@ -14,8 +14,9 @@ import logging
 import queue
 import sqlite3
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, InvalidStateError
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -51,19 +52,25 @@ def _notify(work: Work, error: BaseException | None) -> None:
             log.exception("database: a write callback failed")
 
 
+@contextmanager
+def transaction_block(conn: sqlite3.Connection) -> Iterator[None]:
+    """BEGIN IMMEDIATE ... COMMIT around a `with` block. Whatever ends it otherwise, a COMMIT
+    that fails included, rolls back: a transaction left open would refuse every later one."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        conn.execute("COMMIT")
+    finally:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+
+
 def transaction(work: Callable[[sqlite3.Connection], T]) -> Callable[[sqlite3.Connection], T]:
     """Wrap work for Database.call in BEGIN IMMEDIATE ... COMMIT, ROLLBACK on any error."""
 
     def run(conn: sqlite3.Connection) -> T:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            result = work(conn)
-            conn.execute("COMMIT")
-            return result
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
+        with transaction_block(conn):
+            return work(conn)
 
     return run
 

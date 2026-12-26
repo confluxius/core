@@ -713,7 +713,7 @@ def test_end_to_end_descriptions_values_birth_and_reconnect(tmp_path, monkeypatc
                 ),
                 timeout=10,
             )
-            [status] = [i for i in app.plugins.status() if i.instance_id == "ha"]
+            [status] = [i for i in app.plugins.facts.status() if i.instance_id == "ha"]
             seen["counters"] = dict(status.counters)
             app.request_stop()
             return await asyncio.wait_for(task, 60)

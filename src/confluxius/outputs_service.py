@@ -9,7 +9,7 @@ from confluxius.core.outputs import ControlState, OutputId, OutputSetting, attac
 from confluxius.core.processing import plain
 from confluxius.core.registry import Registry, device_uid
 from confluxius.plugin_api import OutputKind, WritePoint
-from confluxius.plugins.host import PluginHost
+from confluxius.plugins.instance_facts import InstanceFacts
 
 
 def limits_of(point: WritePoint, unit: str | None) -> dict:
@@ -29,7 +29,7 @@ class OutputsService:
         *,
         control: ControlState,
         registry: Registry,
-        host: Callable[[], PluginHost | None],
+        host: Callable[[], InstanceFacts | None],
         plugin_of: Callable[[str], str | None],
         editable: Callable[[], Awaitable[Collection[str]]],
     ) -> None:

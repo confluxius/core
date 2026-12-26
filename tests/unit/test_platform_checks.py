@@ -3,9 +3,12 @@
 import asyncio
 import json
 import logging
+import os
+import threading
 from types import SimpleNamespace
 
 from confluxius import runtime_metrics
+from confluxius.core.clock import FakeClock
 from confluxius.platform_checks import SELECTION_CHECK_SECONDS, PlatformChecks
 
 
@@ -75,3 +78,50 @@ def test_the_metrics_file_recovers_and_says_so_once(tmp_path, caplog):
 
 def test_what_does_not_run_has_no_figures():
     assert runtime_metrics.runtime_metrics(None, None, None) == {}
+
+
+def test_a_slow_disk_does_not_hold_up_the_event_loop(tmp_path, monkeypatch):
+    """An SD card that is busy makes a small write wait, for seconds at times."""
+    entered, released = threading.Event(), threading.Event()
+    replace = os.replace
+
+    def slow(source, target):
+        entered.set()
+        assert released.wait(10)
+        replace(source, target)
+
+    monkeypatch.setattr(runtime_metrics.os, "replace", slow)
+    target = tmp_path / "metrics.json"
+
+    async def scenario():
+        writing = asyncio.ensure_future(
+            runtime_metrics.write_metrics(FakeClock(), target, lambda: {"n": 1})
+        )
+        try:
+            async with asyncio.timeout(5):
+                while not entered.is_set():
+                    await asyncio.sleep(0.01)
+            # the write hangs, and yet this runs
+            assert not target.exists()
+        finally:
+            released.set()
+        async with asyncio.timeout(5):
+            while not target.exists():
+                await asyncio.sleep(0.01)
+        writing.cancel()
+        await asyncio.gather(writing, return_exceptions=True)
+
+    asyncio.run(scenario())
+    assert json.loads(target.read_text(encoding="utf-8")) == {"n": 1}
+
+
+def test_the_figures_are_read_in_the_event_loop(tmp_path):
+    """What they are read from belongs to the event loop; only the writing leaves it."""
+    seen = []
+
+    def read():
+        seen.append(threading.current_thread())
+        return {}
+
+    run(runtime_metrics.write_metrics(Rounds(2), tmp_path / "metrics.json", read))
+    assert set(seen) == {threading.main_thread()}

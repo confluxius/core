@@ -214,3 +214,72 @@ def test_a_cancellation_right_after_the_end_leaves_no_work_behind(first, turns):
         return state["running"], others
 
     assert asyncio.run(scenario()) == (False, set())
+
+
+class LateClock(FakeClock):
+    """The event loop stands still: a sleep ends `late` seconds after its time."""
+
+    def __init__(self, late):
+        super().__init__()
+        self.late = late
+
+    async def sleep(self, seconds):
+        await super().sleep(seconds)
+        late, self.late = self.late, 0.0
+        self._move_to(self.monotonic() + late)
+
+
+def test_within_does_not_count_a_standstill_of_the_program():
+    async def scenario():
+        clock = LateClock(late=1.5)
+        answer = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(within(clock, answer, 1.0))
+        await clock.advance(1.0)
+        assert not task.done()
+        answer.set_result(7)
+        assert await task == 7
+        assert clock._sleepers == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("late", "extra"), [(0.5, 0.5), (60.0, 1.0)])
+def test_the_extra_time_after_a_standstill_is_bounded_and_given_once(late, extra):
+    async def scenario():
+        clock = LateClock(late)
+        task = asyncio.create_task(within(clock, asyncio.Event().wait(), 1.0))
+        await clock.advance(1.0)
+        clock.late = 60.0  # late once more: no further time
+        await clock.advance(extra - 0.01)
+        assert not task.done()
+        await clock.advance(0.02)
+        with pytest.raises(TimeoutError):
+            await task
+
+    asyncio.run(scenario())
+
+
+def test_a_timer_that_is_hardly_late_gives_no_extra_time():
+    async def scenario():
+        clock = LateClock(late=0.05)
+        task = asyncio.create_task(within(clock, asyncio.Event().wait(), 1.0))
+        await clock.advance(1.0)
+        with pytest.raises(TimeoutError):
+            await task
+
+    asyncio.run(scenario())
+
+
+def test_a_cancellation_in_the_extra_time_ends_work_and_timer():
+    async def scenario():
+        clock = LateClock(late=0.5)
+        work = asyncio.ensure_future(asyncio.Event().wait())
+        task = asyncio.create_task(within(clock, work, 1.0))
+        await clock.advance(1.0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert work.cancelled()
+        assert clock._sleepers == []
+
+    asyncio.run(scenario())

@@ -225,36 +225,113 @@ def test_the_hourly_pruning_survives_a_failing_log(tmp_path, caplog):
 
 
 class Breaking(Targets):
-    """A source of write points that fails while `broken` is set."""
+    """A source of write points that fails from the `fail_at`-th question on, once set."""
 
-    broken = False
+    fail_at = 0
+    asked = 0
 
     def send_block(self, target, setpoint):
-        if self.broken:
-            raise RuntimeError("secret detail")
+        if self.fail_at:
+            self.asked += 1
+            if self.asked >= self.fail_at:
+                raise RuntimeError("secret detail")
         return super().send_block(target, setpoint)
 
 
-def test_an_unexpected_failure_ends_one_command_and_the_device_goes_on(tmp_path, caplog):
+async def one_broken_then_a_good_one(manager, db, targets, fail_at):
+    """The ends of both as told, and the rows of the log while the manager still runs."""
+    bad = await submit(manager, 13)
+    targets.fail_at = fail_at  # accepted; it fails when it is to be sent
+    record = await asyncio.wait_for(manager.wait(bad.id, 5), 3)
+    targets.fail_at = 0
+    good = await submit(manager, 50)
+    after = await asyncio.wait_for(manager.wait(good.id, 5), 3)
+    return record, after, await all_rows(db), manager.status()
+
+
+@pytest.mark.parametrize("fail_at", [1, 2, 3])  # queued; logged as sent; right before the write
+def test_a_failure_before_the_write_ends_the_command_as_not_written(tmp_path, caplog, fail_at):
     async def scenario():
         executor = answering(Written(Decimal(50)))
         targets = Breaking(DIMMER)
-        async with running(tmp_path, targets, executor=executor, **FREE) as (manager, _, _):
-            bad = await submit(manager, 13)
-            targets.broken = True  # accepted; it fails when it is to be sent
-            record = await asyncio.wait_for(manager.wait(bad.id, 5), 3)
-            targets.broken = False
-            good = await submit(manager, 50)
-            after = await asyncio.wait_for(manager.wait(good.id, 5), 3)
-            return record, after, [call.setpoint for call in executor.calls], manager.status()
+        async with running(tmp_path, targets, executor=executor, **FREE) as (manager, db, _):
+            out = await one_broken_then_a_good_one(manager, db, targets, fail_at)
+            return *out, [call.setpoint for call in executor.calls]
 
-    record, after, written, status = go(scenario())
-    assert record.state is S.UNCONFIRMED
+    record, after, rows, status, written = go(scenario())
+    assert (record.state, record.reason) == (S.FAILED, "internal_error")
     assert after.state is S.CONFIRMED
     assert written == [Decimal(50)]  # the failed one never reached the device
+    # the log says the same at once, not only after the next start
+    assert (rows[0].state, rows[0].reason) == (S.FAILED, "internal_error")
     assert status["oldest_open"] is None
     assert "failed unexpectedly: RuntimeError" in caplog.text
     assert "secret detail" not in caplog.text
+
+
+def test_a_failure_after_the_write_leaves_the_result_unclear(tmp_path, monkeypatch, caplog):
+    def broken(*args, **kwargs):
+        raise RuntimeError("secret detail")
+
+    async def scenario():
+        executor = answering(Written(Decimal(50)))
+        async with running(tmp_path, Targets(DIMMER), executor=executor, **FREE) as (m, db, _):
+            monkeypatch.setattr(commands, "judge", broken)
+            sent = await submit(m, 50)
+            record = await asyncio.wait_for(m.wait(sent.id, 5), 3)
+            return record, await all_rows(db), len(executor.calls)
+
+    record, rows, calls = go(scenario())
+    assert calls == 1
+    assert (record.state, record.reason) == (S.UNCONFIRMED, "executor_error")
+    assert (rows[0].state, rows[0].reason) == (S.UNCONFIRMED, "executor_error")
+    assert "secret detail" not in caplog.text
+
+
+def test_a_failure_while_waiting_for_the_value_ends_the_wait_too(tmp_path, monkeypatch):
+    """The wait for the confirmation has begun when its state cannot be logged."""
+
+    def refuses(conn, command_id, state, **kwargs):
+        if state is S.PENDING_CONFIRMATION:
+            raise RuntimeError
+        return set_state(conn, command_id, state, **kwargs)
+
+    async def scenario():
+        monkeypatch.setattr(commands, "set_state", refuses)
+        executor = answering(Written(Decimal(20)))  # not the value yet: it waits for it
+        async with running(tmp_path, Targets(DIMMER), executor=executor, **FREE) as (m, db, _):
+            sent = await submit(m, 50)
+            record = await asyncio.wait_for(m.wait(sent.id, 5), 3)
+            return record, await all_rows(db), dict(m._pending)
+
+    record, rows, waiting = go(scenario())
+    assert (record.state, record.reason) == (S.UNCONFIRMED, "executor_error")
+    assert (rows[0].state, rows[0].reason) == (S.UNCONFIRMED, "executor_error")
+    assert waiting == {}
+
+
+def test_an_end_the_log_cannot_take_still_ends_and_the_device_goes_on(
+    tmp_path, monkeypatch, caplog
+):
+    def gone(conn, command_id, state, **kwargs):
+        if command_id == 1 and state is not S.SENT:
+            raise KeyError(command_id)
+        return set_state(conn, command_id, state, **kwargs)
+
+    async def scenario():
+        monkeypatch.setattr(commands, "set_state", gone)
+        executor = answering(Written(Decimal(50)))
+        async with running(tmp_path, Targets(DIMMER), executor=executor, **FREE) as (m, _, _):
+            bad = await submit(m, 50)
+            await until(lambda: m.status()["oldest_open"] is None)
+            good = await submit(m, 50, key="second")
+            return bad.id, await asyncio.wait_for(m.wait(good.id, 5), 3), m.status()
+
+    first, after, status = go(scenario())
+    assert first == 1
+    assert after.state is S.CONFIRMED
+    assert status["oldest_open"] is None
+    assert "end not logged: KeyError" in caplog.text
 
 
 def test_an_end_nobody_waits_for_reports_its_failure(caplog):

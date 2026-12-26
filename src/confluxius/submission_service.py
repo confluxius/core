@@ -18,6 +18,7 @@ from confluxius.core.clock import Clock, within
 from confluxius.core.netguard import check_target
 from confluxius.core.tool_errors import ToolError
 from confluxius.listen import ListenError, SerialSettings
+from confluxius.platform.ports import port_denied
 from confluxius.plugin_api import Credentials, Secret
 from confluxius.submission.anonymize_data import Span
 from confluxius.submission.capture_http import MAX_ADDRESSES, capture_http, parse_url
@@ -351,7 +352,7 @@ class SubmissionService:
         return self._modbus(connection == "modbus_tcp", params)
 
     async def _check_port(self, device: str) -> None:
-        """The port must be listed, and no resource may use it."""
+        """The port must be listed, no resource may use it, and this process may open it."""
         listed = {
             name: port for port in await self._ports() for name in (port["device"], port["path"])
         }
@@ -359,6 +360,7 @@ class SubmissionService:
         if port is None:
             raise ToolError("unknown_port")
         _require(not str(port.get("busy") or "").startswith("resource:"), "port_busy")
+        _require(not port_denied(device), "port_denied")
 
     async def _checked(self, host: str, port: int) -> str:
         """The address to connect to: in the home network, never this platform itself."""
