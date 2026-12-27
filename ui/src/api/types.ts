@@ -939,7 +939,7 @@ export interface MeterValue {
 }
 
 export interface MeterMessage {
-  format: "sml" | "d0" | "speedwire";
+  format: "sml" | "d0" | "speedwire" | "solar_api";
   telegram: string | null;
   telegram_encoding: "hex" | "text";
   size: number;

@@ -9,7 +9,13 @@ from web_fakes import FakeProvider, request
 
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.web.api import create_app
-from confluxius.web.limits import ATTEMPTS_BURST, MAX_BODY, AttemptLimiter
+from confluxius.web.limits import (
+    ATTEMPTS_BURST,
+    MAX_BODY,
+    AttemptLimiter,
+    AttemptMiddleware,
+    client_key,
+)
 
 LOGIN = "/api/v1/auth/login"
 WRONG = {"name": "admin", "password": "wrong wrong wrong"}
@@ -189,3 +195,49 @@ def test_the_upload_of_a_restore_has_its_own_limit(translator):
         assert reply.status_code != 413
 
     asyncio.run(main())
+
+
+# ---- who a client is ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("address", "key"),
+    [
+        ("192.168.1.20", "192.168.1.20"),
+        ("::ffff:192.168.1.20", "192.168.1.20"),
+        ("fd00:1:2:3:aaaa::1", "fd00:1:2:3::/64"),
+        ("fe80::1%eth0", "fe80::/64"),
+        ("::1", "::1"),
+        ("testclient", "testclient"),
+        ("", ""),
+    ],
+)
+def test_a_client_is_an_ipv4_address_or_an_ipv6_network(address, key):
+    assert client_key(address) == key
+
+
+def test_other_addresses_of_one_ipv6_network_bring_no_new_attempts(translator):
+    seen = []
+
+    async def refuse(scope, receive, send):
+        await send({"type": "http.response.start", "status": 401, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            seen.append(message["status"])
+
+    async def run():
+        app = AttemptMiddleware(refuse, translator, AttemptLimiter(clock=Clock()))
+        for number in range(ATTEMPTS_BURST + 5):
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "path": LOGIN,
+                "headers": [],
+                "client": (f"fd00::{number + 1:x}", 1),
+            }
+            await app(scope, None, send)
+
+    asyncio.run(run())
+    assert seen == [401] * ATTEMPTS_BURST + [429] * 5

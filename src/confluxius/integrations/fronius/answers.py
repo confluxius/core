@@ -17,7 +17,7 @@ MAX_VALUE = Decimal(10) ** 15  # no value of a plant comes near
 MAX_NUMBER = 3  # digits of an inverter number
 
 # point -> (field of `Site`, sign, value of `null`)
-_SITE: dict[str, tuple[str, int, Decimal | None]] = {
+SITE_FIELDS: dict[str, tuple[str, int, Decimal | None]] = {
     "pv_power": ("P_PV", 1, Decimal(0)),
     "grid_power": ("P_Grid", 1, None),  # positive: from the grid
     "house_power": ("P_Load", -1, None),  # reported negative while consuming
@@ -113,7 +113,7 @@ def parse_flow(document: object) -> Flow:
     inverters = _numbered(_mapping(data.get("Inverters")))
     types = {n: t for n, entry in inverters if (t := _device_type(entry)) is not None}
     soc = {n: s for n, entry in inverters if (s := _number(entry.get("SOC"))) is not None}
-    values = {point: _site_value(site, *rule) for point, rule in _SITE.items()}
+    values = {point: _site_value(site, *rule) for point, rule in SITE_FIELDS.items()}
     return Flow(mode=mode, site=values, types=types, soc=soc)
 
 

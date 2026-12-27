@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MeterMessage } from "../api/types";
-import { buildMeterReport, meterMailtoLink, type MeterReportInput } from "../meterReport";
+import { buildMeterReport, meterMailtoLink, meterSubject, type MeterReportInput } from "../meterReport";
 import { PASTE_HINT } from "../profileReport";
 
 const MESSAGE: MeterMessage = {
@@ -130,5 +130,41 @@ describe("meterMailtoLink", () => {
     expect(decodeURIComponent(meterMailtoLink(input({ message: null })))).toContain(
       "subject=Zählerrückmeldung – Läuft teilweise",
     );
+  });
+});
+
+describe("the report on a device that is asked", () => {
+  const plant: MeterMessage = {
+    format: "solar_api",
+    telegram: "/solar_api/v1/GetInverterInfo.cgi · HTTP 200 · 9 Byte\n{}",
+    telegram_encoding: "text",
+    size: 9,
+    values: [
+      { code: "house_power", raw: "400.0", scaler: 0, unit: 27, point: null, text: false, sent: "P_Load -400.0" },
+      { code: "last_error", raw: "frame_error", scaler: 0, unit: null, point: null, text: true, sent: null },
+    ],
+    received_at: "2026-12-26T20:00:05Z",
+    dropped: 0,
+    failed: 2,
+  };
+
+  it("speaks of a device and its answers, not of a meter", () => {
+    const given = input({ plugin: "fronius", pluginVersion: "0.1.0", message: plant });
+    const text = buildMeterReport(given);
+    for (const line of [
+      "Rückmeldung zum Gerät: Läuft teilweise",
+      "Format: Solar API",
+      "Plugin: fronius 0.1.0",
+      "house_power = 400.0 W · gesendet P_Load -400.0",
+      "last_error = frame_error",
+      "Fehlgeschlagene Abfragen: 2",
+      "Antworten (9 Byte, empfangen 20:00:05 UTC):",
+      "/solar_api/v1/GetInverterInfo.cgi · HTTP 200 · 9 Byte",
+    ]) {
+      expect(text.split("\n")).toContain(line);
+    }
+    expect(text).not.toMatch(/Zähler|Telegramm/);
+    expect(meterSubject(given)).toBe("Geräterückmeldung: Solar API – Läuft teilweise");
+    expect(buildMeterReport({ ...given, message: null })).toContain("Bisher keine Antwort des Geräts empfangen.");
   });
 });

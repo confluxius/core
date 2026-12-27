@@ -3,6 +3,7 @@
 Two devices at once: generation 1 behind Basic authentication, generation 2 behind Digest."""
 
 import asyncio
+import json
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -16,6 +17,7 @@ from confluxius.integrations.shelly import plugin
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api import EntityType, Quality
 from confluxius.simulator.http import HttpDevice, load_routes
+from confluxius.status import AppStatus
 from tests.ports import free_port
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "shelly"
@@ -32,6 +34,20 @@ class QuietPlatform(GenericPlatform):
 
     def install_stop_handler(self, loop, callback):
         pass
+
+
+def check_reports(app):
+    """What a feedback report gets: the raw values by path, and nothing that names the devices."""
+    provider = AppStatus(app)
+    reports = [provider.raw_values(device.uid) for device in app.registry.devices()]
+    assert [report["kind"] for report in reports] == ["profile", "profile"]
+    for report in reports:
+        points = [point for block in report["blocks"] for point in block["points"]]
+        assert any(point["raw_kind"] == "number" and point["address"]["path"] for point in points)
+    infos = provider.integrations()
+    assert {info.feedback for info in infos} == {"profile"}
+    text = json.dumps([reports, [info.profile_in_use for info in infos]]).upper()
+    assert MAC_1 not in text and MAC_2 not in text
 
 
 def test_two_shelly_devices_are_read_and_turn_unavailable_when_stopped(tmp_path):
@@ -91,6 +107,7 @@ def test_two_shelly_devices_are_read_and_turn_unavailable_when_stopped(tmp_path)
             ]
             assert buttons and all(app.states.get(r.uid) is None for r in buttons)
             assert {d.device_key for d in app.registry.devices()} == {MAC_1, MAC_2}
+            check_reports(app)
             for server, device in zip(servers, devices, strict=True):
                 server.close()  # stop accepting, then cut the live keep-alive connections
                 device.drop_connections()

@@ -13,6 +13,7 @@ import OutputControls from "../components/OutputControls.vue";
 import MeterFeedback from "../components/MeterFeedback.vue";
 import ValueList from "../components/ValueList.vue";
 import { shownValue } from "../components/shownValue";
+import { isMeter } from "../meterReport";
 import { NUMBER, devicePoints, type ProfileReportInput } from "../profileReport";
 import { groupTitle, useDevices, type DeviceView } from "../stores/devices";
 import { useSession } from "../stores/session";
@@ -131,6 +132,17 @@ function inUseOf(device: DeviceView): ProfileInUse | null {
 /** The profile of this device is unverified and not (any more) confirmed: the button asks first. */
 function asksCheck(device: DeviceView): boolean {
   return ["unconfirmed", "firmware_changed"].includes(device.profileCheck);
+}
+
+/** A verified profile has nothing to check, but its device may still go wrong: another model of the
+ * series, another firmware. */
+function reportsProfile(device: DeviceView): boolean {
+  return device.profileCheck !== "not_required" || device.feedback === "profile";
+}
+
+function profileOffer(device: DeviceView): string {
+  if (device.profileCheck === "not_required") return "feedback.device.offer";
+  return asksCheck(device) ? "feedback.offer_check" : "feedback.offer";
 }
 
 /** The current values of the device, to compare with its display: valid numbers other than 0. */
@@ -307,13 +319,13 @@ function stateText(device: DeviceView): string {
           </ul>
           <DeviceActions :device="device" :values-open="valuesOpen.has(device.uid)" @toggle-values="toggleValues(device.uid)" @opened="valuesClosed(device.uid)">
             <button
-              v-if="device.profileCheck !== 'not_required'"
+              v-if="reportsProfile(device)"
               class="btn"
               type="button"
               :data-test="`profile-feedback-${device.uid}`"
               @click="feedbackFor = device.uid"
             >
-              {{ t(asksCheck(device) ? "feedback.offer_check" : "feedback.offer") }}
+              {{ t(profileOffer(device)) }}
             </button>
             <button
               v-if="device.feedback === 'message'"
@@ -322,7 +334,7 @@ function stateText(device: DeviceView): string {
               :data-test="`meter-feedback-${device.uid}`"
               @click="feedbackFor = device.uid"
             >
-              {{ t("feedback.meter.offer") }}
+              {{ t(isMeter(group.plugin) ? "feedback.meter.offer" : "feedback.device.offer") }}
             </button>
           </DeviceActions>
           <OutputControls :device="device" />
@@ -351,7 +363,8 @@ function stateText(device: DeviceView): string {
             :from-file="!device.editable"
             :rows="checkRows(device)"
             :input="feedbackInput(group.plugin, device)"
-            :initial-verdict="['confirmed', 'modified', 'firmware_changed'].includes(device.profileCheck) ? 'works' : 'fails'"
+            :initial-verdict="device.profileCheck === 'unconfirmed' ? 'fails' : 'works'"
+            :verified="device.profileCheck === 'not_required'"
             :load-raws="() => loadRaws(device.uid)"
             :load-day="() => deviceDay(device)"
             @close="feedbackFor = null"

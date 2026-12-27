@@ -27,6 +27,7 @@ let attachment: string | undefined;
 let link: unknown = null;
 let inUse: unknown = null;
 let editable = true;
+let feedback: string | null = null;
 
 async function open(state: string, record: unknown, states: unknown[] = [], entities: unknown[] = [], extra = {}) {
   const api = mockApi({
@@ -35,7 +36,7 @@ async function open(state: string, record: unknown, states: unknown[] = [], enti
     "GET /api/v1/entities": reply(200, { items: entities }),
     "GET /api/v1/states": reply(200, { items: states }),
     "GET /api/v1/integrations": reply(200, {
-      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment, link, profile_in_use: inUse, editable }],
+      items: [{ id: "a", plugin: "growatt", state: "running", profile_check_state: state, profile_check: record, attachment, link, profile_in_use: inUse, editable, feedback }],
     }),
     "GET /api/v1/ui/start": reply(200, START),
   });
@@ -58,6 +59,7 @@ beforeEach(() => {
   link = null;
   inUse = null;
   editable = true;
+  feedback = null;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -65,6 +67,22 @@ describe("the feedback on a profile in the list of devices", () => {
   it("is offered for a device with a profile check and not for the others", async () => {
     expect((await open("confirmed", RECORD)).find("[data-test=profile-feedback-d1]").exists()).toBe(true);
     expect((await open("not_required", null)).find("[data-test=profile-feedback-d1]").exists()).toBe(false);
+  });
+
+  it("is offered for a verified profile too, without asking for a check", async () => {
+    feedback = "profile";
+    inUse = { profile: "mic_min_tl_x", variant: "modbus", content_hash: "cd".repeat(32), model: "", firmware: "" };
+    const wrapper = await open("not_required", null);
+    const button = wrapper.get("[data-test=profile-feedback-d1]");
+    expect(button.text()).toBe("Rückmeldung zum Gerät geben");
+    await button.trigger("click");
+    const shown = wrapper.get("[data-test=feedback-dialog]").text();
+    expect(shown).not.toContain("als geprüft zu kennzeichnen");
+    expect(wrapper.find("[data-device=d1] .profile").exists()).toBe(false);
+    const text = wrapper.get("[data-test=feedback-preview]").text();
+    expect(text).toContain("Profil: mic_min_tl_x (Variante modbus)");
+    expect(text).toContain("Firmware: GH1.0"); // from the device registry
+    expect(instance(wrapper.get("[data-test=feedback-verdict-works]").element, HTMLInputElement).checked).toBe(true);
   });
 
   it("opens a report with the profile of the record and without the name of the device", async () => {

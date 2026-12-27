@@ -146,13 +146,16 @@ class InstanceFacts:
 
     def profile_in_use(self, instance_id: str) -> dict[str, str] | None:
         """The profile an instance reads with, for a report on it: key, variant, content hash,
-        and model and firmware as the device told them (empty before it answered). None for an
-        unknown instance or one without a chosen profile."""
+        and model and firmware as the device told them (empty before it answered). Without a
+        chosen profile it is the one the plugin learned from the device; None for an unknown
+        instance or one without either."""
         inst = self._instances.get(instance_id)
         if inst is None or inst.candidate is None:
             return None
         profiles = instance_profiles(inst.config.device_profile, inst.candidate.profiles)
         profile, variant = chosen_profile(inst.config, profiles)
+        if (profile is None or variant is None) and inst.context is not None:
+            profile, variant = inst.context.learned_profile or (None, None)
         if profile is None or variant is None:
             return None
         report = None if inst.identity is None else inst.identity.report
@@ -180,11 +183,14 @@ class InstanceFacts:
         return inst.config.profile_file, inst.config.profile_newer
 
     def feedback_kind(self, instance_id: str) -> str | None:
-        """What a report on this instance is about: `profile` for a profile that is checked at
-        the device, `message` for what a plugin received itself, otherwise nothing."""
+        """What a report on this instance is about: `profile` for the profile it reads with,
+        verified or not, `message` for what a plugin received itself, otherwise nothing. A
+        profile that is checked at the device goes before a message, a verified one after it."""
         if self.profile_check_state(instance_id) != STATE_NOT_REQUIRED:
             return "profile"
-        return None if self._reporter(instance_id) is None else "message"
+        if self._reporter(instance_id) is not None:
+            return "message"
+        return None if self.profile_in_use(instance_id) is None else "profile"
 
     def _reporter(self, instance_id: str) -> Callable[[], Mapping[str, Any] | None] | None:
         """The report method of a running instance of a built-in plugin. A foreign plugin is

@@ -75,7 +75,7 @@ Die Alarme meldet das BMS als Bits in sieben Bytes; confluxius zeigt jedes Byte 
 
 ### Fronius-Anlagen
 
-Fronius-Anlagen werden über die **Solar API** gelesen (HTTP im Netzwerk), **nie beschrieben**. Das Plugin stammt allein aus den Unterlagen von Fronius und ist **ungeprüft**: Es wurde an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einen Wert mit der Weboberfläche oder der App von Fronius. Rückmeldungen sind besonders willkommen.
+Fronius-Anlagen werden über die **Solar API** gelesen (HTTP im Netzwerk), **nie beschrieben**. Das Plugin stammt allein aus den Unterlagen von Fronius und ist **ungeprüft**: Es wurde an keinem Gerät ausprobiert. Vergleichen Sie nach dem Anlegen einen Wert mit der Weboberfläche oder der App von Fronius. Rückmeldungen sind besonders willkommen: in der Geräteliste über **Rückmeldung zum Gerät geben**.
 
 #### Unterstützte Anlagen
 
@@ -325,7 +325,7 @@ Wechselrichter von **MPP Solar** und **Voltronic** mit dem Protokoll **PI30** (A
 
 ### SMA-Wechselrichter
 
-SMA-Geräte werden über Modbus TCP (Netzwerk) gelesen, **nie beschrieben**. Die Profile stammen allein aus den Registerlisten von SMA und sind **ungeprüft**: Kein Profil wurde bisher an einem Gerät ausprobiert. Der Assistent verlangt nach dem Test den Vergleich eines Werts mit dem Display, der Weboberfläche oder der App des Geräts (siehe „Geräte mit einem ungeprüften Profil“). Rückmeldungen dazu sind besonders willkommen.
+SMA-Geräte werden über Modbus TCP (Netzwerk) gelesen, **nie beschrieben**. Die Profile stammen allein aus den Registerlisten von SMA und sind **ungeprüft**: Kein Profil wurde bisher an einem Gerät ausprobiert. Nach dem Test fragt der Assistent, ob Display, Weboberfläche oder App des Geräts ungefähr dieselben Werte zeigen; die Prüfung ist freiwillig (siehe „Geräte mit einem ungeprüften Profil“). Rückmeldungen dazu sind besonders willkommen.
 
 #### Unterstützte Geräte
 
@@ -655,7 +655,7 @@ Weil kein Gerät zum Vergleich vorlag, ist unbekannt, ob die Energie nach 9999 k
 
 ### SMA Energy Meter und Sunny Home Manager
 
-Der **SMA Energy Meter** (EMETER-10 sowie die Fassungen 1.0 und 2.0) und der **Sunny Home Manager 2.0** senden ihre Messwerte ungefragt in Ihr Heimnetz, per **Multicast** an die Gruppe `239.12.255.254`, Port 9522 (Speedwire). confluxius hört dort nur zu: Es **sendet nie** etwas an den Zähler und schreibt nichts in ihn. Das Profil ist **im Feld getestet**: Ein Anwender hat es im Dezember 2026 mit confluxius 0.7.1 an einem **EMETER-10** (Firmware 1.2.4.R) gelesen und Bezug, Zählerstand sowie Spannung, Strom und Leistung je Phase mit einer anderen Ablesung (evcc) verglichen; sie stimmten überein. Die **Einspeisung** ist an einem Gerät noch nicht bestätigt. Der EMETER-10 sendet **keine Netzfrequenz**; dieser Wert bleibt bei ihm leer. Einen eigenen Prüfschritt gibt es bei diesem Zähler nicht. In der Geräteliste gibt es die **Rückmeldung zum Profil**. Vergleichen Sie die Werte mit der Anzeige des Zählers oder der SMA-Weboberfläche.
+Der **SMA Energy Meter** (EMETER-10 sowie die Fassungen 1.0 und 2.0) und der **Sunny Home Manager 2.0** senden ihre Messwerte ungefragt in Ihr Heimnetz, per **Multicast** an die Gruppe `239.12.255.254`, Port 9522 (Speedwire). confluxius hört dort nur zu: Es **sendet nie** etwas an den Zähler und schreibt nichts in ihn. Das Profil ist **im Feld getestet**: Ein Anwender hat es im Dezember 2026 mit confluxius 0.7.1 an einem **EMETER-10** (Firmware 1.2.4.R) gelesen und Bezug, Zählerstand sowie Spannung, Strom und Leistung je Phase mit einer anderen Ablesung (evcc) verglichen; sie stimmten überein. Die **Einspeisung** ist an einem Gerät noch nicht bestätigt. Der EMETER-10 sendet **keine Netzfrequenz**; dieser Wert bleibt bei ihm leer. Einen eigenen Prüfschritt gibt es bei diesem Zähler nicht. In der Geräteliste gibt es **Rückmeldung zum Gerät geben**. Vergleichen Sie die Werte mit der Anzeige des Zählers oder der SMA-Weboberfläche.
 
 #### Voraussetzungen
 
@@ -815,7 +815,7 @@ Das Passwort geht vom Browser nur an die Aufrufe „Test“ und „Gerät anlege
 
 ## Geräte mit einem ungeprüften Profil
 
-Manche Geräteprofile stammen aus Herstellerunterlagen und sind noch an keinem Gerät geprüft. Ein solches Gerät wird trotzdem gleich gelesen, **beschrieben wird es nie**. Nach dem Test fragt der Assistent im freiwilligen Schritt **Prüfung**, ob Ihr Gerät (Display oder Hersteller-App) ungefähr dieselben Werte zeigt: „Ja, stimmt“ bestätigt das Profil an diesem Gerät, „Nein, stimmt nicht“ öffnet die Rückmeldung, „Später prüfen“ geht einfach weiter. Liefert das Gerät gerade keine Werte zum Vergleichen (nachts schweigen viele Wechselrichter), entfällt die Frage. Mit **Weiter** geht es immer mit diesem Profil weiter, auch wenn die Werte nicht stimmen oder das Gerät nicht antwortet; nach „Nein, stimmt nicht“ führt **Anderes Profil wählen** zurück zur Profilwahl, wenn das Gerät mehrere Profile hat. Nachholen können Sie die Prüfung jederzeit in der Geräteliste über **Rückmeldung zum Profil geben**.
+Manche Geräteprofile stammen aus Herstellerunterlagen und sind noch an keinem Gerät geprüft. Ein solches Gerät wird trotzdem gleich gelesen, **beschrieben wird es nie**. Nach dem Test fragt der Assistent im freiwilligen Schritt **Prüfung**, ob Ihr Gerät (Display oder Hersteller-App) ungefähr dieselben Werte zeigt: „Ja, stimmt“ bestätigt das Profil an diesem Gerät, „Nein, stimmt nicht“ öffnet die Rückmeldung, „Später prüfen“ geht einfach weiter. Liefert das Gerät gerade keine Werte zum Vergleichen (nachts schweigen viele Wechselrichter), entfällt die Frage. Mit **Weiter** geht es immer mit diesem Profil weiter, auch wenn die Werte nicht stimmen oder das Gerät nicht antwortet; nach „Nein, stimmt nicht“ führt **Anderes Profil wählen** zurück zur Profilwahl, wenn das Gerät mehrere Profile hat. Nachholen können Sie die Prüfung jederzeit in der Geräteliste über **Profil prüfen und Rückmeldung geben**.
 
 Die Bestätigung gilt nur für dieses Gerät und dieses Profil; sie ändert nichts am Lesen, nur an dem, was die Geräteliste dazu sagt. Ein Update des Programms ändert das Profil eines eingerichteten Geräts nicht (siehe „Profil eines Geräts anpassen“); ändert sich die Firmware, weist die Geräteliste auf eine neue Prüfung hin.
 
@@ -828,6 +828,14 @@ Im Schritt **Prüfung** bietet der Assistent die Schaltfläche **Rückmeldung zu
 **Rohdaten und die letzten 24 Stunden.** Stimmen Werte nicht, hilft, was das Gerät tatsächlich geliefert hat; deshalb liegen die Rohdaten jedem Bericht bei. Der Bericht nennt zu jedem Wert die Registeradresse oder Anfrage, den gelesenen Rohwert, den dekodierten Wert und das Ergebnis jeder Abfrage des letzten Lesedurchlaufs. Lassen sie sich nicht laden, steht im Bericht „Rohwerte: nicht verfügbar“. Läuft das Gerät schon eine Weile, folgen vor den Rohdaten die **Werte der letzten 24 Stunden** aus der Stundenstatistik: je Wert kleinster, mittlerer und größter Wert, bei Zählern der Zuwachs. Daran sieht man falsche Faktoren, Vorzeichen und stehende Zähler; bei einem gerade angelegten Gerät fehlt dieser Abschnitt. Nie enthalten sind: die Seriennummer, der Inhalt von Textfeldern, Netzwerkadressen, Zugangsdaten und Gerätenamen. Ihre Anmerkung steht vor diesen langen Abschnitten. Ein solcher Bericht ist meist zu lang für einen E-Mail-Link; scheitert das direkte Senden, nutzen Sie **Bericht kopieren** oder **Als Datei speichern**. Es wird nichts zusätzlich vom Gerät gelesen und nichts von selbst verschickt.
 
 **Rückmeldung zum Stromzähler.** Bei einem Stromzähler am Lesekopf (SML oder D0) bietet die Geräteliste **Rückmeldung zum Zähler geben** an. Der Bericht nennt zu jedem OBIS-Code den gesendeten Wert mit Skalierer und Einheit; **Telegramm beilegen** ist vorausgewählt und fügt das letzte Telegramm an. Die Zählernummer und jeder andere Text außer der Firmware sind darin unkenntlich gemacht. Beigelegt wird nur, was der Zähler seit dem letzten Start von confluxius gesendet hat. Senden können Sie ihn wie die Rückmeldung zum Profil: direkt oder per E-Mail.
+
+**Geräte mit einem geprüften Profil.** Auch dort gibt es in der Geräteliste **Rückmeldung zum Gerät geben**, mit demselben Bericht. Nutzen Sie sie, wenn Werte nicht stimmen, zum Beispiel bei einem anderen Modell der Reihe oder nach einem Firmware-Update. Eine Prüfung verlangt confluxius bei diesen Geräten nicht.
+
+**Shelly und Tasmota.** Diese Geräte haben keine Profildatei, confluxius lernt sie vom Gerät. Auch für sie gibt es **Rückmeldung zum Gerät geben**, mit den gelesenen Werten, ihren Rohwerten und dem Pfad in der Antwort des Geräts. Der Name des Geräts steht nicht darin. Trägt ein Tasmota-Sensor einen eigenen Namen oder einen Teil seiner Bluetooth-Adresse, steht dort `sensor_1`, `sensor_2` und so weiter.
+
+**Rückmeldung zu einer Fronius-Anlage.** Hier heißt die Schaltfläche in der Geräteliste **Rückmeldung zum Gerät geben**. Der Bericht nennt die gelesenen Werte mit dem Feld der Solar API, aus dem sie stammen, und den letzten Fehler. **Antworten des Geräts beilegen** ist vorausgewählt und fügt die letzten Antworten der Solar API an. Darin bleiben nur bekannte technische Felder lesbar; alles andere, zum Beispiel Seriennummern, Namen und Orte, ist durch `<text>` oder `<number>` ersetzt.
+
+**Ohne Rückmeldung.** Ein **MQTT-Gerät** hat keinen Bericht, denn seine Werte legen Sie selbst fest.
 
 Es wird nichts automatisch gesendet, und der Bericht enthält weder Seriennummern noch Netzwerkadressen, Gerätenamen oder Zugangsdaten. Auch in Modell, Firmware und Anmerkung werden Adressen und lange Kennungen entfernt. Prüfen Sie den Text trotzdem, bevor Sie ihn abschicken. Ob ein Profil danach als geprüft gilt, entscheidet der Entwickler; die Oberfläche ändert den Prüfstatus nie selbst.
 

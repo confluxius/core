@@ -5,6 +5,7 @@ import type { LinkFacts, RawValues } from "./api/types";
 import { hasPoint } from "./components/hasPoint";
 import type { DayStat } from "./dayReport";
 import { rawLines } from "./rawReport";
+import { hideSensors, privateSensors } from "./sensorNames";
 import type { EntityRecord, StateRecord } from "./stores/devices";
 
 export const FEEDBACK_ADDRESS = "profile@confluxius.com";
@@ -209,7 +210,8 @@ export function buildReport(input: ProfileReportInput): string {
   listed(compared.length ? "Weitere gelesene Werte:" : "Gelesene Werte:", further);
   if (input.warnings.length) lines.push("", `Warnungen der Identitätsprüfung: ${input.warnings.join(", ")}`);
   lines.push(...dayLines(input.day), ...rawPart(input));
-  return withNote(lines, input).join("\n");
+  const sensors = privateSensors(input.plugin, input.points.map((p) => p.point));
+  return hideSensors(withNote(lines, input).join("\n"), sensors);
 }
 
 function encoded(text: string): string | null {

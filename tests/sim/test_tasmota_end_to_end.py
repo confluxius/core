@@ -5,6 +5,7 @@ The simulator tells requests apart by their path only, so both read targets (`St
 checked in the unit tests."""
 
 import asyncio
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from confluxius.core.events import Event
 from confluxius.platform import GenericPlatform
 from confluxius.plugin_api import Quality
 from confluxius.simulator.http import HttpDevice, load_routes
+from confluxius.status import AppStatus
 from tests.ports import free_port
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "tasmota"
@@ -30,6 +32,19 @@ class QuietPlatform(GenericPlatform):
 
     def install_stop_handler(self, loop, callback):
         pass
+
+
+def check_report(app, point):
+    """What a feedback report gets: the raw values by path, and nothing that names the device."""
+    (device,) = app.registry.devices()
+    provider = AppStatus(app)
+    raws = provider.raw_values(device.uid)
+    assert raws["kind"] == "profile"
+    rows = {row["point"]: row for block in raws["blocks"] for row in block["points"]}
+    assert rows[point]["raw"] is not None and rows[point]["address"]["path"]
+    (info,) = provider.integrations()
+    assert info.feedback == "profile" and info.profile_check_state == "not_required"
+    assert MAC not in json.dumps([raws, info.profile_in_use]).upper()
 
 
 def test_a_tasmota_device_is_read_and_turns_unavailable_when_stopped(tmp_path):
@@ -69,6 +84,7 @@ def test_a_tasmota_device_is_read_and_turns_unavailable_when_stopped(tmp_path):
             assert set(states()) == {"relay_1", "ds18b20_temperature"}
             assert states()["relay_1"].value is False
             assert isinstance(states()["ds18b20_temperature"].value, Decimal)
+            check_report(app, "ds18b20_temperature")
             server.close()  # stop accepting, then cut the live keep-alive connections
             device.drop_connections()
             await asyncio.wait_for(server.wait_closed(), 30)

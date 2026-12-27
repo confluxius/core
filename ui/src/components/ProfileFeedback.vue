@@ -15,12 +15,14 @@ import { t } from "../text";
 import FeedbackSend from "./FeedbackSend.vue";
 
 /**
- * The report on an unverified profile: the person sees the whole text, adds a note and sends it
+ * The report on the profile of a device: the person sees the whole text, adds a note and sends it
  * by mail, copies it or saves it. Nothing is sent from here.
  */
 const props = defineProps<{
   input: Omit<ProfileReportInput, "verdict" | "note">;
   initialVerdict?: Verdict;
+  /** The profile is verified: the report is about this device, not about verifying the profile. */
+  verified?: boolean;
   /** Raw values that are already there (the connection test brought them). */
   raws?: RawValues | null;
   /** Fetches them when they are not there; they are always attached. */
@@ -38,6 +40,7 @@ watch(
     if (given) verdict.value = given;
   },
 );
+const title = computed(() => (props.verified ? "feedback.device.title" : "feedback.title"));
 const note = ref("");
 const root = ref<HTMLElement | null>(null);
 
@@ -96,12 +99,12 @@ onMounted(async () => {
     ref="root"
     class="feedback-dialog"
     role="dialog"
-    :aria-label="t('feedback.title')"
+    :aria-label="t(title)"
     data-test="feedback-dialog"
     @keydown.esc="emit('close')"
   >
-    <h3>{{ t("feedback.title") }}</h3>
-    <p>{{ t("feedback.lead") }}</p>
+    <h3>{{ t(title) }}</h3>
+    <p>{{ t(verified ? "feedback.lead_verified" : "feedback.lead") }}</p>
     <fieldset class="verdicts">
       <legend>{{ t("feedback.verdict") }}</legend>
       <label v-for="v in VERDICTS" :key="v">

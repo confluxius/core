@@ -4,6 +4,7 @@ The start script runs here as an ordinary user; its root part (chown, setpriv) i
 smoke test of the built image in the CI (tools/docker_smoke.sh)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -126,7 +127,7 @@ def test_compose_template():
 
 def test_dockerfile_basics():
     text = (DOCKER / "Dockerfile").read_text(encoding="utf-8")
-    assert "FROM python:3.13-slim" in text
+    assert re.search(r"^FROM python:3\.13-slim@sha256:[0-9a-f]{64}$", text, re.MULTILINE)
     assert "CONFLUXIUS_CONTAINER=1" in text
     assert "HEALTHCHECK" in text
     assert "EXPOSE 8470" in text

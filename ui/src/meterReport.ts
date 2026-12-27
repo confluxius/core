@@ -1,5 +1,5 @@
-/** The report on an electricity meter, as text. The platform has already taken the meter number
- * out of values and telegram; what a person or a name adds here goes through `scrub`. */
+/** The report on an electricity meter, or on a device whose plugin reports its last answers itself,
+ * as text. The platform has already taken the meter number out of values and telegram; what a person or a name adds here goes through `scrub`. */
 
 import type { MeterMessage, MeterValue } from "./api/types";
 import { FEEDBACK_ADDRESS, PASTE_HINT, VERDICT_WORD, fitsMail, scrub, withNote, type Verdict } from "./profileReport";
@@ -22,8 +22,44 @@ export interface MeterReportInput {
 /** DLMS unit codes the plugin reads. */
 const UNITS: Record<number, string> = { 8: "°", 27: "W", 30: "Wh", 33: "A", 35: "V", 44: "Hz" };
 const BYTES_PER_LINE = 32;
-const NO_TELEGRAM = "Bisher kein gültiges Telegramm empfangen.";
 const WITHHELD = "Telegramm nicht beigelegt (konnte nicht unkenntlich gemacht werden).";
+const FORMAT_NAME: Partial<Record<MeterMessage["format"], string>> = { solar_api: "Solar API" };
+const METERS = new Set(["meter", "sma_energy_meter"]);
+
+interface Words {
+  title: string;
+  subject: string;
+  none: string;
+  raw: string;
+  failed: string;
+}
+const METER_WORDS: Words = {
+  title: "Rückmeldung zum Zähler",
+  subject: "Zählerrückmeldung",
+  none: "Bisher kein gültiges Telegramm empfangen.",
+  raw: "Telegramm",
+  failed: "Nicht verarbeitete Telegramme",
+};
+const DEVICE_WORDS: Words = {
+  title: "Rückmeldung zum Gerät",
+  subject: "Geräterückmeldung",
+  none: "Bisher keine Antwort des Geräts empfangen.",
+  raw: "Antworten",
+  failed: "Fehlgeschlagene Abfragen",
+};
+
+/** Whether the message of a plugin comes from a meter that sends by itself; the others are asked. */
+export function isMeter(plugin: string | undefined): boolean {
+  return METERS.has(plugin || "meter");
+}
+
+function wordsOf(input: MeterReportInput): Words {
+  return isMeter(input.plugin) ? METER_WORDS : DEVICE_WORDS;
+}
+
+function formatName(message: MeterMessage): string {
+  return FORMAT_NAME[message.format] ?? message.format.toUpperCase();
+}
 
 /** `raw` × 10^`scaler` written out digit by digit; a number of a meter may be too long for a float. */
 function shift(raw: string, scaler: number): string {
@@ -45,9 +81,9 @@ function valueLine(v: MeterValue): string {
   return parts.join(" · ") + target;
 }
 
-function telegramLines(message: MeterMessage): string[] {
+function telegramLines(message: MeterMessage, words: Words): string[] {
   if (message.telegram === null) return [WITHHELD];
-  const head = `Telegramm (${message.size} Byte, empfangen ${message.received_at.slice(11, 19)} UTC):`;
+  const head = `${words.raw} (${message.size} Byte, empfangen ${message.received_at.slice(11, 19)} UTC):`;
   if (message.telegram_encoding === "text") return [head, message.telegram.replaceAll("\r", "").trimEnd()];
   const bytes = message.telegram.match(/.{1,2}/g) ?? [];
   const lines = [head];
@@ -55,10 +91,10 @@ function telegramLines(message: MeterMessage): string[] {
   return lines;
 }
 
-function counterLines(message: MeterMessage): string[] {
+function counterLines(message: MeterMessage, words: Words): string[] {
   const lines: string[] = [];
   if (message.dropped) lines.push(`Verworfene Telegramme: ${message.dropped}`);
-  if (message.failed) lines.push(`Nicht verarbeitete Telegramme: ${message.failed}`);
+  if (message.failed) lines.push(`${words.failed}: ${message.failed}`);
   return lines;
 }
 
@@ -70,19 +106,20 @@ function firmwareLines(message: MeterMessage | null | undefined): string[] {
 
 function messageLines(input: MeterReportInput): string[] {
   const message = input.message;
+  const words = wordsOf(input);
   if (message === undefined) return [];
-  if (message === null) return ["", NO_TELEGRAM];
-  const lines = ["", "Werte:", ...message.values.map(valueLine), ...counterLines(message)];
-  if (input.withTelegram) lines.push("", ...telegramLines(message));
+  if (message === null) return ["", words.none];
+  const lines = ["", "Werte:", ...message.values.map(valueLine), ...counterLines(message, words)];
+  if (input.withTelegram) lines.push("", ...telegramLines(message, words));
   return lines;
 }
 
 function head(input: MeterReportInput): string[] {
   const plugin = input.plugin || "meter";
-  const title = plugin === "meter" ? "Rückmeldung zum Stromzähler" : "Rückmeldung zum Zähler";
+  const title = plugin === "meter" ? "Rückmeldung zum Stromzähler" : wordsOf(input).title;
   return [
     `${title}: ${VERDICT_WORD[input.verdict]}`,
-    ...(input.message ? [`Format: ${input.message.format.toUpperCase()}`] : []),
+    ...(input.message ? [`Format: ${formatName(input.message)}`] : []),
     `Programmversion: ${input.programVersion}`,
     ...(input.pluginVersion ? [`Plugin: ${plugin} ${input.pluginVersion}`] : []),
     ...firmwareLines(input.message),
@@ -96,8 +133,8 @@ export function buildMeterReport(input: MeterReportInput): string {
 
 /** The subject of the mail, the same when the website sends it. */
 export function meterSubject(input: MeterReportInput): string {
-  const format = input.message ? `: ${input.message.format.toUpperCase()}` : "";
-  return `Zählerrückmeldung${format} – ${VERDICT_WORD[input.verdict]}`;
+  const format = input.message ? `: ${formatName(input.message)}` : "";
+  return `${wordsOf(input).subject}${format} – ${VERDICT_WORD[input.verdict]}`;
 }
 
 export function meterMailtoLink(input: MeterReportInput): string {

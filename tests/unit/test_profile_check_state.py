@@ -182,8 +182,8 @@ def test_the_host_names_the_kind_of_feedback():
     host, _ = state_of(profile_obj=UNVERIFIED)
     assert host.facts.feedback_kind("inst") == "profile"
     assert host.facts.feedback_kind("nothing") is None
-    host, _ = state_of()
-    assert host.facts.feedback_kind("inst") is None
+    host, _ = state_of()  # a verified profile: nothing to check, but it may still go wrong
+    assert host.facts.feedback_kind("inst") == "profile"
 
 
 def test_the_listing_carries_the_kind_of_feedback():
@@ -238,7 +238,7 @@ def test_a_built_in_plugin_with_the_method_reports_a_message():
 
 def test_a_foreign_plugin_is_never_asked(tmp_path, monkeypatch):
     monkeypatch.setattr(Reporting, "calls", 0)
-    assert while_running(Reporting, tmp_path / "meter", ask_both) == (None, None)
+    assert while_running(Reporting, tmp_path / "meter", ask_both) == ("profile", None)
     assert Reporting.calls == 0
 
 

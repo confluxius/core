@@ -4,7 +4,7 @@
 it, whether its length is declared or not: the routes read a body whole into memory. The upload
 of a restore has its own limit and is left out.
 
-`AttemptMiddleware` counts the attempts at a password or a setup code per client address. A
+`AttemptMiddleware` counts the attempts at a password or a setup code per client (`client_key`). A
 right one gives its attempt back, so only wrong ones use up the bucket; a full bucket answers
 429 before the password is checked. That keeps the one password derivation of the platform
 free for others, and makes guessing slow.
@@ -12,6 +12,7 @@ free for others, and makes guessing slow.
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import time
 from collections import OrderedDict
@@ -64,6 +65,22 @@ async def _answer(
         await response(scope, receive, send)
     except Exception:  # noqa: BLE001, S110 - the client may be gone
         pass
+
+
+def client_key(address: str) -> str:
+    """The client as a limit counts it: an IPv6 address by its /64 network, since one device can
+    take any address in it; an IPv4 address (also written as IPv6) as it is."""
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(parsed, ipaddress.IPv4Address):
+        return address
+    if parsed.ipv4_mapped is not None:
+        return str(parsed.ipv4_mapped)
+    if parsed.is_loopback:
+        return address
+    return f"{ipaddress.IPv6Address(int(parsed) >> 64 << 64)}/64"
 
 
 def _method(scope: Scope) -> str:
@@ -127,7 +144,7 @@ class _Bucket:
 
 
 class AttemptLimiter:
-    """A token bucket per client address: `capacity` attempts, one more every
+    """A token bucket per client: `capacity` attempts, one more every
     `refill_seconds`. At most `max_clients` addresses are remembered; when one more comes,
     full buckets go first (they hold nothing), then the oldest."""
 
@@ -185,7 +202,7 @@ class AttemptLimiter:
 
 
 class AttemptMiddleware:
-    """Pure ASGI. Counts the requests of `ATTEMPT_ROUTES` per client address; an answer
+    """Pure ASGI. Counts the requests of `ATTEMPT_ROUTES` per client; an answer
     below 400 gives the attempt back."""
 
     def __init__(
@@ -200,7 +217,7 @@ class AttemptMiddleware:
             await self.app(scope, receive, send)
             return
         client = scope.get("client")
-        key = client[0] if client else ""
+        key = client_key(client[0]) if client else ""
         wait = self.limiter.take(key)
         if wait is not None:
             seconds = max(1, math.ceil(wait))

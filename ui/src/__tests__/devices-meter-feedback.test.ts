@@ -26,13 +26,13 @@ const MESSAGE = {
 };
 const RAW = "GET /api/v1/devices/d1/raw-values";
 
-async function open(feedback: string | null, raws: Response = reply(200, { kind: "message", message: MESSAGE })) {
+async function open(feedback: string | null, raws: Response = reply(200, { kind: "message", message: MESSAGE }), plugin = "meter") {
   const api = mockApi({
-    "GET /api/v1/devices": reply(200, DEVICES),
+    "GET /api/v1/devices": reply(200, { items: DEVICES.items.map((d) => ({ ...d, integration: plugin })) }),
     "GET /api/v1/entities": reply(200, { items: [] }),
     "GET /api/v1/states": reply(200, { items: [] }),
     "GET /api/v1/integrations": reply(200, {
-      items: [{ id: "z", plugin: "meter", state: "running", profile_check_state: "not_required", feedback }],
+      items: [{ id: "z", plugin, state: "running", profile_check_state: "not_required", feedback }],
     }),
     "GET /api/v1/ui/start": reply(200, START),
     [RAW]: raws,
@@ -96,5 +96,16 @@ describe("the feedback on an electricity meter", () => {
     expect(wrapper.find("[data-test=feedback-raws-failed]").exists()).toBe(true);
     expect(preview(wrapper)).not.toContain("Telegramm");
     expect(wrapper.find("[data-test=meter-none]").exists()).toBe(false);
+  });
+
+  it("speaks of the device where the plugin is no meter", async () => {
+    const { wrapper } = await open("message", undefined, "fronius");
+    const button = wrapper.get("[data-test=meter-feedback-d1]");
+    expect(button.text()).toBe("Rückmeldung zum Gerät geben");
+    await button.trigger("click");
+    await flushPromises();
+    const shown = wrapper.get("[data-test=feedback-dialog]").text();
+    expect(shown).toContain("Antworten des Geräts beilegen");
+    expect(shown).not.toMatch(/Stromzähler|Telegramm beilegen/);
   });
 });

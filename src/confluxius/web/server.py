@@ -10,6 +10,8 @@ from pathlib import Path
 import uvicorn
 from starlette.types import ASGIApp
 
+from confluxius.web.connections import PatientProtocol, Seats, listen
+
 log = logging.getLogger(__name__)
 
 
@@ -42,7 +44,7 @@ class WebServer:
             port=port,
             lifespan="off",
             ws="none",
-            http="h11",
+            http=PatientProtocol,
             log_config=None,
             access_log=False,
             server_header=False,
@@ -55,6 +57,7 @@ class WebServer:
         for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
             logging.getLogger(name).setLevel(logging.CRITICAL + 1)
         self._server = _Server(config)
+        self.seats = Seats()
 
     @property
     def started(self) -> bool:
@@ -76,10 +79,15 @@ class WebServer:
     async def run(self) -> None:
         """Serve until request_exit() is called; raises WebStartFailed if it cannot listen."""
         try:
-            await self._server.serve()
-        except SystemExit:  # uvicorn calls sys.exit(3) when it cannot bind
+            sockets = await listen(self._host, self._port, self.seats)
+        except OSError:
             log.error("web server cannot listen on %s:%d", self._host, self._port)
             raise WebStartFailed from None
+        try:
+            await self._server.serve(sockets=sockets)
+        finally:
+            for sock in sockets:  # uvicorn closes them itself unless it was cancelled
+                sock.close()
 
     def request_exit(self) -> None:
         """Ask the server to close its connections and sockets and return from run()."""

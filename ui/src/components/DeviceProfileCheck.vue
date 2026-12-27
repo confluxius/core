@@ -26,6 +26,8 @@ const props = defineProps<{
   rows: CompareRow[];
   input: Omit<ProfileReportInput, "verdict" | "note">;
   initialVerdict: Verdict;
+  /** The profile is verified: the report is about this device, not about verifying the profile. */
+  verified?: boolean;
   loadRaws: () => Promise<RawValues>;
   loadDay: () => Promise<DayStat[]>;
 }>();
@@ -100,6 +102,7 @@ async function answer(given: "yes" | "no" | "later"): Promise<void> {
       v-if="!asking || replied"
       :input="input"
       :initial-verdict="verdict"
+      :verified="verified"
       :load-raws="loadRaws"
       :load-day="loadDay"
       @close="emit('close')"

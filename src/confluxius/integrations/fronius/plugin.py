@@ -18,6 +18,7 @@ from confluxius.integrations.fronius.answers import (
     parse_inverters,
 )
 from confluxius.integrations.fronius.catalog import Plant, build, learn, raws
+from confluxius.integrations.fronius.feedback import Answer, message
 from confluxius.plugin_api import (
     Attachment,
     CommunicationError,
@@ -33,6 +34,7 @@ from confluxius.plugin_api import (
     Quality,
     Setup,
 )
+from confluxius.plugin_api.http import HttpResponse
 from confluxius.plugin_api.profile import DeviceProfile
 
 FLOW = "/solar_api/v1/GetPowerFlowRealtimeData.fcgi"
@@ -51,7 +53,7 @@ def _parse(body: bytes) -> object:
     try:
         return json.loads(body)
     except (ValueError, RecursionError):
-        raise BadAnswer("frame_error") from None
+        return None
 
 
 class Fronius(DeviceIntegration):
@@ -97,6 +99,8 @@ class Fronius(DeviceIntegration):
         self._silent: set[str] = set()  # points already published as unavailable
         self._attempted = False
         self._last_error: str | None = None
+        self._answers: dict[str, Answer] = {}  # the last one per request, for a feedback report
+        self._failed_total = 0  # rounds without values
         self._logged: set[str] = set()  # codes logged in the current failure streak
         self._info_logged: set[str] = set()  # the same for the inverter info
 
@@ -114,6 +118,11 @@ class Fronius(DeviceIntegration):
             return {}
         model = self._discovery.model if self._discovery else ""
         return {"last_error": self._last_error, "model": model, "firmware": self._firmware}
+
+    def feedback_message(self) -> Mapping[str, Any] | None:
+        """The last answers for a feedback report, without serial numbers, names and places;
+        None before the first one."""
+        return message(self._answers, self.describe(), failed=self._failed_total)
 
     async def run(self) -> None:
         try:
@@ -146,13 +155,28 @@ class Fronius(DeviceIntegration):
             self._attempted = True
 
     async def _fetch(self, path: str) -> object:
-        async with self.context.connection().transaction(Priority.SCHEDULED) as client:
-            response = await client.get(path)
+        try:
+            async with self.context.connection().transaction(Priority.SCHEDULED) as client:
+                response = await client.get(path)
+        except CommunicationError as error:
+            self._answers[path] = Answer(self.context.utc_now(), error=error.code)
+            raise
+        document = self._remember(path, response)
         if response.status == 404 and _DISABLED in response.body.lower():
             raise BadAnswer("solar_api_disabled")
         if response.status != 200:
             raise CommunicationError("device_exception")
-        return _parse(response.body)
+        if document is None:
+            raise BadAnswer("frame_error")
+        return document
+
+    def _remember(self, path: str, response: HttpResponse) -> object:
+        """Keep the answer for a feedback report; its JSON, or None if it is none."""
+        document = _parse(response.body)
+        self._answers[path] = Answer(
+            self.context.utc_now(), response.status, len(response.body), document
+        )
+        return document
 
     async def _describe_plant(self, flow: Flow) -> None:
         """Ask for the inverters and the logger and take over what they add."""
@@ -212,6 +236,7 @@ class Fronius(DeviceIntegration):
         self._logged.clear()
 
     def _failed(self, code: str) -> None:
+        self._failed_total += 1
         self._last_error = code
         if code not in self._logged:  # once per code and streak
             self._logged.add(code)

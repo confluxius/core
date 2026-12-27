@@ -299,6 +299,8 @@ class HostContext:
         self._device_keys: set[str] = set()
         self._device_uids: set[str] = set()  # devices this instance registered
         self._profile_device: str | None = None  # device of the last `use_profile`
+        # what the last `use_profile` handed over, for a report on the device
+        self.learned_profile: tuple[DeviceProfile, ProfileVariant] | None = None
         self._feeds: list[_Feed] = []
         self._closed = False
         # the instance that registered a device; alone, only this instance is known
@@ -409,6 +411,7 @@ class HostContext:
         if chosen is None:
             raise PluginError("unknown_variant")
         uid = self.register_device(discovery)
+        self.learned_profile = (profile, chosen)
         previous, self._profile_device = self._profile_device, uid
         if previous is not None and previous != uid:
             self._retire_device(previous)

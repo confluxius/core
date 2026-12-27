@@ -1,5 +1,6 @@
 """A tag publishes a release only after the tests of the CI have passed on that very commit."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -108,3 +109,11 @@ def test_no_example_plugin_names_a_windows_platform():
     assert manifests
     for manifest in manifests:
         assert "windows" not in manifest.read_text(encoding="utf-8"), manifest
+
+
+def test_every_action_is_fixed_to_a_commit():
+    for name in ("ci.yml", "release.yml"):
+        for job in _load(name)["jobs"].values():
+            for used in [job.get("uses"), *(step.get("uses") for step in job.get("steps", []))]:
+                if used is not None and not used.startswith("./"):
+                    assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", used), f"{name}: {used}"

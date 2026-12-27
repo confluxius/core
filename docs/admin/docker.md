@@ -82,6 +82,8 @@ Ein neues Image ändert nur das Programm. Konfiguration, Daten und Sicherungen b
 - **Docker Compose:** im Ordner der `compose.yaml` `docker compose pull && docker compose up -d`.
 - **Synology:** Container Manager → „Projekt“ → `confluxius` → „Aktion“ → „Erstellen“. Der Container Manager lädt dabei das neue Image und startet den Container damit neu.
 
+Versionen dürfen Sie dabei überspringen; confluxius stellt die Datenbanken beim ersten Start selbst um. Anders als `install.sh` legt Docker vor dem Update **keine Sicherung** an: Laden Sie vorher auf der Seite „Sicherung“ eine herunter.
+
 Ein älteres Image auf neue Daten zu setzen, geht nicht in jedem Fall: Hat eine neue Version die Datenbank umgestellt, startet eine ältere nicht mehr. Wollen Sie zurück, spielen Sie eine [Sicherung](sicherung.md) aus der Zeit vor dem Update ein.
 
 ## Meldungen im Protokoll

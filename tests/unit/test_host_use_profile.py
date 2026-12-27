@@ -182,3 +182,25 @@ def test_use_profile_for_another_device_retires_the_old_one():
     assert all(not registry.entity(uid).orphaned for uid in new)
     ctx.publish("B", second.entities[0].point, Decimal(2))
     assert states.get(new[0]).quality is Quality.VALID
+
+
+def test_the_learned_profile_is_what_a_report_names():
+    host, clock = build(Learner, Scheduler())
+    inst = host._instances["inst"]
+    inst.config = replace(inst.config, profile=None)
+    assert host.facts.feedback_kind("inst") is None  # nothing learned yet
+
+    async def scenario():
+        task = asyncio.create_task(host.run())
+        await clock.advance(0)
+        found = host.facts.feedback_kind("inst"), host.facts.profile_in_use("inst")
+        checked = host.facts.profile_check_state("inst")
+        await host.stop(clock.monotonic() + 5)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return found, checked
+
+    (kind, used), checked = asyncio.run(scenario())
+    assert kind == "profile"
+    assert (used["profile"], used["variant"]) == (PROFILE.key, "modbus")
+    assert checked == "not_required"  # nobody is asked to verify it

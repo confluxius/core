@@ -2,12 +2,12 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import type { MeterMessage, RawValues } from "../api/types";
 import "../feedback.css";
-import { buildMeterReport, meterMailtoLink, meterSubject, type MeterReportInput } from "../meterReport";
+import { buildMeterReport, isMeter, meterMailtoLink, meterSubject, type MeterReportInput } from "../meterReport";
 import { fitsMail, type Verdict } from "../profileReport";
 import { t } from "../text";
 import FeedbackSend from "./FeedbackSend.vue";
 
-/** The report on an electricity meter with its last telegram. */
+/** The report on an electricity meter with its last telegram, or on a device with its last answers. */
 const props = defineProps<{
   /** The plugin of the device the report is about. */
   plugin?: string;
@@ -17,6 +17,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 
+const meter = isMeter(props.plugin);
+const texts = meter ? "feedback.meter" : "feedback.device";
 const verdict = ref<Verdict>("works");
 const note = ref("");
 // ticked from the start: without the telegram the report says little
@@ -65,12 +67,12 @@ onMounted(async () => {
     ref="root"
     class="feedback-dialog"
     role="dialog"
-    :aria-label="t('feedback.meter.title')"
+    :aria-label="t(`${texts}.title`)"
     data-test="feedback-dialog"
     @keydown.esc="emit('close')"
   >
-    <h3>{{ t("feedback.meter.title") }}</h3>
-    <p>{{ t("feedback.meter.lead") }}</p>
+    <h3>{{ t(`${texts}.title`) }}</h3>
+    <p>{{ t(`${texts}.lead`) }}</p>
     <fieldset class="verdicts">
       <legend>{{ t("feedback.verdict") }}</legend>
       <label v-for="v in VERDICTS" :key="v">
@@ -82,19 +84,19 @@ onMounted(async () => {
     <textarea id="meter-note" v-model="note" rows="3" data-test="feedback-note"></textarea>
     <label class="attach">
       <input v-model="withTelegram" type="checkbox" data-test="feedback-telegram" />
-      {{ t("feedback.meter.telegram") }}
+      {{ t(`${texts}.telegram`) }}
     </label>
     <p v-if="loading" class="help" role="status">{{ t("feedback.raws_loading") }}</p>
     <p v-if="loadError" class="note bad" role="alert" data-test="feedback-raws-failed">{{ t("feedback.raws_failed") }}</p>
-    <p v-if="message === null" class="note" role="status" data-test="meter-none">{{ t("feedback.meter.none") }}</p>
+    <p v-if="message === null" class="note" role="status" data-test="meter-none">{{ t(`${texts}.none`) }}</p>
     <pre class="data preview" data-test="feedback-preview">{{ report }}</pre>
     <p class="help">{{ t("feedback.privacy") }}</p>
     <FeedbackSend
       :report="report"
       :mail="mail"
       :fits="fits"
-      file-name="zaehlerrueckmeldung.txt"
-      kind="meter"
+      :file-name="meter ? 'zaehlerrueckmeldung.txt' : 'geraeterueckmeldung.txt'"
+      :kind="meter ? 'meter' : 'profile'"
       :subject="meterSubject(full)"
       @close="emit('close')"
     />
