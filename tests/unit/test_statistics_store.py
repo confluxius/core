@@ -1,10 +1,11 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from confluxius.core.statistics import StatRow
+from confluxius.core.statistics import HourRow, StatRow
 from confluxius.storage.database import Database
-from confluxius.storage.statistics import StatisticsStore
+from confluxius.storage.statistics import StatisticsStore, _Changes
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 HOUR = 3600 * 10
@@ -379,3 +380,50 @@ def test_the_balance_reads_several_entities_and_computes_in_the_database_thread(
         "c": (HOUR, HOUR),
     }
     assert seen["thread"] == "balance-test-db"
+
+
+def test_the_store_names_the_earliest_hour_written_since_a_token(tmp_path):
+    async def body(db, store):
+        first, _ = store.changed_from(0)
+        seen = []
+        for start in (HOUR, HOUR * 3, HOUR * 2):
+            store.write([row(start=start)])
+            await store.count()
+            seen.append(store.changed_from(first)[1])
+        token, _ = store.changed_from(first)
+        return first, seen, store.changed_from(token), store.changed_from(1)
+
+    first, seen, quiet, later = run_with_store(tmp_path / "a.db", body)
+    assert first == 0
+    assert seen == [HOUR] * 3
+    assert quiet == (3, None)
+    assert later == (3, HOUR * 2)
+
+
+def test_very_many_written_hours_only_make_the_answer_earlier():
+    changes = _Changes()
+    for hour in range(3000):
+        changes.add(hour)
+    assert changes.since(2999) == (3000, 2999)
+    assert changes.since(500)[1] <= 500
+    assert len(changes._entries) <= 1000
+
+
+def test_only_the_wanted_fields_of_several_entities_are_read(tmp_path):
+    full = row(increase=Decimal(3), energy_positive=Decimal(5), energy_negative=Decimal(7))
+
+    async def body(db, store):
+        store.write([full, replace(full, entity_uid="e2")])
+        wanted = {
+            "e1": {"increase"},
+            "e2": {"energy_positive", "energy_negative"},
+            "e3": {"increase"},
+        }
+        return await store.read_hours_of(wanted, 0, 10**9)
+
+    found = run_with_store(tmp_path / "a.db", body)
+    assert found["e1"] == [HourRow(HOUR, 3600, 3_600_000, increase=Decimal(3))]
+    assert found["e2"] == [
+        HourRow(HOUR, 3600, 3_600_000, energy_positive=Decimal(5), energy_negative=Decimal(7))
+    ]
+    assert found["e3"] == []

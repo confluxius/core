@@ -7,7 +7,7 @@ before power, then a directed before a signed role)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
@@ -18,7 +18,7 @@ from typing import Literal
 from confluxius.core.processing.specs import UNIT_FACTORS
 from confluxius.core.registry import EntityRecord
 from confluxius.core.state import State
-from confluxius.core.statistics import PERIODS, StatRow
+from confluxius.core.statistics import PERIODS, HourRow, StatRow
 from confluxius.core.suncalendar import SunCalendar
 from confluxius.plugin_api.vocabulary import NONE
 
@@ -51,6 +51,7 @@ _FEEDS: Mapping[str, tuple[tuple[str, str], ...]] = {
 _SIGNED = frozenset({"grid_power", "battery_power"})
 
 Kind = Literal["counter", "power"]
+Row = StatRow | HourRow
 Spans = Mapping[str, tuple[int, int]]  # the first and the last hour of an entity with a row
 
 
@@ -252,6 +253,12 @@ def _utc_text(start: int) -> str:
 _KEY_FORMAT = {"day": "%Y-%m-%d", "month": "%Y-%m", "year": "%Y"}
 
 
+def is_dark(calendar: SunCalendar) -> Callable[[int], bool]:
+    """Whether nothing can be expected from the sun in the hour that starts at a time (s)."""
+    return _Night(calendar)
+
+
+DAY = 86_400
 TWILIGHT = timedelta(hours=1)  # an inverter may still sleep this long after sunrise
 
 
@@ -315,7 +322,7 @@ def _catch_up(starts: Sequence[int]) -> set[int]:
 
 def _measured(
     sources: Sequence[Source],
-    rows: Mapping[str, Mapping[int, StatRow]],
+    rows: Mapping[str, Mapping[int, Row]],
     grid: Sequence[int],
     night: _Night | None,
     spans: Spans | None,
@@ -325,8 +332,14 @@ def _measured(
         if source.kind == "counter":
             found.catch_up |= _catch_up(sorted(rows.get(source.entity_uid, {})))
     quantity = sources[0].quantity
+    everyone = [life.source for life in found.lives]
+    all_there = bool(grid) and all(
+        life.first <= grid[0] and grid[-1] <= life.last for life in found.lives
+    )
     for hour in grid:
-        present = [life.source for life in found.lives if life.meets(hour, hour)]
+        present = everyone
+        if not all_there:
+            present = [life.source for life in found.lives if life.meets(hour, hour)]
         found.expected[hour] = len(present)
         if present:
             found.values[hour], found.valid_ms[hour] = _hour_total(present, rows, hour, night)
@@ -344,7 +357,7 @@ def _without_source(quantity: str, hour: int, night: _Night | None) -> Decimal |
 
 def _hour_total(
     sources: Sequence[Source],
-    rows: Mapping[str, Mapping[int, StatRow]],
+    rows: Mapping[str, Mapping[int, Row]],
     hour: int,
     night: _Night | None,
 ) -> tuple[Decimal | None, int]:
@@ -497,7 +510,7 @@ def _offset(hour: int, zone: tzinfo) -> int:
 
 def balance_periods(
     assignment: Assignment,
-    rows: Mapping[str, Sequence[StatRow]],
+    rows: Mapping[str, Sequence[Row]],
     start_s: int,
     end_s: int,
     period: str,
@@ -517,6 +530,33 @@ def balance_periods(
     A quantity without any source in a period is `not_assigned` there."""
     if period not in PERIODS:
         raise ValueError(f"unknown period {period!r}")
+    table = _hour_table(assignment, rows, start_s, end_s, calendar, spans)
+    return _grouped(table, _period_groups(rows, table.grid, period, zone))
+
+
+@dataclass(frozen=True, slots=True)
+class _HourTable:
+    """Every quantity per hour of a window; the periods only sum it up."""
+
+    grid: list[int]
+    per: dict[str, _Hours | None]
+    calculated: _Hours | None
+    night: _Night | None
+    rows: Mapping[str, Mapping[int, Row]]
+
+    @property
+    def located(self) -> bool:
+        return self.night is not None
+
+
+def _hour_table(
+    assignment: Assignment,
+    rows: Mapping[str, Sequence[Row]],
+    start_s: int,
+    end_s: int,
+    calendar: SunCalendar | None,
+    spans: Spans | None,
+) -> _HourTable:
     first = -(-start_s // HOUR) * HOUR
     grid = list(range(first, end_s - HOUR + 1, HOUR))
     by_hour = {uid: {r.period_start: r for r in found} for uid, found in rows.items()}
@@ -525,12 +565,276 @@ def balance_periods(
     for quantity in QUANTITIES:
         sources = assignment.sources.get(quantity, [])
         per[quantity] = _measured(sources, by_hour, grid, night, spans) if sources else None
-    calculated = _calculated_house(per, grid)
-    groups = _period_groups(rows, grid, period, zone)
+    return _HourTable(grid, per, _calculated_house(per, grid), night, by_hour)
+
+
+def _grouped(table: _HourTable, groups: Mapping[str, Sequence[int]]) -> list[BalancePeriod]:
     return [
-        _balance_period(key, group, per, calculated, located=calendar is not None)
+        _balance_period(key, group, table.per, table.calculated, located=table.located)
         for key, group in groups.items()
     ]
+
+
+# span of a view -> (period of its total, period of its series)
+SPANS: Mapping[str, tuple[str, str]] = {
+    "day": ("day", "hour"),
+    "month": ("month", "day"),
+    "year": ("year", "month"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SourceShare:
+    """What one entity adds to its quantity in a view. `energy_kwh` is None if it counts there
+    but has no value; `whole_kwh`: a counter that only ever moved by full kilowatt hours."""
+
+    source: Source
+    energy_kwh: Decimal | None
+    whole_kwh: bool
+    since: int | None = None  # its first hour, if that lies within the view
+
+
+@dataclass(frozen=True, slots=True)
+class BalanceView:
+    total: BalancePeriod | None  # None: the window holds no full hour yet
+    items: list[BalancePeriod]
+    shares: list[SourceShare]
+    # kWh over the hours in which production, grid and battery are all known, with the
+    # consumption that follows from them: only these numbers can be held against each other
+    compared: dict[str, Decimal] = field(default_factory=dict)
+    # quantities whose devices were all removed before the window
+    gone: frozenset[str] = frozenset()
+
+
+def balance_view(
+    assignment: Assignment,
+    rows: Mapping[str, Sequence[Row]],
+    start_s: int,
+    end_s: int,
+    span: str,
+    *,
+    calendar: SunCalendar | None,
+    zone: tzinfo,
+    spans: Spans | None = None,
+) -> BalanceView:
+    """The total of [start_s, end_s), its series and the share of each entity; the window is
+    one local day, month or year (or its part up to now). Same rules as `balance_periods`,
+    except for a counter that catches up: its gap and the hour that makes up for it count as one
+    block, for all quantities or for none. `rows` should reach a day or more before the window,
+    so that a gap from before it is seen."""
+    whole, series = SPANS[span]
+    table = _hour_table(assignment, rows, start_s, end_s, calendar, spans)
+    grid = table.grid
+    if not grid:
+        return BalanceView(None, [], [])
+    # always the whole window: rows stored under another time zone must not leave the total
+    gaps = _made_up_gaps(table, spans)
+    for quantity, hours in table.per.items():
+        if hours is not None:  # the first hour after a night catches up on nothing
+            hours.catch_up = _ends(gaps, quantity)
+    if table.calculated is not None:
+        table.calculated.catch_up = {g.end for g in gaps}
+    total, compared = _settled_period(
+        table, gaps, _period_key(grid[0], _offset(grid[0], zone), whole), grid
+    )
+    items = [
+        _settled_period(table, gaps, key, group)[0]
+        for key, group in _period_groups(rows, grid, series, zone).items()
+    ]
+    lives = [life for hours in table.per.values() if hours is not None for life in hours.lives]
+    shares = [
+        _share(life, rows.get(life.source.entity_uid, ()), grid)
+        for life in lives
+        if life.meets(grid[0], grid[-1])
+    ]
+    gone = frozenset(
+        q
+        for q, hours in table.per.items()
+        if hours is not None and all(life.last < grid[0] for life in hours.lives)
+    )
+    return BalanceView(total, items, shares, compared, gone)
+
+
+@dataclass(frozen=True, slots=True)
+class _Gap:
+    """Hours of a counter without a row, up to and with the hour that carries their increase."""
+
+    source: Source
+    start: int
+    end: int
+
+
+def _made_up_gaps(table: _HourTable, spans: Spans | None) -> list[_Gap]:
+    """The gaps that end in the window. An inverter that only slept leaves none."""
+    grid = table.grid
+    found: list[_Gap] = []
+    for life in (life for hours in table.per.values() if hours is not None for life in hours.lives):
+        if life.source.kind != "counter":
+            continue
+        starts = sorted(table.rows.get(life.source.entity_uid, {}))
+        for start, end in _missing_stretches(life, starts, grid[0], spans):
+            hours = range(start, end, HOUR)
+            if grid[0] <= end <= grid[-1] and any(_expected(life, h, table.night) for h in hours):
+                found.append(_Gap(life.source, start, end))
+    return found
+
+
+def _missing_stretches(
+    life: _Life, starts: Sequence[int], first: int, spans: Spans | None
+) -> list[tuple[int, int]]:
+    """First hour without a row and the hour of the next row. If the entity had rows before the
+    ones at hand, the stretch before the first of them counts from a day before the window."""
+    found = [(a + HOUR, b) for a, b in pairwise(starts) if b - a > HOUR]
+    known = None if spans is None else spans.get(life.source.entity_uid)
+    if starts and known is not None and known[0] < starts[0]:
+        found.append((max(known[0] + HOUR, first - DAY), starts[0]))
+    return found
+
+
+def _expected(life: _Life, hour: int, night: _Night | None) -> bool:
+    if not life.meets(hour, hour):
+        return False
+    return life.source.quantity != "pv_production" or night is None or not night(hour)
+
+
+def _blocks(gaps: Sequence[_Gap], group: Sequence[int]) -> list[range]:
+    """The hours of the group that lie in gaps, overlapping ones as one block."""
+    found: list[tuple[int, int]] = []
+    for start, end in sorted((max(g.start, group[0]), g.end) for g in gaps):
+        if found and start <= found[-1][1]:
+            found[-1] = (found[-1][0], max(end, found[-1][1]))
+        else:
+            found.append((start, end))
+    return [range(start, end + HOUR, HOUR) for start, end in found]
+
+
+def _block_sum(
+    table: _HourTable, hours: _Hours, gaps: Sequence[_Gap], block: range, begin: int
+) -> Decimal | None:
+    """The kWh of a quantity over a block; None if an hour is missing for good, or if a gap
+    reaches back before `begin`: its increase then belongs to another period in part."""
+    without = [hours.values[h] for h in block if not hours.expected[h]]
+    parts = [_life_sum(table, life, gaps, block, begin) for life in hours.lives]
+    total = ZERO
+    for value in (*without, *parts):
+        if value is None:
+            return None
+        total += value
+    return total
+
+
+def _life_sum(
+    table: _HourTable, life: _Life, gaps: Sequence[_Gap], block: range, begin: int
+) -> Decimal | None:
+    """The part of one source of `_block_sum`."""
+    own = [g for g in gaps if g.source is life.source and g.end in block]
+    if any(g.start < begin for g in own):
+        return None
+    rows = table.rows.get(life.source.entity_uid, {})
+    total = ZERO
+    for hour in (h for h in block if life.meets(h, h)):
+        item = rows.get(hour)
+        value = None if item is None else getattr(item, life.source.field)
+        if value is not None:
+            total += value * life.source.factor
+        elif item is not None or not _made_up(life, hour, own, table.night):
+            return None
+    return total
+
+
+def _made_up(life: _Life, hour: int, gaps: Sequence[_Gap], night: _Night | None) -> bool:
+    return any(g.start <= hour < g.end for g in gaps) or not _expected(life, hour, night)
+
+
+def _settled_period(
+    table: _HourTable, gaps: Sequence[_Gap], key: str, group: Sequence[int]
+) -> tuple[BalancePeriod, dict[str, Decimal]]:
+    """The balance of one period of a view and the sums that can be held against each other.
+
+    A block known for every quantity counts as a whole. Any other block counts for the sum of
+    the quantities themselves, but not for what is calculated from several of them."""
+    inside = [g for g in gaps if group[0] <= g.end <= group[-1]]
+    per, common, calculated = table.per, table.per, table.calculated
+    if inside:
+        per = {q: _copy(hours) for q, hours in table.per.items()}
+        common = {q: _copy(hours) for q, hours in table.per.items()}
+        calculated = _copy(calculated)
+        for block in _blocks(inside, group):
+            _settle(table, inside, block, group[0], per, common)
+            part = _calculated_house(common, block)
+            if part is not None and calculated is not None:
+                calculated.values.update(part.values)
+    period = _balance_period(key, group, per, calculated, located=table.located, common=common)
+    return period, _compared(common, calculated, group)
+
+
+def _ends(gaps: Sequence[_Gap], quantity: str) -> set[int]:
+    return {g.end for g in gaps if g.source.quantity == quantity}
+
+
+def _copy(hours: _Hours | None) -> _Hours | None:
+    return None if hours is None else replace(hours, values=dict(hours.values))
+
+
+def _settle(
+    table: _HourTable,
+    gaps: Sequence[_Gap],
+    block: range,
+    begin: int,
+    per: Mapping[str, _Hours | None],
+    common: Mapping[str, _Hours | None],
+) -> None:
+    sums = {
+        q: _block_sum(table, hours, gaps, block, begin)
+        for q, hours in table.per.items()
+        if hours is not None
+    }
+    everything = all(total is not None for total in sums.values())
+    for quantity, total in sums.items():
+        own, shared = per[quantity], common[quantity]
+        assert own is not None and shared is not None
+        if total is not None:
+            own.values.update({**dict.fromkeys(block, ZERO), block[-1]: total})
+        if everything:
+            shared.values.update({h: own.values[h] for h in block})
+        else:
+            shared.values.update(dict.fromkeys(block))
+
+
+def _compared(
+    per: Mapping[str, _Hours | None], calculated: _Hours | None, group: Sequence[int]
+) -> dict[str, Decimal]:
+    if calculated is None:
+        return {}
+    house = calculated.values
+    usable = [hour for hour in group if house[hour] is not None]
+    if not usable:
+        return {}
+    known = {q: per[q] for q in (*REQUIRED, *BATTERY)}
+    sums = {
+        q: _round(sum((hours.values[h] or ZERO for h in usable), ZERO), ENERGY_STEP)
+        for q, hours in known.items()
+        if hours is not None
+    }
+    sums["house_consumption"] = _round(sum((house[h] or ZERO for h in usable), ZERO), ENERGY_STEP)
+    return sums
+
+
+def _share(life: _Life, rows: Sequence[Row], grid: Sequence[int]) -> SourceShare:
+    source = life.source
+    found = [
+        value
+        for item in rows
+        if grid[0] <= item.period_start <= grid[-1]
+        and (value := getattr(item, source.field)) is not None
+    ]
+    whole = False
+    if source.kind == "counter":
+        moved = [value * source.factor for value in found if value > 0]
+        whole = bool(moved) and all(v % 1 == 0 for v in moved)
+    energy = _round(sum(found, ZERO) * source.factor, ENERGY_STEP) if found else None
+    since = int(life.first) if life.first > grid[0] else None
+    return SourceShare(source, energy, whole, since)
 
 
 def _balance_period(
@@ -540,8 +844,10 @@ def _balance_period(
     calculated: _Hours | None,
     *,
     located: bool,
+    common: Mapping[str, _Hours | None] | None = None,
 ) -> BalancePeriod:
-    """The balance of one period from the quantities that had a source in it."""
+    """The balance of one period from the quantities that had a source in it. `common`: the
+    hours to compare quantities by, if they differ from those of their sums."""
     per = {q: hours if _had_source(hours, group) else None for q, hours in grid_per.items()}
     entities = {q: _entity_ids(hours, group) for q, hours in per.items() if hours is not None}
     missing = [q for q in REQUIRED if per[q] is None]
@@ -552,12 +858,15 @@ def _balance_period(
         q: _period_quantity(q, per[q], group, missing, house_measured, located=located)
         for q in QUANTITIES
     }
+    known = per if common is None else {q: None if per[q] is None else common[q] for q in per}
+    if not house_measured:
+        known["house_consumption"] = per["house_consumption"]
     needed = [*REQUIRED, "house_consumption", *(q for q in BATTERY if per[q] is not None)]
     return BalancePeriod(
         start=key,
         hours=len(group),
         values=values,
-        kpis=_kpis(group, per),
+        kpis=_kpis(group, known),
         complete=not missing and all(values[q].status == "complete" for q in needed),
         entities=entities,
     )
@@ -572,7 +881,7 @@ def _entity_ids(hours: _Hours, group: Sequence[int]) -> list[str]:
 
 
 def _period_groups(
-    rows: Mapping[str, Sequence[StatRow]], grid: Sequence[int], period: str, zone: tzinfo
+    rows: Mapping[str, Sequence[Row]], grid: Sequence[int], period: str, zone: tzinfo
 ) -> dict[str, list[int]]:
     """The hours of the grid by period key, each in the local period of the offset stored
     with its rows; an hour without rows uses `zone`."""
@@ -581,11 +890,17 @@ def _period_groups(
         for item in found:
             offsets.setdefault(item.period_start, item.utc_offset_seconds)
     groups: dict[str, list[int]] = {}
+    keys: dict[int, str] = {}  # per local day (per hour for hours): formatting a date is slow
+    step = HOUR if period == "hour" else DAY
     for hour in grid:
         offset = offsets.get(hour)
         if offset is None:
             offset = _offset(hour, zone)
-        groups.setdefault(_period_key(hour, offset, period), []).append(hour)
+        number = hour // step if period == "hour" else (hour + offset) // step
+        key = keys.get(number)
+        if key is None:
+            key = keys[number] = _period_key(hour, offset, period)
+        groups.setdefault(key, []).append(hour)
     return groups
 
 

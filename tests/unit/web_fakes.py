@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 
@@ -60,6 +60,8 @@ class FakeProvider:
     balance_calls: list = field(default_factory=list)
     balance_error: Exception | None = None
     balance_now_result: object = None
+    energy_result: object = None
+    energy_calls: list = field(default_factory=list)
     balance_assignment_result: object = None
     closing_rows: list = field(default_factory=list)
     closings_ready: bool = True
@@ -140,6 +142,13 @@ class FakeProvider:
         if self.balance_error is not None:
             raise self.balance_error
         return self.balance_result if self.statistics_ready else None
+
+    async def energy_view(self, span, day):
+        self.energy_calls.append((span, day))
+        return self.energy_result if self.statistics_ready else None
+
+    def local_today(self):
+        return date.fromisoformat(self.today_day)
 
     def balance_now(self):
         return self.balance_now_result

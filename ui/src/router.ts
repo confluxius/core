@@ -37,6 +37,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         children: [
           { path: "", redirect: "/uebersicht" },
           { path: "uebersicht", name: "overview", component: () => import("./views/OverviewView.vue") },
+          { path: "energie", name: "energy", component: () => import("./views/EnergyView.vue") },
           {
             path: "geraete",
             name: "devices",

@@ -39,6 +39,7 @@ _READ_ROUTES = (
     "/statistics/{entity_id}",
     "/balance",
     "/balance/now",
+    "/balance/view",
     "/balance/assignment",
     "/balance/closings",
     "/balance/closings/{day}",

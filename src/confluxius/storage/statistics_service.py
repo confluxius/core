@@ -64,6 +64,10 @@ class StatisticsService:
         self._last_mono = 0.0
         self._errors = 0
 
+    @property
+    def flush_seconds(self) -> float:
+        return self._flush_seconds
+
     def counters(self) -> dict[str, int]:
         return {
             "rows": self._store.merged,  # parts merged in the database thread

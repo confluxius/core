@@ -4,6 +4,8 @@ Diese Anleitung ist für Sie, wenn Sie confluxius auf einem Raspberry Pi oder ei
 
 ## Linux (zum Beispiel Raspberry Pi)
 
+> 🎬 **Video:** [Installieren und starten auf dem Raspberry Pi](https://youtu.be/k2pOkTMhdp8) (YouTube)
+
 **Was Sie brauchen:**
 - Einen Rechner mit Python 3.11 oder neuer samt dem Paket für virtuelle Umgebungen. Raspberry Pi OS auf Basis von Debian 12 oder 13 bringt beides meist mit; fehlt das Paket, nennt das Skript den Befehl (`sudo apt install python3-venv`). Ältere Systeme (zum Beispiel Raspbian 11) sind zu alt; das Skript meldet es und ändert nichts.
 - Internetzugang während der Installation.
@@ -48,7 +50,7 @@ Der Befehl lädt das Archiv der neuesten Fassung und die Datei `SHA256SUMS` aus 
 - `sudo confluxius-update --version <Version>` installiert eine bestimmte Fassung. Eine ältere als die installierte lehnt der Befehl ab.
 - `sudo confluxius-update --repository <Betreiber>/<Name>` holt die Fassung aus einem anderen GitHub-Projekt, etwa aus einem eigenen Fork. Das Projekt kommt **nur** aus diesem Schalter oder dem eingebauten `confluxius/core`, nie aus der Konfiguration: Die Konfigurationsdatei kann der Dienst und jeder Bediener der Oberfläche ändern, das Update läuft aber als root. Die Einstellung `updates.repository` bestimmt nur, wo der tägliche Hinweis nachsieht ([Einstellung `updates`](betrieb-aus-quellen.md#updates)).
 
-**Mehrere Versionen überspringen:** Das geht in einem Schritt, zum Beispiel von 0.4.0 direkt auf 0.9.1. Zwischenversionen müssen Sie nicht einspielen. Beim ersten Start erkennt confluxius den Stand der Datenbanken und holt alle fehlenden Umstellungen der Reihe nach nach. Beachten Sie zwei Dinge:
+**Mehrere Versionen überspringen:** Das geht in einem Schritt, zum Beispiel von 0.4.0 direkt auf 0.10.0. Zwischenversionen müssen Sie nicht einspielen. Beim ersten Start erkennt confluxius den Stand der Datenbanken und holt alle fehlenden Umstellungen der Reihe nach nach. Beachten Sie zwei Dinge:
 
 - **Zurück nur mit Sicherung.** Hat das Update die Datenbank umgestellt, kann die alte Version sie nicht mehr verwenden. Das ist bei jedem Update von einer Version vor 0.9.0 der Fall. `install.sh` legt vorher selbst eine Sicherung an (siehe unten).
 - **Eigene Plugins.** Mitgelieferte Plugins werden mit aktualisiert. Ein selbst geschriebenes oder fremdes Plugin nennt im Manifest unter `api`, zu welcher Plugin-API es passt. Liegt die neue Version außerhalb, startet es nicht, bis es angepasst ist ([Handbuch für Plugin-Entwickler](../plugin-entwickler/handbuch.md)).

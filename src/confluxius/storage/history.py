@@ -77,6 +77,13 @@ PENDING_ROWS = (
 LAST_NUMBER = "SELECT last FROM history_sequence"
 
 
+_POWERS = (
+    f"SELECT ts, CASE WHEN quality = {QUALITY_CODE[Quality.VALID]}"
+    f" AND value_type = {VALUE_TYPE['decimal']} THEN CAST(value AS REAL) END"
+    " FROM raw_history WHERE entity = ? AND ts >= ? AND ts < ? ORDER BY ts"
+)
+
+
 def _entity_number(conn: sqlite3.Connection, entity_uid: str) -> int | None:
     found = conn.execute(
         "SELECT id FROM history_entities WHERE entity_uid = ?", (entity_uid,)
@@ -218,6 +225,20 @@ class HistoryStore:
             )
             if count < self._page_rows:
                 return HistoryRead(thinner.result(), True)
+
+    async def read_powers(
+        self, entity_uids: Sequence[str], start_ms: int, end_ms: int
+    ) -> dict[str, list[tuple[int, float | None]]]:
+        """The numbers of several entities with start <= time < end, None for what is not a
+        valid one; as floats, for a curve. Keep the window small, other work waits."""
+
+        def work(conn: sqlite3.Connection) -> dict[str, list[tuple[int, float | None]]]:
+            return {
+                uid: conn.execute(_POWERS, (_entity_number(conn, uid), start_ms, end_ms)).fetchall()
+                for uid in entity_uids
+            }
+
+        return await self._db.call(work)
 
     @staticmethod
     def _rows(

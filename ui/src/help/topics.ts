@@ -23,6 +23,7 @@ const automation: HelpTopic = { page: "automationen", anchor: "editor-in-der-obe
 /** The help of a page, by route name (not by path). `login` and `setup` lie outside the shell and have none. */
 export const ROUTE_HELP: Readonly<Record<string, HelpTopic>> = {
   overview: { page: "oberflaeche", anchor: "übersicht" },
+  energy: { page: "oberflaeche", anchor: "energie" },
   devices: { page: "oberflaeche", anchor: "geräte" },
   "add-device": connect,
   "missing-device": missing,

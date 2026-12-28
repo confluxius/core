@@ -25,6 +25,11 @@
   --rail-dim: #566370;
   --rail-hi: rgba(0, 0, 0, 0.07);
   --focus: #1f6fb5;
+  /* the energy page; told apart with colour vision deficiencies too (checked, 27.12.2026) */
+  --energy-sun: #c98500;
+  --energy-battery: #199e70;
+  --energy-house: #1f6fd0;
+  --energy-grid: #8e3b9e;
   color-scheme: light;
 }
 
@@ -52,6 +57,10 @@
     --rail-dim: #70808c;
     --rail-hi: rgba(255, 255, 255, 0.09);
     --focus: #6db3f2;
+    --energy-sun: #c98500;
+    --energy-battery: #0fa89a;
+    --energy-house: #5a9cf0;
+    --energy-grid: #a04fc0;
     color-scheme: dark;
   }
 }
@@ -79,5 +88,9 @@
   --rail-dim: #70808c;
   --rail-hi: rgba(255, 255, 255, 0.09);
   --focus: #6db3f2;
+  --energy-sun: #c98500;
+  --energy-battery: #0fa89a;
+  --energy-house: #5a9cf0;
+  --energy-grid: #a04fc0;
   color-scheme: dark;
 }

@@ -55,7 +55,7 @@ Unter „Stammdaten“ stellen Sie Name der Anlage (Pflichtfeld), Sprache der Pl
 
 ## Übersicht
 
-Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.9.0 ist aktuell · geprüft am 19.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
+Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.10.0 ist aktuell · geprüft am 19.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
 
 - **Prozessorlast**, **Taktrate**, **Arbeitsspeicher**, **Auslagerungsspeicher** („nicht eingerichtet“, wenn das System keinen hat), **Speicherplatz** des Datenverzeichnisses und **Datenbank** (Größe, bei gesetzter Grenze „von“ der Grenze). Wo es einen Anteil gibt, zeigt ein Balken ihn.
 - **Sonnenaufgang** und **Sonnenuntergang** von heute als Uhrzeit („08:03 Uhr“) am Standort der Anlage, in der Ortszeit des Standorts und nicht der des Browsers. Ohne Standort in den Stammdaten oder in Polartag und Polarnacht steht dort „nicht verfügbar“.
@@ -63,6 +63,55 @@ Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der 
 Was sich nicht lesen lässt, zeigt „nicht verfügbar“, reißt die Verbindung zur Plattform ab, „Keine Verbindung“; alte Werte bleiben nie stehen. Darunter listet die Übersicht die Geräte, die Exporte und die Automationen mit ihrem Zustand.
 
 Ganz oben steht, wenn es etwas zu melden gibt, ein gemeldeter Ausfall eines überwachten Geräts mit seinem Beginn und ein Hinweis, wenn Benachrichtigungen nicht ankommen.
+
+## Energie
+
+Die Seite „Energie“ (`/energie`) zeigt, was Ihre Anlage erzeugt hat, was Sie verbraucht haben und wie viel davon aus dem Netz kam. Sie steht allen Benutzern offen, auch denen, die nur lesen dürfen. Voraussetzung ist, dass Ihre Geräte eine „Rolle in der Energiebilanz“ haben; bei Wechselrichtern und Zählern setzt confluxius sie meist selbst. Wie gerechnet wird, steht unter [Bilanz (Energiefluss)](daten-und-auswertung.md#bilanz-energiefluss).
+
+**Zeitraum.** Oben wählen Sie Tag, Monat oder Jahr. Mit den Pfeilen blättern Sie zurück bis zum ersten Tag mit Werten, „Heute“ führt zurück. Gezählt werden nur volle Stunden, sobald sie vollständig gespeichert sind (in der Voreinstellung gut fünf Minuten nach der vollen Stunde); beim heutigen Tag steht dabei, bis wann. Tage und Stunden richten sich nach der Zeitzone in den Stammdaten, nicht nach der Ihres Browsers.
+
+**Jetzt.** Beim heutigen Tag steht oben die momentane Leistung, aber nur für die Größen, die ein Gerät wirklich meldet. Viele Stromzähler geben ihre Leistung erst nach Eingabe einer PIN am Zähler frei; ohne sie fehlen Netzbezug und Verbrauch in dieser Zeile.
+
+**Die vier Zahlen:**
+
+| Zahl | Bedeutung |
+| --- | --- |
+| Erzeugung | Strom, den Ihre Solaranlage erzeugt hat. |
+| Verbrauch | Strom, den Sie im Haus verbraucht haben. Ohne eigenen Zähler dafür ist er berechnet: Erzeugung + Netzbezug − Einspeisung, dazu der Akku. |
+| Eigenverbrauch | Anteil des Solarstroms, den Sie selbst genutzt und nicht eingespeist haben. |
+| Autarkie | Anteil des Verbrauchs, der nicht aus dem Netz kam. |
+
+**Woher kam der Strom, wohin ging die Sonne?** Zwei Balken teilen den Verbrauch und die Erzeugung auf Sonne, Haus, Akku und Netz auf. Lässt sich das nicht sauber trennen, etwa weil der Akku auch aus dem Netz geladen wurde, stehen dort die gemessenen Zahlen. Die Balken verwenden nur Stunden, in denen alle Werte vorliegen; bei Lücken können ihre Zahlen deshalb kleiner sein als die in den Kacheln.
+
+**Verlauf.** Beim Tag ist es eine Kurve der Leistung in Schritten von 15 Minuten, beim Monat ein Balkenpaar je Tag, beim Jahr je Monat. Ein Klick auf einen Balken öffnet den Tag oder Monat. Schraffierte Balken stehen für Zeiträume, in denen Werte fehlen. Die Kurve gibt es, solange die Einzelwerte des Tages noch gespeichert sind (siehe [Historie](daten-und-auswertung.md#historie-rohwerte)), danach Balken je Stunde. Ein Zähler, der keine Leistung meldet, erscheint in der Kurve nicht. „Verlauf als Tabelle“ zeigt dieselben Zahlen zum Ablesen.
+
+**Diese Geräte zählen mit.** Die Liste nennt jedes beteiligte Gerät und seinen Beitrag. Hier sehen Sie am schnellsten, wenn ein Gerät fehlt oder etwas Falsches zählt.
+
+**Welche Rolle für welchen Stromzähler?** Entscheidend ist, wo der Zähler sitzt:
+
+| Zähler | Rolle |
+| --- | --- |
+| Zähler am Netzanschluss des Hauses | „Netzbezug“ und „Netzeinspeisung“ |
+| Eigener Zähler des Versorgers für die Wärmepumpe, neben dem Hauszähler | nur „Netzbezug“; die Einspeisung auf „Keine Rolle“ |
+| Zähler für einen Verbraucher hinter dem Hauszähler (Wallbox, Wärmepumpe) | „Keine Rolle“, sonst zählt sein Strom doppelt |
+| Eigener Zähler der Solaranlage, wenn die Wechselrichter schon als Erzeugung zählen | „Keine Rolle“ |
+
+Ob ein Zähler neben oder hinter dem Hauszähler sitzt, verraten oft die Zahlen: Hat er im selben Zeitraum mehr gezählt als der Hauszähler, kann er nicht dahinter sitzen, es sei denn, im Haus wurde dazu Solarstrom oder Strom aus dem Akku verbraucht.
+
+**Hinweise** stehen über den Zahlen und sagen, was fehlt oder nicht stimmen kann:
+
+| Hinweis | Was dahintersteckt und was hilft |
+| --- | --- |
+| Es fehlt ein Gerät für … | Kein Gerät hat diese Rolle, oder es wurde entfernt. Unter „Geräte“ bei dem passenden Gerät „Werte bearbeiten“ öffnen und die „Rolle in der Energiebilanz“ wählen. |
+| … wurde in diesem Zeitraum noch von keinem Gerät gemessen | Das Gerät kam erst später dazu. Es ist nichts zu tun. |
+| Eingespeist wurde mehr als erzeugt | Oft zählt ein eigener Zähler der Solaranlage als Netzeinspeisung: Er zählt dann den erzeugten Strom ein zweites Mal. Seine Werte auf „Keine Rolle“ stellen. Verbrauch, Eigenverbrauch und Autarkie zeigen so lange „nicht plausibel“. |
+| Rechnerisch negativer Verbrauch | Eine Rolle ist falsch oder vertauscht, zum Beispiel Bezug und Einspeisung oder Laden und Entladen. |
+| Ganze Kilowattstunden | Der Zähler springt immer um 1 kWh. Bei kleinen Mengen sind die Anteile ungenau, über einen Monat gleicht es sich aus. |
+| Ohne Standort … | In den Stammdaten den Standort eintragen. Bis dahin ist der Verbrauch nur ein Mindestwert und die Autarkie nicht berechenbar, weil die Nachtstunden fehlen. Erst dann weiß confluxius, dass ein Wechselrichter nachts keine Werte liefern muss. |
+| Für … Stunden fehlen Werte | Ein Gerät oder confluxius selbst war nicht erreichbar. Die Summen heißen dann „mindestens“. |
+| Menge nachgeholt | Nach einer Unterbrechung hat ein Zähler den Zuwachs auf einmal gemeldet. Liegt die Unterbrechung ganz im gewählten Zeitraum, stimmen alle Zahlen. Begann sie davor, enthält die Summe dieses Zählers auch Strom von vorher; Verbrauch, Eigenverbrauch und Autarkie lassen diese Stunden dann aus. |
+
+Eine geänderte Rolle gilt auf dieser Seite sofort und auch rückwirkend, weil immer mit der heutigen Zuordnung gerechnet wird. Die festgeschriebenen Tagesabschlüsse berichtigt confluxius nur für die letzten 14 Tage. Auf einem kleinen Gerät wie dem Raspberry Pi 2 kann das erste Öffnen eines ganzen Jahres einige Sekunden dauern.
 
 ## Geräte
 

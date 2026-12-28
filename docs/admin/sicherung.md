@@ -15,6 +15,8 @@ Der Verlauf und die Statistik, die Tagesabschlüsse, die Reihen, das Befehlsprot
 
 ## Sichern
 
+> 🎬 **Video:** [Sichern, herunterladen und per SFTP kopieren](https://youtu.be/Xjv8i4EmBI4) (YouTube)
+
 ### Auf der Seite „Sicherung“
 
 Der Menüpunkt „Sicherung“ (System) zeigt die letzte und die nächste Sicherung oder den Grund, warum nicht gesichert wird, und mit wessen Passwort sich die Dateien öffnen.
@@ -111,6 +113,8 @@ Die Seite zeigt, wann zuletzt kopiert wurde, und bei einem Fehler den Grund, etw
 Jede Datei behält das Passwort, das beim Erstellen galt. Nach einem Passwortwechsel öffnet das neue Passwort nur Dateien, die danach entstehen. Legen Sie am besten gleich mit „Jetzt sichern“ eine neue an.
 
 ## Wiederherstellen
+
+> 🎬 **Video:** [Sicherung einspielen, auf der Kommandozeile und auf einem neuen Gerät](https://youtu.be/Lambs35Lw9k) (YouTube)
 
 **Beim Wiederherstellen wird der ganze Stand ersetzt:** Daten, Geräte, Einstellungen, Benutzer, `confluxius.yaml` und `secrets.yaml` (auf der Kommandozeile die letzten beiden nur mit `--with-config`). Es gelten danach die Benutzer und Passwörter von damals.
 

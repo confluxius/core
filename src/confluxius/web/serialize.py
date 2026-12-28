@@ -10,14 +10,17 @@ import csv
 import io
 import json
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from math import isfinite
 
-from confluxius.core.balance import QUANTITIES, BalancePeriod, NowBalance, Quantity
+from confluxius.core.balance import QUANTITIES, BalancePeriod, NowBalance, Quantity, SourceShare
+from confluxius.core.balance_hints import plausible
 from confluxius.core.closings import StoredClosing
 from confluxius.core.display import EffectiveDisplay
+from confluxius.core.energy import EnergyView
 from confluxius.core.history import HistoryRead
+from confluxius.core.power_curve import SLOT_MS
 from confluxius.core.processing import Outcome
 from confluxius.core.registry import DeviceRecord, EntityRecord
 from confluxius.core.schedule import At, Condition, Every, Schedule, SunUp, Window
@@ -507,6 +510,44 @@ def balance_json(
         "from": time_json(start),
         "to": time_json(end),
         "items": [balance_item_json(item) for item in items],
+    }
+
+
+def energy_view_json(view: EnergyView, today: date) -> dict[str, object]:
+    """One view of the energy page; `date` and `today` are local days of the plant."""
+    found = view.view
+    return {
+        "span": view.span,
+        "date": view.day,
+        "today": today.isoformat(),
+        "zone": view.zone,
+        "start": time_json(view.start),
+        "until": time_json(view.until),
+        "first_day": view.first_day,
+        "plausible": plausible(view.hints),
+        "total": None if found.total is None else balance_item_json(found.total),
+        "items": [balance_item_json(item) for item in found.items],
+        "compared": {q: _decimal_text(v) for q, v in found.compared.items()},
+        "curve": None if view.curve is None else _curve_json(view.curve),
+        "sources": [_share_json(share) for share in found.shares],
+        "hints": [{"code": hint.code, "params": hint.params} for hint in view.hints],
+    }
+
+
+def _curve_json(curve: dict[str, list[Decimal | None]]) -> dict[str, object]:
+    values = {quantity: [_decimal_text(v) for v in slots] for quantity, slots in curve.items()}
+    return {"slot_seconds": SLOT_MS // 1000, "values": values}
+
+
+def _share_json(share: SourceShare) -> dict[str, object]:
+    source = share.source
+    return {
+        "quantity": source.quantity,
+        "device_uid": source.device_uid,
+        "entity_id": source.entity_id,
+        "kind": source.kind,
+        "energy_kwh": _decimal_text(share.energy_kwh),
+        "whole_kwh": share.whole_kwh,
     }
 
 

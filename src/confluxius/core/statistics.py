@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import NamedTuple
 
 PERIODS = ("hour", "day", "month", "year")
 HOUR_SECONDS = 3600
@@ -29,6 +30,18 @@ class StatRow:
     increase: Decimal | None  # counters only
     energy_positive: Decimal | None  # power only: unit times hours
     energy_negative: Decimal | None
+
+
+class HourRow(NamedTuple):
+    """The part of a StatRow the balance looks at; a year has tens of thousands of them, and a
+    tuple is far quicker to make than a frozen dataclass."""
+
+    period_start: int
+    utc_offset_seconds: int
+    valid_ms: int
+    increase: Decimal | None = None
+    energy_positive: Decimal | None = None
+    energy_negative: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

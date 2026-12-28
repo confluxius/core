@@ -271,7 +271,7 @@ Die Stunden liegen auf **UTC-Stunden**. Jede Zeile speichert den Versatz der Ort
 
 ## Bilanz (Energiefluss)
 
-Aus der Stundenstatistik rechnet die Plattform eine **Energiebilanz**: Erzeugung, Netzbezug, Einspeisung, Batterieladung und -entladung und Hausverbrauch je Stunde, Tag, Monat und Jahr, in kWh, dazu Eigenverbrauch, Eigenverbrauchsquote und Autarkiegrad. Die **Momentanbilanz** zeigt dieselben Größen aus den aktuellen Zuständen in W. Abruf über `GET /api/v1/balance`, `/api/v1/balance/now` und `/api/v1/balance/assignment` (siehe Status-API). Gespeichert wird nichts; die Bilanz rechnet beim Abruf. Ohne Statistik (Diagnosemodus, `enabled: false`) gibt es keine Bilanz.
+Aus der Stundenstatistik rechnet die Plattform eine **Energiebilanz**: Erzeugung, Netzbezug, Einspeisung, Batterieladung und -entladung und Hausverbrauch je Stunde, Tag, Monat und Jahr, in kWh, dazu Eigenverbrauch, Eigenverbrauchsquote und Autarkiegrad. Die **Momentanbilanz** zeigt dieselben Größen aus den aktuellen Zuständen in W. In der Oberfläche zeigt sie die Seite „Energie“ (siehe [Oberfläche](oberflaeche.md#energie)); sie nennt auch, welches Gerät was beiträgt und was unplausibel ist. Fertig gerechnete Ansichten dieser Seite merkt sich die Plattform im Arbeitsspeicher (höchstens 24), nie auf dem Datenträger. Abruf über `GET /api/v1/balance`, `/api/v1/balance/now` und `/api/v1/balance/assignment` (siehe Status-API). Gespeichert wird nichts; die Bilanz rechnet beim Abruf. Ohne Statistik (Diagnosemodus, `enabled: false`) gibt es keine Bilanz.
 
 ### Rollen zuordnen
 

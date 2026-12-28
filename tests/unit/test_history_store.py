@@ -262,3 +262,24 @@ def test_an_unavailable_state_is_stored_without_its_old_value():
     result = row(value=Decimal("412.5"), quality=Quality.UNAVAILABLE)
 
     assert (result.value_type, result.text, result.quality) == (0, None, 3)
+
+
+def test_the_valid_numbers_of_several_entities_are_read_as_floats(tmp_path):
+    def points(uid, *found):
+        return [RawRow(uid, ts, kind, text, quality) for ts, kind, text, quality in found]
+
+    async def body(db, store):
+        store.write(
+            [
+                *points("a", (1000, 1, "1.5", 0), (2000, 1, "9", 1), (3000, 0, None, 3)),
+                *points("b", (1500, 1, "-2", 0), (1600, 3, "text", 0), (5000, 1, "7", 0)),
+            ]
+        )
+        return await store.read_powers(["a", "b", "none"], 1000, 5000)
+
+    found = run_with_store(tmp_path / "a.db", body)
+    assert found == {
+        "a": [(1000, 1.5), (2000, None), (3000, None)],
+        "b": [(1500, -2.0), (1600, None)],
+        "none": [],
+    }

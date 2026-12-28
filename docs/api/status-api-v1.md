@@ -580,6 +580,45 @@ Die Energiebilanz je Periode, in kWh. Grundlage ist die Stundenstatistik; Rollen
 - `kpis`: `self_consumption` (kWh), `self_consumption_rate` und `autarky` (Anteil 0 bis 1, sechs Nachkommastellen). `reason`: `partial` (über weniger Stunden als die Periode gerechnet), `not_computable`, `no_production`, `no_consumption`.
 - Fehler: 422 `invalid_parameter` (unbekannte `period`, unlesbare oder zeitzonenlose Zeit, `from` nicht vor `to`, mehr als 10 000 Perioden oder mehr als 50 000 Stunden im Zeitraum); 503 `statistics_unavailable`.
 
+### `GET /api/v1/balance/view`
+
+Eine Ansicht der Seite „Energie“: ein lokaler Tag, Monat oder ein lokales Jahr mit Summe, Reihe, Tageskurve, Beitrag je Gerät und Hinweisen. Lesen dürfen es alle angemeldeten Benutzer.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `span` | `day`, `month` oder `year`; Vorgabe `day`. |
+| `date` | Ein lokaler Tag im gewünschten Zeitraum, `JJJJ-MM-TT`. Vorgabe: heute am Ort der Anlage. |
+
+```json
+{
+  "span": "day", "date": "2026-12-27", "today": "2026-12-27", "zone": "Europe/Berlin",
+  "start": "2026-12-26T23:00:00Z", "until": "2026-12-27T13:00:00Z",
+  "first_day": "2026-11-21",
+  "plausible": true,
+  "total": { "start": "2026-12-27", "hours": 14, "values": { "...": "..." }, "kpis": { "...": "..." } },
+  "items": [ { "start": "2026-12-26T23:00:00Z", "hours": 1, "...": "..." } ],
+  "compared": { "pv_production": "7.8", "grid_import": "19.8", "grid_export": "6", "house_consumption": "21.6" },
+  "curve": { "slot_seconds": 900, "values": { "pv_production": ["0", "0", null, "412"] } },
+  "sources": [
+    {
+      "quantity": "grid_export", "device_uid": "meter:1EMH…", "entity_id": "sensor.netz_obis_1_0_2_8_0_255",
+      "kind": "counter", "energy_kwh": "6", "whole_kwh": true
+    }
+  ],
+  "hints": [ { "code": "coarse_meter", "params": {} } ]
+}
+```
+
+- `date` ist der erste Tag der Ansicht, `today` der heutige Tag am Ort der Anlage (`location.timezone`, sonst UTC). Gezählt werden nur volle Stunden: `until` ist die letzte volle Stunde oder das Ende des Zeitraums. `first_day` ist der erste Tag mit Daten (`null` ohne Daten); Stunden davor gelten nicht als fehlend.
+- `total` und jeder Eintrag von `items` haben die Form eines Eintrags von `/balance`; `items` sind Stunden, Tage oder Monate. `total` ist `null`, solange es keine volle Stunde gibt.
+- Anders als `/balance` zählt diese Antwort die Lücke eines Zählers und die Stunde, die ihren Zuwachs nachholt, als einen Block: für alle Größen, wenn ihn alle kennen, sonst für keine berechnete. `until` rückt erst weiter, wenn die Stunde vollständig gespeichert ist (`flush_seconds` und 30 s).
+- `compared`: Summen nur über die Stunden, in denen Erzeugung, Netz und Akku alle bekannt sind, samt dem daraus folgenden Verbrauch; nur diese Zahlen lassen sich gegeneinander aufrechnen (leer: keine solche Stunde).
+- `curve` gibt es nur bei `day` und nur, solange Rohwerte des Tages gespeichert sind: Mittel über 15 Minuten in W ab `start`, `null` bei weniger als der halben Zeit mit gültigen Werten. Enthalten sind nur Größen, deren Geräte alle eine Leistung melden.
+- `sources`: was jedes Gerät beiträgt (`energy_kwh` `null`: zählt mit, hat aber keine Werte). `whole_kwh`: Der Zähler bewegt sich nur in ganzen Kilowattstunden.
+- `hints`, das Wichtigste zuerst: `missing_role` {`quantity`}, `not_measured_then` {`quantity`}, `export_exceeds` {`export`, `available`, `tolerance`} (mehr eingespeist als erzeugt und entladen), `negative_house` {`house`, `tolerance`}, `coarse_meter`, `location_missing`, `missing_hours` {`hours`}, `catch_up` {`hours`}. Zahlen stehen als Text in kWh. Bei `export_exceeds` und `negative_house` ist `plausible` falsch: Eigenverbrauch und Autarkie sind dann nicht brauchbar.
+- Fertige Ansichten bleiben im Arbeitsspeicher: abgeschlossene Zeiträume, bis sich Zuordnung, Standort oder Statistik ändern, das laufende Jahr 15 Minuten, Monat und Tag 60 Sekunden.
+- Fehler: 422 `invalid_parameter` (unbekannter `span`, unlesbares Datum, Datum in der Zukunft oder vor 2000); 503 `statistics_unavailable`.
+
 ### `GET /api/v1/balance/now`
 
 Die Momentanbilanz aus den aktuellen Zuständen, in W.

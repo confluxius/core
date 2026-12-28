@@ -7,7 +7,7 @@ state manager and plugin host while it starts.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import confluxius
@@ -24,11 +24,13 @@ from confluxius.core.balance import (
 from confluxius.core.bus import EventBus
 from confluxius.core.closings import StoredClosing
 from confluxius.core.display import EffectiveDisplay
+from confluxius.core.energy import EnergyView
 from confluxius.core.history import HistoryRead
 from confluxius.core.registry import DeviceRecord, EntityRecord, RegistryError
 from confluxius.core.state import State
 from confluxius.core.statistics import PeriodStat, StatRow
 from confluxius.core.supervisor import GroupState
+from confluxius.energy_view import EnergyViews
 from confluxius.plugin_api import API_VERSION
 from confluxius.plugins.problems import PluginProblem
 from confluxius.plugins.raw_values import raw_values_block
@@ -94,6 +96,20 @@ def attachment_of(resource: str | None, kinds: Mapping[str, str]) -> str:
 class AppStatus:
     def __init__(self, app: App) -> None:
         self._app = app
+        self._energy = EnergyViews(
+            statistics=lambda: app.statistics_store,
+            history=lambda: app.history_store,
+            entities=lambda: app.registry.entities(),
+            calendar=app.balance_calendar,
+            place=lambda: app.settings["location"],
+            zone=app.user_zone,
+            clock=app.clock,
+            write_delay=self._statistics_delay,
+        )
+
+    def _statistics_delay(self) -> float:
+        service = self._app.statistics_service
+        return 0.0 if service is None else service.flush_seconds
 
     @property
     def bus(self) -> EventBus:
@@ -200,6 +216,12 @@ class AppStatus:
         return await store.read_balance(
             assignment.uids, start_s, end_s, compute, siblings=assignment.siblings
         )
+
+    async def energy_view(self, span: str, day: date) -> EnergyView | None:
+        return await self._energy.get(span, day)
+
+    def local_today(self) -> date:
+        return self._energy.today()
 
     def balance_now(self) -> NowBalance:
         assignment = assign(self._app.registry.entities())

@@ -954,3 +954,68 @@ export type RawValues =
   | { kind: "profile"; blocks: RawBlock[] }
   | { kind: "message"; message: MeterMessage | null }
   | { kind: "none" };
+
+export type EnergySpan = "day" | "month" | "year";
+export type EnergyQuantity =
+  | "pv_production"
+  | "grid_import"
+  | "grid_export"
+  | "battery_charge"
+  | "battery_discharge"
+  | "house_consumption";
+
+/** One quantity of a period; numbers are texts, null is "not known" and never 0. */
+export interface EnergyValue {
+  energy_kwh: string | null;
+  status: "complete" | "partial" | "not_computable" | "not_assigned";
+  origin: "measured" | "calculated";
+}
+export interface EnergyKpi {
+  value: string | null;
+  reason: string | null;
+}
+export interface EnergyPeriod {
+  /** Hour in UTC, else the local date, month or year. */
+  start: string;
+  hours: number;
+  complete: boolean;
+  values: Record<EnergyQuantity, EnergyValue>;
+  kpis: Record<"self_consumption" | "self_consumption_rate" | "autarky", EnergyKpi>;
+}
+export interface EnergySource {
+  quantity: EnergyQuantity;
+  device_uid: string;
+  entity_id: string;
+  kind: "counter" | "power";
+  /** null: it counts here but has no value. */
+  energy_kwh: string | null;
+  whole_kwh: boolean;
+}
+export interface EnergyHint {
+  code: string;
+  params: Record<string, string>;
+}
+/** `GET /api/v1/balance/view`: one local day, month or year of the plant. */
+export interface EnergyDoc {
+  span: EnergySpan;
+  /** The first day of the view, and today at the place of the plant. */
+  date: string;
+  today: string;
+  zone: string;
+  start: string;
+  /** What is counted ends here: only full hours are. */
+  until: string;
+  first_day: string | null;
+  plausible: boolean;
+  total: EnergyPeriod | null;
+  items: EnergyPeriod[];
+  /** Sums over the hours in which everything is known: only these may be offset against each other. */
+  compared: Partial<Record<EnergyQuantity, string>>;
+  curve: { slot_seconds: number; values: Partial<Record<EnergyQuantity, (string | null)[]>> } | null;
+  sources: EnergySource[];
+  hints: EnergyHint[];
+}
+/** `GET /api/v1/balance/now`: the powers of this moment in W. */
+export interface EnergyNow {
+  values: Record<EnergyQuantity, { power_w: string | null; status: string }>;
+}

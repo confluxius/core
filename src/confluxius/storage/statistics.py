@@ -11,11 +11,19 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from decimal import Decimal
+from threading import Lock
 from typing import TypeVar
 
-from confluxius.core.statistics import HOUR_MS, HOUR_SECONDS, PeriodStat, StatRow, TooManyRows
+from confluxius.core.statistics import (
+    HOUR_MS,
+    HOUR_SECONDS,
+    HourRow,
+    PeriodStat,
+    StatRow,
+    TooManyRows,
+)
 from confluxius.storage.database import Database
 from confluxius.storage.statistics_periods import aggregate
 
@@ -125,6 +133,54 @@ def merge(old: StatRow, new: StatRow) -> tuple[StatRow, int]:
     return row, e1 + e2 + e3 + e4
 
 
+_NUMBERS = ("increase", "energy_positive", "energy_negative")  # in the order of HourRow
+
+
+def _lean_hours(
+    conn: sqlite3.Connection, uid: str, wanted: Collection[str], start_s: int, end_s: int
+) -> list[HourRow]:
+    columns = ", ".join(name if name in wanted else "NULL" for name in _NUMBERS)
+    cursor = conn.execute(
+        f"SELECT period_start, utc_offset_seconds, valid_ms, {columns} FROM statistics"
+        " WHERE entity_uid = ? AND period_seconds = ?"
+        " AND period_start >= ? AND period_start < ? ORDER BY period_start",
+        (uid, HOUR_SECONDS, start_s, end_s),
+    )
+    return [
+        HourRow(start, offset, valid, _number(increase), _number(positive), _number(negative))
+        for start, offset, valid, increase, positive, negative in cursor
+    ]
+
+
+MAX_CHANGES = 1000
+
+
+class _Changes:
+    """Which hours were written lately. Written in the database thread, read from the event
+    loop. Only an entry whose hour lies before those of all later ones says something new, so
+    in normal operation there is one entry per hour."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._count = 0
+        self._entries: list[tuple[int, int]] = []  # number of the write, its first hour
+
+    def add(self, first_hour: int) -> None:
+        with self._lock:
+            self._count += 1
+            while self._entries and self._entries[-1][1] >= first_hour:
+                self._entries.pop()
+            self._entries.append((self._count, first_hour))
+            if len(self._entries) > MAX_CHANGES:  # keep the earlier hour for both
+                (_, hour), (number, _) = self._entries[:2]
+                self._entries[:2] = [(number, hour)]
+
+    def since(self, token: int) -> tuple[int, int | None]:
+        with self._lock:
+            hour = next((hour for number, hour in self._entries if number > token), None)
+            return self._count, hour
+
+
 class StatisticsStore:
     def __init__(self, db: Database) -> None:
         self._db = db
@@ -137,6 +193,7 @@ class StatisticsStore:
         # database reports its final outcome. Only the database thread touches either.
         self._held: tuple[list[StatRow], dict[str, str]] | None = None
         self._taken: dict[object, tuple[list[StatRow], dict[str, str], int, int]] = {}
+        self._changes = _Changes()
 
     def write(self, rows: Sequence[StatRow], counters: Mapping[str, Decimal] | None = None) -> None:
         """Queue the parts and the last counter readings in one write; each part is merged with
@@ -165,18 +222,25 @@ class StatisticsStore:
             self._taken[token] = (batch, last_values, merged, errors)
 
         def done(error: BaseException | None) -> None:
-            batch, last_values, merged, errors = self._taken.pop(token, (mine, values, 0, 0))
-            if error is None:
-                self.merged += merged
-                self.errors += errors
-                return
-            if isinstance(error, sqlite3.Error):
-                self._held = self._join(self._held, batch, last_values)  # rolled back: later
-                return
-            self.dropped_parts += len(batch)
-            log.error("statistics: a write failed and is given up: %s", type(error).__name__)
+            self._finish(self._taken.pop(token, (mine, values, 0, 0)), error)
 
         self._db.submit(work, done=done)
+
+    def _finish(
+        self, taken: tuple[list[StatRow], dict[str, str], int, int], error: BaseException | None
+    ) -> None:
+        """The final outcome of a write, reported in the database thread."""
+        batch, last_values, merged, errors = taken
+        if error is None:
+            self.merged += merged
+            self.errors += errors
+            if batch:
+                self._changes.add(min(part.period_start for part in batch))
+        elif isinstance(error, sqlite3.Error):
+            self._held = self._join(self._held, batch, last_values)  # rolled back: later
+        else:
+            self.dropped_parts += len(batch)
+            log.error("statistics: a write failed and is given up: %s", type(error).__name__)
 
     def _take_over(
         self, mine: list[StatRow], values: dict[str, str]
@@ -248,6 +312,34 @@ class StatisticsStore:
 
         def work(conn: sqlite3.Connection) -> list[StatRow]:
             return self._hours(conn, entity_uid, start_s, end_s, MAX_ROWS)
+
+        return await self._db.call(work)
+
+    def changed_from(self, token: int) -> tuple[int, int | None]:
+        """The token of now, and the earliest hour written since `token` was given out (None:
+        nothing was); 0 is the token of a new store."""
+        return self._changes.since(token)
+
+    async def read_hours_of(
+        self, fields: Mapping[str, Collection[str]], start_s: int, end_s: int
+    ) -> dict[str, list[HourRow]]:
+        """The hours of several entities, each with only the named fields filled: turning the
+        numbers into decimals is most of the work. Keep the window small, other work waits."""
+
+        def work(conn: sqlite3.Connection) -> dict[str, list[HourRow]]:
+            return {
+                uid: _lean_hours(conn, uid, wanted, start_s, end_s)
+                for uid, wanted in fields.items()
+            }
+
+        return await self._db.call(work)
+
+    async def spans_of(self, entity_uids: Sequence[str]) -> dict[str, tuple[int, int]]:
+        """The first and the last hour of each entity; left out: it has none."""
+
+        def work(conn: sqlite3.Connection) -> dict[str, tuple[int, int]]:
+            spans = {uid: self._span(conn, uid) for uid in entity_uids}
+            return {uid: span for uid, span in spans.items() if span is not None}
 
         return await self._db.call(work)
 

@@ -542,7 +542,7 @@ Andere Zähler mit SML oder D0 erkennt der Assistent ebenso; welche Werte ersche
 1. **Gerätetyp** „Stromzähler (eHZ)“.
 2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes. Jeder USB-Adapter nennt seine USB-Buchse (zum Beispiel „USB-Buchse 1.2“); haben Sie einem Anschluss einen eigenen Namen gegeben, steht er fett als Überschrift dieses Anschlusses (siehe [Serielle Anschlüsse benennen](#serielle-anschlüsse-benennen-linux)).
 3. **Erkennen.** confluxius hört auf der Schnittstelle nur zu und probiert gängige Einstellungen durch (Baudrate, Format). Das kann bis zu einer Minute dauern. Es wird **nichts gesendet**. Bei Erfolg zeigt die Seite Format (SML oder D0), Übertragung (zum Beispiel `9600 8N1`), Zählerkennung, Hersteller und die gefundenen Werte. Kommt kein Telegramm, nennt die Seite die üblichen Ursachen (Lesekopf sitzt falsch, Kabel, PIN am Zähler, Schnittstelle belegt) und bietet „Noch einmal versuchen“.
-4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich.
+4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich. Der Vorschlag passt für den Hauszähler; welche Rolle ein Zähler für Wärmepumpe, Wallbox oder Solaranlage braucht, steht unter [Energie](oberflaeche.md#energie).
 5. **Zusammenfassung** und **Gerät anlegen.** Danach zeigt die Geräteliste „… wurde angelegt: läuft“.
 
 ### Carlo-Gavazzi-Zähler (EM24 Ethernet)
@@ -594,7 +594,7 @@ Die Energiezähler der Reihe Eastron SDM werden über Modbus gelesen, nie beschr
 
 - **Netzanschluss:** der Wirkleistung die Rolle „Netzleistung (Bezug positiv)“, oder den Energien „Netzbezug“ und „Netzeinspeisung“.
 - **PV-Anlage:** die Rolle „Erzeugung (PV)“ auf die Energie, die bei Erzeugung wächst: bei üblichem Anschluss (positiv heißt Bezug) ist das **„Energie Einspeisung“**, bei andersherum angeschlossenem Zähler „Energie Bezug“. Nicht auf die Wirkleistung legen, solange sie beim Erzeugen negativ ist: Die Bilanz zählt bei dieser Rolle nur positive Leistung, es käme 0 heraus.
-- **Einzelner Verbraucher** (Wallbox, Wärmepumpe): meist keine Rolle.
+- **Einzelner Verbraucher** (Wallbox, Wärmepumpe): keine Rolle, wenn er hinter dem Hauszähler sitzt. Hat er einen eigenen Netzanschluss mit eigenem Zähler, bekommt nur der Bezug die Rolle „Netzbezug“ (siehe [Energie](oberflaeche.md#energie)).
 
 Energierollen gehören nur auf „Energie Bezug“ und „Energie Einspeisung“, nie auf „Energie gesamt“, auch wenn die Auswahl sie dort anbietet: Die Gesamtenergie kann je nach Messart am Zähler auch sinken. Ist der Zähler **vertauscht angeschlossen**, kehren sich das Vorzeichen der Leistung und die beiden Energien um. Dass positive Leistung Bezug heißt, ist aus den Unterlagen abgeleitet; prüfen Sie es an Ihrem Zähler.
 
@@ -729,6 +729,8 @@ Später ändern Sie die Werte in der Geräteliste über „MQTT-Themen“. Art u
 - **Wer senden darf, kann schalten.** Schützen Sie den Broker mit Anmeldung, bevor Sie seine Werte zum Schalten verwenden.
 
 ### Shelly
+
+> 🎬 **Video:** [Shelly Plus 1PM einrichten](https://youtu.be/hA7OBY9uu0E) (YouTube)
 
 1. **Gerätetyp** „Shelly“.
 2. **Anschluss.** Tragen Sie die **Adresse** des Shelly in Ihrem Netz ein, zum Beispiel `192.168.178.30` (im Router bei den angemeldeten Geräten zu finden), und den **Port** (leer lassen für 80). Hat das Gerät einen Schutz mit Benutzer und Passwort, tragen Sie beides unter „Zugang“ ein, sonst lassen Sie die Felder leer.

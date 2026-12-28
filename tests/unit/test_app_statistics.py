@@ -52,6 +52,25 @@ def test_states_reach_the_statistics_and_the_status_provider_serves_them(tmp_pat
     assert seen["health"]["rows"] == 1 and seen["health"]["errors"] == 0
 
 
+def test_the_energy_view_uses_the_place_and_the_day_of_the_plant(tmp_path):
+    platform = RecordingPlatform(tmp_path)
+    (platform.config_dir / "confluxius.yaml").write_text(BERLIN, encoding="utf-8")
+    clock = FakeClock(T0.replace(hour=23, minute=30))
+
+    seen = {}
+
+    async def during(app):
+        status = AppStatus(app)
+        seen["today"] = status.local_today()
+        seen["view"] = await status.energy_view("month", seen["today"])
+
+    run_app(platform, during, clock=clock)
+    today, view = seen["today"], seen["view"]
+    assert today == T0.date() + timedelta(days=1)
+    assert (view.zone, view.day) == ("Europe/Berlin", today.replace(day=1).isoformat())
+    assert [h.code for h in view.hints] == ["missing_role"] * 3
+
+
 def test_stopping_writes_what_is_still_waiting_for_the_next_flush(tmp_path):
     platform = RecordingPlatform(tmp_path)
     uid = seed(platform)

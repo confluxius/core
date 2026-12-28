@@ -79,6 +79,12 @@ _IPV6 = re.compile(r"\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b", _FLAGS)
 # a long run of letters and digits that looks like a serial number; `10000TL3` stays
 IDENTIFIER = re.compile(r"\b(?=[a-z0-9]*\d{4})[a-z0-9]{10,}\b", _FLAGS)
 LONG_NUMBER = re.compile(r"\b\d{8,}\b", re.ASCII)
+# the same for a firmware, where a build time in front of the version is no serial number:
+# `20230913-112003/v1.14.0-gcb84623` (Shelly, first generation)
+_VERSION_LONG_NUMBER = re.compile(
+    r"\b(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-\d{6}/v?\d+\.\d)\d{8,}\b",
+    re.ASCII,
+)
 
 
 def remove_words(text: str, known: Sequence[str]) -> str:
@@ -125,13 +131,13 @@ def mask_query(path: str) -> tuple[str, list[str]]:
 
 def scrub(text: str, *, version: bool = False, known: Sequence[str] = ()) -> str:
     """`text` without what could name a person, a device or a place. A firmware (`version`) is
-    not an address: `1.2.3.4` stays there."""
+    not an address: `1.2.3.4` stays there, and so does its build time."""
     text = remove_words(text, known)
     text = MAIL.sub(REMOVED, text)
     text = MAC.sub(REMOVED, text)
     if not version:
         text = HOST.sub(REMOVED, IPV4.sub(REMOVED, text))
-    for pattern in (_IPV6, IDENTIFIER, LONG_NUMBER):
+    for pattern in (_IPV6, IDENTIFIER, _VERSION_LONG_NUMBER if version else LONG_NUMBER):
         text = pattern.sub(REMOVED, text)
     return text
 

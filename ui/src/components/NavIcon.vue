@@ -3,6 +3,7 @@ defineProps<{ name: string }>();
 
 const PATHS: Record<string, string> = {
   overview: "M3 12h4l3-8 4 16 3-8h4",
+  energy: "M4 20V10M10 20V4M16 20v-7M21 20H3",
   devices: "M4 6h16v5H4zM4 14h16v5H4z",
   master:
     "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1",

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol
 
 from confluxius.core.balance import Assignment, BalancePeriod, NowBalance, Source
 from confluxius.core.bus import EventBus
 from confluxius.core.closings import StoredClosing
 from confluxius.core.display import EffectiveDisplay
+from confluxius.core.energy import EnergyView
 from confluxius.core.history import HistoryRead
 from confluxius.core.loadcheck import LoadFinding
 from confluxius.core.registry import DeviceRecord, EntityRecord
@@ -212,6 +213,15 @@ class StatusProvider(Protocol):
     ) -> list[BalancePeriod] | None:
         """The energy balance per period in [start, end); None without statistics.
         Raises TooManyRows for a window of too many hours."""
+        ...
+
+    async def energy_view(self, span: str, day: date) -> EnergyView | None:
+        """The day, month or year that holds `day`, as the energy page shows it; None
+        without statistics."""
+        ...
+
+    def local_today(self) -> date:
+        """The day at the place of the plant."""
         ...
 
     def balance_now(self) -> NowBalance:

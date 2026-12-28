@@ -86,6 +86,11 @@ const REMOVED = "[entfernt]";
 const MIN_KNOWN = 3; // a shorter name would eat ordinary words
 export const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
 
+const LONG_NUMBER = /\b\d{8,}\b/g;
+// The same for a firmware, where a build time in front of the version is no serial number:
+// `20230913-112003/v1.14.0-gcb84623` (Shelly, first generation).
+const VERSION_LONG_NUMBER = /\b(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-\d{6}\/v?\d+\.\d)\d{8,}\b/g;
+
 /** Every occurrence of `word`, in any case, replaced; plain text search, no pattern. */
 function removeWord(text: string, word: string): string {
   const lower = text.toLowerCase();
@@ -117,7 +122,7 @@ export function scrub(text: string, version = false, known: readonly string[] = 
   return named
     .replaceAll(/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/gi, REMOVED)
     .replaceAll(/\b(?=[a-z0-9]*\d{4})[a-z0-9]{10,}\b/gi, REMOVED)
-    .replaceAll(/\b\d{8,}\b/g, REMOVED);
+    .replaceAll(version ? VERSION_LONG_NUMBER : LONG_NUMBER, REMOVED);
 }
 
 /** A number stays as it is (a counter may have eight digits); any other value could be a name or a

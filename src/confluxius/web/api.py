@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from confluxius.core.balance import SPANS
 from confluxius.core.diagnostics import is_local_host
 from confluxius.core.registry import EntityRecord
 from confluxius.core.statistics import PERIODS, TooManyRows
@@ -54,6 +55,7 @@ from confluxius.web.serialize import (
     closings_csv,
     device_json,
     diagnostics_json,
+    energy_view_json,
     entity_json,
     error_body,
     health_json,
@@ -90,6 +92,7 @@ API_PREFIX = "/api/v1"
 PUBLIC_AUTH_FIELDS = ("available", "setup_pending", "network_binding")
 
 MAX_PERIODS = 10_000
+FIRST_ENERGY_DAY = date(2000, 1, 1)  # nothing was measured before
 # how far back a request without `from` reaches; a year reaches back to the start
 DEFAULT_SPAN = {
     "hour": timedelta(hours=48),
@@ -545,6 +548,19 @@ class _StatusApi:
             return self.error("statistics_unavailable", 503)
         return _json(balance_json(period, start, end, result))
 
+    async def energy_view(self, request: Request) -> JSONResponse:
+        if not self.provider.statistics_available():
+            return self.error("statistics_unavailable", 503)
+        span = query_choice(request, "span", default="day", choices=tuple(SPANS))
+        today = self.provider.local_today()
+        day = query_day(request, "date", default=today)
+        if not FIRST_ENERGY_DAY <= day <= today:
+            raise InvalidParameter("date")
+        view = await self.provider.energy_view(span, day)
+        if view is None:
+            return self.error("statistics_unavailable", 503)
+        return _json(energy_view_json(view, today))
+
     async def balance_now(self, request: Request) -> JSONResponse:
         if not self.provider.statistics_available():
             return self.error("statistics_unavailable", 503)
@@ -753,6 +769,7 @@ def create_app(
         Route(f"{API_PREFIX}/statistics/{{entity_id}}", api.statistics, methods=["GET"]),
         Route(f"{API_PREFIX}/balance", api.balance, methods=["GET"]),
         Route(f"{API_PREFIX}/balance/now", api.balance_now, methods=["GET"]),
+        Route(f"{API_PREFIX}/balance/view", api.energy_view, methods=["GET"]),
         Route(f"{API_PREFIX}/balance/assignment", api.balance_assignment, methods=["GET"]),
         Route(f"{API_PREFIX}/balance/closings", api.closings, methods=["GET"]),
         Route(f"{API_PREFIX}/balance/closings/{{day}}", api.closing, methods=["GET"]),

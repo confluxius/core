@@ -16,7 +16,7 @@ In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebene
 
 Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
 
-Stand: frühe Fassung (0.9). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+Stand: frühe Fassung (0.10). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
 
 ## Was confluxius macht
 
@@ -24,7 +24,7 @@ Stand: frühe Fassung (0.9). Rechnen Sie damit, dass noch Ecken und Kanten zu fi
 - **Werte anzeigen:** Übersicht und Geräteliste mit Live-Werten
 - **Empfangen per MQTT:** Nachrichten eines Brokers werden zu Werten, zum Beispiel als Auslöser für Automationen
 - **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
-- **Energiebilanz:** Erzeugung, Verbrauch, Bezug und Einspeisung je Zeitraum, abrufbar über die Programmierschnittstelle
+- **Energiebilanz:** Erzeugung, Verbrauch, Eigenverbrauch und Autarkie je Tag, Monat und Jahr auf der Seite „Energie“, mit Diagramm und Tabelle und mit Hinweis, wenn etwas fehlt oder nicht stimmen kann; auch über die Programmierschnittstelle
 - **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
 - **Schalten und Automatisieren:** Ausgänge schalten und Werte setzen, etwa die Leistungsgrenze eines Growatt-Wechselrichters; Regeln mit Auslösern, Bedingungen und Aktionen, die Ausgänge schalten, Nachrichten auf das Handy oder MQTT-Nachrichten an einen Broker senden. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
 - **Benachrichtigen:** über ntfy oder Telegram, wenn ein Gerät ausfällt oder eine Sicherung fehlschlägt
@@ -103,12 +103,22 @@ Windows wird nicht mehr unterstützt; nehmen Sie einen Raspberry Pi, einen Linux
 
 Aktualisieren unter Linux: `sudo confluxius-update`. Alles Weitere, auch Ersteinrichtung ohne Bildschirm und Deinstallation: [Installation](docs/admin/installation.md).
 
+## Anleitungen als Video
+
+Kurze Videos mit deutschen Untertiteln zeigen die wichtigsten Schritte. Weitere folgen in der [Playlist „confluxius – Anleitungen“](https://www.youtube.com/playlist?list=PLaZNuVlamva4).
+
+| Thema | Video |
+| --- | --- |
+| Installieren und starten | [Raspberry Pi](https://youtu.be/k2pOkTMhdp8) |
+| Gerät einrichten | [Shelly Plus 1PM](https://youtu.be/hA7OBY9uu0E) |
+| Datensicherung | [Sichern](https://youtu.be/Xjv8i4EmBI4), [wiederherstellen](https://youtu.be/Lambs35Lw9k) |
+
 ## Grenzen, die Sie kennen sollten
 
 - **Nur für ein Heimnetz, dem Sie vertrauen.** Nach zehn falschen Passwörtern bremst confluxius weitere Versuche von derselben Adresse, eine Sperre des Kontos gibt es nicht. Legen Sie den Port nicht ins Internet.
 - Das Zertifikat für HTTPS erzeugt confluxius selbst; der Browser warnt beim ersten Aufruf.
 - Benachrichtigungen melden den Ausfall eines Geräts und eine fehlgeschlagene Sicherung, nicht den Ausfall von confluxius selbst, des Raspberry Pi oder des Internets.
-- Die Oberfläche zeigt aktuelle Werte, aber keine Verlaufsdiagramme. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
+- Verlaufsdiagramme gibt es nur für die Energiebilanz (Seite „Energie“), nicht für einzelne Messwerte wie Temperatur oder Spannung. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
 - Ein Befehl über confluxius, auch „Stopp“, ist **kein Not-Halt** und ersetzt keine Schutzeinrichtung. Ob Sie ein Gerät fernschalten dürfen, müssen Sie selbst klären.
 
 ## Verbindungen ins Internet
