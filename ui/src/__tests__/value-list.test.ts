@@ -1,4 +1,4 @@
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "../clipboard";
@@ -70,7 +70,7 @@ async function open() {
   setActivePinia(pinia);
   useSession().token = "tok";
   await useDevices().loadAll();
-  mounted = mount(DevicesView, { global: { plugins: [pinia], stubs: { RouterLink: true, DeviceActions: true } } });
+  mounted = mount(DevicesView, { global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub, DeviceActions: true } } });
   await flushPromises();
   return mounted;
 }
@@ -241,4 +241,16 @@ describe("the values and ids of a device", () => {
     expect(w.find("[data-device='leer']").exists()).toBe(true);
     expect(w.find("[data-test='ids-leer']").exists()).toBe(false);
   });
+});
+
+it("leads from the name of a value to its course", async () => {
+  const w = await open();
+  await unfold(w, "a");
+  const targets = (id: string) => w.findAllComponents(RouterLinkStub).filter((c) => c.attributes("data-test") === id);
+  const query = { zeige: "messwerte", ansicht: "tag", werte: "sensor.a_power" };
+  const [listed] = targets("course-sensor.a_power");
+  expect(listed?.props("to")).toEqual({ name: "energy", query });
+  expect(listed?.attributes("aria-label")).toBe("Verlauf von Leistung");
+  expect(targets("course-a-a_power")[0]?.props("to")).toEqual({ name: "energy", query });
+  expect(targets("course-a-sum:power")).toEqual([]);
 });

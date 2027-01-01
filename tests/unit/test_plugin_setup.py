@@ -29,7 +29,7 @@ def problems(setup, form=None, kind=PluginKind.DEVICE):
 
 
 def test_the_api_version_follows_the_new_attribute():
-    assert API_VERSION == "0.33.2"
+    assert API_VERSION == "0.33.4"
     assert (
         Plugin.wizard is None
     )  # `setup` is the plugin's coroutine, so the declaration is `wizard`
@@ -247,7 +247,7 @@ def test_all_problems_of_a_declaration_come_in_a_fixed_order():
         "step 'form:x' names no step of the plugin's form",
         "unknown step 'weird'",
         "step 'name' appears more than once",
-        "step 'detect' needs the attachment kind 'serial_stream' or 'multicast'",
+        "step 'detect' needs the attachment kind 'serial_stream', 'multicast' or 'bluetooth'",
         "step 'address' needs the attachment kind 'serial' or 'tcp'",
         "step 'detect' must come after step 'connection'",
         "step 'address' must come after step 'connection'",
@@ -413,6 +413,38 @@ def test_identify_without_detect_at_multicast_is_valid():
 
 def test_detect_stays_refused_for_other_kinds():
     setup = Setup(Attachment(kinds=("network",)), ("connection", "detect"))
-    assert "step 'detect' needs the attachment kind 'serial_stream' or 'multicast'" in problems(
-        setup
+    assert (
+        "step 'detect' needs the attachment kind 'serial_stream', 'multicast' or 'bluetooth'"
+        in problems(setup)
     )
+
+
+def bluetooth_setup(kinds=("bluetooth",), adapter="ble_bms", recognize=lambda name: None):
+    return Setup(
+        Attachment(kinds=kinds, adapter=adapter, shared=True),
+        ("connection", "detect", "test", "name"),
+        recognize=recognize,
+    )
+
+
+def test_a_bluetooth_attachment_is_valid():
+    assert problems(bluetooth_setup()) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"adapter": ""}, "attachment kind 'bluetooth' needs an adapter"),
+        (
+            {"recognize": None},
+            "step 'detect' at the attachment kind 'bluetooth' needs recognize",
+        ),
+    ],
+)
+def test_a_wrong_bluetooth_attachment(change, problem):
+    assert problems(bluetooth_setup(**change)) == [problem]
+
+
+def test_bluetooth_stands_alone():
+    found = problems(bluetooth_setup(kinds=("bluetooth", "serial")))
+    assert "the attachment kind 'bluetooth' stands alone" in found

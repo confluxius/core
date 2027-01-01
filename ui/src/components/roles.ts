@@ -4,9 +4,12 @@ import { hasPoint } from "./hasPoint";
 
 const VALUE_UNITS = new Set(["W", "kW", "Wh", "kWh", "MWh"]);
 
-/** The points of a device that can take a role in the energy balance. */
+const isCharge = (entity: { measurement_class: string | null }) => entity.measurement_class === "battery_level";
+
+/** The points of a device that can take a role: in the energy balance, or as the storage of the
+ * plant on the energy page. */
 export function rolePoints(entities: EntityRecord[]): string[] {
-  return entities.filter(hasPoint).filter((e) => VALUE_UNITS.has(e.unit ?? "")).map((e) => e.point);
+  return entities.filter(hasPoint).filter((e) => VALUE_UNITS.has(e.unit ?? "") || isCharge(e)).map((e) => e.point);
 }
 
 const POWER_UNITS = new Set(["W", "kW"]);
@@ -28,6 +31,28 @@ function rolesOfUnit(unitName: string): string[] {
 export function rolesForUnit(unit: string | null | undefined, current?: string): string[] {
   const roles = rolesOfUnit(unit ?? "");
   return current && !roles.includes(current) ? [...roles, current] : roles;
+}
+
+/** The same for a value of a device; the state of charge is told by its class, not its unit. */
+export function rolesForEntity(entity: Pick<EntityRecord, "unit" | "measurement_class">, current?: string): string[] {
+  if (!isCharge(entity)) return rolesForUnit(entity.unit, current);
+  const roles = ["battery_level", "none"];
+  return current && !roles.includes(current) ? [...roles, current] : roles;
+}
+
+/** The stored `entities` with the changed roles. No profile gives the role of the storage, so
+ * taking it away leaves nothing behind: the platform chooses by itself again. */
+export function changedEntities(
+  stored: Readonly<Record<string, { role?: string }>>, changed: Readonly<Record<string, string>>,
+): Record<string, { role?: string }> {
+  const result = { ...stored };
+  for (const [point, role] of Object.entries(changed)) {
+    const { role: before, ...rest } = stored[point] ?? {};
+    if (role !== "none" || before !== "battery_level") result[point] = { ...rest, role };
+    else if (Object.keys(rest).length > 0) result[point] = rest;
+    else Reflect.deleteProperty(result, point);
+  }
+  return result;
 }
 
 /** The rows of the roles step from the test of a device: the roles the profile suggests and, where

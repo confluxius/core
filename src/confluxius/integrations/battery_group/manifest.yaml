@@ -1,0 +1,7 @@
+id: battery_group
+version: 0.1.0
+kind: service
+entry: plugin:BatteryGroup
+api: ">=0.33,<0.34"
+platforms: [linux-armv7, linux-aarch64, linux-x86_64]
+reads_values: true

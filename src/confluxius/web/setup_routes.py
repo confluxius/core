@@ -17,6 +17,7 @@ from confluxius.core.credentials import Principal, Role
 from confluxius.core.display import check_display
 from confluxius.core.export_selection import selection_problem
 from confluxius.core.outputs import ATTACHED
+from confluxius.core.radio import RADIO_PROBLEMS
 from confluxius.core.tool_errors import ToolError
 
 API_PREFIX = "/api/v1"
@@ -32,6 +33,7 @@ STATUS = {
     "own_port": 422,
     "unreachable": 422,
     "test_failed": 502,
+    **dict.fromkeys(RADIO_PROBLEMS, 503),
     "timeout": 504,
     "setup_unavailable": 503,
     "invalid_filter": 422,
@@ -85,6 +87,8 @@ NETWORK_RESOURCE_KEYS = frozenset(
 )
 # a multicast connection the wizard adds: the plugin's group and port, the local interface
 MULTICAST_RESOURCE_KEYS = frozenset({"id", "kind", "group", "port", "interface"})
+# a Bluetooth radio the wizard adds; the adapter is the platform's business
+BLUETOOTH_RESOURCE_KEYS = frozenset({"id", "kind", "device"})
 # the broker of an export target; adapter and status topic are the platform's business
 BROKER_RESOURCE_KEYS = frozenset({"id", "kind", "host", "port", "username", "password"})
 MAX_TEXT = 300
@@ -198,6 +202,9 @@ def _check_resource(resource: object) -> None:
     if kind == "multicast":
         _check_multicast_resource(resource)
         return
+    if kind == "bluetooth":
+        _check_bluetooth_resource(resource)
+        return
     network = kind in ("http", "mqtt", "tcp")
     allowed = {
         "http": NETWORK_RESOURCE_KEYS,
@@ -214,6 +221,17 @@ def _check_resource(resource: object) -> None:
         _check_network_resource(resource)
     if "serial_bus" in resource and not isinstance(resource["serial_bus"], bool):
         raise _Bad("resource.serial_bus")
+
+
+def _check_bluetooth_resource(resource: dict[str, Any]) -> None:
+    if set(resource) - BLUETOOTH_RESOURCE_KEYS:
+        raise _Bad("resource")
+    device = resource.get("device", "")
+    if not isinstance(device, str) or len(device) > MAX_TEXT:
+        raise _Bad("resource.device")
+    name = resource.get("id")
+    if not isinstance(name, str) or not name or len(name) > MAX_TEXT:
+        raise _Bad("resource.id")
 
 
 def _check_multicast_resource(resource: dict[str, Any]) -> None:
@@ -257,7 +275,11 @@ class SetupApi(Protocol):
 
     async def multicast_listen(self, draft: dict[str, Any]) -> dict[str, Any]: ...
 
+    async def bluetooth_search(self, draft: dict[str, Any]) -> dict[str, Any]: ...
+
     def resources(self) -> list[dict[str, Any]]: ...
+
+    def bluetooth_resources(self) -> list[dict[str, Any]]: ...
 
     def http_resources(self) -> list[dict[str, Any]]: ...
 
@@ -295,7 +317,8 @@ def parse_confirm(body: object) -> tuple[str, str, str, list[str], str, str]:
 
 def _resource_items(query: Mapping[str, str], service: SetupApi) -> list[dict[str, Any]]:
     """What GET /setup/resources lists: the addresses in use at one connection (`taken`), the
-    http resources (`kind=http`), the multicast resources (`kind=multicast`) or the tcp resources."""
+    http resources (`kind=http`), the multicast resources (`kind=multicast`), the
+    Bluetooth radios (`kind=bluetooth`) or the tcp resources."""
     taken = query.get("taken")
     if taken is not None:
         return list(service.taken_addresses(taken))
@@ -303,6 +326,8 @@ def _resource_items(query: Mapping[str, str], service: SetupApi) -> list[dict[st
         return service.http_resources()
     if query.get("kind") == "multicast":
         return service.multicast_resources()
+    if query.get("kind") == "bluetooth":
+        return service.bluetooth_resources()
     return service.resources()
 
 
@@ -347,6 +372,9 @@ def build_setup_routes(  # noqa: C901  # the count is the sum of small, independ
     async def multicast_listen(request: Request, service: SetupApi) -> Response:
         return JSONResponse(await service.multicast_listen(await draft_of(request)))
 
+    async def bluetooth_search(request: Request, service: SetupApi) -> Response:
+        return JSONResponse(await service.bluetooth_search(await draft_of(request)))
+
     async def resources(request: Request, service: SetupApi) -> Response:
         return JSONResponse({"items": _resource_items(request.query_params, service)})
 
@@ -365,6 +393,7 @@ def build_setup_routes(  # noqa: C901  # the count is the sum of small, independ
         Route(f"{base}/broker/test", guarded(broker_test), methods=["POST"]),
         Route(f"{base}/broker/listen", guarded(broker_topics), methods=["POST"]),
         Route(f"{base}/multicast/listen", guarded(multicast_listen), methods=["POST"]),
+        Route(f"{base}/bluetooth/search", guarded(bluetooth_search), methods=["POST"]),
         Route(f"{base}/resources", guarded(resources), methods=["GET"]),
         Route(f"{base}/profile-check", guarded(confirm), methods=["POST"]),
     ]

@@ -1,0 +1,4 @@
+{
+  "name": "Batterie über Bluetooth",
+  "description": "Statusabfragen von Batterien über Bluetooth Low Energy: je Modell eine feste Anfrage, die Antwort mit Prüfsumme. Es wird nur gelesen."
+}

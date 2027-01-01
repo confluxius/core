@@ -12,12 +12,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, cast
 
+from confluxius.core.bluetooth import BluetoothSession
 from confluxius.core.bus import EventBus
 from confluxius.core.clock import CANCEL_GRACE, Clock, abandon, wait_tasks, within
 from confluxius.core.datagrams import DatagramHub, Datagrams
 from confluxius.core.events import ResourceStateChanged
 from confluxius.core.health import Availability, BackoffPolicy, DeviceHealth
 from confluxius.core.messages import BrokerRefused, BrokerSession
+from confluxius.core.radio import RadioUnavailable
 from confluxius.core.request_queue import RequestQueue
 from confluxius.core.session import Exchange, Session, SessionLimits
 from confluxius.core.streams import StreamReceiver
@@ -42,6 +44,7 @@ class ResourceKind(StrEnum):
     HTTP = "http"
     MQTT = "mqtt"
     MULTICAST = "multicast"
+    BLUETOOTH = "bluetooth"
 
 
 class ResourceStatus(StrEnum):
@@ -206,20 +209,26 @@ class ResourceManager:
                 status=spec.status,
             )
         else:
-            resource.queue = RequestQueue(self._clock, capacity=len(transports))
-            resource.session = Session(
-                self._clock,
-                cast(list[Transport], transports),
-                resource.queue,
-                spec.limits,
-                peer=spec.peer,
-                credentials=spec.credentials,
-                health=health,
-                on_io_error=lambda kind, _id=spec.id: self._failed(_id, kind),
-                available=lambda: resource.status is ResourceStatus.OPEN,
-            )
+            self._give_session(resource, health)
         self._resources[spec.id] = resource
         self._wake.set()
+
+    def _give_session(self, resource: _Resource, health: DeviceHealth) -> None:
+        """The queue and the session of a resource whose devices are asked in turn."""
+        spec = resource.spec
+        resource.queue = RequestQueue(self._clock, capacity=len(resource.transports))
+        session = BluetoothSession if spec.kind is ResourceKind.BLUETOOTH else Session
+        resource.session = session(
+            self._clock,
+            cast(list[Transport], resource.transports),
+            resource.queue,
+            spec.limits,
+            peer=spec.peer,
+            credentials=spec.credentials,
+            health=health,
+            on_io_error=lambda kind: self._failed(spec.id, kind),
+            available=lambda: resource.status is ResourceStatus.OPEN,
+        )
 
     async def add(
         self,
@@ -484,6 +493,8 @@ class ResourceManager:
         """Open once, bounded; the error type name on failure, None on success."""
         try:
             await within(self._clock, transport.open(), OPEN_TIMEOUT)
+        except RadioUnavailable as error:
+            return error.reason
         except Exception as error:  # noqa: BLE001 - only the type is reported
             if isinstance(error, OSError) and error.errno is not None:
                 # some transports (multicast) re-raise without text: the number says why

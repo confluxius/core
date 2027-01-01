@@ -9,8 +9,8 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, time
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from math import isfinite
 
@@ -48,6 +48,24 @@ def time_json(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(tzinfo=None).isoformat() + "Z"
 
 
+_EPOCH = datetime(1970, 1, 1)
+_DAY_MS = 86_400_000
+
+
+def _times_json(moments: Iterable[int]) -> Iterator[str]:
+    """Like time_json, for stored times in milliseconds: the text of the date is made once a
+    day, not for each of its many points (measured on a Pi 2)."""
+    known, date_text = None, ""
+    for ts_ms in moments:
+        day, rest = divmod(ts_ms, _DAY_MS)
+        if day != known:
+            known, date_text = day, (_EPOCH + timedelta(days=day)).date().isoformat()
+        seconds, ms = divmod(rest, 1000)
+        fraction = f".{ms:03d}000" if ms else ""
+        clock = f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+        yield f"{date_text}T{clock}{fraction}Z"
+
+
 def value_json(value: Value) -> tuple[str, object]:
     if isinstance(value, bool):
         return "bool", value
@@ -78,14 +96,15 @@ def history_json(
     entity_id: str, start: datetime, end: datetime, result: HistoryRead
 ) -> dict[str, object]:
     points = []
-    for point in result.points:
+    times = _times_json(point.ts_ms for point in result.points)
+    for point, moment in zip(result.points, times, strict=True):
         value_type, value = value_json(point.value)
         points.append(
             {
-                "t": time_json(datetime.fromtimestamp(point.ts_ms / 1000, UTC)),
+                "t": moment,
                 "value_type": value_type,
                 "value": value,
-                "quality": str(point.quality),
+                "quality": point.quality.value,
             }
         )
     return {

@@ -21,6 +21,7 @@ Unter „Senden über“ wählen Sie ntfy oder Telegram. Beide Einstellungen ble
 - **Mehrere Geräte an derselben Verbindung**, etwa an einem RS485-Adapter, stehen in einer gemeinsamen Meldung.
 - Entfernen Sie ein Gerät, schalten Sie es ab oder nehmen Sie den Haken weg, endet die Überwachung ohne Meldung.
 - **Sicherung fehlgeschlagen:** Schlägt die tägliche oder eine von Hand gestartete Sicherung fehl, kommt eine Meldung mit dem Grund in Worten, etwa „Der Ordner der Sicherung antwortet nicht. Ist das Netzlaufwerk eingeschaltet und erreichbar?“. Weitere Fehlschläge bleiben still, bis eine Sicherung wieder klappt; dann kommt „Sicherung läuft wieder“. Die Meldung nennt weder Pfad noch Server. Der Haken „Auch melden, wenn eine Sicherung fehlschlägt“ (Vorgabe: an) schaltet das ab. Eine Meldung, die sich nicht zustellen lässt, versucht confluxius dreimal im Abstand von zwei Minuten; über einen Neustart hinweg bleibt sie nicht erhalten.
+- **Abweichung einer Batteriegruppe:** Liegen der gemeinsame Ladezustand der Akkus und das Strommessgerät am Batteriekabel (Shunt) zu lange auseinander, kommt ein Hinweis oder eine Warnung und später eine Entwarnung. Schwellen und Wartezeit stehen an der [Batteriegruppe](batteriegruppe.md#meldung-bei-abweichung), nicht auf dieser Seite.
 
 Einen gerade offenen Ausfall zeigt auch die Übersicht, sobald er gemeldet ist.
 
@@ -51,7 +52,7 @@ Gemeldete Ausfälle und wartende Meldungen überstehen einen Neustart (`notifica
 ## Grenzen
 
 - **confluxius kann nicht melden, wenn es selbst, der Raspberry Pi oder das Internet ausfällt.** Ein Ausbleiben von Meldungen ist kein Beweis, dass alles läuft.
-- Gemeldet werden nur Geräte, die nicht antworten, keine Grenzwerte oder Fehlercodes.
+- Von sich aus meldet confluxius nur Geräte, die nicht antworten, fehlgeschlagene Sicherungen und Abweichungen einer Batteriegruppe, keine Fehlercodes. Eine Nachricht bei einem beliebigen Grenzwert richten Sie als [Automation](automationen.md) ein.
 - Die Meldungen ersetzen keine Alarmanlage und keine Schutzeinrichtung.
 
 ## Telegram

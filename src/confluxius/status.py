@@ -85,9 +85,11 @@ _NETWORK_KINDS = frozenset({"tcp", "http", "mqtt", "multicast"})
 
 
 def attachment_of(resource: str | None, kinds: Mapping[str, str]) -> str:
-    """How a device is attached, from the kind of its resource: `serial`, `network` or
-    `unknown` (no resource, or one of another kind)."""
+    """How a device is attached, from the kind of its resource: `serial`, `network`,
+    `bluetooth` or `unknown` (no resource, or one of another kind)."""
     kind = kinds.get(resource or "")
+    if kind == "bluetooth":
+        return "bluetooth"
     if kind in _SERIAL_KINDS:
         return "serial"
     return "network" if kind in _NETWORK_KINDS else "unknown"

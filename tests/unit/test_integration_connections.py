@@ -41,6 +41,9 @@ class Platform:
     def multicast_group(self, plugin):
         return GROUP if plugin == "caster" else None
 
+    def bluetooth_adapter(self, plugin):
+        return "ble_bms" if plugin == "bluetooth_battery" else None
+
     def known_devices(self):
         return ("m:a",)
 

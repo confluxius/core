@@ -20,6 +20,7 @@ from urllib.parse import quote
 
 from confluxius.core.clock import CANCEL_GRACE, Clock, SystemClock, abandon, wait_tasks
 from confluxius.core.loadcheck import GroupLoad, LoadMonitor, run_estimate
+from confluxius.core.log_subject import SUBJECT
 from confluxius.core.processing import Outcome, evaluate_group, references, width
 from confluxius.core.processing.levels import LevelWatch
 from confluxius.core.readplan import PlannedGroup, shortest_every
@@ -400,12 +401,16 @@ async def run_once(
 @asynccontextmanager
 async def _held(job: ReadJob, run: _Run, priority: Priority, **options: bool) -> Any:
     """A transaction of the job's connection; the time inside it counts as bus time."""
-    async with job.connection.transaction(priority, **options) as client:
-        entered = run.clock.monotonic()
-        try:
-            yield client
-        finally:
-            run.bus_seconds += run.clock.monotonic() - entered
+    subject = SUBJECT.set(f"{job.instance}/{job.group.name}")
+    try:
+        async with job.connection.transaction(priority, **options) as client:
+            entered = run.clock.monotonic()
+            try:
+                yield client
+            finally:
+                run.bus_seconds += run.clock.monotonic() - entered
+    finally:
+        SUBJECT.reset(subject)
 
 
 async def _read_follow(

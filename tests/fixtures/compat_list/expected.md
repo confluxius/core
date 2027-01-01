@@ -1,5 +1,14 @@
 # Kompatibilitätsliste
 
+## Batterie über Bluetooth
+
+Akkus von Power Queen (P-24100BNN160) und Hysincere (HY24314B) mit eingebautem Bluetooth. Es wird nur gelesen. Beide Modelle sind an Geräten geprüft.
+
+| Hersteller | Modell | Firmware von | Firmware bis | Verifikation | Varianten | Einrichtungshinweise |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hysincere | HY24314B |  |  | im Feld getestet | bluetooth (ble_bms) | Trennen Sie vorher die App des Herstellers: Ein Akku nimmt nur eine Verbindung an. Auch andere Programme, die den Akku lesen, müssen beendet sein. |
+| Power Queen | P-24100BNN160 |  |  | im Feld getestet | bluetooth (ble_bms) | Trennen Sie vorher die App des Herstellers: Ein Akku nimmt nur eine Verbindung an. Auch andere Programme, die den Akku lesen, müssen beendet sein. |
+
 ## Carlo-Gavazzi-Zähler
 
 Carlo-Gavazzi-Energiezähler über Modbus TCP.

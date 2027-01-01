@@ -482,6 +482,12 @@ def main(argv: list[str] | None = None) -> int:
     if arguments and arguments[0] in commands:
         return commands[arguments[0]]()
     parser = argparse.ArgumentParser(prog="confluxius")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"confluxius {__version__}",
+        help="print the version and exit",
+    )
     parser.add_argument("--config", type=Path, help=_CONFIG_HELP)
     parser.add_argument(
         "--check-config", action="store_true", help="validate the configuration and exit"

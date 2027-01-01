@@ -79,7 +79,7 @@ describe("the search on the first step of the wizard", () => {
       "Schalter und Netzwerkgeräte",
       "Dienste und Berechnungen",
     ]);
-    expect(ids(wrapper)).toEqual(["kind-kostal", "kind-eastron", "kind-mqtt", "kind-computed", "kind-missing"]);
+    expect(ids(wrapper)).toEqual(["kind-battery-group", "kind-kostal", "kind-eastron", "kind-mqtt", "kind-computed", "kind-missing"]);
   });
 
   it("narrows to the hits and says so when there is none", async () => {

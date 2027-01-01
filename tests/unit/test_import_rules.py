@@ -28,7 +28,13 @@ RULES = {
         "yaml",
         "packaging",
     ),
-    "transports": ("confluxius.transports", "confluxius.core", "confluxius.plugin_api", "serial"),
+    "transports": (
+        "confluxius.transports",
+        "confluxius.core",
+        "confluxius.plugin_api",
+        "serial",
+        "bleak",
+    ),
     "simulator": (
         "confluxius.simulator",
         "confluxius.core",

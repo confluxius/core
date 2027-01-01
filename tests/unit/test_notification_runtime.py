@@ -437,6 +437,9 @@ class FakeFacts:
             if i in self.conditions
         ]
 
+    def levels(self):
+        return []
+
 
 class Sender:
     def __init__(self):

@@ -30,6 +30,15 @@
   --energy-battery: #199e70;
   --energy-house: #1f6fd0;
   --energy-grid: #8e3b9e;
+  /* the values of one device side by side, on --surface-2; checked the same way (29.12.2026) */
+  --reading-1: #257de0;
+  --reading-2: #f47230;
+  --reading-3: #00b894;
+  --reading-4: #f2a600;
+  --reading-5: #ee7fac;
+  --reading-6: #008a17;
+  --reading-7: #6a4ce2;
+  --reading-8: #ec4647;
   color-scheme: light;
 }
 
@@ -61,6 +70,14 @@
     --energy-battery: #0fa89a;
     --energy-house: #5a9cf0;
     --energy-grid: #a04fc0;
+    --reading-1: #338ced;
+    --reading-2: #e76624;
+    --reading-3: #00a888;
+    --reading-4: #d28e05;
+    --reading-5: #e24d8b;
+    --reading-6: #0aac23;
+    --reading-7: #9887ef;
+    --reading-8: #eb6263;
     color-scheme: dark;
   }
 }
@@ -92,5 +109,13 @@
   --energy-battery: #0fa89a;
   --energy-house: #5a9cf0;
   --energy-grid: #a04fc0;
+  --reading-1: #338ced;
+  --reading-2: #e76624;
+  --reading-3: #00a888;
+  --reading-4: #d28e05;
+  --reading-5: #e24d8b;
+  --reading-6: #0aac23;
+  --reading-7: #9887ef;
+  --reading-8: #eb6263;
   color-scheme: dark;
 }

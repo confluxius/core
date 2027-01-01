@@ -16,7 +16,7 @@ import tempfile
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from confluxius.connection_addresses import taken
 from confluxius.core.clock import Clock, within
@@ -47,6 +47,7 @@ from confluxius.plugins.profile_check import (
 from confluxius.plugins.raw_values import raw_values_block
 from confluxius.probe import EXIT_COMMUNICATION, probe_instance
 from confluxius.setup_addresses import AddressCheck
+from confluxius.setup_bluetooth import SetupBluetooth
 from confluxius.setup_forms import SetupForms
 from confluxius.setup_targets import (
     MAX_TEXT,
@@ -100,7 +101,11 @@ PROBLEMS = {
     "device_exception": "not_a_device",
     "frame_error": "not_a_device",
     "response_too_large": "not_a_device",
+    "device_not_found": "device_not_found",
+    "connect_failed": "connect_failed",
 }
+# the longest test over Bluetooth: a running reading of another device, then its own
+BLUETOOTH_TOTAL_SECONDS = 90.0
 # what a data service (OpenWeatherMap, Forecast.Solar) tells through `describe()`; any other code is
 # `service_unavailable` (no answer, an error status, an answer that is no forecast)
 SERVICE_PROBLEMS = {
@@ -264,14 +269,15 @@ def _refused_all(body: Mapping[str, Any]) -> bool:
 
 def _fits(candidate: Candidate, entry: Mapping[str, Any]) -> bool:
     """Whether a running device's connection suits the plugin: a tcp connection with the
-    adapter and serial bus of one of its tcp ways, or a serial bus with its serial adapter."""
+    adapter and serial bus of one of its tcp ways, or a serial bus or a Bluetooth radio with
+    its adapter."""
     wizard = getattr(candidate.plugin_class, "wizard", None)
     attachment = None if wizard is None else wizard.attachment
     if attachment is None:
         return False
     adapter = entry.get("adapter")
-    if entry.get("kind") == "serial":
-        return "serial" in attachment.kinds and adapter == attachment.adapter
+    if entry.get("kind") in ("serial", "bluetooth"):
+        return entry["kind"] in attachment.kinds and adapter == attachment.adapter
     if entry.get("kind") != "tcp" or "tcp" not in attachment.kinds:
         return False
     serial_bus = entry.get("serial_bus")
@@ -389,6 +395,10 @@ class SetupService:
             translator=translator,
         )
         self._resources = resources
+        self.bluetooth = SetupBluetooth(
+            lambda: self._resources() if self._resources is not None else (),
+            lambda: list(self.configured()),
+        )
         self._testing = False
         self._forms = SetupForms(candidates, translator)
 
@@ -451,6 +461,10 @@ class SetupService:
             if entry.get("kind") == "multicast"
         ]
 
+    def bluetooth_resources(self) -> list[dict[str, Any]]:
+        """The Bluetooth radios of the configuration, see `SetupBluetooth`."""
+        return self.bluetooth.resources()
+
     # --- the forms ---------------------------------------------------------------------------
 
     def plugins(self, language: str, kind: str = "") -> list[dict[str, Any]]:
@@ -508,6 +522,15 @@ class SetupService:
             for address, sender in sorted(senders.items())[:MAX_SENDERS]
         ]
         return {"items": items, "heard": heard, "truncated": len(senders) > MAX_SENDERS}
+
+    async def bluetooth_search(self, draft: Mapping[str, Any]) -> dict[str, Any]:
+        """The devices of a plugin in reach of the Bluetooth radio, see `SetupBluetooth`."""
+        wanted = draft.get("plugin")
+        if set(draft) != {"plugin"} or not isinstance(wanted, str):
+            raise ToolError("invalid_parameter")
+        candidate = self._device_candidate(wanted)
+        with self._alone():
+            return await self.bluetooth.search(candidate)
 
     def _device_candidate(self, plugin_id: str) -> Candidate:
         known = {c.manifest.id: c for c in self._candidates() if c.manifest and c.accepted}
@@ -673,12 +696,15 @@ class SetupService:
         elif "existing" in extras:
             resource, session = self._existing_resource(candidate, extras["existing"])
             if session is None:  # the running device's connection is down: nothing to borrow
-                return self._unreachable(candidate, extras.get("profile"), language)
+                answer = self._unreachable(candidate, extras.get("profile"), language)
+                return await self._with_radio_problem(answer, resource, extras)
             lent[PROBE_RESOURCE] = session
         elif "preset" in extras or resource.get("kind") == "http":
             resource = await self._network_resource(candidate, resource, extras)
         elif resource.get("kind") == "tcp":
             resource = await self._tcp_resource(candidate, resource)
+        elif resource.get("kind") == "bluetooth":
+            resource = self.bluetooth.probe_resource(candidate, extras["connection"].get("address"))
         else:
             await self._check_port(resource["device"])
         resource = {**resource, "id": PROBE_RESOURCE}
@@ -696,7 +722,18 @@ class SetupService:
         )
         named["link"] = link_facts(resource, extras["connection"].get("address"))
         hints = self._hint_texts(candidate, answer.get("device"), language)
+        named = await self._with_radio_problem(named, resource, extras)
         return {**named, "hint_texts": hints} if hints else named
+
+    async def _with_radio_problem(
+        self, answer: dict[str, Any], resource: Mapping[str, Any], extras: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """The answer of a test that found a Bluetooth radio unusable, with the reason: whether
+        it is switched off or missing decides what the person has to do."""
+        if resource.get("kind") != "bluetooth" or answer["problem"] != "unreachable":
+            return answer
+        reason = await self.bluetooth.problem(extras.get("existing"))
+        return answer if reason is None else {**answer, "problem": reason}
 
     def _hint_texts(self, candidate: Candidate, device: object, language: str) -> list[str]:
         """The notes a plugin's `describe()` names in `hints` (keys of its own texts), in
@@ -749,7 +786,9 @@ class SetupService:
                         probe_seconds=TEST_SECONDS,
                         **({"lent": dict(lent)} if lent else {}),
                     ),
-                    TEST_TOTAL_SECONDS,
+                    BLUETOOTH_TOTAL_SECONDS
+                    if resource["kind"] == "bluetooth"
+                    else TEST_TOTAL_SECONDS,
                 )
             except TimeoutError:
                 raise ToolError("timeout") from None
@@ -838,16 +877,20 @@ class SetupService:
         elif set(resource) == {"id"}:
             extras["existing"] = _resource_id(resource["id"])
             clean = {}
-        elif resource.get("kind") == "http":
-            clean = self._typed_network(resource)
-        elif resource.get("kind") == "tcp":
-            clean = self._typed_tcp(resource)
-        elif resource.get("kind") == "multicast":
-            clean = self._typed_multicast(resource)
         else:
-            clean = self._typed_local(resource)
+            clean = self._typed(cast(Mapping[str, Any], resource))  # checked above
         _add_choices(draft, extras)
         return plugin, clean, settings, extras
+
+    def _typed(self, resource: Mapping[str, Any]) -> dict[str, Any]:
+        """The shape of the connection chosen or typed in the wizard, by its kind."""
+        shapes = {
+            "http": self._typed_network,
+            "tcp": self._typed_tcp,
+            "multicast": self._typed_multicast,
+            "bluetooth": self._typed_bluetooth,
+        }
+        return shapes.get(str(resource.get("kind")), self._typed_local)(resource)
 
     def _unreachable(
         self, candidate: Candidate, profile: str | None, language: str
@@ -868,7 +911,7 @@ class SetupService:
         self, candidate: Candidate, resource_id: str
     ) -> tuple[dict[str, Any], Session | None]:
         """The configured resource `resource_id` for a test that borrows its connection: it must
-        be a tcp or serial connection the plugin can use (adapter and serial bus of one of its
+        be a tcp, serial or Bluetooth connection the plugin can use (adapter and serial bus of one of its
         ways), else `invalid_parameter`. Returns the entry for the throwaway configuration and
         the session to borrow, None while the resource is not open."""
         entries = self._resources() if self._resources is not None else []
@@ -964,6 +1007,13 @@ class SetupService:
         if set(resource) - {"kind", "id"}:
             raise ToolError("invalid_parameter")
         return {"kind": "multicast"}
+
+    @staticmethod
+    def _typed_bluetooth(resource: Mapping[str, Any]) -> dict[str, Any]:
+        """A Bluetooth connection of the wizard names nothing: the adapter is the plugin's."""
+        if set(resource) - {"kind", "id"}:
+            raise ToolError("invalid_parameter")
+        return {"kind": "bluetooth"}
 
     def _multicast_resource(self, candidate: Candidate, existing: str | None) -> dict[str, Any]:
         """The resource of a multicast device for the throwaway configuration: the plugin's

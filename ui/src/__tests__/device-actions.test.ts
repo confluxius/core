@@ -450,7 +450,7 @@ describe("change and remove devices", () => {
     await flushPromises();
     expect(instance(wrapper.get("[data-test=edit-role-p1]").element, HTMLSelectElement).value).toBe("grid_import");
     expect(wrapper.find("[data-test=edit-role-p2]").exists()).toBe(false); // no energy or power value
-    expect(wrapper.get("[data-test=role-none-p2]").text()).toBe("Keine Rolle möglich (nur Leistung und Energie)");
+    expect(wrapper.get("[data-test=role-none-p2]").text()).toBe("Keine Rolle möglich (nur Leistung, Energie und Ladezustand)");
     await wrapper.get("[data-test=edit-role-p1]").setValue("grid_export");
     await wrapper.get("[data-test=save-edit]").trigger("click");
     await flushPromises();
@@ -1329,5 +1329,30 @@ describe("leaving the page with unsaved changes", () => {
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(true);
     wrapper.unmount();
+  });
+});
+
+describe("a battery group in the list", () => {
+  const GROUP = { uid: "battery_group:bank", integration: "battery_group", device_key: "bank", name: "Speicher", manufacturer: "", model: "", firmware: "", instance: "bank", orphaned: false };
+  const group: Routes = {
+    "GET /api/v1/devices": reply(200, { items: [GROUP] }),
+    "GET /api/v1/integrations": reply(200, { items: [{ id: "bank", plugin: "battery_group", state: "running", editable: true }] }),
+    "GET /api/v1/integrations/bank": reply(200, { id: "bank", revision: 7, plugin: "battery_group", settings: { hint: 5 } }),
+  };
+
+  it("leads to its view and to its own editor, and keeps the limits out of the dialog", async () => {
+    const { wrapper, api } = await open(group);
+    expect(wrapper.find("[data-test='group-view-battery_group:bank']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='group-edit-battery_group:bank']").exists()).toBe(true);
+    await wrapper.get("[data-test='edit-battery_group:bank']").trigger("click");
+    await flushPromises();
+    expect(api.calls.some((c) => c.key === "GET /api/v1/setup/plugins")).toBe(false);
+  });
+
+  it("leads a viewer to the view only", async () => {
+    asViewer = true;
+    const { wrapper } = await open(group);
+    expect(wrapper.find("[data-test='group-view-battery_group:bank']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='group-edit-battery_group:bank']").exists()).toBe(false);
   });
 });

@@ -2,15 +2,16 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EnergyChart from "../components/energy/EnergyChart.vue";
 import EnergyTable from "../components/energy/EnergyTable.vue";
-import { chartOf, shownValue } from "../energyChart";
+import { chartOf, storageChart, shownValue } from "../energyChart";
 import { language } from "../text";
+import { curveDoc, curveItem } from "./storageHelpers";
 import { energyDoc, period } from "./energyHelpers";
 import { defined, nth } from "./helpers";
 
 interface FakeConfig {
   type: string;
   data: { labels: string[]; datasets: { label: string; data: (number | null)[] }[] };
-  options: { onClick: (event: unknown, found: { index: number }[]) => void };
+  options: { scales: { y: { max?: number; afterFit: (scale: { width: number }) => void } }; onClick: (event: unknown, found: { index: number }[]) => void };
 }
 const charts = vi.hoisted((): { config: FakeConfig; destroyed: boolean }[] => []);
 vi.mock("chart.js", () => {
@@ -149,6 +150,21 @@ describe("the drawn chart", () => {
     expect(wrapper.emitted("open")).toBeUndefined();
     config.options.onClick({}, [{ index: 23 }]);
     expect(wrapper.emitted("open")).toEqual([[{ span: "day", date: "2026-12-24" }]]);
+  });
+
+  it("gives the curves of a day the same room beside the axis", () => {
+    const width = () => {
+      const scale = { width: 20 };
+      nth(charts, charts.length - 1).config.options.scales.y.afterFit(scale);
+      return scale.width;
+    };
+    mount(EnergyChart, { props: { model: defined(chartOf(energyDoc({ curve: curve({ pv_production: ["5"] }) }), "de")) } });
+    expect(nth(charts, 0).config.options.scales.y.max).toBeUndefined();
+    const power = width();
+    const charge = mount(EnergyChart, { props: { model: defined(storageChart(curveDoc(), curveItem(), "de")) } });
+    expect(width()).toBe(power);
+    expect(nth(charts, 1).config.options.scales.y.max).toBe(100);
+    expect(charge.find("[data-test='legend']").exists()).toBe(false);
   });
 
   it("names its series in words", () => {

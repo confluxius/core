@@ -12,6 +12,8 @@ Bei **Modbus-Geräten an einer seriellen Schnittstelle** (RS485- oder TTL-Adapte
 
 **Wechselrichter und Speicher**
 
+- [Batterie über Bluetooth (Power Queen, Hysincere)](bluetooth.md)
+- [Mehrere Akkus als eine Batterie, Vergleich mit einem Strommessgerät am Batteriekabel (Shunt)](batteriegruppe.md)
 - [Daly Smart BMS (Akku-Management)](#daly-smart-bms-akku-management)
 - [Fronius-Anlagen](#fronius-anlagen)
 - [GoodWe-Wechselrichter](#goodwe-wechselrichter)
@@ -205,7 +207,15 @@ Sie können die Grenze über die **Ausgänge** des Geräts setzen, wenn die Steu
 - **höchstens alle 5 Minuten** ein neuer Wert. Der Wechselrichter kann die Grenze dauerhaft speichern; ob er das tut, hängt von einer Einstellung im Gerät ab, die confluxius weder liest noch ändert. Zu häufiges Schreiben würde seinen Speicher abnutzen;
 - steht im Gerät schon der gewünschte Wert, schreibt confluxius nichts und meldet „unverändert“.
 
-Weitere Einstellungen des Wechselrichters (Blindleistung, Leistungsfaktor, Einspeisebegrenzung) beschreibt confluxius nicht. Das Schreiben der Leistungsgrenze ist an keinem Gerät ausprobiert.
+Weitere Einstellungen des Wechselrichters (Blindleistung, Leistungsfaktor, Einspeisebegrenzung) beschreibt confluxius nicht.
+
+**Die Leistung folgt mit Verzögerung.** „Bestätigt“ heißt, dass die neue Grenze im Wechselrichter steht, nicht, dass die Leistung schon gesunken ist. In Messungen an einem MIC 1000 und einem MIC 1500 stand der Wert nach wenigen Sekunden im Gerät, die Leistung erreichte die Grenze aber erst nach etwa zweieinhalb bis drei Minuten. Nach dem Aufheben stieg sie sofort wieder an und war nach gut einer halben Minute noch nicht ganz auf dem alten Stand. Andere Modelle können sich anders verhalten. Beurteilen Sie die Wirkung an der AC-Leistung, und lassen Sie eine Automation nicht schon nach Sekunden nachregeln.
+
+**Die Leistungsgrenze fehlt beim Gerät?** Dann haben Sie es mit einer Version vor 0.6.0 eingerichtet, und seine [Profildatei](#profil-eines-geräts-anpassen) kennt sie noch nicht. Entfernen Sie das Gerät und richten Sie es mit derselben Kennung neu ein; der Verlauf setzt sich dann fort (siehe [Gerät entfernen](geraet-aendern-entfernen.md)).
+
+**Eigenes Programm:** Eine Regelung außerhalb von confluxius kann die Grenze über die Programmierschnittstelle setzen, siehe [Befehle über die API](steuerung.md#befehle-über-die-api).
+
+**Was geprüft ist:** Ein Anwender hat die Grenze mit confluxius an einem MIC 1000 und einem MIC 1500 gesetzt und wieder aufgehoben; beides wirkte. An der S-Serie ist das noch nicht ausprobiert. Ob die Grenze einen Neustart des Wechselrichters übersteht, ist ebenfalls nicht geprüft.
 
 ### Huawei-Wechselrichter (SUN2000)
 
@@ -542,7 +552,7 @@ Andere Zähler mit SML oder D0 erkennt der Assistent ebenso; welche Werte ersche
 1. **Gerätetyp** „Stromzähler (eHZ)“.
 2. **Anschluss.** Die Liste zeigt die seriellen Schnittstellen des Geräts. Belegte Anschlüsse sind ausgegraut und nennen, wer sie benutzt (eine Ressource der Plattform oder ein anderes Programm). „Liste aktualisieren“ liest neu, zum Beispiel nach dem Einstecken des Lesekopfes. Jeder USB-Adapter nennt seine USB-Buchse (zum Beispiel „USB-Buchse 1.2“); haben Sie einem Anschluss einen eigenen Namen gegeben, steht er fett als Überschrift dieses Anschlusses (siehe [Serielle Anschlüsse benennen](#serielle-anschlüsse-benennen-linux)).
 3. **Erkennen.** confluxius hört auf der Schnittstelle nur zu und probiert gängige Einstellungen durch (Baudrate, Format). Das kann bis zu einer Minute dauern. Es wird **nichts gesendet**. Bei Erfolg zeigt die Seite Format (SML oder D0), Übertragung (zum Beispiel `9600 8N1`), Zählerkennung, Hersteller und die gefundenen Werte. Kommt kein Telegramm, nennt die Seite die üblichen Ursachen (Lesekopf sitzt falsch, Kabel, PIN am Zähler, Schnittstelle belegt) und bietet „Noch einmal versuchen“.
-4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich. Der Vorschlag passt für den Hauszähler; welche Rolle ein Zähler für Wärmepumpe, Wallbox oder Solaranlage braucht, steht unter [Energie](oberflaeche.md#energie).
+4. **Name und Rollen.** Der Name erscheint in der Geräteliste; aus ihm entsteht die Kennung in der Konfiguration (`Netzübergabe` → `netzuebergabe`, bei Doppelung mit angehängtem Zähler `_2`). Die Rollen (Netzbezug, Netzeinspeisung) sind vorgeschlagen und änderbar; „Keine Rolle“ ist möglich. Der Vorschlag passt für den Hauszähler; welche Rolle ein Zähler für Wärmepumpe, Wallbox oder Solaranlage braucht, steht unter [Energie](oberflaeche.md#auswertung).
 5. **Zusammenfassung** und **Gerät anlegen.** Danach zeigt die Geräteliste „… wurde angelegt: läuft“.
 
 ### Carlo-Gavazzi-Zähler (EM24 Ethernet)
@@ -594,7 +604,7 @@ Die Energiezähler der Reihe Eastron SDM werden über Modbus gelesen, nie beschr
 
 - **Netzanschluss:** der Wirkleistung die Rolle „Netzleistung (Bezug positiv)“, oder den Energien „Netzbezug“ und „Netzeinspeisung“.
 - **PV-Anlage:** die Rolle „Erzeugung (PV)“ auf die Energie, die bei Erzeugung wächst: bei üblichem Anschluss (positiv heißt Bezug) ist das **„Energie Einspeisung“**, bei andersherum angeschlossenem Zähler „Energie Bezug“. Nicht auf die Wirkleistung legen, solange sie beim Erzeugen negativ ist: Die Bilanz zählt bei dieser Rolle nur positive Leistung, es käme 0 heraus.
-- **Einzelner Verbraucher** (Wallbox, Wärmepumpe): keine Rolle, wenn er hinter dem Hauszähler sitzt. Hat er einen eigenen Netzanschluss mit eigenem Zähler, bekommt nur der Bezug die Rolle „Netzbezug“ (siehe [Energie](oberflaeche.md#energie)).
+- **Einzelner Verbraucher** (Wallbox, Wärmepumpe): keine Rolle, wenn er hinter dem Hauszähler sitzt. Hat er einen eigenen Netzanschluss mit eigenem Zähler, bekommt nur der Bezug die Rolle „Netzbezug“ (siehe [Energie](oberflaeche.md#auswertung)).
 
 Energierollen gehören nur auf „Energie Bezug“ und „Energie Einspeisung“, nie auf „Energie gesamt“, auch wenn die Auswahl sie dort anbietet: Die Gesamtenergie kann je nach Messart am Zähler auch sinken. Ist der Zähler **vertauscht angeschlossen**, kehren sich das Vorzeichen der Leistung und die beiden Energien um. Dass positive Leistung Bezug heißt, ist aus den Unterlagen abgeleitet; prüfen Sie es an Ihrem Zähler.
 
@@ -618,8 +628,8 @@ Die Messmodule **PZEM-003/017** (Gleichstrom) und **PZEM-004T V3** (Wechselstrom
 
 | Modul | Strom | Anschluss | Einstellung ab Werk |
 | --- | --- | --- | --- |
-| **PZEM-003** (Profil „PZEM-003 / PZEM-017“) | Gleichstrom bis 300 V, 10 A mit eingebautem Shunt | RS485 | 9600 Baud, 8 Datenbits, keine Parität, **2 Stoppbits** |
-| **PZEM-017** (dasselbe Profil) | Gleichstrom bis 300 V, 50 bis 300 A mit externem Shunt | RS485 | wie oben |
+| **PZEM-003** (Profil „PZEM-003 / PZEM-017“) | Gleichstrom bis 300 V, 10 A mit eingebautem Messwiderstand (Shunt) | RS485 | 9600 Baud, 8 Datenbits, keine Parität, **2 Stoppbits** |
+| **PZEM-017** (dasselbe Profil) | Gleichstrom bis 300 V, 50 bis 300 A mit externem Messwiderstand (Shunt) | RS485 | wie oben |
 | **PZEM-004T V3** (Profil „PZEM-004T V3“) | Wechselstrom 80 bis 260 V, 10 A (oder 100 A mit Wandler) | **TTL**, 5 V | 9600 Baud, 8 Datenbits, keine Parität, **1 Stoppbit** |
 
 Ältere Fassungen des PZEM-004T (V1 und V2) arbeiten mit einem anderen Protokoll und werden nicht unterstützt.

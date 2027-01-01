@@ -25,9 +25,11 @@ COMMUNICATION_CODES = frozenset(
         "auth_failed",
         "auth_required",
         "closed",
+        "connect_failed",
         "connection_closed",
         "device_blocked",
         "device_exception",
+        "device_not_found",
         "frame_error",
         "invalid_address",
         "not_a_broker",
@@ -94,6 +96,35 @@ class Link(Protocol):
     @property
     def memo(self) -> MutableMapping[str, object]:
         """Scratch memory of this connection, cleared whenever the resource is opened."""
+        ...
+
+
+class BluetoothLink(Protocol):
+    """One transaction with a Bluetooth device (since 0.33.3): the platform connects with the
+    first `subscribe` and disconnects when the transaction ends, whatever happens in it.
+
+    `device_not_found`: out of reach, off, or connected to another program. `connect_failed`:
+    the device refused or dropped the connection; after it, calling `subscribe` again connects
+    anew after a short pause, once per transaction and only while there is time for it. Repeat
+    the whole request then, and only one that changes nothing in the device. A characteristic is
+    named by its UUID, the short form ("ffe1") included."""
+
+    @property
+    def address(self) -> str: ...
+
+    async def subscribe(self, *characteristics: str, settle: float = 0.0) -> None:
+        """Receive the notifications of these characteristics; then wait `settle` seconds, for
+        devices that need a moment before the first request."""
+        ...
+
+    async def write(self, characteristic: str, data: bytes, *, response: bool) -> None:
+        """Send `data`, with or without a confirmation of the device. The time for the answer
+        starts anew."""
+        ...
+
+    async def receive_some(self) -> bytes:
+        """The next piece of the answer; `response_timeout` when the answer takes too long as
+        a whole, however many pieces came."""
         ...
 
 

@@ -19,7 +19,7 @@ import SendTo from "./exports/SendTo.vue";
 import { visibleFields } from "./fieldVisibility";
 import OutputSettings from "./OutputSettings.vue";
 import RestartButton from "./RestartButton.vue";
-import { rolePoints } from "./roles";
+import { changedEntities, rolePoints } from "./roles";
 import SchemaForm from "./SchemaForm.vue";
 import ValuesTable from "./ValuesTable.vue";
 
@@ -102,6 +102,8 @@ const points = computed(() => rolePoints(devices.entitiesOf(props.device.uid)));
 const editTitle = computed(() =>
   t(tab.value === "values" ? "devices.edit.values.title" : "devices.edit.device.title", { name: props.device.name }),
 );
+/** A battery group has a page of its own for its settings. */
+const isGroup = computed(() => props.device.integration === "battery_group");
 const isComputed = computed(() => props.device.integration === "computed");
 /** The editor of computed values: "Edit device" of a computed device opens it under the device. */
 const computedEditor = useComputedEditor();
@@ -149,6 +151,7 @@ function clearSettings(): void {
  * field. A form that cannot be read leaves the dialog without the section. */
 async function loadSettings(found: Details): Promise<void> {
   clearSettings();
+  if (isGroup.value) return; // its settings belong together and are changed on their own page
   try {
     const fields = (await devices.formOf(found.plugin)).filter((f) => SETTING_KINDS.has(f.kind));
     const values: Record<string, unknown> = {};
@@ -418,7 +421,7 @@ function addressChange(found: Details, changes: Record<string, unknown>): string
 function rolesChange(found: Details, changes: Record<string, unknown>): void {
   const changed = points.value.filter((p) => initialRoles.value[p] !== roles.value[p]);
   if (changed.length > 0) {
-    changes.entities = { ...found.entities, ...Object.fromEntries(changed.map((p) => [p, { role: roles.value[p] }])) };
+    changes.entities = changedEntities(found.entities, Object.fromEntries(changed.map((p) => [p, roles.value[p] ?? "none"])));
   }
 }
 
@@ -694,6 +697,15 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
       >
         {{ t("mqtt.device.topics") }}
       </button>
+      <button
+        v-if="isGroup && instance"
+        class="btn small"
+        type="button"
+        :data-test="`group-edit-${device.uid}`"
+        @click="router.push({ name: 'battery-group-edit', params: { instance } })"
+      >
+        {{ t("battery.device.edit") }}
+      </button>
     </template>
     <template v-else-if="device.editable" />
     <span v-else-if="!device.instance" class="locked" :data-test="`unknown-${device.uid}`" :title="t('devices.unknown.help')">
@@ -702,6 +714,15 @@ async function run(action: () => Promise<Reply>, wrap: (text: string) => string 
     <span v-else class="locked" :data-test="`locked-${device.uid}`" :title="t('devices.locked.help')">
       <span aria-hidden="true">🔒</span> {{ t("devices.locked") }}
     </span>
+    <button
+      v-if="isGroup && instance"
+      class="btn"
+      type="button"
+      :data-test="`group-view-${device.uid}`"
+      @click="router.push({ name: 'battery-group', params: { instance } })"
+    >
+      {{ t("battery.device.view") }}
+    </button>
     <button
       v-if="ownValues"
       class="btn"

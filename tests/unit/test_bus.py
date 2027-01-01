@@ -77,3 +77,16 @@ def test_close_wakes_a_waiting_reader_and_stops_delivery():
 def test_maxsize_below_one_is_rejected():
     with pytest.raises(ValueError):
         EventBus().subscribe(Ping, name="bad", maxsize=0)
+
+
+def test_drain_takes_at_most_the_limit_and_leaves_the_rest_in_order():
+    async def scenario():
+        bus = EventBus()
+        pings = bus.subscribe(Ping, name="pings")
+        for n in range(3):
+            bus.publish(Ping(n))
+        assert pings.drain(2) == [Ping(0), Ping(1)]
+        assert pings.drain(5) == [Ping(2)]
+        assert pings.drain() == []
+
+    asyncio.run(scenario())

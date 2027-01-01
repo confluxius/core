@@ -85,8 +85,8 @@ export interface IntegrationRecord {
   profile_in_use?: ProfileInUse | null;
   /** What a feedback report is about: "profile", "message" or null. */
   feedback?: string | null;
-  /** How the device is attached: serial, network or unknown (absent from older platforms). */
-  attachment?: "serial" | "network" | "unknown";
+  /** How the device is attached: serial, network, bluetooth or unknown (absent from older platforms). */
+  attachment?: "serial" | "network" | "bluetooth" | "unknown";
   /** Protocol, line settings or port, and bus address; null without a connection. */
   link?: LinkFacts | null;
   /** The name the person gave the device; empty: none. */
@@ -118,7 +118,7 @@ export interface DeviceView {
   profileCheck: string;
   /** "message": the plugin reports what it received itself (an electricity meter). */
   feedback: string | null;
-  attachment: "serial" | "network" | "unknown";
+  attachment: "serial" | "network" | "bluetooth" | "unknown";
   link: LinkFacts | null;
   /** The stored confirmation of that check, for the feedback report. */
   profileRecord: ProfileCheckEntry | null;

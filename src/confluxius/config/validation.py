@@ -11,6 +11,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +33,7 @@ from confluxius.core.automation_rules import parse_rules
 from confluxius.core.catalog import default_catalog
 from confluxius.core.display import check_display
 from confluxius.core.endpoints import (
+    BLUETOOTH_ADDRESS,
     default_port,
     hardware_key,
     is_serial_bus,
@@ -54,6 +56,8 @@ Check = Callable[[dict], list[Issue]]
 # the fields of a secured network resource: http and mqtt
 NETWORK_SECURITY = {"kind": ("http", "mqtt")}
 
+_BLUETOOTH_RADIO = re.compile(r"hci\d{1,2}", re.ASCII)
+
 RESOURCE_SCHEMA = Field(
     kind="object",
     fields={
@@ -61,7 +65,7 @@ RESOURCE_SCHEMA = Field(
         "kind": Field(
             kind="choice",
             required=True,
-            choices=("serial", "serial_stream", "tcp", "http", "mqtt", "multicast"),
+            choices=("serial", "serial_stream", "tcp", "http", "mqtt", "multicast", "bluetooth"),
         ),
         "adapter": Field(kind="string", default=""),
         "device": Field(kind="string", default=""),
@@ -110,7 +114,8 @@ RESOURCE_SCHEMA = Field(
         "status_offline": Field(
             kind="string", default="offline", pattern=r".{1,64}", visible_when={"kind": "mqtt"}
         ),
-        "response_timeout_seconds": Field(kind="number", minimum=0.01, maximum=60, default=1.0),
+        # None: by kind (see transports.resource_spec)
+        "response_timeout_seconds": Field(kind="number", minimum=0.01, maximum=60, default=None),
         # None: derived from the baudrate by the transport
         "frame_gap_seconds": Field(kind="number", minimum=0, maximum=10, default=None),
         "max_requests": Field(kind="integer", minimum=1, maximum=1000, default=8),
@@ -585,6 +590,7 @@ class _ResourceScan:
         self.issues: list[Issue] = []
         self.ids: set[str] = set()
         self.endpoints: set[str] = set()
+        self.radios: set[str] = set()  # the Bluetooth radios, "" for the default one
         self.brokers: set[str] = set()  # several broker resources may use one broker
         self.broker_names: set[tuple[str, str, str]] = set()  # (endpoint, field, value)
         self.hardware: set[str] = set()
@@ -601,6 +607,8 @@ class _ResourceScan:
         self._serial_endpoint(index, entry, kind)
         if kind == "multicast":
             self._multicast_rules(index, entry)
+        if kind == "bluetooth":
+            self._bluetooth_rules(index, entry)
         self._bus_rules(index, entry, kind)
         self._credential_rules(index, entry, kind)
         if kind in ("tcp", "http", "mqtt"):
@@ -620,7 +628,7 @@ class _ResourceScan:
             for name in ("group", "port"):
                 if not entry[name]:
                     self.add(index, name, "required_for_kind", {"kind": kind})
-        if kind in ("serial", "tcp", "http", "mqtt") and not entry["adapter"]:
+        if kind in ("serial", "tcp", "http", "mqtt", "bluetooth") and not entry["adapter"]:
             self.add(index, "adapter", "required_for_kind", {"kind": kind})
 
     def _serial_endpoint(self, index: int, entry: dict, kind: str) -> None:
@@ -646,9 +654,22 @@ class _ResourceScan:
                 self.add(index, "group", "duplicate_endpoint")
             self.endpoints.add(key)
 
+    def _bluetooth_rules(self, index: int, entry: dict) -> None:
+        """One entry for each radio. Without `device` it is the first one that is switched on,
+        which may be any: such an entry stands alone."""
+        if entry["host"]:
+            self.add(index, "host", "not_applicable")
+        device = entry["device"]
+        if device and not _BLUETOOTH_RADIO.fullmatch(device):
+            self.add(index, "device", "not_bluetooth_radio")
+            return
+        if device in self.radios or (self.radios and (not device or "" in self.radios)):
+            self.add(index, "device", "duplicate_endpoint")
+        self.radios.add(device)
+
     def _bus_rules(self, index: int, entry: dict, kind: str) -> None:
         if entry["connections"] > 1 and (
-            kind in ("serial", "serial_stream", "multicast")
+            kind in ("serial", "serial_stream", "multicast", "bluetooth")
             or kind == "mqtt"
             or is_serial_bus(entry)
         ):
@@ -735,12 +756,23 @@ def _bad_address(address: object) -> bool:
     )
 
 
+def _wrong_address(address: object, bluetooth: bool) -> tuple[str, dict] | None:
+    """Code and parameters of the problem of an address, None if it is fine."""
+    if _bad_address(address):
+        return "wrong_type", {"expected": "a number or text"}
+    if bluetooth and not BLUETOOTH_ADDRESS.fullmatch(str(address)):
+        return "not_bluetooth_address", {}
+    return None
+
+
 def _address_key(resource: str, address: object) -> tuple[str, str]:
     # a bus address written with leading zeros ("01") is the same address as 1
     text = str(address)
     # lstrip, not int(): int() refuses texts of more than 4300 digits
     numeric = text.isascii() and text.isdigit()
-    return (resource, (text.lstrip("0") or "0") if numeric else text)
+    if numeric:
+        return (resource, text.lstrip("0") or "0")
+    return (resource, text.upper() if BLUETOOTH_ADDRESS.fullmatch(text) else text)
 
 
 def connection_checks(config: dict) -> list[Issue]:
@@ -749,6 +781,7 @@ def connection_checks(config: dict) -> list[Issue]:
     known = {entry["id"] for entry in config["resources"]}
     # several integrations may share a broker: their addresses mean nothing to it
     shared = {entry["id"] for entry in config["resources"] if entry["kind"] == "mqtt"}
+    radios = {entry["id"] for entry in config["resources"] if entry["kind"] == "bluetooth"}
     taken: set[tuple[str, str]] = set()
     for index, entry in enumerate(config["integrations"]):
         connection = entry["connection"]
@@ -757,8 +790,9 @@ def connection_checks(config: dict) -> list[Issue]:
         if resource and resource not in known:
             issues.append(Issue((*base, "resource"), "unknown_resource"))
         address = connection["address"]
-        if _bad_address(address):
-            issues.append(Issue((*base, "address"), "wrong_type", {"expected": "a number or text"}))
+        problem = _wrong_address(address, resource in radios)
+        if problem is not None:
+            issues.append(Issue((*base, "address"), *problem))
             continue
         if resource and resource not in shared:
             key = _address_key(resource, address)

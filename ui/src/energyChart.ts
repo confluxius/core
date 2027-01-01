@@ -1,4 +1,6 @@
-import type { EnergyDoc, EnergyPeriod, EnergyQuantity, EnergySpan } from "./api/types";
+import type {
+  EnergyDoc, EnergyPeriod, EnergyQuantity, EnergySpan, StorageCurveDoc, StorageCurveItem,
+} from "./api/types";
 import { doubtful } from "./energyText";
 import { clockIn, periodLabel, shiftDate } from "./energyDates";
 
@@ -9,8 +11,9 @@ export interface ChartPoint {
   /** What a click opens; null: nothing. */
   open: { span: EnergySpan; date: string } | null;
 }
+export type ChartQuantity = EnergyQuantity | "battery_level";
 export interface ChartSeries {
-  quantity: EnergyQuantity;
+  quantity: ChartQuantity;
   /** One per point; null: not known, never 0. */
   values: (number | null)[];
   partial: boolean[];
@@ -18,14 +21,17 @@ export interface ChartSeries {
 /** What the chart and the table show, without anything of how it is drawn. */
 export interface ChartModel {
   kind: "line" | "bar";
-  unit: "kW" | "kWh";
+  unit: "kW" | "kWh" | "%";
   points: ChartPoint[];
   series: ChartSeries[];
 }
 
-/** A number of the chart without its unit; powers finer, they are often below 1 kW. */
+/** Powers finer, they are often below 1 kW. */
+const DIGITS: Record<ChartModel["unit"], number> = { kW: 2, kWh: 1, "%": 0 };
+
+/** A number of the chart without its unit. */
 export function shownValue(value: number, unit: ChartModel["unit"], language: string): string {
-  const digits = unit === "kW" ? 2 : 1;
+  const digits = DIGITS[unit];
   const format = { minimumFractionDigits: digits, maximumFractionDigits: digits };
   return new Intl.NumberFormat(language, format).format(value);
 }
@@ -45,8 +51,11 @@ function dayFormat(zone: string): Intl.DateTimeFormat {
   }
 }
 
+/** Which day, and where. */
+type Day = Pick<EnergyDoc, "date" | "zone" | "start">;
+
 /** The moments of the whole day in steps: 23 or 25 hours when the clock changes. */
-function momentsOf(doc: EnergyDoc, seconds: number): Date[] {
+function momentsOf(doc: Day, seconds: number): Date[] {
   const day = dayFormat(doc.zone);
   const start = new Date(doc.start).getTime();
   const found: Date[] = [];
@@ -58,7 +67,7 @@ function momentsOf(doc: EnergyDoc, seconds: number): Date[] {
   return found;
 }
 
-function clockPoints(doc: EnergyDoc, moments: Date[], language: string): ChartPoint[] {
+function clockPoints(doc: Day, moments: Date[], language: string): ChartPoint[] {
   return moments.map((moment) => {
     const label = clockIn(moment, doc.zone, language);
     return { label, long: label, open: null };
@@ -127,6 +136,18 @@ function periodsOf(doc: EnergyDoc, language: string): ChartModel {
 }
 const dayNumber = (format: Intl.DateTimeFormat, date: string, language: string): string =>
   language === "de" ? `${format.format(new Date(date))}.` : format.format(new Date(date));
+
+/** The state of charge of a storage over the whole day; null without any value. */
+export function storageChart(doc: StorageCurveDoc, item: StorageCurveItem, language: string): ChartModel | null {
+  if (item.values.length === 0) return null;
+  const moments = momentsOf(doc, item.slot_seconds);
+  const values = moments.map((_, i) => {
+    const value = item.values[i] ?? null;
+    return value === null ? null : Number(value);
+  });
+  const series: ChartSeries[] = [{ quantity: "battery_level", values, partial: values.map(() => false) }];
+  return { kind: "line", unit: "%", points: clockPoints(doc, moments, language), series };
+}
 
 /** The course of a view; null when there is nothing that could be drawn. */
 export function chartOf(doc: EnergyDoc, language: string): ChartModel | null {

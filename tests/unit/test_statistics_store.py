@@ -197,7 +197,7 @@ def test_a_long_read_of_periods_is_refused_and_aggregated_in_the_database_thread
     import pytest
 
     from confluxius.core.statistics import TooManyRows
-    from confluxius.storage import statistics as module
+    from confluxius.storage import statistics_memory as module
 
     threads = set()
     original = module.aggregate

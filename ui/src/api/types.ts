@@ -338,6 +338,28 @@ export interface MulticastListenResult {
   truncated: boolean;
 }
 
+/** A Bluetooth radio of the configuration; `device` is empty for the default one. */
+export interface BluetoothResourceInfo {
+  id: string;
+  device: string;
+}
+
+/** A battery in reach that the plugin recognizes; `name` comes from the radio and is shown as text only. */
+export interface FoundBattery {
+  address: string;
+  name: string;
+  label: string;
+  profile: string;
+  signal: "good" | "fair" | "weak";
+  taken_by: string;
+}
+
+/** `others`: how many other Bluetooth devices were in reach. */
+export interface BluetoothSearchResult {
+  items: FoundBattery[];
+  others: number;
+}
+
 /** An http resource of the configuration, as far as the wizard compares it. */
 export interface HttpResourceInfo {
   id: string;
@@ -348,7 +370,7 @@ export interface HttpResourceInfo {
 }
 
 export interface SetupAttachment {
-  kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp" | "multicast")[];
+  kinds: ("none" | "serial_stream" | "serial" | "network" | "tcp" | "multicast" | "bluetooth")[];
   /** The fixed group and port of the kind multicast. */
   multicast?: { group: string; port: number };
   tcp_modes?: TcpModeInfo[];
@@ -472,6 +494,17 @@ export interface StatisticsReply {
     energy_negative: string | null;
   }[];
 }
+
+export interface StoredPoint {
+  t: string;
+  value_type: string;
+  value: unknown;
+  quality: string;
+}
+/** `GET /api/v1/history/{entity_id}`: the stored values, or a level of the statistics. */
+export type HistoryReply =
+  | { level: "raw"; thinned: boolean; points: StoredPoint[] }
+  | { level: "hour" | "day" | "month" | "year"; items: StatisticsReply["items"] };
 
 /** The profile an instance reads with, confirmed or not (`profile_in_use` of an integration). */
 export interface ProfileInUse {
@@ -716,6 +749,40 @@ export interface NotificationOutage {
   name: string;
   since: string;
   reported: boolean;
+}
+
+/** A state of charge that can stand for a battery or a shunt; empty uids: not reported. */
+export interface BatteryCandidate {
+  soc: string;
+  name: string;
+  remaining: string;
+  capacity: string;
+  /** Its power with a direction; empty: none, or more than one. */
+  power: string;
+  value: string | null;
+  capacity_value: string | null;
+}
+export interface BatteryGroupDoc {
+  name: string;
+  /** null: nothing was compared yet, or there is no shunt. */
+  level: "ok" | "hint" | "warning" | null;
+  level_since: string | null;
+  soc: string | null;
+  remaining: string | null;
+  capacity: string | null;
+  reference: { name: string | null; value: string | null } | null;
+  deviation: string | null;
+  /** What keeps the group from being calculated; name: null for a device that is gone. */
+  gaps: { name: string | null; gap: "missing" | "invalid" | "old" | "implausible"; since: string | null }[];
+  batteries: {
+    name: string | null;
+    soc: string | null;
+    remaining: string | null;
+    capacity: string | null;
+    capacity_typed: boolean;
+    cell_delta: string | null;
+    measured_at: string | null;
+  }[];
 }
 
 export interface NotificationsDoc {
@@ -1018,4 +1085,61 @@ export interface EnergyDoc {
 /** `GET /api/v1/balance/now`: the powers of this moment in W. */
 export interface EnergyNow {
   values: Record<EnergyQuantity, { power_w: string | null; status: string }>;
+}
+
+/** One storage of the plant in `GET /api/v1/storages`; numbers are texts, null is "not known". */
+export interface StorageItem {
+  entity_id: string;
+  name: string;
+  soc: string | null;
+  /** In W, positive while it is charged. */
+  power_w: string | null;
+  /** In Ah. */
+  remaining: string | null;
+  capacity: string | null;
+  measured_at: string | null;
+  /** Of a battery group: its page and how it compares with its shunt. */
+  group: {
+    instance: string;
+    level: "ok" | "hint" | "warning" | null;
+    level_since: string | null;
+    reference_name: string | null;
+    reference: string | null;
+  } | null;
+}
+export interface StoragesDoc {
+  items: StorageItem[];
+  /** How many states of charge there are when nothing says which one is the storage, else 0. */
+  candidates: number;
+  suggest_group: boolean;
+  /** false: the balance does not know of its charging and discharging. */
+  counted: boolean;
+}
+export interface StorageCurveItem {
+  entity_id: string;
+  name: string;
+  slot_seconds: number;
+  /** Whole percent from midnight on; empty: nothing is known of the day. */
+  values: (string | null)[];
+  lowest: { value: string; at: string } | null;
+  highest: { value: string; at: string } | null;
+}
+/** `GET /api/v1/storages/curve`: the state of charge over one local day. */
+export interface StorageCurveDoc {
+  date: string;
+  zone: string;
+  start: string;
+  items: StorageCurveItem[];
+}
+
+/** `GET /api/v1/calendar`: a local day, month or year of the plant and its hours, days or months. */
+export interface CalendarDoc {
+  span: EnergySpan;
+  date: string;
+  today: string;
+  zone: string;
+  start: string;
+  end: string;
+  /** `key` is the `start` of the same period in the statistics. */
+  parts: { key: string; start: string }[];
 }

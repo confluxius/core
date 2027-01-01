@@ -32,7 +32,7 @@ async function open(doc: EnergyDoc, options: { path?: string; routes?: Routes; r
   useSession().token = "tok";
   useSession().role = options.role ?? "operator";
   const router = createAppRouter(createMemoryHistory());
-  await router.push(options.path ?? "/energie");
+  await router.push(options.path ?? "/auswertung");
   await router.isReady();
   const wrapper = mount(EnergyView, { global: { plugins: [pinia, router], stubs: { EnergyChart: true } } });
   await flushPromises();
@@ -206,7 +206,7 @@ describe("the energy page", () => {
     const month = energyDoc({ span: "month", date: "2026-12-01", items: [period("2026-12-24")] });
     const day = energyDoc({ date: "2026-12-24", total: period("2026-12-24") });
     const { wrapper, router } = await open(energyDoc(), {
-      path: "/energie?ansicht=monat",
+      path: "/auswertung?ansicht=monat",
       routes: { [`${VIEW}?span=month`]: reply(200, month), [`${VIEW}?span=day&date=2026-12-24`]: reply(200, day) },
     });
     await at(wrapper, "course-table").get("tbody button").trigger("click");
@@ -275,7 +275,7 @@ describe("the way through time", () => {
     const early = energyDoc({ date: "2026-01-01", total: null });
     const first = energyDoc({ date: "2026-11-21", total: period("2026-11-21") });
     const { wrapper, router } = await open(energyDoc(), {
-      path: "/energie?ansicht=tag&datum=2026-01-01",
+      path: "/auswertung?ansicht=tag&datum=2026-01-01",
       routes: {
         [`${VIEW}?span=day&date=2026-01-01`]: reply(200, early),
         [`${VIEW}?span=day&date=2026-11-21`]: reply(200, first),
@@ -287,7 +287,7 @@ describe("the way through time", () => {
   });
 
   it("nonsense in the address means today", async () => {
-    const { wrapper } = await open(energyDoc(), { path: "/energie?ansicht=woche&datum=2026-99-99" });
+    const { wrapper } = await open(energyDoc(), { path: "/auswertung?ansicht=woche&datum=2026-99-99" });
     expect(at(wrapper, "period").text()).toBe("So., 27.12.2026");
   });
 });

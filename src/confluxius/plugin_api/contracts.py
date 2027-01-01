@@ -418,6 +418,18 @@ class PluginContext(Protocol):
         """The code with which the catalog refuses this description, else None (0.18.0)."""
         ...
 
+    def remembered(self) -> Mapping[str, Any]:
+        """What this instance kept with `remember`, also before a restart; `{}` if nothing
+        (since 0.33.4)."""
+        ...
+
+    async def remember(self, data: Mapping[str, Any]) -> None:
+        """Keep a small JSON object over a restart, in place of the one before (since 0.33.4).
+        For what cannot be read anew, not for values: every change is a write to the SD card.
+        It goes when the integration is removed; a probe of the wizard keeps nothing. Raises
+        `PluginError`: `invalid_parameter` (over 4096 bytes or no JSON), `closed`."""
+        ...
+
     def connection(self) -> Connection:
         """The connection to the configured resource and address."""
         ...

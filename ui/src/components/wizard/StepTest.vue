@@ -8,6 +8,7 @@ import { t } from "../../text";
 import type { TestEntity } from "../../api/types";
 import { testValue } from "../../stores/display";
 import { shownValue } from "../shownValue";
+import { radioFix } from "../bluetoothText";
 
 const wizard = useWizard();
 /** A value of the test as the device page writes it: named codes, yes/no, number format. */
@@ -17,9 +18,12 @@ function shownTest(entity: TestEntity): string {
 }
 
 const result = computed(() => wizard.testResult);
+/** The problems whose plain text speaks of a bus or a network. */
+const BATTERY_PROBLEMS: ReadonlySet<string> = new Set(["timeout", "not_a_device", "unreachable"]);
 /** Which variant of the text of a problem fits the connection; "" for the plain one. A silent
  * device on a new serial line often has other line settings; on a line in use they are right. */
 function problemVariant(problem: string): string {
+  if (wizard.attachmentKind === "bluetooth") return BATTERY_PROBLEMS.has(problem) ? "_bluetooth" : "";
   if (wizard.attachmentKind === "tcp" && problem === "not_a_device") return "_unit";
   if (wizard.attachmentKind !== "serial" || problem !== "timeout") return "";
   return wizard.existingResource ? "_shared" : "_serial";
@@ -27,6 +31,11 @@ function problemVariant(problem: string): string {
 /** The text of why the test failed. */
 const problemText = computed(() => {
   const problem = result.value?.problem;
+  const fix = problem ? radioFix(problem) : "";
+  if (fix) {
+    const reason = t(`error.${problem}`);
+    return `${reason} ${fix}`;
+  }
   return problem ? t(`wizard.test.problem.${problem}${problemVariant(problem)}`) : "";
 });
 /** The devices that use the connection now (the name of the connection may be that of one that
@@ -73,6 +82,10 @@ onMounted(() => {
   // the name of the kind of device, and on a bus its address: "Eastron-Zähler (SDM) 2"
   // the address of a multicast device is its serial number: the name gets the last four digits
   // only, because it goes into the id, the log and the messages that leave the house
+  if (wizard.attachmentKind === "bluetooth") {
+    wizard.name ||= wizard.batteryName;
+    return;
+  }
   const address = String(wizard.address ?? "");
   const shown = wizard.attachmentKind === "multicast" ? address.slice(-4) : address;
   wizard.name ||= `${wizard.plugin?.name ?? ""} ${shown}`.trim();

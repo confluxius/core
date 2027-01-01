@@ -21,6 +21,7 @@ if TYPE_CHECKING:  # contracts imports this module for the `Plugin.wizard` annot
 # "server" (since 0.23.0): an export target at an HTTP server; the login is among its settings
 # "tcp" (since 0.26.0): Modbus over the network, with the modes a plugin lists in `tcp_modes`
 # "multicast" (since 0.33.0): datagrams of a fixed multicast group, received and never sent
+# "bluetooth" (since 0.33.3): devices one after the other over a Bluetooth radio
 ATTACHMENT_KINDS = (
     "none",
     "serial_stream",
@@ -30,6 +31,7 @@ ATTACHMENT_KINDS = (
     "server",
     "tcp",
     "multicast",
+    "bluetooth",
 )
 # what `ExportIntegration.check_target` may find (since 0.23.0); each has a text of its own
 TARGET_PROBLEMS = (
@@ -96,11 +98,20 @@ class Heard:
 
 
 @dataclass(frozen=True, slots=True)
+class Recognized:
+    """A device the wizard found by its Bluetooth name: manufacturer and model for the list, and
+    the name of the profile of the plugin that reads it."""
+
+    label: str
+    profile: str
+
+
+@dataclass(frozen=True, slots=True)
 class Attachment:
     """What the plugin connects to. With several `kinds` the wizard asks first which one."""
 
     kinds: tuple[str, ...] = ("none",)
-    adapter: str = ""  # the protocol adapter of a `serial` or `network` connection
+    adapter: str = ""  # the protocol adapter of a `serial`, `network` or `bluetooth` connection
     defaults: Mapping[str, object] = field(default_factory=dict)  # line settings of a `serial` bus
     shared: bool = False  # several devices on the same bus
     default_port: int | None = None  # of a `network` connection
@@ -117,6 +128,8 @@ class Setup:
     steps: tuple[str, ...]  # core steps, or `form:<key>` for a step of the plugin's own form
     # the step `detect` at a `multicast` attachment: names the sender of one datagram, or None
     identify: Callable[[bytes], Heard | None] | None = None
+    # the step `detect` at a `bluetooth` attachment: the device behind a Bluetooth name, or None
+    recognize: Callable[[str], Recognized | None] | None = None
 
 
 def check_setup(
@@ -131,6 +144,7 @@ def check_setup(
     problems = _kind_problems(attachment)
     problems += _tcp_problems(attachment)
     problems += _multicast_problems(attachment)
+    problems += _bluetooth_problems(attachment)
     if attachment.presets:
         problems += _preset_problems(attachment)
     step_problems, seen = _step_problems(setup.steps, form)
@@ -208,6 +222,18 @@ def _multicast_problems(attachment: Attachment) -> list[str]:
     return problems
 
 
+def _bluetooth_problems(attachment: Attachment) -> list[str]:
+    """The kind `bluetooth` stands alone and needs an adapter."""
+    problems: list[str] = []
+    if "bluetooth" not in attachment.kinds:
+        return problems
+    if attachment.kinds != ("bluetooth",):
+        problems.append("the attachment kind 'bluetooth' stands alone")
+    if not attachment.adapter:
+        problems.append("attachment kind 'bluetooth' needs an adapter")
+    return problems
+
+
 def _preset_problems(attachment: Attachment) -> list[str]:
     """The presets: only for a network connection, each with a unique key, a host and a
     valid port."""
@@ -249,10 +275,8 @@ def _connection_problems(setup: Setup, seen: set[str]) -> list[str]:
     """The core steps against the attachment kinds, and their order around `connection`."""
     problems: list[str] = []
     kinds = setup.attachment.kinds
-    if "detect" in seen and kinds not in (("serial_stream",), ("multicast",)):
-        problems.append("step 'detect' needs the attachment kind 'serial_stream' or 'multicast'")
-    if "detect" in seen and kinds == ("multicast",) and setup.identify is None:
-        problems.append("step 'detect' at the attachment kind 'multicast' needs identify")
+    if "detect" in seen:
+        problems += _detect_problems(setup)
     if "address" in seen and not (kinds and set(kinds) <= {"serial", "tcp"}):
         problems.append("step 'address' needs the attachment kind 'serial' or 'tcp'")
 
@@ -263,6 +287,20 @@ def _connection_problems(setup: Setup, seen: set[str]) -> list[str]:
     if "connection" not in seen and not only_none and not one_preset:
         problems.append("step 'connection' is missing")
     return problems + _order_problems(setup)
+
+
+def _detect_problems(setup: Setup) -> list[str]:
+    """The kinds the wizard can detect at, and what it needs from the plugin for it."""
+    kinds = setup.attachment.kinds
+    if kinds not in (("serial_stream",), ("multicast",), ("bluetooth",)):
+        return [
+            "step 'detect' needs the attachment kind 'serial_stream', 'multicast' or 'bluetooth'"
+        ]
+    if kinds == ("multicast",) and setup.identify is None:
+        return ["step 'detect' at the attachment kind 'multicast' needs identify"]
+    if kinds == ("bluetooth",) and setup.recognize is None:
+        return ["step 'detect' at the attachment kind 'bluetooth' needs recognize"]
+    return []
 
 
 def _order_problems(setup: Setup) -> list[str]:

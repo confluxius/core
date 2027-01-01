@@ -14,7 +14,11 @@ from confluxius.plugin_api import CommunicationError
 
 QUEUE_BLOCKS = 64  # chunks kept for a receiver that reads slower than the meter sends
 READ_SLICE = 1.0  # longest single wait inside the read loop, in seconds
-READ_COALESCE_SECONDS = 0.05  # pause after a non-empty read, so bytes collect into larger chunks
+READ_COALESCE_SECONDS = 0.05  # the same pause where somebody waits for the result of a listening
+# Pause after a non-empty read, so that bytes collect into larger chunks: every chunk wakes the
+# thread of the port and the event loop, day and night (measured on a Pi 2). The system keeps 4096
+# bytes meanwhile, more than arrive at 115200 baud.
+RECEIVE_PAUSE_SECONDS = 0.25
 
 
 class _Attachment:
@@ -102,7 +106,7 @@ class StreamReceiver:
                 last_byte = now
                 self._health.set_availability("", Availability.ONLINE)
                 self._deliver(data)
-                await self._clock.sleep(READ_COALESCE_SECONDS)
+                await self._clock.sleep(RECEIVE_PAUSE_SECONDS)
             elif now - last_byte >= self._absence:
                 self._health.set_availability("", Availability.OFFLINE)
 

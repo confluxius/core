@@ -74,6 +74,47 @@ def test_for_minutes_is_dropped_by_unknown():
     assert tracker.due(400) is False
 
 
+def test_for_minutes_starts_again_after_a_gap():
+    tracker = below(20, 5)
+    tracker.update(0, D(30))
+    tracker.update(10, D(10))
+    tracker.update(100, None)
+    assert tracker.update(200, D(10)) is False
+    assert tracker.deadline() == 200 + 300  # the whole time again, not the rest of it
+    tracker.update(250, D(9))
+    assert tracker.due(499) is False
+    assert tracker.due(500) is True
+
+
+def test_for_minutes_starts_when_the_limit_was_passed_during_a_gap():
+    tracker = below(20, 5)
+    tracker.update(0, D(30))
+    tracker.update(10, None)
+    tracker.update(100, D(10))
+    assert tracker.due(400) is True
+
+
+def test_a_gap_does_not_repeat_a_firing():
+    tracker = below(20, 5)
+    tracker.update(0, D(30))
+    tracker.update(10, D(10))
+    assert tracker.due(310) is True
+    tracker.update(400, None)
+    tracker.update(500, D(10))
+    assert tracker.deadline() is None
+    tracker.update(600, D(30))  # back to normal: the next time counts again
+    tracker.update(700, D(10))
+    assert tracker.due(1000) is True
+
+
+def test_satisfied_since_the_start_does_not_fire_after_a_gap():
+    tracker = below(20, 5)
+    tracker.update(0, D(10))
+    tracker.update(10, None)
+    tracker.update(20, D(10))
+    assert tracker.deadline() is None
+
+
 def test_a_further_value_inside_the_range_keeps_the_deadline():
     tracker = below(20, 5)
     tracker.update(0, D(30))

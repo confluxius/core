@@ -100,4 +100,5 @@ Wiederherstellen geht wie überall auf der Seite „Sicherung“ oder bei der Er
 ## Grenzen
 
 - Kein Image für 32-Bit-ARM (Raspberry Pi 2, 32-Bit-Raspberry-Pi-OS): Dort gilt die [Installation mit install.sh](installation.md).
+- [Akkus über Bluetooth](bluetooth.md) gehen im Container nicht: Dafür braucht confluxius den Bluetooth-Dienst des Rechners.
 - Docker Desktop unter Windows oder macOS: Das Netz des Rechners und USB-Adapter stehen dem Container dort nur eingeschränkt zur Verfügung. Zum Ausprobieren reicht es, für den Dauerbetrieb nehmen Sie einen Linux-Rechner oder ein NAS.

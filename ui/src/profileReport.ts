@@ -28,7 +28,7 @@ export interface ProfileReportInput {
   pluginVersion: string | null;
   model: string;
   firmware: string;
-  attachment: "serial" | "network" | "unknown";
+  attachment: "serial" | "network" | "bluetooth" | "unknown";
   /** Protocol, line settings or port, and bus address; absent from older platforms. */
   link?: LinkFacts | null;
   /** `compared`: the person compared it with the display or the app of the device. */
@@ -81,7 +81,7 @@ export const VERDICT_WORD: Record<Verdict, string> = {
   partly: "Läuft teilweise",
   fails: "Läuft nicht",
 };
-const ATTACHMENT_WORD = { serial: "seriell", network: "Netzwerk", unknown: "unbekannt" };
+const ATTACHMENT_WORD = { serial: "seriell", network: "Netzwerk", bluetooth: "Bluetooth", unknown: "unbekannt" };
 const REMOVED = "[entfernt]";
 const MIN_KNOWN = 3; // a shorter name would eat ordinary words
 export const NUMBER = /^-?\d+(?:[.,]\d+)?$/;

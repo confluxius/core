@@ -12,7 +12,7 @@ from confluxius.plugins.instances import HostSettings
 
 
 def test_api_version_is_0_17_0():
-    assert API_VERSION == "0.33.2"
+    assert API_VERSION == "0.33.4"
 
 
 def test_site_location_is_a_frozen_pair():

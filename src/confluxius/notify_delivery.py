@@ -12,13 +12,15 @@ import logging
 import math
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Protocol
 
 from confluxius.config.notifications import Target
 from confluxius.core.clock import Clock
+from confluxius.core.levels import LevelNotice, Told
 from confluxius.core.outages import OpenOutage, OutageNotice
 from confluxius.notify_ntfy import SendError
 from confluxius.notify_text import Kind, Message
@@ -32,7 +34,15 @@ EXPIRE_SECONDS = 86400.0  # of running time: the clock of the day may be wrong a
 SAVE_WAITED = 3600.0
 CLOCK_SHIFT = 60.0  # a clock that moved by more than this makes the saved times wrong
 FORMAT = 1
-_TOLD = {"down": "outage", "up": "return", "missed": "outage and return"}  # for the log
+_EMPTY = ((), (), ())  # the state without outages, messages and levels
+_TOLD = {
+    "down": "outage",
+    "up": "return",
+    "missed": "outage and return",
+    "level": "level",
+}  # for the log
+
+_NOT_A_MESSAGE = "not a message"  # what the file holds instead of one
 
 
 class Sender(Protocol):
@@ -47,12 +57,19 @@ class DeliveryStatus:
     problem: str | None
 
 
+Notice = OutageNotice | LevelNotice
+
+
 @dataclass(eq=False, slots=True)
 class _Waiting:
     kind: Kind
-    notice: OutageNotice
+    notice: Notice
     created: float
     in_flight: bool = field(default=False)
+
+
+def _ids(notice: Notice) -> tuple[str, ...]:
+    return (notice.instance,) if isinstance(notice, LevelNotice) else notice.instances
 
 
 def _part(notice: OutageNotice, wanted: Callable[[str], bool]) -> OutageNotice | None:
@@ -73,7 +90,7 @@ class Delivery:
         path: Path,
         *,
         target: Callable[[], Target],
-        compose: Callable[[Kind, OutageNotice], Message],
+        compose: Callable[[Kind, Notice], Message],
     ) -> None:
         self._clock = clock
         self._sender = sender
@@ -88,12 +105,13 @@ class Delivery:
         self._next = clock.monotonic()  # no request before this time
         self._targets = 0  # counts the changes of the target
         self._wake = asyncio.Event()
-        self._saved: object = ((), ())  # what the file holds; nothing without a file
+        self._saved: object = _EMPTY  # what the file holds; nothing without a file
         self._saved_shift = self._shift()
         self._write_failing = False
         # moments from before this start, with the UTC the file had for them: the clock of now
         # may be wrong and be set later
         self._before: dict[float, datetime] = {}
+        self.told_levels: dict[str, Told] = {}  # of the battery groups, as `load` found them
 
     # --- the queue ---
 
@@ -112,7 +130,7 @@ class Delivery:
         devices whose outage was told."""
         rest: OutageNotice | None = notice
         for item in [w for w in self._queue if w.kind == "down" and not w.in_flight]:
-            if rest is None:
+            if rest is None or not isinstance(item.notice, OutageNotice):
                 break
             untold, back = set(item.notice.instances), set(rest.instances)
             missed = _part(item.notice, back.__contains__)
@@ -127,7 +145,24 @@ class Delivery:
             rest = _part(rest, lambda i, untold=untold: i not in untold)
         return rest
 
-    def _append(self, kind: Kind, notice: OutageNotice) -> None:
+    def add_level(self, notice: LevelNotice) -> None:
+        """Queue the new level of a battery group in place of one nobody was told about yet."""
+        untold = self.drop_levels(notice.instance)
+        before = untold[0].before if untold else notice.before
+        if notice.level != before:
+            self._append("level", replace(notice, before=before))
+        self._wake.set()
+
+    def drop_levels(self, instance: str) -> list[LevelNotice]:
+        """Take back what still waits about a battery group, the oldest first."""
+        found = []
+        for item in [w for w in self._queue if not w.in_flight]:
+            if isinstance(item.notice, LevelNotice) and item.notice.instance == instance:
+                self._queue.remove(item)
+                found.append(item.notice)
+        return found
+
+    def _append(self, kind: Kind, notice: Notice) -> None:
         self._queue.append(_Waiting(kind, notice, self._clock.monotonic()))
         while len(self._queue) > MAX_WAITING:
             self._drop(self._queue[0])
@@ -201,9 +236,7 @@ class Delivery:
         if item in self._queue:
             self._queue.remove(item)
         # the ids only: a name may hold what the owner would not put in a log
-        log.info(
-            "notification delivered: %s of %s", _TOLD[item.kind], ", ".join(item.notice.instances)
-        )
+        log.info("notification delivered: %s of %s", _TOLD[item.kind], ", ".join(_ids(item.notice)))
         self._delivered = self._clock.monotonic()
         if self._problem is not None:
             log.info("notifications are delivered again")
@@ -262,6 +295,10 @@ class Delivery:
                 )
                 for raw in data["outages"]
             ]
+            levels = {
+                str(raw["instance"]): Told(str(raw["setup"]), str(raw["level"]))
+                for raw in data.get("levels", ())  # not in a file from before 0.11
+            }
         except FileNotFoundError:
             return []
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -269,18 +306,23 @@ class Delivery:
             self._saved = None  # what is there is to be replaced
             return []
         self._queue = queue[-MAX_WAITING:]
-        self._saved = self._content(outages)
+        self.told_levels = levels
+        self._saved = self._content(outages, levels)
         self._wake.set()
         return outages
 
     def _read_waiting(self, raw: Mapping[str, Any]) -> _Waiting:
         kind = raw["kind"]
+        waited = max(0.0, float(raw["waited"]))
+        created = self._clock.monotonic() - waited
+        if kind == "level":
+            return _Waiting(kind, self._read_level(raw["notice"]), created)
         instances, names = tuple(map(str, raw["instances"])), tuple(map(str, raw["names"]))
         if kind not in ("down", "up", "missed") or not names or len(instances) != len(names):
-            raise ValueError("not a message")
+            raise ValueError(_NOT_A_MESSAGE)
         ended = None if raw["ended"] is None else self._monotonic(raw["ended"])
         if (ended is None) is not (kind == "down"):
-            raise ValueError("not a message")
+            raise ValueError(_NOT_A_MESSAGE)
         value = None if raw["last_value"] is None else str(raw["last_value"])
         notice = OutageNotice(
             "down" if kind == "down" else "up",
@@ -290,10 +332,15 @@ class Delivery:
             ended,
             value,
         )
-        waited = max(0.0, float(raw["waited"]))
-        return _Waiting(kind, notice, self._clock.monotonic() - waited)
+        return _Waiting(kind, notice, created)
 
-    def _content(self, reported: Sequence[OpenOutage]) -> tuple:
+    def _read_level(self, raw: Mapping[str, Any]) -> LevelNotice:
+        notice = LevelNotice(**{**raw, "at": self._monotonic(raw["at"])})
+        if notice.level not in ("ok", "hint", "warning"):
+            raise ValueError(_NOT_A_MESSAGE)
+        return notice
+
+    def _content(self, reported: Sequence[OpenOutage], levels: Mapping[str, Told]) -> tuple:
         return (
             tuple(reported),
             # the hours it waited: without them, restarts would start the 24 hours again
@@ -301,13 +348,16 @@ class Delivery:
                 (w.kind, w.notice, (self._clock.monotonic() - w.created) // SAVE_WAITED)
                 for w in self._queue
             ),
+            tuple(sorted((instance, t.setup, t.level) for instance, t in levels.items())),
         )
 
-    async def save(self, reported: Sequence[OpenOutage]) -> None:
+    async def save(
+        self, reported: Sequence[OpenOutage], levels: Mapping[str, Told] = MappingProxyType({})
+    ) -> None:
         """Write the state if it is another one than the file holds."""
-        content = self._content(reported)
+        content = self._content(reported, levels)
         shift = self._shift()
-        moved = content != ((), ()) and abs(shift - self._saved_shift) > CLOCK_SHIFT
+        moved = content != _EMPTY and abs(shift - self._saved_shift) > CLOCK_SHIFT
         if content == self._saved and not moved:
             return
         text = json.dumps(
@@ -323,6 +373,10 @@ class Delivery:
                     for o in reported
                 ],
                 "queue": [self._written(w) for w in self._queue],
+                "levels": [
+                    {"instance": instance, "setup": t.setup, "level": t.level}
+                    for instance, t in levels.items()
+                ],
             },
             ensure_ascii=False,
         )
@@ -337,14 +391,18 @@ class Delivery:
         self._saved, self._saved_shift = content, shift
 
     def _written(self, item: _Waiting) -> dict[str, object]:
+        notice, waited = item.notice, self._clock.monotonic() - item.created
+        if isinstance(notice, LevelNotice):
+            told = {**asdict(notice), "at": self._iso(notice.at)}
+            return {"kind": item.kind, "notice": told, "waited": waited}
         return {
             "kind": item.kind,
-            "instances": item.notice.instances,
-            "names": item.notice.names,
-            "started": self._iso(item.notice.started),
-            "ended": self._iso(item.notice.ended),
-            "last_value": item.notice.last_value,
-            "waited": self._clock.monotonic() - item.created,
+            "instances": notice.instances,
+            "names": notice.names,
+            "started": self._iso(notice.started),
+            "ended": self._iso(notice.ended),
+            "last_value": notice.last_value,
+            "waited": waited,
         }
 
     def _write(self, text: str) -> None:

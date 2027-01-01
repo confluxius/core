@@ -21,9 +21,15 @@ const exportsTopic: HelpTopic = { page: "oberflaeche", anchor: "exporte" };
 const automation: HelpTopic = { page: "automationen", anchor: "editor-in-der-oberfläche" };
 
 /** The help of a page, by route name (not by path). `login` and `setup` lie outside the shell and have none. */
+const group: HelpTopic = {
+  page: "batteriegruppe",
+  anchor: "gruppe-einrichten",
+  also: ["schaltung", "meldung-bei-abweichung"],
+};
+
 export const ROUTE_HELP: Readonly<Record<string, HelpTopic>> = {
   overview: { page: "oberflaeche", anchor: "übersicht" },
-  energy: { page: "oberflaeche", anchor: "energie" },
+  energy: { page: "oberflaeche", anchor: "auswertung", also: ["messwerte"] },
   devices: { page: "oberflaeche", anchor: "geräte" },
   "add-device": connect,
   "missing-device": missing,
@@ -31,6 +37,9 @@ export const ROUTE_HELP: Readonly<Record<string, HelpTopic>> = {
   "computed-edit": computed,
   "mqtt-new": mqtt,
   "mqtt-edit": mqtt,
+  "battery-group": { page: "batteriegruppe", anchor: "was-die-ansicht-zeigt", also: ["leistung-und-energiebilanz", "wenn-der-vergleich-pausiert"] },
+  "battery-group-new": group,
+  "battery-group-edit": group,
   notifications: { page: "benachrichtigungen", anchor: "einrichten" },
   exports: exportsTopic,
   "export-new": exportsTopic,
@@ -65,6 +74,8 @@ const service = (anchor: string): HelpTopic => ({ page: SERVICES, anchor });
 
 /** The section of the manual for a bundled plugin, by plugin id (the folder under `integrations/`). */
 export const PLUGIN_HELP: Readonly<Record<string, HelpTopic>> = {
+  bluetooth_battery: { page: "bluetooth", anchor: "akku-einrichten", also: ["meldungen-und-abhilfe"] },
+  battery_group: group,
   daly_bms: device("daly-smart-bms-akku-management"),
   fronius: device("fronius-anlagen"),
   goodwe: device("goodwe-wechselrichter"),
@@ -98,6 +109,7 @@ export const PLUGIN_HELP: Readonly<Record<string, HelpTopic>> = {
 /** Bundled plugins with no section of their own: the protocol adapters (a device plugin uses them, nobody
  * picks them). */
 export const NO_PLUGIN_HELP: ReadonlySet<string> = new Set([
+  "ble_bms",
   "daly",
   "http",
   "modbus",

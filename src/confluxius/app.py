@@ -47,6 +47,9 @@ from confluxius.backup_admin import BackupAdmin
 from confluxius.backup_copy import BackupCopier
 from confluxius.backup_keeper import BackupKeeper
 from confluxius.backup_service import BackupService
+from confluxius.battery_groups import BatteryGroups
+from confluxius.battery_storages import BatteryStorages
+from confluxius.charge_history import ChargeHistory
 from confluxius.commands import CommandManager
 from confluxius.computed_review import PLUGIN as COMPUTED
 from confluxius.computed_review import Checked, EditorService, Reviewer
@@ -82,6 +85,7 @@ from confluxius.core.delivery import delivery_of
 from confluxius.core.draftload import SchedulerLoadEstimator
 from confluxius.core.events import PlatformStarted, PlatformStopping
 from confluxius.core.export_selection import ExportSelection
+from confluxius.core.levels import LevelNotice
 from confluxius.core.loadcheck import LoadMonitor
 from confluxius.core.outages import OutageNotice
 from confluxius.core.outputs import ControlState, OutputId
@@ -115,7 +119,7 @@ from confluxius.notification_runtime import NotificationRuntime, PlatformFacts
 from confluxius.notification_service import NotificationService
 from confluxius.notify_channels import ChannelSender
 from confluxius.notify_delivery import Delivery
-from confluxius.notify_text import Kind, message_of
+from confluxius.notify_text import Kind, level_message, message_of
 from confluxius.notify_text import Message as NotificationText
 from confluxius.outputs_service import OutputsService
 from confluxius.platform import PlatformServices
@@ -145,6 +149,7 @@ from confluxius.plugins.discovery import (
 )
 from confluxius.plugins.host import PluginHost
 from confluxius.plugins.instance_facts import InstanceFacts
+from confluxius.plugins.instance_memory import InstanceMemory
 from confluxius.plugins.instances import (
     HostSettings,
     InstanceConfig,
@@ -243,6 +248,9 @@ class _AppHooks:
     def forget_profile(self, integration_id: str) -> None:
         self._app.forget_profile(integration_id)
 
+    async def forget_memory(self, integration_id: str) -> None:
+        await self._app.forget_memory(integration_id)
+
     def running(self, integration_id: str) -> bool:
         plugins = self._app.instance_facts
         return plugins is not None and any(
@@ -287,6 +295,9 @@ class _AppHooks:
 
     def multicast_group(self, plugin: str) -> tuple[str, int] | None:
         return self._app.plugin_facts.multicast_group(plugin)
+
+    def bluetooth_adapter(self, plugin: str) -> str | None:
+        return self._app.plugin_facts.bluetooth_adapter(plugin)
 
     def known_devices(self) -> tuple[str, ...]:
         return tuple(device.uid for device in self._app.registry.devices())
@@ -437,6 +448,7 @@ class App:
         self.platform = platform
         # Probe (D23): only this integration entry and its resource are prepared and started.
         self._only_instance = only_instance
+        self.instance_memory: InstanceMemory | None = None
         # Created in run(); read-only for AppStatus. Not in self.groups, which fixes the stop order.
         self.core_groups: dict[str, SupervisedGroup] = {}
         self.clock: Clock = clock or SystemClock()
@@ -922,6 +934,7 @@ class App:
         settings = AuthSettings.from_settings(self.settings["auth"], section)
         tools, setup, submission = self._job_services(section["port"])
         integrations = self._integration_service()
+        groups = self._battery_groups()
         return create_app(
             AppStatus(self),
             self.translator,
@@ -949,6 +962,9 @@ class App:
             automations=self._automation_service(),
             notifications=self._notification_service(),
             editor=self._editor_service(),
+            battery_groups=groups,
+            storages=self._storages(groups),
+            calendar=self._days(),
             restart=self.request_stop,
             restart_available=running_as_service,
             install_kind=install_kind,
@@ -1073,6 +1089,42 @@ class App:
             reviewer=self._reviewer,
             saved=service.saved,
             plugin_of=plugin_of,
+        )
+
+    def _battery_groups(self) -> BatteryGroups:
+        def described(instance: str) -> Mapping[str, Any]:
+            facts = self.instance_facts
+            return {} if facts is None else facts.describe(instance)
+
+        return BatteryGroups(
+            registry=self.registry,
+            states=self.states,
+            describe=described,
+            entry=lambda instance: self.integration_entries.get(instance),
+            entity_name=lambda record, language: entity_namer(
+                self.registry, self.translator, language
+            )(record),
+        )
+
+    def _storages(self, groups: BatteryGroups) -> BatteryStorages:
+        def role_source(record: EntityRecord) -> str:
+            facts = self.instance_facts
+            return "profile" if facts is None else facts.role_source(record)
+
+        return BatteryStorages(
+            registry=self.registry,
+            groups=groups,
+            role_source=role_source,
+            history=self._days(),
+        )
+
+    def _days(self) -> ChargeHistory:
+        """The days at the place of the plant, and the state of charge over one of them."""
+        return ChargeHistory(
+            history=lambda: self.history_store,
+            statistics=lambda: self.statistics_store,
+            clock=self.clock,
+            zone=self.user_zone,
         )
 
     def _reviewer(self) -> Reviewer | None:
@@ -1258,6 +1310,7 @@ class App:
             history_exports=self.history_exports,
             # a probe changes nothing
             on_outputs=self._on_outputs if self._only_instance is None else None,
+            memory=self._loaded_memory() if self._only_instance is None else None,
             clock=self.clock,
             bus=self.bus,
             registry=self.registry,
@@ -1489,10 +1542,22 @@ class App:
         group.start(self.notifications.run, self.notifications.deliver)
         self.groups["notifications"] = group
 
-    def _notification(self, kind: Kind, notice: OutageNotice) -> NotificationText:
+    def _notification(self, kind: Kind, notice: OutageNotice | LevelNotice) -> NotificationText:
         """The text of a notification, with the times as the clock of the place shows them."""
         assert self.notifications is not None
         moment = self.notifications.moment
+        # without a place: the zone of the machine
+        zone = _user_zone(self._location) or datetime.now().astimezone().tzinfo or UTC
+        language = str(self.settings["language"])
+        if isinstance(notice, LevelNotice):
+            return level_message(
+                notice,
+                at=moment(notice.at),
+                now=self.clock.utc_now(),
+                zone=zone,
+                language=language,
+                translator=self.translator,
+            )
         return message_of(
             kind,
             notice.names,
@@ -1500,9 +1565,8 @@ class App:
             None if notice.ended is None else moment(notice.ended),
             notice.last_value,
             now=self.clock.utc_now(),
-            # without a place: the zone of the machine
-            zone=_user_zone(self._location) or datetime.now().astimezone().tzinfo or UTC,
-            language=str(self.settings["language"]),
+            zone=zone,
+            language=language,
             translator=self.translator,
         )
 
@@ -1594,6 +1658,16 @@ class App:
             now=self.clock.utc_now(),
             known={(key, p.key) for key, c in known.items() for p in c.profiles},
         )
+
+    def _loaded_memory(self) -> InstanceMemory:
+        self.instance_memory = InstanceMemory(self.platform.data_dir / "instance-memory.json")
+        self.instance_memory.load()
+        return self.instance_memory
+
+    async def forget_memory(self, integration_id: str) -> None:
+        """Drop what the plugin instance of a removed integration kept."""
+        if self.instance_memory is not None:
+            await self.instance_memory.drop(integration_id)
 
     def forget_profile(self, integration_id: str) -> None:
         """Put the profile file of a device aside, if it has one."""

@@ -164,6 +164,18 @@ def test_retry_maximum_defaults_follow_the_kind():
     assert resource_spec(entry(device_retry_max_seconds=5)).backoff.maximum == 5
 
 
+def test_response_timeout_defaults_follow_the_kind():
+    def timeout(**fields):
+        return resource_spec(entry(**fields)).limits.response_timeout
+
+    assert timeout() == 5  # a web server, often on the internet, takes longer than a bus
+    assert timeout(kind="mqtt", adapter="mqtt") == 5
+    assert timeout(kind="tcp", adapter="modbus_tcp") == 1
+    assert timeout(kind="serial", adapter="modbus_rtu", port="/dev/x") == 1
+    assert timeout(response_timeout_seconds=0.5) == 0.5
+    assert timeout(kind="tcp", adapter="modbus_tcp", response_timeout_seconds=3) == 3
+
+
 def test_reopen_maximum_defaults_follow_the_kind():
     assert resource_spec(entry()).reopen_max == 30  # LAN device: a failed try costs little
     assert resource_spec(entry(reopen_max_seconds=120)).reopen_max == 120

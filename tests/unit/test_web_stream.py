@@ -16,7 +16,7 @@ from confluxius.core.state import State
 from confluxius.i18n import CORE_LOCALES, Translator
 from confluxius.plugin_api.vocabulary import Quality
 from confluxius.web.api import create_app
-from confluxius.web.stream import SlotStreamingResponse, StreamLimiter, event_stream
+from confluxius.web.stream import MAX_BATCH, SlotStreamingResponse, StreamLimiter, event_stream
 
 TIMEOUT = 5
 
@@ -83,6 +83,65 @@ def test_keepalive_when_idle():
         await nxt(stream)
         assert await nxt(stream) == b": keepalive\n\n"
         await stream.aclose()
+
+    asyncio.run(scenario())
+
+
+def values_of(chunk: bytes):
+    """The values of the state events in one chunk, in order."""
+    blocks = [parse(block) for block in chunk.split(b"\n\n") if block]
+    assert {event for event, _ in blocks} == {"state"}
+    return [data["value"] for _, data in blocks]
+
+
+def test_waiting_events_are_sent_together_in_their_order():
+    provider = FakeProvider()
+
+    async def scenario():
+        stream = event_stream(provider, keepalive=5)
+        await nxt(stream)
+        await nxt(stream)
+        for n in range(3):
+            provider.bus.publish(StateChanged(state=state("a", str(n))))
+        assert values_of(await nxt(stream)) == ["0", "1", "2"]
+        await stream.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_one_sending_is_bounded_and_nothing_is_left_out():
+    provider = FakeProvider()
+    wanted = [str(n) for n in range(MAX_BATCH + 5)]
+
+    async def scenario():
+        stream = event_stream(provider, keepalive=5)
+        await nxt(stream)
+        await nxt(stream)
+        for value in wanted:
+            provider.bus.publish(StateChanged(state=state("a", value)))
+        first, second = values_of(await nxt(stream)), values_of(await nxt(stream))
+        assert len(first) == MAX_BATCH
+        assert first + second == wanted
+        await stream.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_events_before_the_stop_are_sent_and_the_stream_ends():
+    provider = FakeProvider()
+
+    async def scenario():
+        stream = event_stream(provider, keepalive=5)
+        await nxt(stream)
+        await nxt(stream)
+        provider.bus.publish(StateChanged(state=state("a", "1")))
+        provider.bus.publish(PlatformStopping())
+        provider.bus.publish(StateChanged(state=state("a", "2")))
+        rest = b"".join([chunk async for chunk in stream])
+        assert [parse(block)[0] for block in rest.split(b"\n\n") if block] == [
+            "state",
+            "stopping",
+        ]
 
     asyncio.run(scenario())
 

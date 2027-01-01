@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 license = "LGPL-3.0-or-later"
 license-files = ["LICENSE", "COPYING"]
 authors = [{ name = "Stefan Toengi" }]
-dependencies = ["PyYAML>=6.0", "packaging>=23", "starlette>=1.10,<2", "uvicorn>=0.54,<0.55", "h11>=0.16", "pyserial>=3.5,<4", "tzdata>=2024.1", "psutil>=5.9", "cryptography>=43"]
+dependencies = ["PyYAML>=6.0", "packaging>=23", "starlette>=1.10,<2", "uvicorn>=0.58,<0.59", "h11>=0.16", "pyserial>=3.5,<4", "tzdata>=2024.1", "psutil>=5.9", "cryptography>=43", "bleak>=3.1,<4"]
 
 [project.optional-dependencies]
 dev = [

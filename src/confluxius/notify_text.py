@@ -7,16 +7,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from typing import Literal
 
+from confluxius.core.levels import LevelNotice
 from confluxius.i18n import Translator
 
-Kind = Literal["down", "up", "missed"]
+Kind = Literal["down", "up", "missed", "level"]
 
 MAX_BODY = 4000  # bytes; ntfy takes 4096
 MAX_NAME = 100
 _PRIORITY = {"down": 4}
+LATE = timedelta(minutes=10)  # a message about a level tells the time from here on
 _NAMES_BYTES = MAX_BODY - 400  # the rest of the text is far shorter than that
 
 
@@ -107,6 +109,45 @@ def message_of(
         key = "down.many" if kind == "down" else "back.many"
         when = write.text(key, names=listed, text=when)
     return Message(title, when, _PRIORITY.get(kind, 3))
+
+
+def _number(text: str, language: str) -> str:
+    """Without a needless `.0`, and with the decimal comma where it is used."""
+    number = text.removesuffix(".0")
+    return number.replace(".", ",") if language == "de" else number
+
+
+def level_message(
+    notice: LevelNotice,
+    *,
+    at: datetime,
+    now: datetime,
+    zone: tzinfo,
+    language: str,
+    translator: Translator,
+) -> Message:
+    """The message about a battery group that deviates from its shunt, or no longer does."""
+    write = _Writer(now, zone, language, translator)
+    over = notice.level == "ok"
+    params: dict[str, object] = {
+        "limit": _number(notice.limit, language),
+        "minutes": notice.minutes,
+        "shunt": _clean(notice.reference_name) or write.text("level.shunt"),
+    }
+    key = "over" if over else "lasts"
+    if notice.reference is None or notice.soc is None or notice.deviation is None:
+        body = write.text(f"level.{key}.bare", **params)
+    else:
+        params["reference"] = _number(notice.reference, language)
+        params["soc"] = _number(notice.soc, language)
+        params["deviation"] = _number(notice.deviation.removeprefix("-"), language)
+        if not over:
+            key = "less" if notice.deviation.startswith("-") else "more"
+        body = write.text(f"level.{key}", **params)
+    if now - at > LATE:
+        body = write.text("level.late", text=body, time=write.time(at))
+    title = write.text(f"level.title.{notice.level}", name=_clean(notice.name))
+    return Message(title, body, 4 if notice.level == "warning" else 3)
 
 
 def trial_message(language: str, translator: Translator) -> Message:

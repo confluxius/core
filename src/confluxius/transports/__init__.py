@@ -20,6 +20,7 @@ from confluxius.core.resources import ResourceKind, ResourceSpec
 from confluxius.core.session import SessionLimits
 from confluxius.core.transport import DatagramTransport, Transport, byte_seconds, frame_gap
 from confluxius.plugin_api import Credentials, Secret
+from confluxius.transports.bluetooth import BluetoothTransport
 from confluxius.transports.multicast import MulticastTransport
 from confluxius.transports.resolver import Resolver
 from confluxius.transports.serial import SerialTransport
@@ -63,6 +64,8 @@ def create_transports(
             )
             for _ in range(entry.get("connections", 1))
         ]
+    if entry["kind"] == "bluetooth":
+        return [BluetoothTransport(entry["device"])]
     if entry["kind"] == "multicast":
         return [MulticastTransport(entry["group"], entry["port"], entry["interface"])]
     if is_unstable_serial_path(entry["device"]):
@@ -105,6 +108,10 @@ HTTP_RETRY_MAX = 30.0  # a failed try at a LAN device costs almost nothing
 DEVICE_RETRY_MAX = 600.0
 HTTP_REOPEN_MAX = 30.0  # the same for the pause between two reopen attempts
 REOPEN_MAX = 300.0
+# a device out of reach takes half a minute, and several may stand in the queue before the next
+BLUETOOTH_QUEUE_SECONDS = 180.0
+RESPONSE_SECONDS = 1.0
+SERVER_RESPONSE_SECONDS = 5.0  # a web server or broker, maybe on the internet
 
 
 def _retry_max(entry: Mapping[str, Any]) -> float:
@@ -113,6 +120,20 @@ def _retry_max(entry: Mapping[str, Any]) -> float:
     if value is not None:
         return value
     return {"mqtt": BROKER_RETRY_MAX, "http": HTTP_RETRY_MAX}.get(entry["kind"], DEVICE_RETRY_MAX)
+
+
+def _response_timeout(entry: Mapping[str, Any]) -> float:
+    """How long an answer may take: as set, else by kind (server, the rest)."""
+    value = entry.get("response_timeout_seconds")
+    if value is not None:
+        return value
+    return SERVER_RESPONSE_SECONDS if entry["kind"] in ("http", "mqtt") else RESPONSE_SECONDS
+
+
+def _queue_timeout(entry: Mapping[str, Any]) -> float:
+    """How long a request may wait for its turn."""
+    value = entry["queue_timeout_seconds"]
+    return max(value, BLUETOOTH_QUEUE_SECONDS) if entry["kind"] == "bluetooth" else value
 
 
 def _reopen_max(entry: Mapping[str, Any]) -> float:
@@ -151,12 +172,12 @@ def resource_spec(entry: Mapping[str, Any]) -> ResourceSpec:
         kind=kind,
         adapter=entry["adapter"],
         limits=SessionLimits(
-            response_timeout=entry["response_timeout_seconds"],
+            response_timeout=_response_timeout(entry),
             frame_gap=gap,
             max_requests=entry["max_requests"],
             contiguous_max_requests=entry["contiguous_max_requests"],
         ),
-        queue_timeout=entry["queue_timeout_seconds"],
+        queue_timeout=_queue_timeout(entry),
         backoff=BackoffPolicy(
             failures_before_block=entry["failures_before_block"],
             initial=entry["device_retry_initial_seconds"],

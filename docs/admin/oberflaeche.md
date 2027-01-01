@@ -55,7 +55,7 @@ Unter „Stammdaten“ stellen Sie Name der Anlage (Pflichtfeld), Sprache der Pl
 
 ## Übersicht
 
-Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.10.0 ist aktuell · geprüft am 19.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
+Die Übersicht ist die Startseite nach der Anmeldung (`/uebersicht`). Unter der Einleitung steht, ob die laufende Version die neueste ist und wann zuletzt erfolgreich geprüft wurde (etwa „Version 0.11.0 ist aktuell · geprüft am 30.12., 15:10 Uhr“), sonst „Noch nicht auf neue Versionen geprüft“ oder „Die Prüfung auf neue Versionen ist abgeschaltet“. Gibt es eine neuere Version, steht dort stattdessen ein Hinweis mit dem passenden Befehl zum Kopieren: `sudo confluxius-update`, mit Docker `docker compose pull && docker compose up -d`. Darunter stehen Kacheln mit dem Zustand des Geräts, auf dem confluxius läuft; sie werden alle fünf Sekunden neu gelesen (`GET /api/v1/system`):
 
 - **Prozessorlast**, **Taktrate**, **Arbeitsspeicher**, **Auslagerungsspeicher** („nicht eingerichtet“, wenn das System keinen hat), **Speicherplatz** des Datenverzeichnisses und **Datenbank** (Größe, bei gesetzter Grenze „von“ der Grenze). Wo es einen Anteil gibt, zeigt ein Balken ihn.
 - **Sonnenaufgang** und **Sonnenuntergang** von heute als Uhrzeit („08:03 Uhr“) am Standort der Anlage, in der Ortszeit des Standorts und nicht der des Browsers. Ohne Standort in den Stammdaten oder in Polartag und Polarnacht steht dort „nicht verfügbar“.
@@ -64,13 +64,24 @@ Was sich nicht lesen lässt, zeigt „nicht verfügbar“, reißt die Verbindung
 
 Ganz oben steht, wenn es etwas zu melden gibt, ein gemeldeter Ausfall eines überwachten Geräts mit seinem Beginn und ein Hinweis, wenn Benachrichtigungen nicht ankommen.
 
-## Energie
+## Auswertung
 
-Die Seite „Energie“ (`/energie`) zeigt, was Ihre Anlage erzeugt hat, was Sie verbraucht haben und wie viel davon aus dem Netz kam. Sie steht allen Benutzern offen, auch denen, die nur lesen dürfen. Voraussetzung ist, dass Ihre Geräte eine „Rolle in der Energiebilanz“ haben; bei Wechselrichtern und Zählern setzt confluxius sie meist selbst. Wie gerechnet wird, steht unter [Bilanz (Energiefluss)](daten-und-auswertung.md#bilanz-energiefluss).
+Die Seite „Auswertung“ (`/auswertung`, bis Version 0.10.0 „Energie“) hat zwei Ansichten: die **Bilanz**, mit der sie sich öffnet, und die [Messwerte](#messwerte). Beim Umschalten bleibt der Zeitraum stehen. Die Bilanz zeigt, was Ihre Anlage erzeugt hat, was Sie verbraucht haben und wie viel davon aus dem Netz kam. Sie steht allen Benutzern offen, auch denen, die nur lesen dürfen. Voraussetzung ist, dass Ihre Geräte eine „Rolle in der Energiebilanz“ haben; bei Wechselrichtern und Zählern setzt confluxius sie meist selbst. Wie gerechnet wird, steht unter [Bilanz (Energiefluss)](daten-und-auswertung.md#bilanz-energiefluss).
 
 **Zeitraum.** Oben wählen Sie Tag, Monat oder Jahr. Mit den Pfeilen blättern Sie zurück bis zum ersten Tag mit Werten, „Heute“ führt zurück. Gezählt werden nur volle Stunden, sobald sie vollständig gespeichert sind (in der Voreinstellung gut fünf Minuten nach der vollen Stunde); beim heutigen Tag steht dabei, bis wann. Tage und Stunden richten sich nach der Zeitzone in den Stammdaten, nicht nach der Ihres Browsers.
 
 **Jetzt.** Beim heutigen Tag steht oben die momentane Leistung, aber nur für die Größen, die ein Gerät wirklich meldet. Viele Stromzähler geben ihre Leistung erst nach Eingabe einer PIN am Zähler frei; ohne sie fehlen Netzbezug und Verbrauch in dieser Zeile.
+
+**Speicher.** Haben Sie einen Speicher, steht beim heutigen Tag darunter, wie voll er ist, ob er lädt, entlädt oder ruht, und, wenn das Gerät es meldet, wie viele Amperestunden noch darin sind. „Stand … Uhr“ erscheint, wenn der Wert älter als zwei Minuten ist; bei Akkus über Bluetooth ist das üblich. Bei einer [Batteriegruppe](batteriegruppe.md) führt „Gruppe ansehen“ zu den einzelnen Akkus, und das Strommessgerät am Batteriekabel (Shunt) erscheint nur, solange ein Hinweis oder eine Warnung besteht. Diesen Teil gibt es auch ohne Stromzähler und ohne Solaranlage.
+
+Oft melden mehrere Geräte denselben Speicher: die Akkus, ihr Shunt und der Wechselrichter. confluxius zählt sie nie zusammen, sondern wählt in dieser Reihenfolge:
+
+1. den Ladezustand mit der Rolle „Ladezustand des Speichers“ (unter „Geräte“ bei dem Gerät „Werte bearbeiten“)
+2. sonst die Batteriegruppe
+3. sonst das einzige Gerät mit einem Ladezustand
+4. sonst keinen: Die Seite bittet Sie, einen auszuwählen.
+
+Haben Sie wirklich zwei getrennte Speicher, geben Sie beiden die Rolle; dann stehen beide da. Stellen Sie die Rolle wieder auf „Keine Rolle“, wählt confluxius von selbst. Ist der gewählte Speicher nicht erreichbar, steht dort „nicht verfügbar“, ein anderes Gerät rückt nicht nach.
 
 **Die vier Zahlen:**
 
@@ -84,6 +95,8 @@ Die Seite „Energie“ (`/energie`) zeigt, was Ihre Anlage erzeugt hat, was Sie
 **Woher kam der Strom, wohin ging die Sonne?** Zwei Balken teilen den Verbrauch und die Erzeugung auf Sonne, Haus, Akku und Netz auf. Lässt sich das nicht sauber trennen, etwa weil der Akku auch aus dem Netz geladen wurde, stehen dort die gemessenen Zahlen. Die Balken verwenden nur Stunden, in denen alle Werte vorliegen; bei Lücken können ihre Zahlen deshalb kleiner sein als die in den Kacheln.
 
 **Verlauf.** Beim Tag ist es eine Kurve der Leistung in Schritten von 15 Minuten, beim Monat ein Balkenpaar je Tag, beim Jahr je Monat. Ein Klick auf einen Balken öffnet den Tag oder Monat. Schraffierte Balken stehen für Zeiträume, in denen Werte fehlen. Die Kurve gibt es, solange die Einzelwerte des Tages noch gespeichert sind (siehe [Historie](daten-und-auswertung.md#historie-rohwerte)), danach Balken je Stunde. Ein Zähler, der keine Leistung meldet, erscheint in der Kurve nicht. „Verlauf als Tabelle“ zeigt dieselben Zahlen zum Ablesen.
+
+**Ladezustand.** Beim Tag folgt eine eigene Kurve, wie voll der Speicher war, mit dem niedrigsten und dem höchsten Stand, in Schritten von 15 Minuten. Sind die Einzelwerte des Tages schon gelöscht, sind es Stundenwerte. Lücken bleiben Lücken. Auch vergangene Tage zeigen den Speicher, der heute ausgewählt ist. In Monat und Jahr gibt es diese Kurve nicht.
 
 **Diese Geräte zählen mit.** Die Liste nennt jedes beteiligte Gerät und seinen Beitrag. Hier sehen Sie am schnellsten, wenn ein Gerät fehlt oder etwas Falsches zählt.
 
@@ -107,11 +120,32 @@ Ob ein Zähler neben oder hinter dem Hauszähler sitzt, verraten oft die Zahlen:
 | Eingespeist wurde mehr als erzeugt | Oft zählt ein eigener Zähler der Solaranlage als Netzeinspeisung: Er zählt dann den erzeugten Strom ein zweites Mal. Seine Werte auf „Keine Rolle“ stellen. Verbrauch, Eigenverbrauch und Autarkie zeigen so lange „nicht plausibel“. |
 | Rechnerisch negativer Verbrauch | Eine Rolle ist falsch oder vertauscht, zum Beispiel Bezug und Einspeisung oder Laden und Entladen. |
 | Ganze Kilowattstunden | Der Zähler springt immer um 1 kWh. Bei kleinen Mengen sind die Anteile ungenau, über einen Monat gleicht es sich aus. |
+| Laden und Entladen zählen noch nicht mit | Der Speicher meldet eine Leistung, aber kein Gerät liefert Laden und Entladen an die Bilanz. Seiner Leistung die Rolle „Akkuleistung“ geben, aber nur bei einem Gerät. |
 | Ohne Standort … | In den Stammdaten den Standort eintragen. Bis dahin ist der Verbrauch nur ein Mindestwert und die Autarkie nicht berechenbar, weil die Nachtstunden fehlen. Erst dann weiß confluxius, dass ein Wechselrichter nachts keine Werte liefern muss. |
 | Für … Stunden fehlen Werte | Ein Gerät oder confluxius selbst war nicht erreichbar. Die Summen heißen dann „mindestens“. |
 | Menge nachgeholt | Nach einer Unterbrechung hat ein Zähler den Zuwachs auf einmal gemeldet. Liegt die Unterbrechung ganz im gewählten Zeitraum, stimmen alle Zahlen. Begann sie davor, enthält die Summe dieses Zählers auch Strom von vorher; Verbrauch, Eigenverbrauch und Autarkie lassen diese Stunden dann aus. |
 
 Eine geänderte Rolle gilt auf dieser Seite sofort und auch rückwirkend, weil immer mit der heutigen Zuordnung gerechnet wird. Die festgeschriebenen Tagesabschlüsse berichtigt confluxius nur für die letzten 14 Tage. Auf einem kleinen Gerät wie dem Raspberry Pi 2 kann das erste Öffnen eines ganzen Jahres einige Sekunden dauern.
+
+### Messwerte
+
+Die Ansicht „Messwerte“ zeigt den Verlauf jedes gespeicherten Werts, auch von Geräten ohne Rolle in der Energiebilanz: Spannungen, Temperaturen, Ladezustand, Schalter. Am schnellsten kommen Sie über die Geräteliste dorthin: Ein Klick auf den Namen eines Werts öffnet seinen Verlauf von heute. Die Auswahl steht in der Adresse der Seite, Sie können sie als Lesezeichen speichern.
+
+**Auswählen.** Wählen Sie ein Gerät und haken Sie seine Werte an. Zusammen gehen bis zu acht Werte desselben Geräts mit gleicher Einheit, zum Beispiel alle Zellen eines Akkus. Unter „Andere Werte dieses Geräts“ stehen die übrigen; ein Klick wechselt dorthin. Zahlen ohne Einheit und Texte gibt es nur einzeln.
+
+| Wert | Tag | Monat | Jahr |
+| --- | --- | --- | --- |
+| Zahl mit Einheit (Leistung, Spannung, Temperatur) | Einzelwerte; sind sie schon gelöscht, Stundenmittel | Stundenmittel | Tagesmittel |
+| Zähler (kWh) | Balken je Stunde | Balken je Tag | Balken je Monat |
+| Schalter, Ja/Nein | Band mit an, aus und unbekannt, dazu als Liste | ebenso, letzte Tage | – |
+| Text, Betriebsart | Liste der Änderungen, die neueste oben | ebenso, letzte Tage | – |
+| Zahl ohne Einheit | Stufenlinie | ebenso, letzte Tage | – |
+
+- **Zahlen darunter:** kleinster, mittlerer und größter Wert des Zeitraums, bei Zählern die Summe. Heute können sie einige Minuten nachhinken. Bei einem einzelnen Wert aus Stunden- oder Tagesmitteln zeigt eine Fläche, wie weit er schwankte.
+- **Die Achse** beginnt bei Linien nicht bei 0, damit auch kleine Unterschiede sichtbar sind. Balken beginnen immer bei 0.
+- **Lücken** werden nie überbrückt. Eine Linie endet, wo ein Gerät nicht erreichbar war oder confluxius nichts gespeichert hat. Als Lücke gilt ein Abstand von mehr als 15 Minuten (65 Minuten bei allem, was confluxius nur bei Änderung und sonst stündlich speichert: Schalter, Texte, Zahlen ohne Einheit, Scheinleistung, Blindleistung, Amperestunden); bei Geräten, die selten gelesen werden, mehr als das Dreifache ihres üblichen Abstands. Eine kürzere Pause von confluxius selbst, etwa bei einem Neustart, ist nicht zu sehen. Speichern Sie einen Wert durch eine eigene Regel nur bei Änderung (`on_change`), kann er deshalb Lücken zeigen, die keine sind.
+- **Sehr viele Änderungen:** Schaltet etwas in einem Monat mehrere tausend Mal, zeigen Band und Liste nicht jede Änderung. Ein Hinweis steht dann darüber.
+- **Aufbewahrung:** Schalter, Texte und Zahlen ohne Einheit gibt es nur, solange die Einzelwerte gespeichert sind, in der Voreinstellung 7 Tage (siehe [Historie](daten-und-auswertung.md#historie-rohwerte)). Ein Jahr gibt es für sie deshalb nicht. Alles andere bleibt als Statistik dauerhaft erhalten.
 
 ## Geräte
 

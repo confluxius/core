@@ -30,6 +30,7 @@ function choose(kind: AttachmentKind): void {
   wizard.testResult = null;
   wizard.listenResult = null;
   wizard.multicastResult = null;
+  wizard.bluetoothResult = null;
   wizard.preset = "";
   if (kind === "tcp") wizard.selectDefaultMode();
 }
@@ -59,6 +60,14 @@ function choose(kind: AttachmentKind): void {
       <p class="help">{{ t("wizard.multicast.connection_lead") }}</p>
       <button class="btn primary" type="button" data-test="search-meters" @click="wizard.next()">
         {{ t("wizard.multicast.search") }}
+      </button>
+    </template>
+    <template v-else-if="wizard.attachmentKind === 'bluetooth'">
+      <h2>{{ t("wizard.bluetooth.connection_title") }}</h2>
+      <p class="help">{{ t("wizard.bluetooth.connection_lead") }}</p>
+      <p class="help">{{ t("wizard.bluetooth.connection_app") }}</p>
+      <button class="btn primary" type="button" data-test="search-batteries" @click="wizard.next()">
+        {{ t("wizard.bluetooth.search") }}
       </button>
     </template>
     <StepTcp v-else-if="wizard.attachmentKind === 'tcp'" />

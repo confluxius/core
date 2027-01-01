@@ -13,10 +13,14 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
+from confluxius.battery_groups import PLUGIN as BATTERY_GROUP
+from confluxius.battery_groups import settings_of
 from confluxius.config.notifications import NotificationSettings, Target
 from confluxius.core.clock import Clock
 from confluxius.core.health import Availability
+from confluxius.core.levels import GroupLevel, LevelWatch
 from confluxius.core.outages import Condition, OpenOutage, OutageWatch, Watched
+from confluxius.core.registry import RegistryError
 from confluxius.core.resources import ResourceError, ResourceKind, ResourceStatus
 from confluxius.notify_delivery import Delivery, DeliveryStatus
 from confluxius.plugin_api.contracts import PluginKind
@@ -56,6 +60,8 @@ class Facts(Protocol):
     def devices(self) -> list[Device]: ...
 
     def observe(self, instances: Iterable[str]) -> list[Watched]: ...
+
+    def levels(self) -> list[GroupLevel]: ...
 
 
 def _is_part(word: str, key: str) -> bool:
@@ -157,6 +163,49 @@ class PlatformFacts:
             for uid in uids
             for record in self._registry.entities(uid)
         )
+
+    def levels(self) -> list[GroupLevel]:
+        """The battery groups, also one that does not run or has not said anything yet."""
+        return [
+            self._level(instance, entry)
+            for instance, entry in self._entries().items()
+            if entry.get("plugin") == BATTERY_GROUP
+        ]
+
+    def _level(self, instance: str, entry: Mapping[str, Any]) -> GroupLevel:
+        said = self._host.describe(instance)
+        if not said:
+            return GroupLevel(instance=instance)
+        try:
+            settings = settings_of(entry)
+            return GroupLevel(
+                instance=instance,
+                setup=said["setup"],
+                # without a shunt there is nothing to tell
+                notify=bool(settings["notify"] and settings["reference"]),
+                level=said["level"],
+                name=self._told_name(instance, entry),
+                reference_name=self._reference_name(settings["reference"]),
+                reference=said["reference"],
+                soc=said["soc"],
+                deviation=said["deviation"],
+                hint=str(settings["hint"]),
+                warning=str(settings["warning"]),
+                clear=str(settings["clear"]),
+                minutes=settings["hold_minutes"],
+            )
+        except Exception as error:  # noqa: BLE001 - one group must not stop the others
+            if instance not in self._failed:
+                self._failed.add(instance)
+                log.error("the level of a battery group is unknown: %s", type(error).__name__)
+            return GroupLevel(instance=instance)
+
+    def _reference_name(self, uid: str) -> str:
+        try:
+            device = self._registry.device(self._registry.entity(uid).device_uid)
+        except RegistryError:
+            return ""
+        return self._told_name(device.instance, self._entries().get(device.instance) or {})
 
     def observe(self, instances: Iterable[str]) -> list[Watched]:
         return [self._observe(instance) for instance in instances]
@@ -272,6 +321,7 @@ class NotificationRuntime:
         self._fallback_name = fallback_name
         self._delivery = delivery(lambda: self._settings.active)
         self._watch = OutageWatch(settings.after_minutes * MINUTE)
+        self._levels = LevelWatch()
         self._names: dict[str, str] = {}  # the last known name of every device, for messages
         self._frozen = False
         self._failing = False
@@ -293,6 +343,7 @@ class NotificationRuntime:
 
     def _forget(self) -> None:
         self._watch.clear()
+        self._levels.clear()
         self._delivery.clear()
 
     def freeze(self) -> None:
@@ -324,6 +375,7 @@ class NotificationRuntime:
         if self._settings.enabled:
             self._names.update({o.instance: o.name for o in outages})
             self._watch.restore(outages)
+            self._levels.restore(self._delivery.told_levels)
         else:
             self._forget()
         try:
@@ -339,6 +391,7 @@ class NotificationRuntime:
         try:
             if self._settings.enabled:
                 self._look()
+                self._look_at_levels()
             await self._save()
         except Exception as error:  # noqa: BLE001 - the watch goes on with the next step
             if not self._failing:
@@ -357,5 +410,14 @@ class NotificationRuntime:
                 log.info("device %s %s: a notification is queued", instance, told)
             self._delivery.add(notice)
 
+    def _look_at_levels(self) -> None:
+        notices, pointless = self._levels.step(self._clock.monotonic(), self._facts.levels())
+        for instance in pointless:
+            self._delivery.drop_levels(instance)
+        for notice in notices:
+            log.info("battery group %s: a notification is queued", notice.instance)
+            self._delivery.add_level(replace(notice, name=self._name("", notice.name)))
+
     async def _save(self) -> None:
-        await self._delivery.save([o for o in self._watch.open() if o.reported])
+        outages = [o for o in self._watch.open() if o.reported]
+        await self._delivery.save(outages, self._levels.told)

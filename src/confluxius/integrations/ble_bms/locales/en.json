@@ -1,0 +1,4 @@
+{
+  "name": "Battery over Bluetooth",
+  "description": "Status requests to batteries over Bluetooth Low Energy: one fixed request for each model, the answer with a check sum. It only reads."
+}

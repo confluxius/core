@@ -16,7 +16,7 @@ In einem Haus mit Solaranlage stehen oft Geräte verschiedener Hersteller nebene
 
 Ein Cloud-Konto brauchen Sie dafür nicht. Die Daten bleiben auf dem Rechner, auf dem confluxius läuft, solange Sie selbst kein Ziel zum Senden eintragen. Ein Raspberry Pi genügt.
 
-Stand: frühe Fassung (0.10). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
+Stand: frühe Fassung (0.11). Rechnen Sie damit, dass noch Ecken und Kanten zu finden sind.
 
 ## Was confluxius macht
 
@@ -24,7 +24,9 @@ Stand: frühe Fassung (0.10). Rechnen Sie damit, dass noch Ecken und Kanten zu f
 - **Werte anzeigen:** Übersicht und Geräteliste mit Live-Werten
 - **Empfangen per MQTT:** Nachrichten eines Brokers werden zu Werten, zum Beispiel als Auslöser für Automationen
 - **Rechnen:** eigene Werte, auch über mehrere Geräte hinweg, etwa die Summe zweier Wechselrichter
-- **Energiebilanz:** Erzeugung, Verbrauch, Eigenverbrauch und Autarkie je Tag, Monat und Jahr auf der Seite „Energie“, mit Diagramm und Tabelle und mit Hinweis, wenn etwas fehlt oder nicht stimmen kann; auch über die Programmierschnittstelle
+- **Energiebilanz:** Erzeugung, Verbrauch, Eigenverbrauch und Autarkie je Tag, Monat und Jahr auf der Seite „Auswertung“, mit Diagramm und Tabelle und mit Hinweis, wenn etwas fehlt oder nicht stimmen kann; auch über die Programmierschnittstelle
+- **Verlauf der Messwerte:** jeder gespeicherte Wert als Diagramm für Tag oder Monat, Zahlen mit Einheit und Zähler auch für das Jahr; bis zu acht Werte eines Geräts zusammen, etwa alle Zellen eines Akkus
+- **Mehrere Akkus als eine Batterie:** gemeinsamer Ladezustand, Rest und Leistung, auf Wunsch mit einem Strommessgerät am Batteriekabel (Shunt) verglichen
 - **Weitergeben:** MQTT, Home Assistant (über MQTT), InfluxDB 1 und 2
 - **Schalten und Automatisieren:** Ausgänge schalten und Werte setzen, etwa die Leistungsgrenze eines Growatt-Wechselrichters; Regeln mit Auslösern, Bedingungen und Aktionen, die Ausgänge schalten, Nachrichten auf das Handy oder MQTT-Nachrichten an einen Broker senden. Die Steuerung ist ab Werk **aus**, und jeder Ausgang ist gesperrt, bis Sie ihn freigeben
 - **Benachrichtigen:** über ntfy oder Telegram, wenn ein Gerät ausfällt oder eine Sicherung fehlschlägt
@@ -43,11 +45,12 @@ Stand: frühe Fassung (0.10). Rechnen Sie damit, dass noch Ecken und Kanten zu f
 | Shelly, Generationen 1 und 2 | Netzwerk |
 | Tasmota-Schalter und -Sensoren | Netzwerk |
 | aWATTar (Börsenstrompreise), OpenWeatherMap (Wetter), Forecast.Solar (PV-Prognose) | Internet |
-| Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1500TL-X) und S-Serie mit Firmware „G.“ (das Setzen der Leistungsgrenze ist noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
+| Growatt-Wechselrichter MIC/MIN TL-X (erprobt: MIC 1000 und MIC 1500TL-X, auch das Setzen der Leistungsgrenze) und S-Serie mit Firmware „G.“ (dort ist die Leistungsgrenze noch ungeprüft) | RS485 (über Netzwerk noch ungeprüft) |
 | Carlo Gavazzi EM24 Ethernet (E1), dreiphasiger Zähler | Modbus TCP |
 | Victron über ein GX-Gerät (Cerbo GX, Venus GX, CCGX): Gesamtsystem, MPPT-Laderegler, SmartShunt/BMV, nur lesen | Modbus TCP |
 | Eastron SDM630, dreiphasiger Zähler | RS485 (über Netzwerk noch ungeprüft) |
 | SMA Energy Meter (erprobt: EMETER-10; auch 1.0 und 2.0) und Sunny Home Manager 2.0 (die Einspeisung ist noch ungeprüft) | Speedwire (Multicast im Heimnetz) |
+| Akkus von Power Queen (P-24100BNN160) und Hysincere (HY24314B), nur lesen | Bluetooth (nicht im Docker-Container) |
 
 **Noch an keinem Gerät geprüft** – nach den Unterlagen der Hersteller gebaut. Vergleichen Sie die Werte mit der Anzeige Ihres Geräts.
 
@@ -118,7 +121,7 @@ Kurze Videos mit deutschen Untertiteln zeigen die wichtigsten Schritte. Weitere 
 - **Nur für ein Heimnetz, dem Sie vertrauen.** Nach zehn falschen Passwörtern bremst confluxius weitere Versuche von derselben Adresse, eine Sperre des Kontos gibt es nicht. Legen Sie den Port nicht ins Internet.
 - Das Zertifikat für HTTPS erzeugt confluxius selbst; der Browser warnt beim ersten Aufruf.
 - Benachrichtigungen melden den Ausfall eines Geräts und eine fehlgeschlagene Sicherung, nicht den Ausfall von confluxius selbst, des Raspberry Pi oder des Internets.
-- Verlaufsdiagramme gibt es nur für die Energiebilanz (Seite „Energie“), nicht für einzelne Messwerte wie Temperatur oder Spannung. Dafür eignet sich der Export nach InfluxDB, etwa mit Grafana.
+- Der Verlauf eines Messwerts (Seite „Auswertung“, Ansicht „Messwerte“) vergleicht nur Werte desselben Geräts mit gleicher Einheit. Für frei gestaltete Auswertungen eignet sich der Export nach InfluxDB, etwa mit Grafana.
 - Ein Befehl über confluxius, auch „Stopp“, ist **kein Not-Halt** und ersetzt keine Schutzeinrichtung. Ob Sie ein Gerät fernschalten dürfen, müssen Sie selbst klären.
 
 ## Verbindungen ins Internet
@@ -131,7 +134,7 @@ Von sich aus fragt confluxius nur bei GitHub nach einer neueren Version, einmal 
 | --- | --- |
 | Installieren, aktualisieren, entfernen | [Installation](docs/admin/installation.md), [Docker](docs/admin/docker.md) |
 | Bedienung im Browser | [Weboberfläche](docs/admin/oberflaeche.md) |
-| Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md) |
+| Geräte | [Einrichten](docs/admin/geraet-einrichten.md), [ändern und entfernen](docs/admin/geraet-aendern-entfernen.md), [Akkus über Bluetooth](docs/admin/bluetooth.md), [Batteriegruppe](docs/admin/batteriegruppe.md) |
 | Regeln | [Automationen](docs/admin/automationen.md) |
 | Meldungen auf das Handy | [Benachrichtigungen bei Ausfall](docs/admin/benachrichtigungen.md) |
 | Datensicherung | [Sicherung und Wiederherstellung](docs/admin/sicherung.md) |

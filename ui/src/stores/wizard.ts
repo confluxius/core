@@ -4,6 +4,8 @@ import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { ApiError } from "../api/client";
 import type {
+  BluetoothResourceInfo,
+  BluetoothSearchResult,
   Issue,
   ListenResult,
   MasterDoc,
@@ -25,6 +27,7 @@ import type {
 } from "../api/types";
 import type { ProfileReportInput } from "../profileReport";
 import { entityRoles } from "../components/roles";
+import { nameTail } from "../components/bluetoothText";
 import { visibleFields } from "../components/fieldVisibility";
 import { pickCompared, type CompareRow } from "../compareChoice";
 import { t } from "../text";
@@ -43,8 +46,9 @@ export type CreateOutcome =
   | { ok: false; kind: "other"; error: ApiError };
 
 /** How the feedback report names the way a device is attached. */
-function reportedAttachment(kind: string): "serial" | "network" | "unknown" {
+function reportedAttachment(kind: string): "serial" | "network" | "bluetooth" | "unknown" {
   if (kind === "") return "unknown";
+  if (kind === "bluetooth") return "bluetooth";
   return kind === "serial" ? "serial" : "network";
 }
 
@@ -142,6 +146,8 @@ export const useWizard = defineStore("wizard", () => {
   const testResult = ref<TestResult | null>(null);
   /** The senders heard on the multicast group of the plugin (the step detect of kind multicast). */
   const multicastResult = ref<MulticastListenResult | null>(null);
+  /** The batteries in reach of the Bluetooth radio (the step detect of kind bluetooth). */
+  const bluetoothResult = ref<BluetoothSearchResult | null>(null);
   /** The points the person compared with the display, and the record the server issued for them. */
   const compared = ref<string[]>([]);
   const profileCheckRecord = ref<ProfileCheckEntry | null>(null);
@@ -277,6 +283,7 @@ export const useWizard = defineStore("wizard", () => {
     variant.value = "";
     listenResult.value = null;
     multicastResult.value = null;
+    bluetoothResult.value = null;
     testResult.value = null;
     forgetCheck();
     roles.value = {};
@@ -433,6 +440,51 @@ export const useWizard = defineStore("wizard", () => {
     return { id, created: { id, kind: "multicast", group: given.group, port: given.port } };
   }
 
+  /** The batteries in reach. A radio that a running device uses already is used by this one too:
+   * the test then borrows it. */
+  async function searchBluetooth(): Promise<void> {
+    bluetoothResult.value = null;
+    existingResource.value = "";
+    const reply = await guard(async () => {
+      existingResource.value = (await bluetoothResourceFor()).known;
+      return session.api.send<BluetoothSearchResult>("POST", "/api/v1/setup/bluetooth/search", {
+        plugin: pluginId.value,
+      });
+    });
+    if (reply) bluetoothResult.value = reply;
+  }
+
+  /** The radio of the configuration, if there is one, else a new resource for the default radio. */
+  async function bluetoothResourceFor(): Promise<{ known: string; id: string; created?: Record<string, unknown> }> {
+    const reply = await session.api.get<{ items: BluetoothResourceInfo[] }>("/api/v1/setup/resources?kind=bluetooth");
+    const known = reply.items[0]?.id ?? "";
+    if (known !== "") return { known, id: known };
+    return { known, id: "bluetooth", created: { id: "bluetooth", kind: "bluetooth" } };
+  }
+
+  /** The battery the person chose or typed; its profile comes with it, "" while none is chosen. */
+  function chooseBattery(chosen: AddressValue, profileKey: string): void {
+    const found = plugin.value?.profiles?.find((p) => p.key === profileKey);
+    address.value = chosen;
+    profile.value = found?.key ?? "";
+    variant.value = found ? variantName(found, "bluetooth") : "";
+  }
+
+  const chosenBattery = computed(() => bluetoothResult.value?.items.find((b) => b.address === address.value));
+  /** The device that reads the battery at the address already; "": it is free. */
+  const batteryHolder = computed(() => chosenBattery.value?.taken_by ?? "");
+  const batteryReady = computed(
+    () => address.value !== null && address.value !== "" && profile.value !== "" && batteryHolder.value === "",
+  );
+  /** The name suggested for a battery: never its address, because the name gets into the id, the
+   * log and the messages that leave the house. */
+  const batteryName = computed(() => {
+    const battery = chosenBattery.value;
+    if (battery) return `${battery.label} ${nameTail(battery.name)}`;
+    const found = plugin.value?.profiles?.find((p) => p.key === profile.value);
+    return found ? `${found.manufacturer} ${found.model}` : "";
+  });
+
   /** The settings without the values of fields that do not show (the server refuses them as
    *  not applicable, and they would not be used). */
   function appliedSettings(): Record<string, unknown> {
@@ -449,6 +501,7 @@ export const useWizard = defineStore("wizard", () => {
     else if (preset.value) body.preset = preset.value;
     else if (attachmentKind.value === "tcp") body.resource = tcpResource();
     else if (attachmentKind.value === "multicast") body.resource = multicastDraft();
+    else if (attachmentKind.value === "bluetooth") body.resource = { kind: "bluetooth" };
     else body.resource = attachmentKind.value === "network" ? networkResource() : resource.value;
     if (address.value !== null && address.value !== "") body.address = address.value;
     if (profile.value) body.profile = profile.value;
@@ -509,7 +562,13 @@ export const useWizard = defineStore("wizard", () => {
         compared: compared.value.includes(p.point),
       })),
       warnings: textsOf(identity.checks),
-      known: [host.value, name.value, username.value, asText(identity.serial)],
+      known: [
+        host.value,
+        name.value,
+        username.value,
+        asText(identity.serial),
+        ...(attachment === "bluetooth" ? [asText(address.value), chosenBattery.value?.name ?? ""] : []),
+      ],
       raws: testResult.value?.raw_values ?? null,
       date: new Date().toISOString().slice(0, 10),
     };
@@ -645,13 +704,19 @@ export const useWizard = defineStore("wizard", () => {
     return { ok: false, kind: "other", error: caught };
   }
 
+  /** The resource of a device the wizard searched for; null: any other way of connecting. */
+  async function searchedResource(): Promise<{ id: string; created?: Record<string, unknown> } | null> {
+    if (attachmentKind.value === "multicast") return multicastResourceFor();
+    return attachmentKind.value === "bluetooth" ? bluetoothResourceFor() : null;
+  }
+
   async function create(): Promise<CreateOutcome> {
     busy.value = true;
     error.value = null;
     try {
       const master = await session.api.get<MasterDoc>("/api/v1/config/master");
       const id = await freeId();
-      const shared = attachmentKind.value === "multicast" ? await multicastResourceFor() : null;
+      const shared = await searchedResource();
       const resourceId = shared ? shared.id : resourceIdFor(id);
       const body: Record<string, unknown> = { base_revision: master.revision, integration: integrationOf(id, resourceId) };
       const created = shared ? shared.created : newResource(resourceId);
@@ -754,6 +819,7 @@ export const useWizard = defineStore("wizard", () => {
     variant.value = "";
     listenResult.value = null;
     multicastResult.value = null;
+    bluetoothResult.value = null;
     testResult.value = null;
     forgetCheck();
     roles.value = {};
@@ -810,6 +876,12 @@ export const useWizard = defineStore("wizard", () => {
     listenResult,
     multicastResult,
     listenMulticast,
+    bluetoothResult,
+    searchBluetooth,
+    chooseBattery,
+    batteryHolder,
+    batteryReady,
+    batteryName,
     testResult,
     compared,
     profileCheckRecord,

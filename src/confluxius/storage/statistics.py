@@ -25,7 +25,8 @@ from confluxius.core.statistics import (
     TooManyRows,
 )
 from confluxius.storage.database import Database
-from confluxius.storage.statistics_periods import aggregate
+from confluxius.storage.statistics_memory import PeriodMemory
+from confluxius.storage.statistics_periods import RawHour
 
 log = logging.getLogger(__name__)
 
@@ -152,6 +153,19 @@ def _lean_hours(
     ]
 
 
+def _raw_hours(
+    conn: sqlite3.Connection, uid: str, start_s: int, end_s: int, limit: int
+) -> list[RawHour]:
+    """The hours as plain tuples in the order of RawHour, oldest first."""
+    return conn.execute(
+        "SELECT period_start, utc_offset_seconds, valid_ms, mean, minimum, maximum, increase,"
+        " energy_positive, energy_negative FROM statistics"
+        " WHERE entity_uid = ? AND period_seconds = ?"
+        " AND period_start >= ? AND period_start < ? ORDER BY period_start LIMIT ?",
+        (uid, HOUR_SECONDS, start_s, end_s, limit),
+    ).fetchall()
+
+
 MAX_CHANGES = 1000
 
 
@@ -194,6 +208,7 @@ class StatisticsStore:
         self._held: tuple[list[StatRow], dict[str, str]] | None = None
         self._taken: dict[object, tuple[list[StatRow], dict[str, str], int, int]] = {}
         self._changes = _Changes()
+        self._memory = PeriodMemory()  # only the database thread touches it
 
     def write(self, rows: Sequence[StatRow], counters: Mapping[str, Decimal] | None = None) -> None:
         """Queue the parts and the last counter readings in one write; each part is merged with
@@ -350,10 +365,11 @@ class StatisticsStore:
         on the event loop. Raises TooManyRows for a window of more than `max_rows` hours."""
 
         def work(conn: sqlite3.Connection) -> list[PeriodStat]:
-            rows = self._hours(conn, entity_uid, start_s, end_s, max_rows + 1)
-            if len(rows) > max_rows:
-                raise TooManyRows
-            return aggregate(rows, period)
+            def fetch(first_s: int, last_s: int, limit: int) -> list[RawHour]:
+                return _raw_hours(conn, entity_uid, first_s, last_s, limit)
+
+            key = (entity_uid, period, start_s)
+            return self._memory.read(key, end_s, max_rows, self.changed_from, fetch)
 
         return await self._db.call(work)
 

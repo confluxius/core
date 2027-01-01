@@ -69,6 +69,14 @@ class PluginFacts:
                 return declared.group, declared.port
         return None
 
+    def bluetooth_adapter(self, plugin_id: str) -> str | None:
+        """The adapter of the `bluetooth` attachment of a device plugin."""
+        for candidate, _ in self._named(plugin_id):
+            wizard = getattr(candidate.plugin_class, "wizard", None)
+            if wizard is not None and "bluetooth" in wizard.attachment.kinds:
+                return wizard.attachment.adapter
+        return None
+
     def export_attachment(self, plugin_id: str) -> ExportAttachment | None:
         """How an export target is connected that is set up in the interface: at a broker, or
         at an HTTP server."""

@@ -51,7 +51,7 @@ Allgemeine Felder:
 | `id` | (Pflicht) | Kennung der Ressource wie bei Integrationen: Kleinbuchstaben, Ziffern und Unterstrich, beginnt mit einem Buchstaben; jede Kennung nur einmal |
 | `kind` | (Pflicht) | `serial` (Anfrage und Antwort), `serial_stream` (ein Gerät sendet von sich aus), `tcp`, `http`, `mqtt` oder `multicast` (siehe „Multicast-Ressourcen“) |
 | `adapter` | leer | Name des Protokolladapters, z. B. `modbus_rtu`, `modbus_tcp`, `http` oder `mqtt`; Pflicht bei `serial`, `tcp`, `http` und `mqtt`, bei `serial_stream` nicht nötig |
-| `response_timeout_seconds` | 1,0 | Frist für die Antwort eines Geräts (0,01 bis 60). Bei seriellen Ressourcen kommt die Übertragungszeit der erwarteten Bytes dazu. Für `http` und `mqtt` empfehlen sich **5 Sekunden**, denn eingebaute Webserver antworten oft langsam, und ein Broker im WLAN braucht für eine Quittung gelegentlich länger |
+| `response_timeout_seconds` | 1,0, bei `http` und `mqtt` 5 | Frist für die Antwort eines Geräts (0,01 bis 60). Bei seriellen Ressourcen kommt die Übertragungszeit der erwarteten Bytes dazu. Bei `http` und `mqtt` sind es ohne Angabe **5 Sekunden**, denn Dienste im Internet und eingebaute Webserver antworten oft langsam, und ein Broker im WLAN braucht für eine Quittung gelegentlich länger |
 | `max_requests` | 8 | Höchstzahl der Telegramme in **einer** Transaktion (1 bis 1000); darüber meldet die Plattform `transaction_limit` |
 | `contiguous_max_requests` | 64 | dieselbe Grenze für Transaktionen, die ein Plugin als unterbrechungsfrei anfordert (1 bis 10000) |
 | `queue_timeout_seconds` | 30 | Längste Wartezeit in der Warteschlange der Ressource (0,1 bis 3600) |
@@ -244,9 +244,37 @@ integrations:
 
 **Ausfall.** Kommt `absence_seconds` lang kein Paket, gilt die Ressource als ausgefallen: Geräte darauf sind nicht verfügbar, eine Meldung bei Ausfall kann sie nennen, und Geräte darauf melden sich wieder, sobald Pakete eintreffen. Schweigt nur eines von mehreren Geräten, bleibt die Ressource in Betrieb; die Meldung bei Ausfall nennt dann dieses Gerät. Eine VM ohne Netzwerkbrücke, eine andere Schnittstelle oder ein ausgeschalteter Multicast am Gerät zeigen sich so.
 
+## Bluetooth-Ressourcen
+
+Eine Ressource `kind: bluetooth` ist ein Bluetooth-Funkmodul des Rechners. Mehrere Geräte teilen es sich: Die Plattform verbindet sich für jede Abfrage mit einem Gerät, liest es und trennt die Verbindung wieder, immer nur mit einem zur gleichen Zeit. Wie Sie einen Akku im Assistenten einrichten, steht unter [Akkus über Bluetooth](bluetooth.md).
+
+| Feld | Vorgabe | Bedeutung |
+| --- | --- | --- |
+| `adapter` | (Pflicht) | Protokoll der Geräte, zum Beispiel `ble_bms` |
+| `device` | leer | Name des Funkmoduls, zum Beispiel `hci0`; leer: das erste eingeschaltete |
+
+`host` und `connections` größer 1 sind bei dieser Art nicht erlaubt. Ein Eintrag ohne `device` kann jedes Funkmodul meinen und steht deshalb allein; bei zwei Funkmodulen nennen beide Einträge ihr `device`, sonst meldet die Prüfung `duplicate_endpoint`. Die Adresse eines Geräts unter `connection` ist seine Bluetooth-Adresse.
+
+```yaml
+resources:
+  - id: bluetooth
+    kind: bluetooth
+    adapter: ble_bms
+integrations:
+  - id: akku_1
+    plugin: bluetooth_battery
+    profile: power_queen_p24100bnn160
+    variant: bluetooth
+    connection: {resource: bluetooth, address: "AA:BB:CC:DD:EE:01"}
+```
+
+**Zeiten.** Suchen, Verbinden und Antwort dauern zusammen höchstens 30 Sekunden, die Antwort allein höchstens 6 Sekunden. Weil ein Gerät außer Reichweite die übrigen so lange aufhält, wartet eine Anfrage mindestens 180 Sekunden auf ihre Reihe, auch wenn `queue_timeout_seconds` kleiner ist.
+
+**Ausfall.** Ein Gerät, das nicht zu finden ist (`device_not_found`) oder die Verbindung ablehnt (`connect_failed`), gilt nach mehreren Versuchen für sich allein als nicht erreichbar; die anderen laufen weiter. Ist das Funkmodul selbst nicht benutzbar, fällt die ganze Ressource aus. Im Log steht dann der Grund: `bluetooth_missing` (kein Funkmodul), `bluetooth_service` (der Dienst BlueZ läuft nicht), `bluetooth_off` (ausgeschaltet) oder `bluetooth_denied` (keine Berechtigung).
+
 ## Mehrere Verbindungen
 
-`connections` (Vorgabe 1, höchstens 16) legt fest, wie viele Anfragen die Plattform gleichzeitig an dieselbe Ressource schickt. Die Vorgabe 1 ist für die meisten Geräte richtig: Eingebaute Webserver und WLAN-Module vertragen oft nur eine Verbindung, und parallele Anfragen führen zu Fehlern. Mehr Verbindungen sind für `tcp` (Modbus TCP direkt am Gerät) und `http` erlaubt; für `serial`, `serial_stream`, `multicast`, `mqtt` und einen seriellen Bus hinter einem Netzwerkadapter (`tcp` mit `serial_bus: true` oder `adapter: modbus_rtu`) ist `connections` größer 1 der Konfigurationsfehler `connections_not_allowed`.
+`connections` (Vorgabe 1, höchstens 16) legt fest, wie viele Anfragen die Plattform gleichzeitig an dieselbe Ressource schickt. Die Vorgabe 1 ist für die meisten Geräte richtig: Eingebaute Webserver und WLAN-Module vertragen oft nur eine Verbindung, und parallele Anfragen führen zu Fehlern. Mehr Verbindungen sind für `tcp` (Modbus TCP direkt am Gerät) und `http` erlaubt; für `serial`, `serial_stream`, `multicast`, `bluetooth`, `mqtt` und einen seriellen Bus hinter einem Netzwerkadapter (`tcp` mit `serial_bus: true` oder `adapter: modbus_rtu`) ist `connections` größer 1 der Konfigurationsfehler `connections_not_allowed`.
 
 - Jede Verbindung hat ihren eigenen Zustand. Bei `http` meldet sich deshalb **jede Verbindung selbst an**: Ein Cookie oder eine Nonce der ersten Verbindung gilt nicht für die zweite.
 - `min_pause_seconds` und die Sperre je Gerät gelten je Gerät über alle Verbindungen.
@@ -276,8 +304,9 @@ integrations:
 
 Die Konfigurationsprüfung (`confluxius --check-config`) meldet:
 
-- `required_for_kind`: `device` bei `serial` und `serial_stream`, `host` bei `tcp`, `http` und `mqtt`, `adapter` bei `serial`, `tcp`, `http` und `mqtt`, `group` und `port` bei `multicast` fehlt;
+- `required_for_kind`: `device` bei `serial` und `serial_stream`, `host` bei `tcp`, `http` und `mqtt`, `adapter` bei `serial`, `tcp`, `http`, `mqtt` und `bluetooth`, `group` und `port` bei `multicast` fehlt;
 - `not_multicast_group`: `group` ist keine IPv4-Adresse aus 224.0.0.0/4; `not_ipv4_address`: `interface` ist keine IPv4-Adresse einer Schnittstelle; `not_applicable`: `host` oder `device` steht an einer `multicast`-Ressource;
+- `not_bluetooth_radio`: `device` einer `bluetooth`-Ressource ist kein Name eines Funkmoduls wie `hci0`; `not_bluetooth_address`: `connection.address` ist keine Bluetooth-Adresse;
 - `duplicate_id`: eine Kennung kommt unter `resources` zweimal vor;
 - `duplicate_endpoint`: zwei Einträge zeigen auf denselben Anschluss;
 - `unknown_resource`: `connection.resource` nennt keine eingerichtete Ressource;

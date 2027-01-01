@@ -148,7 +148,7 @@ Werte außerhalb der Grenzen sind Konfigurationsfehler; es wird nichts still kor
 
 ## Modbus-Geräte schreiben (Profilblock `write:`)
 
-Ein Gerät, das über ein Profil gelesen wird (Wechselrichter, Zähler am Modbus), kann beschrieben werden, wenn sein **geprüftes** Profil an einem Punkt einen Block `write:` nennt. Mitgeliefert werden Schreibpunkte bisher nur für die **Leistungsgrenze** zweier Growatt-Klassen, MIC/MIN TL-X und S-Serie mit Firmware „G.“ (siehe [Leistungsgrenze](geraet-einrichten.md#leistungsgrenze)). Ihre Profile sind beim Lesen an echten Geräten geprüft, das Schreiben der Leistungsgrenze ist noch an keinem Gerät ausprobiert. Was gilt:
+Ein Gerät, das über ein Profil gelesen wird (Wechselrichter, Zähler am Modbus), kann beschrieben werden, wenn sein **geprüftes** Profil an einem Punkt einen Block `write:` nennt. Mitgeliefert werden Schreibpunkte bisher nur für die **Leistungsgrenze** zweier Growatt-Klassen, MIC/MIN TL-X und S-Serie mit Firmware „G.“ (siehe [Leistungsgrenze](geraet-einrichten.md#leistungsgrenze)). Ihre Profile sind beim Lesen an echten Geräten geprüft, das Setzen der Leistungsgrenze hat ein Anwender an einem MIC 1000 und einem MIC 1500 bestätigt, an der S-Serie ist es noch nicht ausprobiert. Die Leistung folgt erst nach zwei bis drei Minuten. Was gilt:
 
 - **Nur geprüfte Profile.** Es schreibt nur ein Profil mit der Prüfstufe `field_tested` oder `verified_document` (`device_reported` gibt es nur bei fest eingebauten Katalogen wie dem Shelly; eine Profildatei kann es nicht tragen). Ein ungeprüftes Profil, ein nur vom Anwender bestätigtes Gerät und ein lokal geändertes Profil (auch mit einer selbst ergänzten Zeile `write`) schreiben nie. Eine Bestätigung am Gerät gibt kein Schreibrecht.
 - **Nie Geräteparameter.** Firmware, Netz- und Schutzparameter, Kommunikationsadresse, Baudrate, Uhrzeit und Werkseinstellungen bekommen keinen Schreibpunkt. Vorgesehen sind nur Zahlenwerte (zum Beispiel eine Wirkleistungsgrenze in %) und Umschalter mit festen, benannten Zuständen (zum Beispiel die Betriebsart).
@@ -198,7 +198,7 @@ Weitere Regeln beim Laden: Der Wert muss sich **exakt** im Register darstellen l
 
 ## Befehle über die API
 
-Ein angemeldeter `operator` Befehle über `POST /api/v1/commands` ab (Beschreibung im Status-API-Dokument). Ein Befehl braucht alle vier Schutzebenen (siehe oben). Ein Token mit der Rolle `viewer` kann Befehle nur lesen; ein Befehl von dort wird schon vom Zugriffsschutz mit 403 `role_forbidden` abgewiesen, und der Befehlskern prüft die Rolle noch einmal. Ohne angelegten Benutzer ist die API auf Loopback offen, aber `POST /commands` antwortet 401: Befehle gibt es nur mit Anmeldung (Einrichtung siehe „Anmeldung und Benutzer“ in [Betrieb aus den Quellen](betrieb-aus-quellen.md#anmeldung-und-benutzer)). Im Protokoll steht bei API-Befehlen in der Spalte `actor` die Kennung des Tokens; `commands.db` wird beim Öffnen bei Bedarf auf den aktuellen Aufbau gebracht.
+Ein angemeldeter `operator` setzt Befehle über `POST /api/v1/commands` ab (Beschreibung im Status-API-Dokument). Ein Befehl braucht alle vier Schutzebenen (siehe oben). Ein Token mit der Rolle `viewer` kann Befehle nur lesen; ein Befehl von dort wird schon vom Zugriffsschutz mit 403 `role_forbidden` abgewiesen, und der Befehlskern prüft die Rolle noch einmal. Ohne angelegten Benutzer ist die API auf Loopback offen, aber `POST /commands` antwortet 401: Befehle gibt es nur mit Anmeldung (Einrichtung siehe „Anmeldung und Benutzer“ in [Betrieb aus den Quellen](betrieb-aus-quellen.md#anmeldung-und-benutzer)). Im Protokoll steht bei API-Befehlen in der Spalte `actor` die Kennung des Tokens; `commands.db` wird beim Öffnen bei Bedarf auf den aktuellen Aufbau gebracht.
 
 Beispiel (Sollwert 40 für eine Entität, mit Wartezeit bis zum Endzustand):
 
@@ -207,6 +207,10 @@ curl -s -X POST "http://127.0.0.1:8470/api/v1/commands?wait=10" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"entity_id": "number.beispiel_ladegrenze", "setpoint": "40", "key": "abend-1"}'
 ```
+
+Für ein eigenes Programm legen Sie unter „Konto“ → „Zugänge für andere Programme“ einen Zugang mit der Rolle „Bediener“ an. Er wird nur einmal angezeigt, gilt unbegrenzt und lässt sich einzeln widerrufen. Er darf alles, was ein Bediener darf; bewahren Sie ihn wie ein Passwort auf. Die `entity_id` nennt `GET /api/v1/outputs` unter `values`.
+
+HTTP 202 heißt nur, dass der Befehl angenommen ist. Mit `?wait=30` steht der Endzustand in `state`: `confirmed` heißt, dass das Gerät den Wert übernommen hat. Den zurückgelesenen Wert zeigt `GET /api/v1/commands/<id>` als `readback`. Bei HTTP 422 steht der Grund in `error.code`; bei `too_soon` nennt `command.retry_after` die Sekunden bis zum nächsten möglichen Befehl.
 
 Mit `GET /api/v1/system/ports` und `POST /api/v1/system/listen` lassen sich serielle Schnittstellen auflisten und passiv abhören, wie mit `--list-ports` und `--listen`; ein Anschluss, den eine Ressource nutzt, wird abgelehnt. Der Verbindungstest einer Instanz (`--probe`) ist über die API noch nicht möglich.
 

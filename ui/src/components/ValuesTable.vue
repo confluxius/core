@@ -5,7 +5,7 @@ import { useDevices, type DeviceView, type EntityRecord } from "../stores/device
 import { isButton } from "../stores/display";
 import { t } from "../text";
 import { profileText } from "./pointText";
-import { rolesForUnit } from "./roles";
+import { rolesForEntity } from "./roles";
 
 /** Every value of a device in one table: shown in the device list (and where), its own name and
  * its role in the energy balance. The owner keeps and saves all three. */
@@ -69,7 +69,7 @@ function roleText(role: string): string {
   return text === `wizard.role.${role}` ? role : text;
 }
 function rolesFor(row: Row): string[] {
-  return rolesForUnit(row.entity?.unit, props.roles[row.key]);
+  return rolesForEntity(row.entity ?? { unit: null, measurement_class: null }, props.roles[row.key]);
 }
 
 function setName(entityId: string, value: string): void {

@@ -25,6 +25,13 @@ def multicast_key(group: str, port: int, interface: str) -> str:
     return f"multicast:{group}:{port}:{interface.lower()}"
 
 
+BLUETOOTH_ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
+
+def bluetooth_key(device: str) -> str:
+    return "bluetooth:" + device
+
+
 def default_port(kind: str, tls: bool) -> int:
     """Return the port of a network resource that names none."""
     if kind == "tcp":

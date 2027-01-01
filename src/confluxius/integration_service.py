@@ -97,6 +97,10 @@ class LiveHooks(ConnectionPlatform, Protocol):
         """Put the profile file of a device aside (it is added anew, or it is gone)."""
         ...
 
+    async def forget_memory(self, integration_id: str) -> None:
+        """Drop what the plugin instance kept (it is gone)."""
+        ...
+
     def running(self, integration_id: str) -> bool:
         """The platform runs this instance (whatever file it was configured in)."""
         ...
@@ -565,6 +569,7 @@ class IntegrationService:
         self._hooks.orphan(devices)
         self._hooks.target_removed(integration_id)
         self._hooks.forget_profile(integration_id)  # kept aside, never deleted
+        await self._hooks.forget_memory(integration_id)
         gone = resource_secret(previous, resource_id, integration_id)
         await self._secrets.drop_unnamed(content, [gone, *self._secrets.named_by(entry)])
         self._changes.take_over(added, clean)

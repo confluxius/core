@@ -4,6 +4,7 @@ import type { ProfileCheckEntry, ProfileInUse, RawValues } from "../api/types";
 import type { CompareRow } from "../compareChoice";
 import { loadDay } from "../dayReport";
 import DeviceProfileCheck from "../components/DeviceProfileCheck.vue";
+import { readingLink } from "../energyAddress";
 import { hasPoint } from "../components/hasPoint";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -38,6 +39,10 @@ const addedText = computed(() => {
   const text = t(key);
   return text === key ? addedState.value : text;
 });
+/** The id of the value a row shows, for the way to its course; empty: a sum has none. */
+function courseOf(device: DeviceView, key: string): string {
+  return devices.entitiesOf(device.uid).find((e) => (e.point ?? e.entity_id) === key)?.entity_id ?? "";
+}
 const filter = ref<string>("all");
 const ordering = ref(false);
 const orderButton = ref<HTMLButtonElement | null>(null);
@@ -278,7 +283,14 @@ function stateText(device: DeviceView): string {
                 :class="{ stale: item.state === 'stale' }"
                 :data-test="`value-${device.uid}-${item.key}`"
               >
-                <span class="label">{{ item.name }}</span>
+                <RouterLink
+                  v-if="courseOf(device, item.key)"
+                  class="label"
+                  :to="readingLink(courseOf(device, item.key))"
+                  :aria-label="t('readings.open.for', { name: item.name })"
+                  :data-test="`course-${device.uid}-${item.key}`"
+                >{{ item.name }}</RouterLink>
+                <span v-else class="label">{{ item.name }}</span>
                 <span class="figure">{{ shownValue(item) }}</span>
                 <span v-if="item.incomplete" class="partial" :title="t('devices.value.incomplete.help')">
                   {{ t("devices.value.incomplete") }}
@@ -502,6 +514,15 @@ function stateText(device: DeviceView): string {
   font-size: 11.5px;
   color: var(--fg-dim);
   font-weight: 400;
+}
+/* the way to the course of the value, to be seen without a mouse too */
+.item a.label {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.item a.label:hover,
+.item a.label:focus-visible {
+  text-decoration-style: solid;
 }
 .item .figure {
   white-space: nowrap;

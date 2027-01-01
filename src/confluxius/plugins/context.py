@@ -69,6 +69,7 @@ from confluxius.plugin_api import (
 from confluxius.plugin_api.export import Selection
 from confluxius.plugin_api.vocabulary import NONE, EntityDescription
 from confluxius.plugins.history_feed import PlatformHistoryFeed
+from confluxius.plugins.instance_memory import InstanceMemory
 from confluxius.plugins.source_watch import SourceGraph, Watch
 
 _FAILURE_LOG_SECONDS = 60.0
@@ -260,7 +261,9 @@ class HostContext:
         export_selection: ExportSelection | None = None,
         reads_history: bool = False,
         history_exports: HistoryExportAccess | None = None,
+        memory: InstanceMemory | None = None,
     ) -> None:
+        self._memory = memory
         self._reads_history = reads_history
         self._history_exports = history_exports
         # what the target of an export instance gets; None: everything
@@ -496,6 +499,19 @@ class HostContext:
         )
         self._watches.append(watch)
         return watch
+
+    def remembered(self) -> Mapping[str, Any]:
+        return {} if self._memory is None else self._memory.get(self.instance_id)
+
+    async def remember(self, data: Mapping[str, Any]) -> None:
+        if self._closed:
+            raise PluginError("closed")
+        if self._memory is None:
+            return
+        try:
+            await self._memory.put(self.instance_id, data)
+        except ValueError:
+            raise PluginError("invalid_parameter", name="data") from None
 
     def _own_entity(self, uid: str) -> bool:
         try:

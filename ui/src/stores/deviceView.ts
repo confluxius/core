@@ -52,7 +52,7 @@ export function lastSeenOf(own: EntityRecord[], states: States): string | null {
 function silentKey(own: EntityRecord[], states: States, attachment: IntegrationRecord["attachment"]): string | null {
   const known = own.flatMap((e) => states[e.uid]?.quality ?? []);
   if (known.length === 0 || known.includes("valid")) return null;
-  const attached = attachment === "network" || attachment === "serial";
+  const attached = attachment === "network" || attachment === "serial" || attachment === "bluetooth";
   return attached && known.every((q) => q === "unavailable") ? "devices.state.unreachable" : "devices.state.quality";
 }
 

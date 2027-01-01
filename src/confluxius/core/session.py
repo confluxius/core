@@ -16,7 +16,7 @@ from confluxius.plugin_api import CommunicationError, Credentials, Priority
 
 T = TypeVar("T")
 
-FAILURE_CODES = frozenset({"response_timeout", "frame_error"})
+FAILURE_CODES = frozenset({"response_timeout", "frame_error", "device_not_found", "connect_failed"})
 CALL_MARGIN = 1.0  # seconds a transport call may exceed its own deadline before it counts as hung
 DISCARD_ALLOWANCE = 4.0  # a flush that waits for a quiet line may need a few rounds
 _BLOCKABLE = (Priority.SCHEDULED, Priority.MAINTENANCE)
@@ -388,7 +388,7 @@ class Session:
             limit = (
                 self._limits.contiguous_max_requests if contiguous else self._limits.max_requests
             )
-            exchange = Exchange(self, address, timing, limit, self._clock.monotonic(), grant, epoch)
+            exchange = self._exchange(address, timing, limit, grant, epoch)
             timer = asyncio.ensure_future(self._expire_after(exchange, limit))
             try:
                 yield exchange
@@ -401,16 +401,31 @@ class Session:
         finally:
             if not record_health:
                 outcome = None
-            self._end_transaction(address, grant, exchange, timer, completed, outcome)
+            try:
+                if exchange is not None:
+                    await self._finish(exchange)
+            finally:
+                self._end_transaction(address, grant, exchange, timer, completed, outcome)
+
+    def _exchange(
+        self, address: str, timing: DeviceTiming, limit: int, grant: Grant, epoch: int
+    ) -> Exchange:
+        """The link of one transaction, for a session with links of its own to replace."""
+        return Exchange(self, address, timing, limit, self._clock.monotonic(), grant, epoch)
+
+    async def _finish(self, exchange: Exchange) -> None:
+        """What a link has to end before the slot goes to the next one: nothing on a line."""
+
+    def _longest(self, exchange: Exchange, limit: int) -> float:
+        """The longest duration of this transaction in seconds."""
+        seconds_per_byte = exchange._slot.transport.byte_seconds
+        return self._limits.max_seconds(
+            limit, seconds_per_byte, exchange._timing.transaction_timeout()
+        )
 
     async def _expire_after(self, exchange: Exchange, limit: int) -> None:
         """Enforce the longest duration of a transaction by time, not only at its next send."""
-        seconds_per_byte = exchange._slot.transport.byte_seconds
-        await self._clock.sleep(
-            self._limits.max_seconds(
-                limit, seconds_per_byte, exchange._timing.transaction_timeout()
-            )
-        )
+        await self._clock.sleep(self._longest(exchange, limit))
         exchange.expire()
 
     async def _call(

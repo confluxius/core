@@ -1,0 +1,95 @@
+# Hysincere HY24314B with eight cells, from the description and the field trial of a user
+# (2026-12-28): 62 registers, the high byte first; register n is at offset 2n. A temperature is
+# the register minus 40, so the register 0 (-40 °C) is a missing sensor and no temperature.
+# Field-tested 29.12.2026 by a user: the report from the unchanged profile agrees with the battery
+# (voltage, two cells); the current is positive while charging (+20.1 A) and negative while
+# discharging (-10.9 A).
+manufacturer: Hysincere
+model: HY24314B
+verification: field_tested
+defaults:
+  byte_order: big
+  word_order: big
+points:
+  soc:
+    entity: {name: entity.soc, entity_type: sensor, measurement_class: battery_level, unit: '%'}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 0, max: 100}}
+  voltage:
+    entity: {name: entity.voltage, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 10}, plausible: {min: 1, max: 60}}
+  current:
+    entity: {name: entity.current, entity_type: sensor, measurement_class: current, unit: A, sign_convention: positive_charge}
+    stages: {decode: {type: u16}, scale: {divisor: 10, offset: -3000}, plausible: {min: -500, max: 500}}
+  power:
+    entity: {name: entity.power, entity_type: sensor, measurement_class: power, unit: W, sign_convention: positive_charge}
+    stages: {decode: {type: u16}, formula: {expr: "voltage * current"}, plausible: {min: -30000, max: 30000}}
+  cell_1:
+    entity: {name: entity.cell_1, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_2:
+    entity: {name: entity.cell_2, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_3:
+    entity: {name: entity.cell_3, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_4:
+    entity: {name: entity.cell_4, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_5:
+    entity: {name: entity.cell_5, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_6:
+    entity: {name: entity.cell_6, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_7:
+    entity: {name: entity.cell_7, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_8:
+    entity: {name: entity.cell_8, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, scale: {divisor: 1000}, plausible: {min: 1, max: 5}}
+  cell_voltage_min:
+    entity: {name: entity.cell_voltage_min, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, formula: {expr: "min(cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, cell_7, cell_8)"}, plausible: {min: 1, max: 5}}
+  cell_voltage_max:
+    entity: {name: entity.cell_voltage_max, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, formula: {expr: "max(cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, cell_7, cell_8)"}, plausible: {min: 1, max: 5}}
+  cell_voltage_delta:
+    entity: {name: entity.cell_voltage_delta, entity_type: sensor, measurement_class: voltage, unit: V}
+    stages: {decode: {type: u16}, formula: {expr: "max(cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, cell_7, cell_8) - min(cell_1, cell_2, cell_3, cell_4, cell_5, cell_6, cell_7, cell_8)"}, plausible: {min: 0, max: 4}}
+  temperature_1:
+    entity: {name: entity.temperature_1, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: u16}, scale: {offset: -40}, plausible: {min: -39, max: 120}}
+  temperature_2:
+    entity: {name: entity.temperature_2, entity_type: sensor, measurement_class: temperature, unit: °C}
+    stages: {decode: {type: u16}, scale: {offset: -40}, plausible: {min: -39, max: 120}}
+variants:
+  bluetooth:
+    transport: ble_bms
+    addressing: offset
+    setup:
+      hints: [setup.app]
+    points:
+      soc: {command: hysincere, offset: 84}
+      voltage: {command: hysincere, offset: 80}
+      current: {command: hysincere, offset: 82}
+      power: {command: hysincere, offset: 80}
+      temperature_1: {command: hysincere, offset: 64}
+      temperature_2: {command: hysincere, offset: 66}
+      cell_1: {command: hysincere, offset: 0}
+      cell_2: {command: hysincere, offset: 2}
+      cell_3: {command: hysincere, offset: 4}
+      cell_4: {command: hysincere, offset: 6}
+      cell_5: {command: hysincere, offset: 8}
+      cell_6: {command: hysincere, offset: 10}
+      cell_7: {command: hysincere, offset: 12}
+      cell_8: {command: hysincere, offset: 14}
+      cell_voltage_min: {command: hysincere, offset: 0}
+      cell_voltage_max: {command: hysincere, offset: 0}
+      cell_voltage_delta: {command: hysincere, offset: 0}
+test_cases:
+  # chosen for the check, the current from the field trial
+  - {variant: bluetooth, point: soc, raw: {soc: "017D"}, expected: "38.1"}
+  - {variant: bluetooth, point: voltage, raw: {voltage: "0107"}, expected: "26.3"}
+  - {variant: bluetooth, point: current, raw: {current: "74C5"}, expected: "-10.7"}
+  - {variant: bluetooth, point: cell_1, raw: {cell_1: "0CD6"}, expected: "3.286"}
+  - {variant: bluetooth, point: temperature_1, raw: {temperature_1: "0036"}, expected: "14"}

@@ -127,6 +127,7 @@ def default_catalog() -> Catalog:
         "ct/kWh",
         "VA",
         "var",
+        "Ah",
     ):
         catalog.units.register(unit, unit)
     for measurement_class in (
@@ -152,6 +153,7 @@ def default_catalog() -> Catalog:
         Role(NONE, False, NONE, ()),
         Role("grid_power", True, "positive_import", ("power",)),
         Role("battery_power", True, "positive_charge", ("power",)),
+        Role("battery_level", False, NONE, ("battery_level",)),  # no part of the balance
         *(
             Role(key, False, NONE, directed)
             for key in (

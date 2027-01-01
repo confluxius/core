@@ -39,6 +39,7 @@ from confluxius.plugin_api.schema import validate
 from confluxius.plugins.context import HostContext, RoleOverrides
 from confluxius.plugins.discovery import Candidate
 from confluxius.plugins.instance_facts import InstanceFacts
+from confluxius.plugins.instance_memory import InstanceMemory
 from confluxius.plugins.instances import (
     HostSettings,
     Instance,
@@ -111,7 +112,9 @@ class PluginHost:
         series: SeriesAccess | None = None,
         history_exports: HistoryExportAccess | None = None,
         on_outputs: Callable[[str, str, frozenset[str]], None] | None = None,
+        memory: InstanceMemory | None = None,
     ) -> None:
+        self._memory = memory
         self._series = series
         self._history_exports = history_exports
         self._scheduler = scheduler
@@ -432,6 +435,7 @@ class PluginHost:
             export_selection=inst.config.export_selection,
             reads_history=candidate.manifest.reads_history,
             history_exports=self._history_exports,
+            memory=self._memory,
         )
         inst.plugin, inst.context, inst.group = None, context, None
         inst.identity = None

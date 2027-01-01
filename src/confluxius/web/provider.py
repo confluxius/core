@@ -89,7 +89,7 @@ class IntegrationInfo:
     profile_newer: bool = False
     # what a feedback report on this instance is about: "profile", "message" or nothing
     feedback: str | None = None
-    # how the device is attached: "serial", "network" or "unknown" (see status.attachment_of)
+    # how the device is attached: "serial", "network", "bluetooth" or "unknown" (see status.attachment_of)
     attachment: str = "unknown"
     # protocol, line settings or port, and bus address (core.endpoints.link_facts)
     link: Mapping[str, Any] | None = None

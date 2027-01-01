@@ -1,11 +1,11 @@
+import random
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
-from confluxius.core.statistics import StatRow
 from confluxius.core.timezones import use_bundled_timezones, zone
-from confluxius.storage.statistics_periods import aggregate
+from confluxius.storage.statistics_periods import RawHour, aggregate
 
 use_bundled_timezones()
 BERLIN = zone("Europe/Berlin")
@@ -15,7 +15,7 @@ def epoch(moment: datetime) -> int:
     return int(moment.timestamp())
 
 
-def row(start: int, offset: int = 3600, valid: int = 3600, **changes) -> StatRow:
+def row(start: int, offset: int = 3600, valid: int = 3600, **changes) -> RawHour:
     values = {
         "mean": Decimal(10),
         "minimum": Decimal(5),
@@ -25,7 +25,8 @@ def row(start: int, offset: int = 3600, valid: int = 3600, **changes) -> StatRow
         "energy_negative": None,
     }
     values.update(changes)
-    return StatRow("e1", start, offset, valid * 1000, **values)  # `valid` in seconds
+    texts = [None if value is None else str(value) for value in values.values()]
+    return RawHour(start, offset, valid * 1000, *texts)  # `valid` in seconds
 
 
 def berlin_rows(first: datetime, last: datetime):
@@ -130,3 +131,73 @@ def test_numbers_at_the_decimal_limit_leave_the_mean_out_instead_of_raising():
 
     assert day.mean is None
     assert day.hours == 2
+
+
+@pytest.mark.parametrize(
+    ("period", "form"), [("day", "%Y-%m-%d"), ("month", "%Y-%m"), ("year", "%Y")]
+)
+def test_every_hour_counts_for_the_local_date_of_its_own_offset(period, form):
+    """Also with offsets that are no whole hours, that change back and forth, west of UTC."""
+    rng = random.Random(3)
+    begin = epoch(datetime(2026, 12, 20, tzinfo=UTC))
+    rows = [
+        row(begin + i * 3600, rng.choice([-36000, -12600, 0, 3600, 20700, 50400]))
+        for i in range(900)
+        if rng.random() > 0.2
+    ]
+    expected: dict[str, int] = {}
+    for item in rows:
+        local = datetime.fromtimestamp(item.period_start + item.utc_offset_seconds, UTC)
+        expected[local.strftime(form)] = expected.get(local.strftime(form), 0) + 1
+
+    found = aggregate(rows, period)
+
+    assert [(p.start, p.hours) for p in found] == sorted(expected.items())
+
+
+def test_the_mean_of_an_hour_is_the_stored_one_to_the_last_digit():
+    mean = Decimal("0.6666666666666666666666666667")
+
+    (hour,) = aggregate([row(0, mean=mean, valid=3599)], "hour")
+
+    assert hour.mean == mean
+
+
+def test_an_hour_without_valid_time_has_no_mean():
+    (hour,) = aggregate([row(0, valid=0)], "hour")
+
+    assert hour.mean is None
+
+
+def test_the_lowest_and_highest_are_exact_where_a_float_sees_no_difference():
+    low, high = "0.10000000000000000000001", "0.10000000000000000000002"
+    rows = [
+        row(0, minimum=Decimal(high), maximum=Decimal(low)),
+        row(3600, minimum=Decimal(low), maximum=Decimal(high)),
+        row(7200, minimum=Decimal(high), maximum=Decimal(low)),
+    ]
+
+    (day,) = aggregate(rows, "day")
+
+    assert (day.minimum, day.maximum) == (Decimal(low), Decimal(high))
+
+
+def test_the_lowest_and_highest_are_found_beyond_the_range_of_a_float():
+    rows = [
+        row(0, minimum=Decimal("-2E+400"), maximum=Decimal("2E+400")),
+        row(3600, minimum=Decimal("-3E+400"), maximum=Decimal("3E+400")),
+    ]
+
+    (day,) = aggregate(rows, "day")
+
+    assert (day.minimum, day.maximum) == (Decimal("-3E+400"), Decimal("3E+400"))
+
+
+def test_an_hour_never_shows_a_minus_zero():
+    zero = Decimal("-0")
+    item = row(0, mean=zero, increase=zero, energy_positive=zero, energy_negative=zero)
+
+    (hour,) = aggregate([item], "hour")
+
+    shown = (hour.mean, hour.increase, hour.energy_positive, hour.energy_negative)
+    assert [str(number) for number in shown] == ["0"] * 4

@@ -7,7 +7,7 @@ from confluxius.core.clock import FakeClock
 from confluxius.core.events import DeviceAvailabilityChanged, ResourceStateChanged
 from confluxius.core.resources import ResourceError, ResourceKind, ResourceManager, ResourceSpec
 from confluxius.core.session import SessionLimits
-from confluxius.core.streams import READ_COALESCE_SECONDS
+from confluxius.core.streams import RECEIVE_PAUSE_SECONDS
 from confluxius.plugin_api import CommunicationError
 from confluxius.transports.memory import MemoryTransport
 
@@ -91,7 +91,7 @@ def test_slow_receiver_loses_the_oldest_chunks():
         await clock.advance(0)  # the read loop runs
         for number in range(70):
             await meter.write(bytes([number]))
-            await clock.advance(READ_COALESCE_SECONDS)  # the loop takes this chunk first
+            await clock.advance(RECEIVE_PAUSE_SECONDS)  # the loop takes this chunk first
         assert manager.info()[0].dropped == 6
         received = [await chunks.__anext__() for _ in range(64)]
         assert received == [bytes([number]) for number in range(6, 70)]  # the 64 newest
@@ -111,7 +111,7 @@ def test_chunks_without_a_receiver_are_discarded_and_not_counted():
         runner = asyncio.create_task(manager.run())
         for number in range(70):
             await meter.write(bytes([number]))
-            await clock.advance(READ_COALESCE_SECONDS)
+            await clock.advance(RECEIVE_PAUSE_SECONDS)
         assert manager.info()[0].dropped == 0
         chunks = manager.stream("meter")
         await meter.write(b"new")
@@ -356,6 +356,29 @@ def test_receiver_coalesces_single_byte_reads_and_keeps_silence_detection():
         assert len(got) == transport.sent
         await clock.advance(12.0)
         assert states[-1].lower().endswith("offline")
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
+def test_a_meter_that_sends_all_the_time_wakes_the_program_only_a_few_times_a_second():
+    from confluxius.core.streams import StreamReceiver
+
+    class Health:
+        def set_availability(self, device, availability):
+            """Not looked at here."""
+
+    async def scenario():
+        clock = FakeClock()
+        transport = _TrickleTransport(clock, total=9600, rate=960)  # 9600 baud
+        receiver = StreamReceiver(clock, Health(), transport, 10.0, on_io_error=lambda code: None)
+        chunks = receiver.attach()
+        task = asyncio.create_task(receiver.run())
+        await clock.advance(5.0)
+        assert transport.calls <= 5 * 5
+        got = b"".join([await chunks.__anext__() for _ in range(receiver.chunks)])
+        assert got == bytes((i + 1) % 256 for i in range(transport.sent))
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 

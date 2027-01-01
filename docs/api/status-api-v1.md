@@ -13,9 +13,9 @@ Diese Referenz richtet sich an Entwickler der Weboberfläche und an alle, die de
 - [Befehle](#befehle)
 - [Endpunkte](#endpunkte)
   - System und Anmeldung: [`GET /api/v1/health`](#get-apiv1health), [`GET /api/v1/logs`](#get-apiv1logs), [`GET /api/v1/ui/start`](#get-apiv1uistart), [Wiederherstellen in der Ersteinrichtung: `/api/v1/restore`](#wiederherstellen-in-der-ersteinrichtung-apiv1restore), [`GET /api/v1/system`](#get-apiv1system), [`POST /api/v1/system/geocode`](#post-apiv1systemgeocode), [`POST /api/v1/system/restart`](#post-apiv1systemrestart)
-  - Geräte und Werte: [`GET /api/v1/devices`](#get-apiv1devices), [`GET /api/v1/devices/{uid}`](#get-apiv1devicesuid), [`DELETE /api/v1/devices/{uid}`](#delete-apiv1devicesuid), [`GET /api/v1/devices/{uid}/diagnostics`](#get-apiv1devicesuiddiagnostics), [`GET /api/v1/devices/{uid}/raw-values`](#get-apiv1devicesuidraw-values), [`GET /api/v1/entities`](#get-apiv1entities), [`GET /api/v1/entities/{entity_id}`](#get-apiv1entitiesentity_id), [`PUT /api/v1/entities/{entity_id}/name`](#put-apiv1entitiesentity_idname), [`GET /api/v1/states`](#get-apiv1states), [`GET /api/v1/states/{entity_id}`](#get-apiv1statesentity_id), [`GET /api/v1/history/{entity_id}`](#get-apiv1historyentity_id), [`GET /api/v1/statistics/{entity_id}`](#get-apiv1statisticsentity_id), [`GET /api/v1/plugins`](#get-apiv1plugins), [`GET /api/v1/series`](#get-apiv1series), [`GET /api/v1/series/{instance}/{name}`](#get-apiv1seriesinstancename), [`GET /api/v1/series/{instance}/{name}/versions`](#get-apiv1seriesinstancenameversions)
+  - Geräte und Werte: [`GET /api/v1/devices`](#get-apiv1devices), [`GET /api/v1/devices/{uid}`](#get-apiv1devicesuid), [`DELETE /api/v1/devices/{uid}`](#delete-apiv1devicesuid), [`GET /api/v1/devices/{uid}/diagnostics`](#get-apiv1devicesuiddiagnostics), [`GET /api/v1/devices/{uid}/raw-values`](#get-apiv1devicesuidraw-values), [`GET /api/v1/entities`](#get-apiv1entities), [`GET /api/v1/entities/{entity_id}`](#get-apiv1entitiesentity_id), [`PUT /api/v1/entities/{entity_id}/name`](#put-apiv1entitiesentity_idname), [`GET /api/v1/states`](#get-apiv1states), [`GET /api/v1/states/{entity_id}`](#get-apiv1statesentity_id), [`GET /api/v1/history/{entity_id}`](#get-apiv1historyentity_id), [`GET /api/v1/statistics/{entity_id}`](#get-apiv1statisticsentity_id), [`GET /api/v1/calendar`](#get-apiv1calendar), [`GET /api/v1/plugins`](#get-apiv1plugins), [`GET /api/v1/series`](#get-apiv1series), [`GET /api/v1/series/{instance}/{name}`](#get-apiv1seriesinstancename), [`GET /api/v1/series/{instance}/{name}/versions`](#get-apiv1seriesinstancenameversions)
   - Bilanz: [`GET /api/v1/balance`](#get-apiv1balance), [`GET /api/v1/balance/now`](#get-apiv1balancenow), [`GET /api/v1/balance/assignment`](#get-apiv1balanceassignment), [`GET /api/v1/balance/closings`](#get-apiv1balanceclosings), [`GET /api/v1/balance/closings/{day}`](#get-apiv1balanceclosingsday)
-  - Einrichten, ändern, entfernen: [`GET /api/v1/integrations`](#get-apiv1integrations), [`GET /api/v1/config/master`](#get-apiv1configmaster), [`PUT /api/v1/config/master`](#put-apiv1configmaster), [`GET /api/v1/config/timezones`](#get-apiv1configtimezones), [`GET /api/v1/setup/plugins`](#get-apiv1setupplugins), [`POST /api/v1/setup/test`](#post-apiv1setuptest), [`GET /api/v1/setup/resources`](#get-apiv1setupresources), [`POST /api/v1/setup/broker/test`](#post-apiv1setupbrokertest), [`POST /api/v1/setup/broker/listen`](#post-apiv1setupbrokerlisten), [`POST /api/v1/setup/multicast/listen`](#post-apiv1setupmulticastlisten), [`POST /api/v1/setup/profile-check`](#post-apiv1setupprofile-check), [`GET /api/v1/setup/catalog`](#get-apiv1setupcatalog), [`POST /api/v1/setup/check`](#post-apiv1setupcheck), [`POST /api/v1/integrations`](#post-apiv1integrations), [`GET /api/v1/integrations/{id}`](#get-apiv1integrationsid), [`PATCH /api/v1/integrations/{id}`](#patch-apiv1integrationsid), [`DELETE /api/v1/integrations/{id}`](#delete-apiv1integrationsid), [Einrichtungsassistent „Mein Gerät fehlt“: `/api/v1/setup/submission/…`](#einrichtungsassistent-mein-gerät-fehlt-apiv1setupsubmission)
+  - Einrichten, ändern, entfernen: [`GET /api/v1/integrations`](#get-apiv1integrations), [`GET /api/v1/config/master`](#get-apiv1configmaster), [`PUT /api/v1/config/master`](#put-apiv1configmaster), [`GET /api/v1/config/timezones`](#get-apiv1configtimezones), [`GET /api/v1/setup/plugins`](#get-apiv1setupplugins), [`POST /api/v1/setup/test`](#post-apiv1setuptest), [`GET /api/v1/setup/resources`](#get-apiv1setupresources), [`POST /api/v1/setup/broker/test`](#post-apiv1setupbrokertest), [`POST /api/v1/setup/broker/listen`](#post-apiv1setupbrokerlisten), [`POST /api/v1/setup/multicast/listen`](#post-apiv1setupmulticastlisten), [`POST /api/v1/setup/bluetooth/search`](#post-apiv1setupbluetoothsearch), [`POST /api/v1/setup/profile-check`](#post-apiv1setupprofile-check), [`GET /api/v1/setup/catalog`](#get-apiv1setupcatalog), [`POST /api/v1/setup/check`](#post-apiv1setupcheck), [`POST /api/v1/integrations`](#post-apiv1integrations), [`GET /api/v1/integrations/{id}`](#get-apiv1integrationsid), [`PATCH /api/v1/integrations/{id}`](#patch-apiv1integrationsid), [`DELETE /api/v1/integrations/{id}`](#delete-apiv1integrationsid), [Einrichtungsassistent „Mein Gerät fehlt“: `/api/v1/setup/submission/…`](#einrichtungsassistent-mein-gerät-fehlt-apiv1setupsubmission)
   - Steuerung und Automationen: [`GET /api/v1/outputs`](#get-apiv1outputs), [`GET /api/v1/control`](#get-apiv1control), [`PUT /api/v1/control`](#put-apiv1control), [`GET /api/v1/automations`](#get-apiv1automations), [`GET /api/v1/automations/{id}`](#get-apiv1automationsid), [`PUT /api/v1/automations/{id}`](#put-apiv1automationsid), [`DELETE /api/v1/automations/{id}`](#delete-apiv1automationsid), [`PATCH /api/v1/automations/{id}`](#patch-apiv1automationsid)
   - Benachrichtigungen: [`GET /api/v1/notifications`](#get-apiv1notifications), [`PUT /api/v1/notifications`](#put-apiv1notifications), [`POST /api/v1/notifications/test`](#post-apiv1notificationstest), [`POST /api/v1/notifications/telegram/chats`](#post-apiv1notificationstelegramchats)
   - Exporte: [`GET /api/v1/exports`](#get-apiv1exports), [`PUT /api/v1/exports/selection`](#put-apiv1exportsselection)
@@ -527,6 +527,27 @@ Die Statistik einer Entität je Stunde, Tag, Monat oder Jahr.
 - Höchstens 10 000 Perioden und höchstens 50 000 Stundenzeilen (fast sechs Jahre) je Abfrage; das Lesen und Zusammenfassen läuft im Datenbankthread. Beginnt der Zeitraum mitten in einer Periode (so auch die Vorgaben für `from`), ist die erste Periode angeschnitten und hat entsprechend weniger `hours`; wer ganze Tage will, setzt `from` auf die lokale Mitternacht in UTC.
 - Fehler: 404 `unknown_entity`; 422 `invalid_parameter` (unbekannte `period`, unlesbare oder zeitzonenlose Zeit, `from` nicht vor `to`, zu viele Perioden oder Stundenzeilen); 503 `statistics_unavailable` (keine Statistik: Diagnosemodus oder abgeschaltet).
 
+### `GET /api/v1/calendar`
+
+Beginn und Ende eines Tages, Monats oder Jahres am Ort der Anlage, für Seiten, die Werte über die Zeit zeigen. Liest keine Datenbank.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `span` | `day`, `month` oder `year`; Vorgabe `day`. |
+| `date` | Ein lokaler Tag im gewünschten Zeitraum, `JJJJ-MM-TT`. Vorgabe: heute am Ort der Anlage. |
+
+```json
+{
+  "span": "month", "date": "2026-12-01", "today": "2026-12-29", "zone": "Europe/Berlin",
+  "start": "2026-11-30T23:00:00Z", "end": "2026-12-31T23:00:00Z",
+  "parts": [ { "key": "2026-12-01", "start": "2026-11-30T23:00:00Z" } ]
+}
+```
+
+- `date` ist der erste Tag des Zeitraums, `end` gehört nicht mehr dazu. Ohne Zeitzone in den Stammdaten gilt UTC.
+- `parts` sind die Stunden des Tages, die Tage des Monats oder die Monate des Jahres. `key` ist derselbe Text wie `start` in `/statistics` (`2026-12-28T10:00:00Z`, `2026-12-28`, `2026-12`). Ein Tag hat 23, 24 oder 25 Stunden; in Zeitzonen mit halber Stunde Versatz zählen nur die vollen UTC-Stunden, die ganz im Tag liegen.
+- Fehler: 422 `invalid_parameter` (unbekannte `span`, unlesbares Datum, vor dem 1.1.2000 oder nach heute); 503 `setup_unavailable`.
+
 ### `GET /api/v1/balance`
 
 Die Energiebilanz je Periode, in kWh. Grundlage ist die Stundenstatistik; Rollen und Rechnung beschreibt die Betriebsanleitung („Bilanz“).
@@ -580,9 +601,62 @@ Die Energiebilanz je Periode, in kWh. Grundlage ist die Stundenstatistik; Rollen
 - `kpis`: `self_consumption` (kWh), `self_consumption_rate` und `autarky` (Anteil 0 bis 1, sechs Nachkommastellen). `reason`: `partial` (über weniger Stunden als die Periode gerechnet), `not_computable`, `no_production`, `no_consumption`.
 - Fehler: 422 `invalid_parameter` (unbekannte `period`, unlesbare oder zeitzonenlose Zeit, `from` nicht vor `to`, mehr als 10 000 Perioden oder mehr als 50 000 Stunden im Zeitraum); 503 `statistics_unavailable`.
 
+### `GET /api/v1/battery-candidates`
+
+Alle Messwerte, die in einer Batteriegruppe für einen Akku oder den Shunt stehen können: Ladezustände in Prozent, ohne die der Batteriegruppen selbst. Lesen dürfen es alle angemeldeten Benutzer.
+
+`{"items": [{"soc", "name", "remaining", "capacity", "power", "value", "capacity_value"}]}`: `soc`, `remaining`, `capacity` und `power` (Leistung mit der Richtung „Laden positiv“) sind Entitäts-UIDs, die letzten drei leer, wenn das Gerät sie nicht meldet. `value` und `capacity_value` sind die Werte von jetzt als Text oder `null`.
+
+### `GET /api/v1/battery-groups/{instance}`
+
+Die Ansicht einer [Batteriegruppe](../admin/batteriegruppe.md). Lesen dürfen es alle angemeldeten Benutzer. Zahlen stehen als Text, was fehlt, ist `null`.
+
+- `name`, `soc` (%), `remaining` und `capacity` (Ah) der ganzen Gruppe
+- `reference`: `{name, value}` des Shunts oder `null` ohne Vergleich; `deviation`: Shunt minus Akkus in Prozentpunkten
+- `level`: `ok`, `hint` oder `warning`, `level_since`: Zeitpunkt des letzten Wechsels
+- `gaps`: was die Rechnung aufhält, je Eintrag `name` (`null`: Gerät nicht mehr vorhanden), `gap` (`missing`, `invalid`, `old`, `implausible`) und `since`
+- `batteries`: je Akku `name`, `soc`, `remaining`, `capacity`, `capacity_typed` (eingetragen statt gemeldet), `cell_delta` (V) und `measured_at`
+- Fehler: 404 `not_found` (keine Batteriegruppe mit dieser Kennung); 503 `setup_unavailable`
+
+### `GET /api/v1/storages`
+
+Der Speicher der Anlage, wie ihn die Seite „Auswertung“ für jetzt zeigt. Lesen dürfen es alle angemeldeten Benutzer. Zahlen stehen als Text, was fehlt, ist `null`. Die Statistik braucht es nicht.
+
+```json
+{
+  "items": [
+    {
+      "entity_id": "sensor.bank_soc", "name": "Victron-Speicher", "soc": "68.0", "power_w": "850",
+      "remaining": "272.00", "capacity": "400.00", "measured_at": "2026-12-28T13:04:30+00:00",
+      "group": {
+        "instance": "bank", "level": "warning", "level_since": "2026-12-28T12:35:00+00:00",
+        "reference_name": "SmartShunt", "reference": "81.0"
+      }
+    }
+  ],
+  "candidates": 0, "suggest_group": false, "counted": true
+}
+```
+
+- `items`: die Ladezustände mit der Rolle `battery_level`, sonst die Batteriegruppen, sonst der einzige Ladezustand. Zusammengerechnet wird nie.
+- `power_w` ist beim Laden positiv; `remaining` und `capacity` in Ah; `group` nur bei einer Batteriegruppe.
+- `candidates`: Zahl der Ladezustände, wenn sich nicht entscheiden lässt, welcher der Speicher ist (`items` ist dann leer), sonst 0. `suggest_group`: Mehrere davon sind einzelne Akkus.
+- `counted` ist falsch, wenn ein Speicher eine Leistung meldet, aber keine Entität Laden oder Entladen an die Bilanz liefert.
+- Fehler: 503 `setup_unavailable`
+
+### `GET /api/v1/storages/curve`
+
+Der Ladezustand derselben Speicher über einen lokalen Tag. `date` (`JJJJ-MM-TT`): Vorgabe heute am Ort der Anlage.
+
+`{"date", "zone", "start", "items": [{"entity_id", "name", "slot_seconds", "values", "lowest", "highest"}]}`
+
+- `values`: ganze Prozent je Schritt ab `start`, `null` bei weniger als der halben Zeit mit gültigen Werten; leer, wenn es für den Tag nichts gibt. `slot_seconds` ist 900 (aus Rohwerten) oder 3600 (aus der Statistik, wenn die Rohwerte gelöscht sind).
+- `lowest` und `highest`: `{"value", "at"}`, `at` ist der Beginn des ersten Schritts mit diesem Wert, oder `null`.
+- Fehler: 422 `invalid_parameter` (unlesbares Datum, Datum in der Zukunft oder vor 2000); 503 `setup_unavailable`
+
 ### `GET /api/v1/balance/view`
 
-Eine Ansicht der Seite „Energie“: ein lokaler Tag, Monat oder ein lokales Jahr mit Summe, Reihe, Tageskurve, Beitrag je Gerät und Hinweisen. Lesen dürfen es alle angemeldeten Benutzer.
+Eine Ansicht der Seite „Auswertung“: ein lokaler Tag, Monat oder ein lokales Jahr mit Summe, Reihe, Tageskurve, Beitrag je Gerät und Hinweisen. Lesen dürfen es alle angemeldeten Benutzer.
 
 | Parameter | Bedeutung |
 | --- | --- |
@@ -754,7 +828,7 @@ Alle konfigurierten Instanzen, `{"items": [...]}`.
 }
 ```
 
-`feedback` sagt, worüber eine Rückmeldung zu dieser Instanz berichtet: `profile` (das Profil, mit dem sie liest, geprüft oder nicht), `message` (ein mitgeliefertes Plugin, das sein Gerät selbst empfängt) oder `null`. `attachment` sagt, wie das Gerät angeschlossen ist: `serial` (Ressource `serial` oder `serial_stream`), `network` (`tcp`, `http`, `mqtt`, `multicast`) oder `unknown` (ohne Ressource). `link` nennt die Einstellungen dieses Anschlusses für einen Bericht: immer `adapter` (das Protokoll), bei einer seriellen Leitung `baudrate`, `bytesize`, `parity` und `stopbits`, bei `tcp` und `http` den `port`, dazu `address`, wenn die Geräteadresse eine Zahl mit höchstens drei Stellen ist. Netzwerkadresse und Gerätepfad stehen nie darin; ohne Ressource ist `link` `null`. `profile_file` nennt die Profildatei des Geräts unterhalb des Konfigurationsverzeichnisses (leer: das Gerät hat keine), `profile_newer` ist `true`, wenn sich das Profil des Plugins seit dem Anlegen der Datei geändert hat. `profile_check_state` ist `not_required`, `confirmed`, `firmware_changed`, `unconfirmed` oder `modified` (die Datei wurde geändert: gelesen ohne Bestätigung, nie geschrieben).
+`feedback` sagt, worüber eine Rückmeldung zu dieser Instanz berichtet: `profile` (das Profil, mit dem sie liest, geprüft oder nicht), `message` (ein mitgeliefertes Plugin, das sein Gerät selbst empfängt) oder `null`. `attachment` sagt, wie das Gerät angeschlossen ist: `serial` (Ressource `serial` oder `serial_stream`), `network` (`tcp`, `http`, `mqtt`, `multicast`), `bluetooth` oder `unknown` (ohne Ressource). `link` nennt die Einstellungen dieses Anschlusses für einen Bericht: immer `adapter` (das Protokoll), bei einer seriellen Leitung `baudrate`, `bytesize`, `parity` und `stopbits`, bei `tcp` und `http` den `port`, dazu `address`, wenn die Geräteadresse eine Zahl mit höchstens drei Stellen ist. Netzwerkadresse und Gerätepfad stehen nie darin; ohne Ressource ist `link` `null`. `profile_file` nennt die Profildatei des Geräts unterhalb des Konfigurationsverzeichnisses (leer: das Gerät hat keine), `profile_newer` ist `true`, wenn sich das Profil des Plugins seit dem Anlegen der Datei geändert hat. `profile_check_state` ist `not_required`, `confirmed`, `firmware_changed`, `unconfirmed` oder `modified` (die Datei wurde geändert: gelesen ohne Bestätigung, nie geschrieben).
 
 `value_problems` ist nur bei berechneten Werten (Plugin `computed`) gefüllt, auch für Geräte aus der YAML-Datei: je betroffenem Wert `{point, code, message}` (Meldung in der Sprache der Plattform), warum er kein Ergebnis hat oder nie eines haben wird: `source_missing` (eine Quelle gibt es nicht (mehr); auch wenn der Wert mit Ersatzwert oder `sum()` weiter ein Ergebnis liefert), `cycle`, `resetting_inputs`, `counter_replacement` (der Ersatzwert wird nicht verwendet), `formula_invalid`, `unknown_name`, `duplicate_input`, `no_inputs`, `unknown_entry`, `unit_not_allowed`, `behavior_needs_counter`, `failed`. Eine Quelle, die nur gerade keinen Wert hat, steht nicht darin. Die Kennzeichnung eines unvollständigen Ergebnisses ist das Flag `substituted` des Zustands.
 
@@ -891,7 +965,7 @@ Rolle `viewer`. `{items: [Name, ...]}`, die gültigen IANA-Zeitzonen.
 
 ### `GET /api/v1/setup/plugins`
 
-Rolle `viewer`. Die Einrichtungsformulare der Plugins, die der Assistent einrichten kann (Geräte und Dienste), in der Sprache der Plattform: `{items: [{id, kind, category, name, description, setup, form, suggested_roles, profiles}]}`. `kind` ist `device` oder `service`. `setup` ist die Deklaration des Plugins: `{attachment: {kinds, adapter, defaults, shared, default_port, tls, auth, tcp_modes: [{key, adapter, serial_bus, label, default_port}], presets: [{key, label, host, port, tls}], multicast?: {group, port}}, steps}`; `kinds` sind `none`, `serial_stream`, `serial`, `network`, `tcp` und `multicast` (bei Exportzielen `broker` oder `server`, siehe unten), `steps` die Schritte des Assistenten in der Reihenfolge des Plugins (`profile`, `connection`, `detect`, `address`, `test`, `name`, `form:<schlüssel>`; `summary` hängt die Oberfläche an). Plugins ohne gültige Deklaration stehen nicht in der Liste (der Grund steht einmal im Log). `form` ist eine Liste von Schritten `{key, title, fields}`; jedes Feld ist `{name, kind, required, default, minimum, maximum, choices, label, help, secret, visible_when}` (Felder vom Typ `object` tragen `fields`, vom Typ `list` ein `item`). `suggested_roles` ordnet Messpunkten eine Rolle vor (etwa `grid_import`), leer, wenn das Plugin nichts vorschlägt.
+Rolle `viewer`. Die Einrichtungsformulare der Plugins, die der Assistent einrichten kann (Geräte und Dienste), in der Sprache der Plattform: `{items: [{id, kind, category, name, description, setup, form, suggested_roles, profiles}]}`. `kind` ist `device` oder `service`. `setup` ist die Deklaration des Plugins: `{attachment: {kinds, adapter, defaults, shared, default_port, tls, auth, tcp_modes: [{key, adapter, serial_bus, label, default_port}], presets: [{key, label, host, port, tls}], multicast?: {group, port}}, steps}`; `kinds` sind `none`, `serial_stream`, `serial`, `network`, `tcp`, `multicast` und `bluetooth` (bei Exportzielen `broker` oder `server`, siehe unten), `steps` die Schritte des Assistenten in der Reihenfolge des Plugins (`profile`, `connection`, `detect`, `address`, `test`, `name`, `form:<schlüssel>`; `summary` hängt die Oberfläche an). Plugins ohne gültige Deklaration stehen nicht in der Liste (der Grund steht einmal im Log). `form` ist eine Liste von Schritten `{key, title, fields}`; jedes Feld ist `{name, kind, required, default, minimum, maximum, choices, label, help, secret, visible_when}` (Felder vom Typ `object` tragen `fields`, vom Typ `list` ein `item`). `suggested_roles` ordnet Messpunkten eine Rolle vor (etwa `grid_import`), leer, wenn das Plugin nichts vorschlägt.
 
 Mit `?kind=export` liefert dieselbe Anfrage statt dessen die **Exportziele**, die sich über die Plattform anlegen lassen (derzeit `mqtt_export`, `homeassistant_mqtt` und `influxdb_export`); ohne den Parameter stehen sie nie in der Liste. Bei den beiden MQTT-Zielen ist `setup.attachment.kinds` `["broker"]` und `default_port` 1883, bei `influxdb_export` `["server"]` und 8086. Die Felder der MQTT-Ziele verteilen sich auf die Formularschritte `target` (`base_topic`) und `advanced`; `include` und `exclude` gehören zu keinem Schritt. Jeder andere Wert von `kind` ist 422 `invalid_parameter` mit `params.name` `kind`.
 
@@ -909,6 +983,7 @@ Rolle `operator`. Die vorhandenen Verbindungen, soweit der Assistent sie verglei
 
 - Ohne Parameter die `tcp`-Verbindungen: `{id, host, port, adapter, serial_bus}`.
 - `?kind=http` die `http`-Verbindungen: `{id, host, port, adapter, tls}`.
+- `?kind=bluetooth` die Bluetooth-Funkmodule: `{id, device}`.
 - `?taken=<Kennung>` die belegten Adressen an dieser Verbindung: `{address, id, title}`, `id` und `title` nennen das Gerät. Geräte aus der YAML-Datei zählen mit; eine unbekannte Kennung ergibt eine leere Liste.
 
 ### `POST /api/v1/setup/broker/test`
@@ -928,6 +1003,16 @@ Rolle `operator`. Hört fünf Sekunden auf der Multicast-Gruppe eines Plugins mi
 Antwort `{items: [{address, label, summary, taken_by}], heard, truncated}`: je erkanntem Absender ein Eintrag (jede Adresse einmal, mit der jüngsten Zusammenfassung, nach Adresse sortiert), `taken_by` ist der Name des Geräts, das diese Adresse schon benutzt (sonst leer), `truncated` ist `true`, wenn mehr als 50 Absender gehört wurden (gezeigt werden 50 der zuerst gehörten, nach Adresse sortiert), `heard` die Zahl aller empfangenen Datagramme (bei `0` kommt nichts an: Multicast am Gerät, Netzwerkschnittstelle des Rechners oder VM prüfen). Fehler: 409 `setup_busy`, 422 `unknown_plugin`, `invalid_parameter` (auch: das Plugin richtet kein Multicast-Gerät ein), 502 `test_failed` (der Anschluss lässt sich nicht öffnen; die Fehlernummer steht im Log).
 
 Der Verbindungstest [`POST /api/v1/setup/test`](#post-apiv1setuptest) nimmt für ein solches Gerät `resource: {kind: "multicast"}` (Gruppe und Port gibt das Plugin vor) oder `resource: {id}` einer vorhandenen Multicast-Verbindung. Beim Anlegen eines Geräts ist `resource: {id, kind: "multicast", group, port, interface?}` erlaubt.
+
+### `POST /api/v1/setup/bluetooth/search`
+
+Rolle `operator`. Sucht zehn Sekunden nach Bluetooth-Geräten in Reichweite, die das Plugin an ihrem Namen erkennt (Anschlussart `bluetooth`, etwa „Batterie über Bluetooth“). Benutzt eine laufende Verbindung dasselbe Funkmodul, wechseln sich beide ab; die Antwort kann dann bis zu 40 Sekunden dauern. Körper genau `{plugin}`.
+
+Antwort `{items: [{address, name, label, profile, signal, taken_by}], others}`: `address` ist die Bluetooth-Adresse, `name` der Name, den das Gerät sendet, `label` Hersteller und Modell, `profile` das passende Profil, `signal` `good` (ab −65 dBm), `fair` (ab −80 dBm) oder `weak`, `taken_by` der Name des Geräts, das diese Adresse schon benutzt (sonst leer). Die stärksten stehen zuerst, höchstens 50. `others` zählt die übrigen Geräte in Reichweite; ihre Namen und Adressen gibt die Plattform nicht aus. Ein Gerät, das gerade mit einem anderen Programm verbunden ist, sendet keinen Namen und fehlt.
+
+Fehler: 409 `setup_busy`, 422 `unknown_plugin`, `invalid_parameter` (auch: das Plugin richtet kein Bluetooth-Gerät ein), 503 `bluetooth_missing` (kein Funkmodul), `bluetooth_service` (der Dienst BlueZ läuft nicht), `bluetooth_off` (ausgeschaltet), `bluetooth_denied` (keine Berechtigung).
+
+Der Verbindungstest [`POST /api/v1/setup/test`](#post-apiv1setuptest) nimmt für ein solches Gerät `resource: {kind: "bluetooth"}` oder `resource: {id}` einer vorhandenen Bluetooth-Verbindung, dazu `address` als Bluetooth-Adresse. `problem` kann zusätzlich `device_not_found`, `connect_failed` oder einer der vier Codes oben sein. Beim Anlegen eines Geräts ist `resource: {id, kind: "bluetooth", device?}` erlaubt; den Adapter setzt die Plattform.
 
 ### `POST /api/v1/setup/profile-check`
 

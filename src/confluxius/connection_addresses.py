@@ -4,6 +4,8 @@ same address (unit id on a bus, meter number at a data logger) would read one de
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from confluxius.core.endpoints import BLUETOOTH_ADDRESS
+
 
 def address_key(address: object) -> str:
     """An address as one device: the number 225, the text "225" and " 225 " are the same.
@@ -14,7 +16,7 @@ def address_key(address: object) -> str:
     try:
         return str(int(text))
     except ValueError:
-        return text
+        return text.upper() if BLUETOOTH_ADDRESS.fullmatch(text) else text
 
 
 def holder(

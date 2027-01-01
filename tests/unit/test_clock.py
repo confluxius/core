@@ -1,6 +1,7 @@
 import asyncio
 import gc
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -283,3 +284,66 @@ def test_a_cancellation_in_the_extra_time_ends_work_and_timer():
         assert clock._sleepers == []
 
     asyncio.run(scenario())
+
+
+def test_the_deadline_of_the_system_clock_needs_no_task_of_its_own():
+    async def scenario():
+        answer = asyncio.get_running_loop().create_future()
+        task = asyncio.create_task(within(SystemClock(), answer, 30))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        others = asyncio.all_tasks() - {asyncio.current_task(), task}
+        answer.set_result(7)
+        return others, await task
+
+    assert asyncio.run(scenario()) == (set(), 7)
+
+
+def test_within_ends_the_work_at_the_deadline_of_the_system_clock():
+    async def scenario():
+        work = asyncio.ensure_future(asyncio.Event().wait())
+        with pytest.raises(TimeoutError):
+            await within(SystemClock(), work, 0.01)
+        assert work.cancelled()
+
+    asyncio.run(scenario())
+
+
+def test_a_standstill_is_given_back_on_the_system_clock():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        answer = loop.create_future()
+        loop.call_soon(time.sleep, 0.5)  # the event loop stands still beyond the deadline
+        loop.call_later(0.55, answer.set_result, 7)
+        assert await within(SystemClock(), answer, 0.2) == 7
+
+    asyncio.run(scenario())
+
+
+def test_without_time_the_work_still_gets_a_turn_after_the_loop_looked_for_data():
+    """`drain_input` waits 0 seconds: bytes that reached the socket have to be found."""
+
+    async def scenario():
+        assert await within(SystemClock(), asyncio.sleep(0, result=7), 0) == 7
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("turns", range(8))
+def test_two_cancellations_on_the_system_clock_leave_no_work_behind(turns):
+    async def scenario():
+        work = asyncio.ensure_future(asyncio.Event().wait())
+        task = asyncio.create_task(within(SystemClock(), work, 30))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        task.cancel()
+        for _ in range(turns):
+            await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        for _ in range(5):
+            await asyncio.sleep(0)
+        return work.cancelled(), asyncio.all_tasks() - {asyncio.current_task()}
+
+    assert asyncio.run(scenario()) == (True, set())

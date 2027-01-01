@@ -17,6 +17,7 @@ from confluxius.plugin_api.checks import (
 )
 from confluxius.plugin_api.communication import (
     COMMUNICATION_CODES,
+    BluetoothLink,
     CommunicationError,
     Connection,
     Datagrams,
@@ -113,6 +114,7 @@ from confluxius.plugin_api.setup import (
     Heard,
     Multicast,
     Preset,
+    Recognized,
     Setup,
     TcpMode,
     check_setup,
@@ -126,7 +128,7 @@ from confluxius.plugin_api.vocabulary import (
     Quality,
 )
 
-API_VERSION = "0.33.2"
+API_VERSION = "0.33.4"
 
 __all__ = [
     "ADDRESSING",
@@ -144,6 +146,7 @@ __all__ = [
     "TARGET_PROBLEMS",
     "Acknowledged",
     "Attachment",
+    "BluetoothLink",
     "BrokerEvent",
     "BrokerProtocol",
     "BrokerSettings",
@@ -203,6 +206,7 @@ __all__ = [
     "ReadGroup",
     "ReadRequest",
     "ReadSplit",
+    "Recognized",
     "Refused",
     "Secret",
     "Series",

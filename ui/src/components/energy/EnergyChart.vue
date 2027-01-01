@@ -11,9 +11,9 @@ import {
   PointElement,
   Tooltip,
 } from "chart.js";
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
-import type { EnergyQuantity } from "../../api/types";
-import { type ChartModel, type ChartPoint, type ChartSeries, shownValue } from "../../energyChart";
+import { computed, onBeforeUnmount, useTemplateRef, watch } from "vue";
+import { lonelyDots, token, tooltipColours, useRedraw } from "../../chartTheme";
+import { type ChartModel, type ChartPoint, type ChartQuantity, type ChartSeries, shownValue } from "../../energyChart";
 import { language, t } from "../../text";
 
 const props = defineProps<{ model: ChartModel }>();
@@ -26,20 +26,25 @@ Chart.register(
 const canvas = useTemplateRef<HTMLCanvasElement>("canvas");
 let chart: Chart<"bar" | "line"> | null = null;
 
-const COLOURS: Record<EnergyQuantity, string> = {
+const COLOURS: Record<ChartQuantity, string> = {
   pv_production: "sun",
   house_consumption: "house",
   grid_import: "grid",
   grid_export: "grid",
   battery_charge: "battery",
   battery_discharge: "battery",
+  battery_level: "battery",
 };
 /** Import and export share the colour of the grid; the export is dashed. */
-const DASHED = new Set<EnergyQuantity>(["grid_export"]);
+const DASHED = new Set<ChartQuantity>(["grid_export"]);
 
-const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const nameOf = (quantity: EnergyQuantity): string => t(`energy.quantity.${quantity}`);
+const nameOf = (quantity: ChartQuantity): string => t(`energy.quantity.${quantity}`);
 const anyPartial = computed(() => props.model.series.some((one) => one.partial.includes(true)));
+
+/** A state of charge: always 0 to 100, lower than the course, and its heading names it. */
+const isPercent = computed(() => props.model.unit === "%");
+/** The curves of a day stand one above the other: the same width beside the axis, the same time. */
+const AXIS_WIDTH = 52;
 
 /** Diagonal lines in the colour: a bar whose sum has gaps. */
 function hatched(colour: string): CanvasPattern | string {
@@ -69,7 +74,7 @@ function dataset(one: ChartSeries): ChartDataset<"bar" | "line", (number | null)
       backgroundColor: colour,
       borderWidth: 2,
       borderDash: DASHED.has(one.quantity) ? [6, 4] : [],
-      pointRadius: 0,
+      pointRadius: isPercent.value ? lonelyDots(one.values) : 0,
       pointHoverRadius: 4,
       spanGaps: false,
     };
@@ -114,6 +119,10 @@ function draw(): void {
         x: { grid: { display: false }, border: { color: token("--line") }, ticks: { color: dim, maxRotation: 0, autoSkipPadding: 14 } },
         y: {
           beginAtZero: true,
+          max: isPercent.value ? 100 : undefined,
+          afterFit: (scale) => {
+            if (model.kind === "line") scale.width = Math.max(scale.width, AXIS_WIDTH);
+          },
           grid: { color: token("--line") },
           border: { display: false },
           title: { display: true, text: model.unit, color: dim },
@@ -122,12 +131,7 @@ function draw(): void {
       },
       plugins: {
         tooltip: {
-          backgroundColor: token("--surface"),
-          titleColor: token("--fg"),
-          bodyColor: token("--fg"),
-          borderColor: token("--line"),
-          borderWidth: 1,
-          boxPadding: 4,
+          ...tooltipColours(),
           callbacks: {
             title: (items) => model.points[items[0]?.dataIndex ?? -1]?.long ?? "",
             label: (item) => {
@@ -142,17 +146,9 @@ function draw(): void {
   });
 }
 
-const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
-const themed = new MutationObserver(draw);
-onMounted(() => {
-  draw();
-  themed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  scheme?.addEventListener("change", draw);
-});
+useRedraw(draw);
 watch([() => props.model, language], draw);
 onBeforeUnmount(() => {
-  themed.disconnect();
-  scheme?.removeEventListener("change", draw);
   chart?.destroy();
   chart = null;
 });
@@ -160,7 +156,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <ul class="legend" data-test="legend">
+    <ul v-if="!isPercent" class="legend" data-test="legend">
       <li v-for="one in model.series" :key="one.quantity">
         <span
           class="mark"
@@ -170,7 +166,7 @@ onBeforeUnmount(() => {
       </li>
       <li v-if="anyPartial"><span class="mark gaps" aria-hidden="true" />{{ t("energy.course.partial") }}</li>
     </ul>
-    <div class="plot" :class="{ clickable: model.points.some((p) => p.open) }">
+    <div class="plot" :class="{ clickable: model.points.some((p) => p.open), low: isPercent }">
       <canvas ref="canvas" role="img" :aria-label="t('energy.course.alt')" />
     </div>
   </div>
@@ -229,6 +225,9 @@ onBeforeUnmount(() => {
 .plot {
   position: relative;
   height: 260px;
+}
+.plot.low {
+  height: 150px;
 }
 .plot.clickable {
   cursor: pointer;

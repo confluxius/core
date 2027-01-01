@@ -36,6 +36,8 @@ const cards = computed<Card[]>(() => [
     })),
   // the values of an MQTT device are chosen from what arrives
   ownPage("mqtt", "mqtt.kind", "switch", "mqtt-new"),
+  // a battery group is made of devices that are there already
+  ownPage("battery-group", "battery.kind", "inverter", "battery-group-new"),
   // computed values need no connection
   ownPage("computed", "computed.kind", "service", "computed-new"),
 ]);

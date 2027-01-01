@@ -55,7 +55,7 @@ function movementText(point: string, code: string, t: Translate): string {
   return key ? t(`devices.value.movement.${key}`) : code;
 }
 
-function entityName(e: EntityRecord): string {
+export function entityName(e: EntityRecord): string {
   return e.name || e.name_text || e.point || e.entity_id;
 }
 
@@ -63,10 +63,14 @@ function entityName(e: EntityRecord): string {
 const ON_OFF_KEYS = new Set(["input"]);
 
 /** A switch and an input are on or off; a message of the device (a warning, a fault) is yes or no. */
-function flagText(e: EntityRecord, nameKey: string, value: unknown, t: Translate): string {
-  const on = value === true || value === "on" || value === "true" || value === 1;
+export function flagWord(e: EntityRecord, on: boolean, t: Translate): string {
+  const nameKey = pointName(e.name_key ?? "");
   if (e.entity_type === "switch" || ON_OFF_KEYS.has(nameKey)) return t(on ? "devices.value.on" : "devices.value.off");
   return t(on ? "devices.value.yes" : "devices.value.no");
+}
+
+function flagText(e: EntityRecord, value: unknown, t: Translate): string {
+  return flagWord(e, value === true || value === "on" || value === "true" || value === 1, t);
 }
 
 /** A number, or a text that reads as one. */
@@ -90,7 +94,7 @@ function build(e: EntityRecord, s: StateRecord, t: Translate): DisplayValue {
   };
   const nameKey = pointName(e.name_key ?? "");
   if (e.entity_type === "switch" || typeof s.value === "boolean") {
-    return { ...base, text: flagText(e, nameKey, s.value, t), unit: "", kind: "onoff" };
+    return { ...base, text: flagText(e, s.value, t), unit: "", kind: "onoff" };
   }
   if (MOVEMENT_KEYS.has(nameKey)) {
     return { ...base, text: movementText(nameKey, String(s.value), t), unit: "", kind: "movement" };

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { RouterLink } from "vue-router";
 import { copyText } from "../clipboard";
+import { readingLink } from "../energyAddress";
 import { mark, marked } from "./copiedMark";
 import { useDevices } from "../stores/devices";
 import { listValues } from "../stores/display";
@@ -62,7 +64,9 @@ onBeforeUnmount(forget);
     <p class="help" data-test="ids-help">{{ t("devices.ids.help") }}</p>
     <ul>
       <li v-for="row in rows" :key="row.uid" :data-test="`id-row-${row.entityId}`">
-        <span class="name">{{ row.name }}</span>
+        <span class="name">
+          <RouterLink :to="readingLink(row.entityId)" :aria-label="t('readings.open.for', { name: row.name })" :data-test="`course-${row.entityId}`">{{ row.name }}</RouterLink>
+        </span>
         <span class="figure">{{ row.value ? shownValue(row.value) : "–" }}</span>
         <span class="id">
           <code>{{ row.entityId }}</code>
@@ -130,6 +134,15 @@ li {
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.name a {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.name a:hover,
+.name a:focus-visible {
+  text-decoration-style: solid;
 }
 .figure {
   font-family: var(--font-data);

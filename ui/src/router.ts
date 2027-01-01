@@ -37,7 +37,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         children: [
           { path: "", redirect: "/uebersicht" },
           { path: "uebersicht", name: "overview", component: () => import("./views/OverviewView.vue") },
-          { path: "energie", name: "energy", component: () => import("./views/EnergyView.vue") },
+          { path: "auswertung", name: "energy", component: () => import("./views/EnergyView.vue") },
           {
             path: "geraete",
             name: "devices",
@@ -78,6 +78,23 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             name: "mqtt-edit",
             meta: { operator: true, list: "devices" },
             component: () => import("./views/MqttDeviceView.vue"),
+          },
+          {
+            path: "geraete/batteriegruppe/neu",
+            name: "battery-group-new",
+            meta: { operator: true, list: "devices" },
+            component: () => import("./views/BatteryGroupEditorView.vue"),
+          },
+          {
+            path: "geraete/batteriegruppe/:instance",
+            name: "battery-group",
+            component: () => import("./views/BatteryGroupView.vue"),
+          },
+          {
+            path: "geraete/batteriegruppe/:instance/aendern",
+            name: "battery-group-edit",
+            meta: { operator: true, list: "devices" },
+            component: () => import("./views/BatteryGroupEditorView.vue"),
           },
           {
             path: "benachrichtigungen",

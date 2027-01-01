@@ -6,6 +6,7 @@ from confluxius.plugins.manifest import read_manifest
 
 SECTIONS = {
     "inverter": {
+        "bluetooth_battery",
         "daly_bms",
         "fronius",
         "goodwe",

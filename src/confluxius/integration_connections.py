@@ -1,5 +1,5 @@
-"""How a new device or export target may be connected: the broker, the server or the multicast
-group it names is checked against what its plugin declares, and the platform fills in what is
+"""How a new device or export target may be connected: the broker, the server, the multicast
+group or the Bluetooth radio it names is checked against what its plugin declares, and the platform fills in what is
 not the caller's to choose. Nothing is saved or opened here."""
 
 from __future__ import annotations
@@ -55,6 +55,10 @@ class ConnectionPlatform(Protocol):
     def multicast_group(self, plugin: str) -> tuple[str, int] | None:
         """Group and port a device plugin declares for the attachment kind `multicast`, or
         None if it has none."""
+        ...
+
+    def bluetooth_adapter(self, plugin: str) -> str | None:
+        """The adapter of a plugin for Bluetooth devices, or None for any other."""
         ...
 
     def known_devices(self) -> tuple[str, ...]:
@@ -114,6 +118,8 @@ class IntegrationConnections:
             return integration, None
         if resource.get("kind") == "multicast":
             return self._check_multicast_device(integration, resource, plugin)
+        if resource.get("kind") == "bluetooth":
+            return self._check_bluetooth_device(integration, resource, plugin)
         if resource.get("kind") == "mqtt":
             return self._check_broker_reader(integration, resource, plugin)
         return integration, resource
@@ -141,13 +147,17 @@ class IntegrationConnections:
 
     def fits_existing(self, previous: Mapping[str, Any], integration: Mapping[str, Any]) -> bool:
         """False if the connection names an existing multicast resource that is not the
-        plugin's (another group or port, or a plugin without a multicast attachment)."""
+        plugin's (another group or port, or a plugin without a multicast attachment), or a
+        Bluetooth radio with another adapter than the plugin's."""
         connection = integration.get("connection")
         wanted = connection.get("resource") if isinstance(connection, Mapping) else None
         for entry in previous.get("resources", []):
             if entry.get("id") == wanted and entry.get("kind") == "multicast":
                 declared = self._platform.multicast_group(str(integration.get("plugin", "")))
                 return declared is not None and (entry.get("group"), entry.get("port")) == declared
+            if entry.get("id") == wanted and entry.get("kind") == "bluetooth":
+                adapter = self._platform.bluetooth_adapter(str(integration.get("plugin", "")))
+                return adapter is not None and entry.get("adapter") == adapter
         return True
 
     def _check_multicast_device(
@@ -165,6 +175,22 @@ class IntegrationConnections:
         ):
             raise ConnectionRefused("resource")
         return integration, resource
+
+    def _check_bluetooth_device(
+        self, integration: Mapping[str, Any], resource: Mapping[str, Any], plugin: str
+    ) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+        """A device at a Bluetooth radio: its connection names the resource, which gets the
+        adapter of the plugin."""
+        adapter = self._platform.bluetooth_adapter(plugin)
+        connection = integration.get("connection")
+        if (
+            adapter is None
+            or set(resource) - {"id", "kind", "device"}
+            or not isinstance(connection, Mapping)
+            or connection.get("resource") != resource.get("id")
+        ):
+            raise ConnectionRefused("resource")
+        return integration, {**resource, "adapter": adapter}
 
     def _check_broker_reader(
         self, integration: Mapping[str, Any], resource: Mapping[str, Any], plugin: str

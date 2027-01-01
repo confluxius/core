@@ -15,6 +15,7 @@ function whereText(): string {
     const mode = wizard.chosenTcpMode ? ` (${wizard.chosenTcpMode.label})` : "";
     return `${wizard.host.trim()}:${wizard.tcpPort ?? ""}${mode}`;
   }
+  if (wizard.attachmentKind === "bluetooth") return "Bluetooth";
   return wizard.resource?.device ?? wizard.existingResource;
 }
 

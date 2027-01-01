@@ -8,8 +8,9 @@ Values use the text coding of `storage.states` so that decimals come back exactl
 from __future__ import annotations
 
 import logging
+import math
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -17,7 +18,7 @@ from confluxius.core.history import HistoryRead, RawPoint
 from confluxius.core.state import State
 from confluxius.plugin_api.vocabulary import Quality
 from confluxius.storage.database import Database, transaction
-from confluxius.storage.history_query import Thinner
+from confluxius.storage.history_query import Entry, Thinner, entry_of
 from confluxius.storage.states import decode_value, encode_value
 
 log = logging.getLogger(__name__)
@@ -100,6 +101,98 @@ def _decode(entity_uid: str, row: tuple) -> RawPoint | None:
     except (ArithmeticError, KeyError, ValueError):
         log.warning("skipping an unreadable history row of %s", entity_uid)
         return None
+
+
+_VALID_NUMBER = (VALUE_TYPE["decimal"], QUALITY_CODE[Quality.VALID])
+
+
+def _entries(entity_uid: str, rows: list[tuple]) -> Iterator[Entry[tuple]]:
+    """What decides which rows stay. Most rows are numbers and most are left out: a float is
+    enough to compare them, and takes a fraction of the time of decoding (measured on a Pi 2)."""
+    for row in rows:
+        ts, value_type, text, quality = row
+        if (value_type, quality) == _VALID_NUMBER:
+            try:
+                number = float(text)
+            except (TypeError, ValueError):
+                number = math.nan
+            if math.isfinite(number):
+                yield ts, number, row
+                continue
+        point = _decode(entity_uid, row)  # rare: beyond a float, not a number, unreadable
+        if point is not None:
+            yield ts, entry_of(point)[1], row
+
+
+_WINDOW = " FROM raw_history WHERE entity = ? AND ts >= ? AND ts < ?"
+# The first and the last time are answered from the key at once; counting stops where it is
+# clear that the window has too many rows.
+_HEAD = (
+    f"SELECT (SELECT COUNT(*) FROM (SELECT 1{_WINDOW} LIMIT ?)),"
+    f" (SELECT MIN(ts){_WINDOW}), (SELECT MAX(ts){_WINDOW})"
+)
+_ROWS = (
+    "SELECT ts, value_type, value, quality FROM raw_history"
+    " WHERE entity = ? AND ts > ? AND ts < ? ORDER BY ts LIMIT ?"
+)
+_IS_NUMBER = "(value_type = {} AND quality = {})".format(*_VALID_NUMBER)
+_AFTER = " FROM raw_history WHERE entity = ? AND ts > ? AND ts < ?"
+# A page in one row: handing over thousands of rows one by one is what takes the time. A missing
+# value becomes an empty text, which is no number: left out, it would shift all after it.
+_PAGE = (
+    "SELECT COUNT(*), MAX(ts), group_concat(CASE WHEN number THEN ts END),"
+    " group_concat(CASE WHEN number THEN COALESCE(value, '') END) FROM"
+    f" (SELECT ts, value, {_IS_NUMBER} AS number{_AFTER} ORDER BY ts LIMIT ?)"
+)
+_OTHERS = f"SELECT ts, value_type, value, quality{_AFTER} AND NOT {_IS_NUMBER} ORDER BY ts"
+
+
+def _split(times: str | None, texts: str | None) -> tuple[list[int], list[str], list[float]] | None:
+    """The times, values and floats of a page; None: it holds something that is no ordinary
+    number, so its rows have to be looked at one by one."""
+    if times is None:
+        return [], [], []
+    moments = list(map(int, times.split(",")))
+    values = (texts or "").split(",")
+    try:
+        numbers = list(map(float, values))
+    except ValueError:
+        return None
+    usable = len(values) == len(moments) and math.isfinite(sum(numbers))
+    if not usable or moments != sorted(moments):  # SQLite does not promise the order
+        return None
+    return moments, values, numbers
+
+
+def _page_entries(
+    conn: sqlite3.Connection,
+    entity_uid: str,
+    window: tuple[int, int, int],
+    limit: int,
+    thinner: Thinner[tuple],
+) -> tuple[int, int, Iterable[Entry[tuple]], bool]:
+    """At most `limit` rows of `window` (number of the entity, after, end): how many there are,
+    the time of the last one, the entries among which are all that may stay, and whether these
+    are exactly the ones that stay if there is no other page."""
+    number, after, _ = window
+    count, last, times, texts = conn.execute(_PAGE, (*window, limit)).fetchone()
+    if count == 0:
+        return 0, after, [], False
+    found = _split(times, texts)
+    if found is None:
+        rows = conn.execute(_ROWS, (*window, limit)).fetchall()
+        return count, last, _entries(entity_uid, rows), False
+    moments, values, numbers = found
+    entries: list[Entry[tuple]] = [
+        (moments[i], numbers[i], (moments[i], _VALID_NUMBER[0], values[i], _VALID_NUMBER[1]))
+        for i in thinner.extremes(moments, numbers)
+    ]
+    plain = count == len(moments)
+    if not plain:
+        others = conn.execute(_OTHERS, (number, after, last + 1)).fetchall()
+        entries += _entries(entity_uid, others)
+        entries.sort(key=lambda entry: entry[0])
+    return count, last, entries, plain
 
 
 _OLDEST_TIMES = "SELECT ts FROM raw_history WHERE entity = ? AND ts < ? ORDER BY ts LIMIT ?"
@@ -187,10 +280,9 @@ class HistoryStore:
             number = _entity_number(conn, entity_uid)
             if number is None:
                 return None
+            window = (number, start_ms, end_ms)
             total, first, last = conn.execute(
-                "SELECT COUNT(*), MIN(ts), MAX(ts) FROM raw_history"
-                " WHERE entity = ? AND ts >= ? AND ts < ?",
-                (number, start_ms, end_ms),
+                _HEAD, (*window, max_points + 1, *window, *window)
             ).fetchone()
             return number, total, first, last
 
@@ -199,32 +291,35 @@ class HistoryStore:
             return None
         number, total, first, last = found
 
-        def page(
-            conn: sqlite3.Connection, after: int, limit: int, thinner: Thinner | None
-        ) -> tuple[int, int, list[RawPoint]]:
-            # decoding and thinning happen here, in the database thread: on the event loop a
-            # page of rows would stall everything else (measured on a Pi 2)
-            rows = self._rows(conn, number, after, end_ms, limit)
-            points = self._decode_all(entity_uid, rows)
-            if thinner is not None:
-                thinner.add_all(points)
-                points = []
-            return len(rows), (rows[-1][0] if rows else after), points
-
         if total <= max_points:
-            _, _, points = await self._db.call(
-                lambda conn: page(conn, start_ms - 1, max(total, 1), None)
-            )
-            return HistoryRead(points, False)
+
+            def all_rows(conn: sqlite3.Connection) -> list[RawPoint]:
+                rows = conn.execute(_ROWS, (number, start_ms - 1, end_ms, max(total, 1)))
+                return self._decode_all(entity_uid, rows.fetchall())
+
+            return HistoryRead(await self._db.call(all_rows), False)
         # the buckets cover the data found, not a possibly huge requested range
-        thinner = Thinner(first, last + 1, max_points)
+        thinner: Thinner[tuple] = Thinner(first, last + 1, max_points)
+
+        def page(conn: sqlite3.Connection, after: int) -> tuple[int, int, list[RawPoint]]:
+            # reading and thinning happen here, in the database thread: on the event loop a
+            # page of rows would stall everything else (measured on a Pi 2)
+            window = (number, after, end_ms)
+            count, reached, entries, plain = _page_entries(
+                conn, entity_uid, window, self._page_rows, thinner
+            )
+            done = count < self._page_rows
+            if done and plain and after < start_ms:  # the usual day: one page, only numbers
+                return count, reached, self._decode_all(entity_uid, [row for _, _, row in entries])
+            thinner.add_all(entries)
+            points = self._decode_all(entity_uid, thinner.result()) if done else []
+            return count, reached, points
+
         after = start_ms - 1
         while True:
-            count, after, _ = await self._db.call(
-                lambda conn, after=after: page(conn, after, self._page_rows, thinner)
-            )
+            count, after, points = await self._db.call(lambda conn, after=after: page(conn, after))
             if count < self._page_rows:
-                return HistoryRead(thinner.result(), True)
+                return HistoryRead(points, True)
 
     async def read_powers(
         self, entity_uids: Sequence[str], start_ms: int, end_ms: int
@@ -239,16 +334,6 @@ class HistoryStore:
             }
 
         return await self._db.call(work)
-
-    @staticmethod
-    def _rows(
-        conn: sqlite3.Connection, number: int, after_ms: int, end_ms: int, limit: int
-    ) -> list[tuple]:
-        return conn.execute(
-            "SELECT ts, value_type, value, quality FROM raw_history"
-            " WHERE entity = ? AND ts > ? AND ts < ? ORDER BY ts LIMIT ?",
-            (number, after_ms, end_ms, max(limit, 1)),
-        ).fetchall()
 
     @staticmethod
     def _decode_all(entity_uid: str, rows: list[tuple]) -> list[RawPoint]:

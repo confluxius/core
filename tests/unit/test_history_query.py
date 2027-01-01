@@ -1,13 +1,16 @@
 import asyncio
 import math
+import random
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+
+import pytest
 
 from confluxius.core.state import State
 from confluxius.plugin_api.vocabulary import Quality
 from confluxius.storage.database import Database
-from confluxius.storage.history import HistoryStore, RawPoint, raw_row
-from confluxius.storage.history_query import thin
+from confluxius.storage.history import VALUE_TYPE, HistoryStore, RawPoint, RawRow, raw_row
+from confluxius.storage.history_query import entry_of, thin
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -120,7 +123,7 @@ def test_a_thinner_fed_in_pieces_gives_the_same_result_as_thin():
     points = [point(i * 100, Decimal(round(1000 * math.sin(i / 50)))) for i in range(10_000)]
     thinner = Thinner(0, 1_000_000, 300)
     for start in range(0, 10_000, 777):
-        thinner.add_all(points[start : start + 777])
+        thinner.add_all(map(entry_of, points[start : start + 777]))
 
     assert thinner.result() == thin(iter(points), 0, 1_000_000, 300)
 
@@ -216,3 +219,131 @@ def test_reading_decodes_the_rows_in_the_database_thread_not_on_the_event_loop(
     asyncio.run(main())
 
     assert threads == {"history-test-db"}
+
+
+def row_of(p):
+    state = State(
+        entity_uid="e1", value=p.value, measured_at=NOW, received_at=NOW, quality=p.quality
+    )
+    return raw_row(state, p.ts_ms)
+
+
+def test_reading_gives_the_points_that_decoding_every_row_would_give(tmp_path):
+    """Rows are chosen before they are decoded; what comes out must not change by that."""
+    rng = random.Random(7)
+    begin = int(NOW.timestamp() * 1000)
+    odd = [Decimal("1E+400"), Decimal("-1E+400"), None, True, "eco"]
+    points = []
+    for i in range(4000):
+        value = rng.choice(odd) if i % 9 == 0 else Decimal(rng.randrange(-500, 500)) / 7
+        quality = Quality.IMPLAUSIBLE if i % 31 == 0 else Quality.VALID
+        if value is None:
+            quality = Quality.UNAVAILABLE
+        points.append(point(begin + i * 1000 + rng.randrange(900), value, quality))
+
+    async def main():
+        db = Database(tmp_path / "o.db")
+        await db.open(NOW)
+        try:
+            store = HistoryStore(db, page_rows=700)
+            store.write([row_of(p) for p in points])
+            unreadable = RawRow("e1", begin + 950, VALUE_TYPE["decimal"], "oops", 0)
+            store.write([unreadable])
+            return await store.read("e1", begin, begin + 5_000_000, 300)
+        finally:
+            await db.close()
+
+    found = asyncio.run(main())
+    first = min(points[0].ts_ms, begin + 950)
+    assert found.thinned
+    assert found.points == thin(points, first, points[-1].ts_ms + 1, 300)
+
+
+def test_the_extremes_of_a_page_are_the_first_lowest_and_highest_of_each_bucket():
+    from confluxius.storage.history_query import Thinner
+
+    thinner = Thinner(0, 100, 6)  # two buckets of 50 ms
+
+    assert thinner.extremes([0, 10, 20, 30, 60, 99], [2.0, 1.0, 1.0, 2.0, 5.0, 5.0]) == [0, 1, 4]
+    assert thinner.extremes([], []) == []
+    assert thinner.extremes([-5, 200], [1.0, 2.0]) == [0, 1]  # beyond the range: the outer ones
+
+
+def _odd_row(rng, ts):
+    """A row as it may lie in the table, now and then one that is no ordinary number."""
+    kind = rng.random()
+    if kind < 0.80:
+        return ts, 1, str(rng.choice([rng.randint(-3, 3), Decimal(rng.randint(-999, 999)) / 7])), 0
+    if kind < 0.85:
+        return ts, 1, str(rng.randint(-9, 9)), rng.choice([1, 2])
+    if kind < 0.90:
+        return ts, 0, None, 3
+    if kind < 0.94:
+        return ts, 3, rng.choice(["Standby", "a,b", ""]), 0
+    if kind < 0.96:
+        return ts, 2, "true", 0
+    if kind < 0.98:
+        return ts, 1, rng.choice(["1E+400", "-2E+400", "0.10000000000000000000001"]), 0
+    return ts, 1, "1", 0
+
+
+def _read_back(path, rows, page_rows, max_points, window):
+    async def main():
+        db = Database(path)
+        await db.open(NOW)
+        try:
+
+            def fill(conn):
+                conn.execute("INSERT INTO history_entities (id, entity_uid) VALUES (1, 'e1')")
+                conn.executemany(
+                    "INSERT INTO raw_history (entity, ts, value_type, value, quality, seq)"
+                    " VALUES (1, ?, ?, ?, ?, ?)",
+                    [(*row, number) for number, row in enumerate(rows)],
+                )
+
+            await db.call(fill)
+            return await HistoryStore(db, page_rows=page_rows).read("e1", *window, max_points)
+        finally:
+            await db.close()
+
+    return asyncio.run(main())
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_reading_in_one_piece_leaves_the_points_that_row_by_row_leaves(tmp_path, seed):
+    rng = random.Random(seed)
+    times = sorted(rng.sample(range(-5_000, 900_000), 3000))
+    rows = [_odd_row(rng, ts) for ts in times]
+    if seed % 3 == 0:  # unreadable: skipped, and it disturbs no other row
+        rows[100] = (rows[100][0], 1, "1,2", 0)
+        rows[200] = (rows[200][0], 1, None, 0)
+        rows[300] = (rows[300][0], 1, "NaN", 0)
+    start, end = rng.choice([(-9_000, 10**6), (50_000, 700_001)])
+    max_points, page_rows = rng.choice([30, 300, 1000]), rng.choice([499, 20_000])
+    inside = [row for row in rows if start <= row[0] < end]
+    points = HistoryStore._decode_all("e1", inside)
+
+    found = _read_back(tmp_path / "o.db", rows, page_rows, max_points, (start, end))
+
+    assert found.thinned is True
+    assert found.points == thin(iter(points), inside[0][0], inside[-1][0] + 1, max_points)
+
+
+@pytest.mark.parametrize(("count", "thinned"), [(300, False), (301, True)])
+def test_a_window_is_thinned_from_one_row_more_than_wanted_on(tmp_path, count, thinned):
+    rows = [(i * 1000, 1, str(i), 0) for i in range(count)]
+
+    found = _read_back(tmp_path / "c.db", rows, 20_000, 300, (0, 10**9))
+
+    assert found.thinned is thinned
+    assert (len(found.points) == count) is not thinned
+
+
+def test_a_missing_value_and_one_with_a_comma_do_not_shift_the_others(tmp_path):
+    rows = [(i * 1000, 1, str(i), 0) for i in range(1000)]
+    rows[100], rows[500] = (100_000, 1, None, 0), (500_000, 1, "7,7", 0)
+
+    found = _read_back(tmp_path / "s.db", rows, 20_000, 300, (0, 10**9))
+
+    assert len(found.points) > 150
+    assert all(p.value == p.ts_ms // 1000 for p in found.points)

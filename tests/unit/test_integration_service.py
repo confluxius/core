@@ -39,6 +39,7 @@ class FakeHooks:
         self.devices = {}  # instance -> device uids it registered
         self.orphaned = []
         self.forgotten = []  # instances reported as gone for good
+        self.memory_dropped = []  # instances whose kept state went
         self.renamed = []
         self.on_resource = {}  # resource id -> ids of the running instances on it
         self.known_outputs = {}  # (instance, device key) -> {output key: kind}
@@ -84,6 +85,9 @@ class FakeHooks:
     def forget_profile(self, integration_id):
         pass
 
+    async def forget_memory(self, integration_id):
+        self.memory_dropped.append(integration_id)
+
     def orphan(self, device_uids):
         self.orphaned.append(tuple(device_uids))
 
@@ -101,6 +105,9 @@ class FakeHooks:
 
     def multicast_group(self, plugin):
         return None
+
+    def bluetooth_adapter(self, plugin):
+        return "ble_bms" if plugin == "bluetooth_battery" else None
 
     def known_devices(self):
         return ()
@@ -308,6 +315,7 @@ def test_remove_the_only_instance_removes_its_resource_and_orphans_its_devices(t
         assert hooks.calls[-1] == ("stop", "ir", "netz")
         assert hooks.orphaned == [("meter:k1",)]
         assert hooks.forgotten == ["netz"]
+        assert hooks.memory_dropped == ["netz"]
         content = await content_of(versions, versions.active_revision)
         assert content.get("integrations", []) == [] and content.get("resources", []) == []
         assert versions.restart_required is False and versions.loaded_revision == 2
@@ -427,6 +435,7 @@ def test_remove_that_cannot_stop_is_rolled_back(tmp_path):
         content = await content_of(versions, versions.active_revision)
         assert [i["id"] for i in content["integrations"]] == ["netz"]
         assert hooks.orphaned == [] and hooks.forgotten == []
+        assert hooks.memory_dropped == []
         assert versions.restart_required is False
 
     scenario(tmp_path, body)

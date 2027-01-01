@@ -62,3 +62,14 @@ export function clockIn(moment: string | Date, zone: string, language: string): 
     return new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(date);
   }
 }
+
+/** Day and clock time of a moment at the place of the plant, or only the day. */
+export function momentIn(moment: number, zone: string, language: string, withClock = true): string {
+  const day: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit" };
+  const options: Intl.DateTimeFormatOptions = withClock ? { ...day, hour: "2-digit", minute: "2-digit" } : { ...day, year: "numeric" };
+  try {
+    return new Intl.DateTimeFormat(language, { ...options, timeZone: zone }).format(moment);
+  } catch {
+    return new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(moment);
+  }
+}

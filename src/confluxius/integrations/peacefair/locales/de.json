@@ -12,7 +12,7 @@
   "entity.frequency": "Netzfrequenz",
   "entity.power_factor": "Leistungsfaktor",
   "profile.pzem_003_017.name": "PZEM-003 / PZEM-017",
-  "profile.pzem_003_017.hint": "Gleichstrom, 10 A (003) oder mit externem Shunt bis 300 A (017). Die RS485-Seite ist passiv: Das Modul braucht von außen 5 V (100 mA), unter 7 V Messspannung ein 5-V-Netzteil am Micro-USB-Anschluss (nicht den USB-Anschluss eines PCs). Der Test kann das Modell nicht erkennen.",
+  "profile.pzem_003_017.hint": "Gleichstrom, 10 A (003) oder mit externem Messwiderstand (Shunt) bis 300 A (017). Die RS485-Seite ist passiv: Das Modul braucht von außen 5 V (100 mA), unter 7 V Messspannung ein 5-V-Netzteil am Micro-USB-Anschluss (nicht den USB-Anschluss eines PCs). Der Test kann das Modell nicht erkennen.",
   "profile.pzem_003_017.group": "Gleichstrom",
   "profile.pzem_004t_v3.name": "PZEM-004T V3",
   "profile.pzem_004t_v3.hint": "Wechselstrom bis 260 V. Das Modul hat eine TTL-Schnittstelle (5 V): Sie brauchen einen USB-TTL-Adapter. Der Test kann das Modell nicht erkennen.",

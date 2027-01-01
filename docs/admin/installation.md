@@ -48,11 +48,13 @@ Der Befehl lädt das Archiv der neuesten Fassung und die Datei `SHA256SUMS` aus 
 
 - `confluxius-update --check` meldet nur, ob es eine neuere Fassung gibt, und braucht kein `sudo`. Rückgabewert 0: Sie sind auf dem neuesten Stand; 10: eine neuere Fassung ist verfügbar; 1: Fehler.
 - `sudo confluxius-update --version <Version>` installiert eine bestimmte Fassung. Eine ältere als die installierte lehnt der Befehl ab.
+- `/opt/confluxius/venv/bin/confluxius --version` zeigt die installierte Fassung, zum Beispiel `confluxius 0.11.0`. Das geht ohne `sudo` und auch, wenn der Dienst nicht läuft.
 - `sudo confluxius-update --repository <Betreiber>/<Name>` holt die Fassung aus einem anderen GitHub-Projekt, etwa aus einem eigenen Fork. Das Projekt kommt **nur** aus diesem Schalter oder dem eingebauten `confluxius/core`, nie aus der Konfiguration: Die Konfigurationsdatei kann der Dienst und jeder Bediener der Oberfläche ändern, das Update läuft aber als root. Die Einstellung `updates.repository` bestimmt nur, wo der tägliche Hinweis nachsieht ([Einstellung `updates`](betrieb-aus-quellen.md#updates)).
 
-**Mehrere Versionen überspringen:** Das geht in einem Schritt, zum Beispiel von 0.4.0 direkt auf 0.10.0. Zwischenversionen müssen Sie nicht einspielen. Beim ersten Start erkennt confluxius den Stand der Datenbanken und holt alle fehlenden Umstellungen der Reihe nach nach. Beachten Sie zwei Dinge:
+**Mehrere Versionen überspringen:** Das geht in einem Schritt, zum Beispiel von 0.4.0 direkt auf 0.11.0. Zwischenversionen müssen Sie nicht einspielen. Beim ersten Start erkennt confluxius den Stand der Datenbanken und holt alle fehlenden Umstellungen der Reihe nach nach. Beachten Sie dabei:
 
 - **Zurück nur mit Sicherung.** Hat das Update die Datenbank umgestellt, kann die alte Version sie nicht mehr verwenden. Das ist bei jedem Update von einer Version vor 0.9.0 der Fall. `install.sh` legt vorher selbst eine Sicherung an (siehe unten).
+- **Zurück von 0.11.0 mit Bluetooth-Akkus:** Entfernen Sie die [Akkus über Bluetooth](bluetooth.md) vorher unter „Geräte“. Ältere Versionen kennen diesen Anschluss nicht und starten sonst nur im [Diagnosemodus](betrieb-aus-quellen.md#diagnosemodus), ohne ein Gerät zu lesen.
 - **Eigene Plugins.** Mitgelieferte Plugins werden mit aktualisiert. Ein selbst geschriebenes oder fremdes Plugin nennt im Manifest unter `api`, zu welcher Plugin-API es passt. Liegt die neue Version außerhalb, startet es nicht, bis es angepasst ist ([Handbuch für Plugin-Entwickler](../plugin-entwickler/handbuch.md)).
 
 Ein Browserfenster, das schon vor dem Update offen war, lädt sich beim nächsten Seitenwechsel einmal selbst neu und zeigt dann die neue Oberfläche.

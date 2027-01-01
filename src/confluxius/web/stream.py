@@ -24,6 +24,7 @@ from confluxius.web.serialize import state_json
 KEEPALIVE_SECONDS = 15.0
 QUEUE_SIZE = 1000
 RETRY_MS = 5000
+MAX_BATCH = 100  # events sent together at most; other work gets in between
 
 
 class StreamLimiter:
@@ -136,14 +137,21 @@ def _loss_blocks(provider: StatusProvider, kept: list[Event]) -> Iterator[bytes]
 def _blocks_of(
     provider: StatusProvider, event: Event, subscription: Subscription[Event], lost: bool
 ) -> tuple[list[bytes], bool]:
-    """The blocks to send for an event (events were lost before it: a new snapshot and the
-    other kinds, in order) and whether the stream ends after them."""
+    """What to send for an event and whether the stream ends after it. Events that wait behind
+    it go out in the same sending. If events were lost before it: a new snapshot and the other
+    kinds, in order."""
     if lost:
         kept = _kept_after_loss(event, subscription)
         stops = any(isinstance(item, PlatformStopping) for item in kept)
         return list(_loss_blocks(provider, kept)), stops
-    block = _event_block(provider, event)
-    return ([] if block is None else [block]), isinstance(event, PlatformStopping)
+    blocks = []
+    for item in (event, *subscription.drain(MAX_BATCH - 1)):
+        block = _event_block(provider, item)
+        if block is not None:
+            blocks.append(block)
+        if isinstance(item, PlatformStopping):
+            return [b"".join(blocks)], True
+    return ([b"".join(blocks)] if blocks else []), False
 
 
 def _revoked(alive: Callable[[], bool] | None) -> bool:

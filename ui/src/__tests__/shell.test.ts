@@ -125,7 +125,7 @@ describe("the order of the menu", () => {
   it("has the overview first, the exports and automations under the devices, and the log at the end", async () => {
     const { wrapper } = await open(reply(200, HEALTH));
     expect(wrapper.findAll("nav a").map((a) => a.attributes("href"))).toEqual([
-      "/uebersicht", "/energie", "/geraete", "/exporte", "/automationen", "/benachrichtigungen", "/stammdaten", "/konto", "/sicherung", "/protokoll",
+      "/uebersicht", "/auswertung", "/geraete", "/exporte", "/automationen", "/benachrichtigungen", "/stammdaten", "/konto", "/sicherung", "/protokoll",
     ]);
   });
 });

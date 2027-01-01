@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import StepAddress from "../components/wizard/StepAddress.vue";
 import StepProfile from "../components/wizard/StepProfile.vue";
 import StepProfileCheck from "../components/wizard/StepProfileCheck.vue";
+import StepBluetooth from "../components/wizard/StepBluetooth.vue";
 import StepConnection from "../components/wizard/StepConnection.vue";
 import StepForm from "../components/wizard/StepForm.vue";
 import StepKind from "../components/wizard/StepKind.vue";
@@ -58,7 +59,7 @@ function requiredMissing(): boolean {
 function connectionReady(): boolean {
   if (wizard.attachmentKind === "") return false;
   if (wizard.attachmentKind === "tcp") return wizard.tcpReady && wizard.tcpConflict === "";
-  if (wizard.attachmentKind === "multicast") return true;
+  if (wizard.attachmentKind === "multicast" || wizard.attachmentKind === "bluetooth") return true;
   if (wizard.attachmentKind === "network") {
     if (wizard.attachment?.presets.length) return wizard.preset !== "";
     return wizard.host.trim() !== "" && wizard.portNumber !== null;
@@ -67,8 +68,10 @@ function connectionReady(): boolean {
   return Boolean(wizard.resource?.device);
 }
 
-/** A meter was heard, or at a multicast connection one was chosen or its serial typed. */
+/** A meter was heard, or at a multicast connection one was chosen or its serial typed; over
+ * Bluetooth a battery was chosen or typed. */
 function meterChosen(): boolean {
+  if (wizard.attachmentKind === "bluetooth") return wizard.batteryReady;
   if (wizard.attachmentKind === "multicast") return wizard.address !== null && String(wizard.address) !== "";
   return wizard.listenResult?.found != null;
 }
@@ -164,6 +167,7 @@ async function create(): Promise<void> {
       <StepProfile v-else-if="key === 'profile'" />
       <StepConnection v-else-if="key === 'connection'" />
       <StepMulticast v-else-if="key === 'detect' && wizard.attachmentKind === 'multicast'" />
+      <StepBluetooth v-else-if="key === 'detect' && wizard.attachmentKind === 'bluetooth'" />
       <StepListen v-else-if="key === 'detect'" :key="wizard.resource?.device" />
       <StepForm v-else-if="key.startsWith('form:')" :step="key" />
       <StepAddress v-else-if="key === 'address'" />

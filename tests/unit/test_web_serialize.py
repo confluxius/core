@@ -1,10 +1,12 @@
 import json
+import random
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
 
+from confluxius.core.history import HistoryRead, RawPoint
 from confluxius.core.registry import DeviceRecord, EntityOverrides, EntityRecord
 from confluxius.core.state import State
 from confluxius.i18n import CORE_LOCALES, Translator
@@ -21,6 +23,7 @@ from confluxius.web.serialize import (
     entity_json,
     error_body,
     health_json,
+    history_json,
     integration_json,
     json_params,
     plugin_json,
@@ -416,3 +419,17 @@ def test_entity_json_looks_the_name_up_in_the_plugin_namespace(translator, tmp_p
     record = replace(record, description=replace(record.description, name="entity.relay"))
     assert entity_json(record, translator, plugin="demo")["name_en"] == "Relay"
     assert entity_json(record, translator)["name_en"] == "entity.relay"
+
+
+def test_the_times_of_stored_points_read_like_all_other_times():
+    rng = random.Random(5)
+    moments = [0, 999, 1000, 86_399_999, 86_400_000, -1, -86_400_000, 951_782_400_000]
+    moments += [rng.randrange(-(10**12), 4 * 10**12) for _ in range(500)]
+    points = [RawPoint(ts, None, Quality.UNAVAILABLE) for ts in moments]
+    now = datetime(2026, 12, 29, tzinfo=UTC)
+
+    body = history_json("sensor.a", now, now, HistoryRead(points, False))
+
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    expected = [time_json(epoch + timedelta(milliseconds=ts)) for ts in moments]
+    assert [point["t"] for point in body["points"]] == expected

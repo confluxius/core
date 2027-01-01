@@ -323,6 +323,28 @@ def test_start_with_a_satisfied_value_does_not_fire():
     assert go(scenario) == []
 
 
+def test_value_trigger_with_for_minutes_waits_again_after_a_gap_and_fires_once():
+    async def scenario(rig):
+        rig.readings.values["soc"] = D(30)
+        await rig.start(make_rule(triggers=(soc_below(minutes=5),)))
+        await rig.publish("soc", D(10))
+        await rig.clock.advance(200)
+        await rig.publish("soc", None)
+        await rig.clock.advance(400)
+        assert rig.submitter.calls == []
+        await rig.publish("soc", D(10))
+        await rig.clock.advance(299)
+        assert rig.submitter.calls == []
+        await rig.clock.advance(2)
+        assert len(rig.submitter.calls) == 1
+        await rig.publish("soc", None)
+        await rig.publish("soc", D(10))
+        await rig.clock.advance(400)
+        return len(rig.submitter.calls)
+
+    assert go(scenario) == 1
+
+
 def test_load_keeps_a_running_for_minutes_of_a_rule_whose_triggers_did_not_change():
     async def scenario(rig):
         rig.readings.values["soc"] = D(50)

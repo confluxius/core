@@ -62,7 +62,7 @@ watch(
 /** The main entries, then the system ones; the log stays at the end. */
 const first = [
   { icon: "overview", route: "/uebersicht", label: "nav.overview" },
-  { icon: "energy", route: "/energie", label: "nav.energy" },
+  { icon: "energy", route: "/auswertung", label: "nav.energy" },
   { icon: "devices", route: "/geraete", label: "nav.devices" },
   { icon: "exports", route: "/exporte", label: "nav.exports" },
   { icon: "automations", route: "/automationen", label: "nav.automations" },

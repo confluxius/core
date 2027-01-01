@@ -4,8 +4,10 @@ the plugin. Nothing here saves or starts anything."""
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import replace
 from typing import Any, Protocol
 
+from confluxius import battery_groups
 from confluxius.computed_review import Checked, finding_issue
 from confluxius.config.secret_store import SECRET
 from confluxius.config.validation import ConfigIssue
@@ -243,6 +245,8 @@ class EntryChecks:
         a change through the platform is reviewed, never a configuration file."""
         if plugin == "mqtt_device":
             return self._duplicate_keys(settings, index)
+        if plugin == battery_groups.PLUGIN:
+            return self._group(settings, index)
         checked = self._reviewer(plugin, integration_id, settings, stored)
         if checked is None:
             return ()
@@ -253,6 +257,17 @@ class EntryChecks:
         return tuple(
             finding_issue(finding, prefix, language, self._translator) for finding in checked.errors
         )
+
+    def _group(self, settings: Mapping[str, object], index: int) -> tuple[Issue, ...]:
+        schema = self._settings_schema(battery_groups.PLUGIN)
+        if schema is None:  # the plugin is not loaded: the start says so
+            return ()
+        _, wrong = validate(schema, dict(settings))
+        if wrong:
+            return self._invalid_settings(wrong, index)
+        prefix = ("integrations", index, "settings")
+        found = battery_groups.group_issues(settings)
+        return self.issues(replace(issue, path=(*prefix, *issue.path)) for issue in found)
 
     def _duplicate_keys(self, settings: Mapping[str, object], index: int) -> tuple[Issue, ...]:
         """The schema cannot say that the keys of a list differ; the plugin would only

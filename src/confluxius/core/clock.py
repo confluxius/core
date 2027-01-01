@@ -170,17 +170,19 @@ def extra_time(clock: Clock, deadline: float, seconds: float) -> float:
     return min(late, seconds) if late >= STANDSTILL else 0.0
 
 
-async def within(
-    clock: Clock, awaitable: Awaitable[T], seconds: float, *, grace: float = CANCEL_GRACE
-) -> T:
-    """Await `awaitable`, but give up after `seconds` on `clock`.
-
-    Raises TimeoutError when the deadline wins; the awaitable is then cancelled. A task that
-    does not end within `grace` seconds after cancellation is abandoned, so this never waits
-    longer than `seconds + grace`; only a standstill of the event loop is given back, once (see
-    `extra_time`). Not asyncio.wait_for: the deadline has to follow a FakeClock."""
+async def _in_time_by_loop(work: asyncio.Future[Any], clock: Clock, seconds: float) -> bool:
+    """Whether `work` ends within `seconds`, by a timer of the event loop: no task for it."""
     deadline = clock.monotonic() + seconds
-    work = asyncio.ensure_future(awaitable)
+    await asyncio.wait((work,), timeout=seconds)
+    extra = 0.0 if work.done() else extra_time(clock, deadline, seconds)
+    if extra > 0:
+        await asyncio.wait((work,), timeout=extra)
+    return work.done()
+
+
+async def _in_time_by_clock(work: asyncio.Future[Any], clock: Clock, seconds: float) -> bool:
+    """Whether `work` ends within `seconds`, by a sleep on `clock`."""
+    deadline = clock.monotonic() + seconds
     timer = asyncio.ensure_future(clock.sleep(seconds))
     try:
         await asyncio.wait({work, timer}, return_when=asyncio.FIRST_COMPLETED)
@@ -191,11 +193,33 @@ async def within(
         in_time = work.done()
         if in_time:
             await _end_timer(timer)
+        return in_time
     except BaseException:
-        # both are cancelled before the first await: another cancellation may interrupt that
-        timer.cancel()
+        timer.cancel()  # not awaited: the caller has to cancel the work first
+        raise
+
+
+async def within(
+    clock: Clock, awaitable: Awaitable[T], seconds: float, *, grace: float = CANCEL_GRACE
+) -> T:
+    """Await `awaitable`, but give up after `seconds` on `clock`.
+
+    Raises TimeoutError when the deadline wins; the awaitable is then cancelled. A task that
+    does not end within `grace` seconds after cancellation is abandoned, so this never waits
+    longer than `seconds + grace`; only a standstill of the event loop is given back, once (see
+    `extra_time`). Not asyncio.wait_for: the deadline has to follow a FakeClock.
+
+    Every byte read or written passes here, so the real clock takes the cheaper timer of the
+    event loop. Not for 0 seconds: that timer may fire before the work has seen data that is
+    already there, and `drain_input` would leave a stale answer behind."""
+    work = asyncio.ensure_future(awaitable)
+    in_time_by = (
+        _in_time_by_loop if type(clock) is SystemClock and seconds > 0 else _in_time_by_clock
+    )
+    try:
+        in_time = await in_time_by(work, clock, seconds)
+    except BaseException:
         await _cancel_and_wait(clock, [work], grace, "awaitable")
-        await _end_timer(timer)
         raise
     if in_time:
         return work.result()

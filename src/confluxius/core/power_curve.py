@@ -20,7 +20,7 @@ Slots = list[Decimal | None]
 Night = Callable[[int], bool]  # whether the hour that starts at this time (s) is dark
 
 
-def slot_means(points: Points, start_ms: int, end_ms: int) -> Slots:
+def slot_means(points: Points, start_ms: int, end_ms: int, *, hold_ms: int = HOLD_MS) -> Slots:
     """The mean per slot of [start_ms, end_ms), weighted by time; None with valid values for
     less than half of the slot. Points before the window count as far as they reach into it.
     A negative value (the other direction, an inverter's own use) counts as 0."""
@@ -30,7 +30,7 @@ def slot_means(points: Points, start_ms: int, end_ms: int) -> Slots:
     for (time, value), (following, _) in pairwise([*points, (end_ms, None)]):
         if value is None:
             continue
-        begin, stop = max(time, start_ms), min(following, time + HOLD_MS, end_ms)
+        begin, stop = max(time, start_ms), min(following, time + hold_ms, end_ms)
         while begin < stop:
             slot = (begin - start_ms) // SLOT_MS
             until = min(stop, start_ms + (slot + 1) * SLOT_MS)

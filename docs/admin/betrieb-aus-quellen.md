@@ -123,7 +123,7 @@ Erkennt der innere Wächter eine Blockade, hält er sie zuerst in `watchdog.json
 
 Die Unit schränkt den Dienst ein, damit eine Lücke in confluxius oder in einem Plugin möglichst wenig anrichten kann: keine zusätzlichen Rechte, Systemordner (`/usr`, `/boot`, `/etc`) nur lesend, ein eigenes `/tmp`. Schreiben darf er in `/etc/confluxius`, `/var/lib/confluxius` und überall sonst, wo das Dienstkonto Schreibrechte hat, zum Beispiel in den Ordner für die Sicherungen auf einem USB-Stick oder Netzlaufwerk. `/tmp` taugt nicht als Ziel für Sicherungen.
 
-Braucht ein eigenes Plugin mehr, zum Beispiel Bluetooth oder CAN, ändern Sie nicht die Unit selbst, denn ein Update überschreibt sie. Legen Sie mit `sudo systemctl edit confluxius` eine Ergänzung an und starten Sie den Dienst neu:
+Die mitgelieferten [Bluetooth-Akkus](bluetooth.md) laufen damit. Braucht ein eigenes Plugin mehr, zum Beispiel direkten Zugriff auf Bluetooth oder CAN, ändern Sie nicht die Unit selbst, denn ein Update überschreibt sie. Legen Sie mit `sudo systemctl edit confluxius` eine Ergänzung an und starten Sie den Dienst neu:
 
 ```
 [Service]

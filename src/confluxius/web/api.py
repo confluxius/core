@@ -27,6 +27,8 @@ from confluxius.web.access import AccessMiddleware, AuthGate, SetupOnlyMiddlewar
 from confluxius.web.auth_routes import build_auth_routes
 from confluxius.web.automation_routes import AutomationsApi, build_automation_routes
 from confluxius.web.backup_routes import BackupApi, build_backup_routes
+from confluxius.web.battery_group_routes import BatteryGroupsApi, build_battery_group_routes
+from confluxius.web.calendar_routes import CalendarApi, build_calendar_routes
 from confluxius.web.command_routes import CommandApi, build_command_routes
 from confluxius.web.config_routes import ConfigApi, build_config_routes
 from confluxius.web.control_routes import (
@@ -74,6 +76,7 @@ from confluxius.web.setup_routes import (
     build_integration_routes,
     build_setup_routes,
 )
+from confluxius.web.storage_routes import StoragesApi, build_storage_routes
 from confluxius.web.stream import SlotStreamingResponse, StreamLimiter, event_stream
 from confluxius.web.submission_routes import SubmissionApi, build_submission_routes
 from confluxius.web.system_routes import (
@@ -724,6 +727,9 @@ def create_app(
     submission: SubmissionApi | None = None,
     integration_api: IntegrationApi | None = None,
     editor: EditorApi | None = None,
+    battery_groups: BatteryGroupsApi | None = None,
+    storages: StoragesApi | None = None,
+    calendar: CalendarApi | None = None,
     outputs: OutputsApi | None = None,
     control: SwitchApi | None = None,
     control_state: SwitchState | None = None,
@@ -793,6 +799,9 @@ def create_app(
         *build_setup_routes(setup, error, page_language),
         *build_submission_routes(submission, error),
         *build_editor_routes(editor, error, page_language),
+        *build_battery_group_routes(battery_groups, error, page_language),
+        *build_storage_routes(storages, error, page_language),
+        *build_calendar_routes(calendar, error),
         *build_integration_routes(integration_api, error, getattr(setup, "check_resource", None)),
         *build_export_routes(integration_api, error),
         *build_control_routes(outputs, control, error, control_state),

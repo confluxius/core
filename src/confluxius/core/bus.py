@@ -61,11 +61,10 @@ class Subscription(Generic[E]):
         self._poked = True
         self._wakeup.set()
 
-    def drain(self) -> list[E]:
-        """Remove and return every queued event, oldest first, without waiting."""
-        items = list(self._items)
-        self._items.clear()
-        return items
+    def drain(self, limit: int | None = None) -> list[E]:
+        """Remove and return the queued events (at most `limit`), oldest first, without waiting."""
+        count = len(self._items) if limit is None else min(limit, len(self._items))
+        return [self._items.popleft() for _ in range(count)]
 
     def close(self) -> None:
         self._closed = True

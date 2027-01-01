@@ -20,15 +20,19 @@ SEARCH_DAYS = 8
 class ValueTracker:
     """The state of one value trigger: it fires on the transition from "not satisfied" to
     "satisfied", after `for_minutes` of staying satisfied. The first value only sets the
-    baseline, and a value that was unknown in between counts as no transition."""
+    baseline.
+
+    While a value is unknown (device offline) nothing is satisfied. Without `for_minutes` a
+    transition during such a gap does not count. With it, the whole time starts again after the
+    gap, unless the trigger has already fired since the value was last not satisfied."""
 
     def __init__(self, trigger: ValueTrigger) -> None:
         self._trigger = trigger
         self.reset()
 
     def reset(self) -> None:
-        self._baseline = False
         self._previous: bool | None = None
+        self._pending = False  # not satisfied at some time, and no firing since then
         self._deadline: float | None = None
 
     def update(self, now: float, value: Decimal | str | None) -> bool:
@@ -36,17 +40,15 @@ class ValueTracker:
         trigger = self._trigger
         satisfied = compare(value, trigger.above, trigger.below, trigger.equals)
         previous, self._previous = self._previous, satisfied
-        if not self._baseline:
-            self._baseline = True
-            return False
         if not satisfied:
             self._deadline = None
-            return False
-        if previous is not False:
+            if satisfied is False:
+                self._pending = True
             return False
         if trigger.for_minutes == 0:
-            return True
-        self._deadline = now + trigger.for_minutes * 60
+            return previous is False
+        if self._pending and self._deadline is None:
+            self._deadline = now + trigger.for_minutes * 60
         return False
 
     def deadline(self) -> float | None:
@@ -58,6 +60,7 @@ class ValueTracker:
         if self._deadline is None or now < self._deadline:
             return False
         self._deadline = None
+        self._pending = False
         return True
 
 
